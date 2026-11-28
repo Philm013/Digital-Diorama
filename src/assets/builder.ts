@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
-import { ANIMALS as WILDFORM } from '@ref/Animals/src/data/catalog';
+import { ANIMALS as WILDFORM } from './models/wildform/species';
 import { WILDFORM_SIZE_FIX } from './data-wildform';
 import type { AssetDef } from './types';
 import { loadModule, type AssetModule } from './modules';
-import { BUILTINS } from './builtin';
+import { BUILTINS } from './models/builtin';
 import type { Quality } from '../engine/types';
 
 export type RigRole = 'head' | 'tail' | 'wing' | 'leg' | 'jaw' | 'body' | 'other';
@@ -40,7 +40,7 @@ export interface BuiltModel {
   exhibitScale: number;
   /**
    * pivot-legged walkers: the mean distance a foot sweeps along the ground between its leg's two extreme angles (model
-   * units), so the gait can step at the cadence that keeps pace with the ground (Digital Diorama revision 8)
+   * units), so the gait can step at the cadence that keeps pace with the ground
    */
   legStroke?: number;
   skinned: boolean;
@@ -115,7 +115,6 @@ function qualityParams(def: AssetDef, q: Quality): Record<string, unknown> {
   switch (def.family) {
     case 'mammal': case 'bird': return { detail: q === 'high' ? 'standard' : 'draft' };
     case 'wildform': return { detailLevel: q === 'high' ? 'Studio' : 'Draft', mergeForProduction: false };
-    case 'conifer': return {};
     case 'deciduous': return { leafDetailLevel: 'low', foliageDensity: q === 'low' ? 0.3 : undefined };
     case 'flora': return { detail: q };
     case 'water': return q === 'low' ? { resolution: 'low' } : {};
@@ -248,8 +247,8 @@ export async function buildModel(def: AssetDef, userParams: Record<string, unkno
 }
 
 /**
- * Digital Diorama revision 8: how far a pivot leg's foot (the lowest vertex under the pivot) travels along the ground
- * between the leg's min and max angles, averaged over the legs, in model units (undefined without leg pivots).
+ * How far a pivot leg's foot (the lowest vertex under the pivot) travels along the ground between the leg's min and max
+ * angles, averaged over the legs, in model units (undefined without leg pivots).
  */
 function legStrokeOf(object: THREE.Object3D, rig: RigNode[], ex: number) {
   const legs = rig.filter((r) => r.role === 'leg' && !r.scale);

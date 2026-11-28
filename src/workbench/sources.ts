@@ -8,7 +8,7 @@
  * current text, so they stay correct while the file is being edited.
  */
 import type { AssetDef } from '../assets/types';
-import { BUILTINS } from '../assets/builtin';
+import { BUILTINS } from '../assets/models/builtin';
 
 export interface Region {
   label: string;
@@ -25,6 +25,25 @@ export interface SourceFile {
 }
 
 const rel = (p: string) => p.replace(/^\//, '');
+/**
+ * Files the page re-imports in place after a save (devServer.ts HOT_SWAPPABLE); others reload the page. A family's
+ * kit.mjs is imported by every module of the family, so saving one reloads the page instead.
+ */
+const isHot = (p: string) => /^src\/assets\/models\/(.+\.mjs|builtin\/[^/]+\.ts)$/.test(p) && !p.endsWith('/kit.mjs');
+const RIG_KIT = 'src/assets/models/rigs/kit.mjs';
+const WATER_KIT = 'src/assets/models/water/kit.mjs';
+/** the sweep engine the mammal, bird and herp rigs are built on */
+const rigKit = (extra: Region[] = []): [string, string, Region[]] => [RIG_KIT, 'rigs/kit.mjs', [
+  ...extra,
+  region('Loft (sections along a path)', declaration('loft')),
+  region('Membranes (sheet)', declaration('sheet')),
+  region('Coat atlas (paintAtlas)', declaration('paintAtlas')),
+  region('Patch painter (paintPatch)', declaration('paintPatch')),
+  region('Skeleton (Rig)', declaration('Rig')),
+  region('Clip baking (bakeClip)', declaration('bakeClip')),
+  region('Mesh output (finish)', declaration('finish')),
+  region('Zones and params (bindModule)', declaration('bindModule')),
+]];
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
@@ -89,10 +108,10 @@ function objectEntry(container: string | RegExp, key: string): Region['find'] {
     return [start, stop];
   };
 }
-/** a whole top-level declaration: `function name(`, `const NAME =`, `export function name(` ... */
+/** a whole top-level declaration: `function name(`, `const NAME =`, `class Name`, `export function name(` ... */
 function declaration(name: string): Region['find'] {
   return (text) => {
-    const re = new RegExp(`(^|\\n)(export\\s+)?(async\\s+)?(function\\s+${esc(name)}\\s*\\(|const\\s+${esc(name)}\\s*[:=])`);
+    const re = new RegExp(`(^|\\n)(export\\s+)?(async\\s+)?(function\\s+${esc(name)}\\s*\\(|const\\s+${esc(name)}\\s*[:=]|class\\s+${esc(name)}\\b)`);
     const m = re.exec(text);
     if (!m) return null;
     const start = m.index + (m[1] ? 1 : 0);
@@ -105,6 +124,16 @@ function declaration(name: string): Region['find'] {
     const end = text[at] === '{' || text[at] === '[' || text[at] === '(' ? matchBracket(text, at) : text.indexOf('\n', at);
     const semi = text.slice(end, end + 2).match(/^\s*;/);
     return [start, end + (semi ? semi[0].length : 0)];
+  };
+}
+/** a top-level assignment such as `REF.mouse = { ... };` */
+function assignment(target: string): Region['find'] {
+  return (text) => {
+    const m = new RegExp(`(^|\\n)${esc(target)}\\s*=\\s*`).exec(text);
+    if (!m) return null;
+    const start = m.index + (m[1] ? 1 : 0), open = m.index + m[0].length;
+    const end = matchBracket(text, open);
+    return [start, end + (text[end] === ';' ? 1 : 0)];
   };
 }
 /** the line(s) of a call like `animal('red-fox', ...)` */
@@ -147,8 +176,8 @@ const WILD_PLAN_FN: Record<string, string> = {
   jellyfish: 'radialAnimal', combJelly: 'radialAnimal', anemone: 'radialAnimal', starfish: 'radialAnimal', urchin: 'radialAnimal',
   waterBear: 'lobopod', velvetWorm: 'lobopod', centipede: 'lobopod', coral: 'colony',
 };
-const WILD_CATALOG = 'References/Animals/src/data/catalog.ts';
-const WILD_ENGINE = 'References/Animals/src/engine/animal.mjs';
+const WILD_CATALOG = 'src/assets/models/wildform/species.ts';
+const WILD_ENGINE = 'src/assets/models/wildform/wildform.mjs';
 
 /** Source files and regions for one catalog asset. `extra` carries what only the loaded module knows. */
 export function sourcesFor(def: AssetDef, extra: { wildPlan?: string } = {}): SourceFile[] {
@@ -157,7 +186,7 @@ export function sourcesFor(def: AssetDef, extra: { wildPlan?: string } = {}): So
     const p = rel(path);
     const f = files.find((x) => x.path === p);
     if (f) f.regions.push(...regions);
-    else files.push({ path: p, title, regions, hot: /^References\/.+\.mjs$|^src\/assets\/builtin\//.test(p) });
+    else files.push({ path: p, title, regions, hot: isHot(p) });
   };
   const wildId = def.id.startsWith('wild/') ? def.id.slice(5) : null;
   const species = String(def.params.species ?? '');
@@ -174,11 +203,11 @@ export function sourcesFor(def: AssetDef, extra: { wildPlan?: string } = {}): So
       const refTable: Region['find'] = (text) => {
         const at = preset(text);
         const ref = at && [...text.slice(at[0], at[1]).matchAll(/\bref:\s*REF\.(\w+)/g)].pop()?.[1];
-        return ref ? objectEntry('const REF = {', ref)(text) : null;
+        // (most tables are entries of `const REF = {...}`; a few are added after it as `REF.name = {...}`)
+        return ref ? objectEntry('const REF = {', ref)(text) ?? assignment(`REF.${ref}`)(text) : null;
       };
-      // (Digital Diorama revision 8: the elephant has its own builder and clips; every mammal shares the limb-root blend,
-      // the feet's line keeping, the girdle-drop smoothing and the gait tables. Revision 10: the others are laid out from
-      // measured reference tables)
+      // (the elephant has its own builder and clips; every other mammal is laid out from a measured reference table;
+      // all share the limb-root blend, the feet's line keeping, the girdle-drop smoothing and the gait tables)
       const measured = species === 'elephant' ? [] : [
         region('Reference table (measured layout)', refTable),
         region('Measured layout (refLayout)', declaration('refLayout')),
@@ -198,7 +227,6 @@ export function sourcesFor(def: AssetDef, extra: { wildPlan?: string } = {}): So
         region('Elephant tusks', declaration('eleTusks')),
         region('Elephant tail', declaration('eleTail')),
         region('Elephant skin painter', declaration('elePainter')),
-        region('Skin creases (tile)', declaration('creaseTile')),
         region('Elephant clips', declaration('eleSample')),
         region('Lying down', declaration('eleLieDown')),
         region('Elephant clip set-up', declaration('eleMotionSetup')),
@@ -207,10 +235,8 @@ export function sourcesFor(def: AssetDef, extra: { wildPlan?: string } = {}): So
         region('Head', declaration('tetraHead')),
         region('Ears', declaration('tetraEars')),
         region('Torso', declaration('tetraTorso')),
-        region('Limbs', declaration('tetraLimbJoints')),
-        region('Hind leg layout', declaration('HIND_LAYOUT')),
-        region('Hind leg surface', declaration('tetraHindLeg')),
-        region('Foreleg surface', declaration('tetraForeLeg')),
+        region('Limb joints (refLimbJoints)', declaration('refLimbJoints')),
+        region('Feet (tetraFoot)', declaration('tetraFoot')),
         region('Tail', declaration('tetraTail')),
         region('Horns & antlers', declaration('tetraHorns')),
         region('Mane', declaration('tetraMane')),
@@ -228,16 +254,14 @@ export function sourcesFor(def: AssetDef, extra: { wildPlan?: string } = {}): So
         region('Leg solver (IK)', declaration('solveLeg')),
         region('Feet on their line (keepOnLine)', declaration('keepOnLine')),
         region('Girdle drop (dropCurve)', declaration('dropCurve')),
-        region('Clip baking', declaration('bakeClip')),
         region('Proportion sliders (specFor)', declaration('specFor')),
-        region('Mesh output (finish)', declaration('finish')),
       ]);
+      add(...rigKit(species === 'elephant' ? [region('Skin creases (creaseTile)', declaration('creaseTile'))] : []));
       if (!wildId) add('src/assets/data-mammals.ts', 'data-mammals.ts', [region(`Row · ${species}`, row(species))]);
       if (!wildId) add('src/assets/catalog.ts', 'catalog.ts', [region('Mammal catalog tweaks', declaration('MAMMAL_EXTRA'))]);
       break;
     }
     case 'bird':
-      // (Digital Diorama revision 11: the bird rig rewritten from field measurements)
       add(def.path, 'bird-rig.mjs', [
         region(`Species preset · ${species}`, objectEntry('const SPECIES = {', species)),
         region('Families (torso, skull, legs)', declaration('FAMILIES')),
@@ -255,12 +279,12 @@ export function sourcesFor(def: AssetDef, extra: { wildPlan?: string } = {}): So
         region('Walk set-up', declaration('birdMotion')),
         region('Leg solver (IK)', declaration('birdLeg')),
         region('Spec from measurements (specFor)', declaration('specFor')),
-        region('Mesh output (finish)', declaration('finish')),
       ]);
+      add(...rigKit());
       if (!wildId) add('src/assets/data-birds.ts', 'data-birds.ts', [region(`Row · ${species}`, row(species))]);
       break;
     case 'reptile': {
-      // (Digital Diorama revision 11: reptiles and amphibians on the herp rig: preset, its measured table, its body plan)
+      // (reptiles and amphibians on the herp rig: preset, its measured table, its body plan)
       if (def.path.endsWith('herp-rig.mjs')) {
         const preset = objectEntry('const SPECIES = {', species);
         const fromPreset = (re: RegExp, wrap: (m: string) => string): Region['find'] => (text) => {
@@ -280,6 +304,7 @@ export function sourcesFor(def: AssetDef, extra: { wildPlan?: string } = {}): So
           region('Frog clips', declaration('frogSample')),
           region('Parameters', declaration('params')),
         ]);
+        add(...rigKit([region('Scales (scaleTile)', declaration('scaleTile'))]));
         if (!wildId) add('src/assets/data-reptiles.ts', 'data-reptiles.ts', [region(`Row · ${def.id.slice(8)}`, row(def.id.slice(8)))]);
         break;
       }
@@ -295,8 +320,8 @@ export function sourcesFor(def: AssetDef, extra: { wildPlan?: string } = {}): So
     }
     case 'wildform': {
       const plan = extra.wildPlan;
-      add(WILD_CATALOG, 'Animals catalog.ts', [region(`Species · ${wildId}`, call(`animal('${wildId}'`))]);
-      add(WILD_ENGINE, 'animal.mjs', [
+      add(WILD_CATALOG, 'wildform/species.ts', [region(`Species · ${wildId}`, call(`animal('${wildId}'`))]);
+      add(WILD_ENGINE, 'wildform.mjs', [
         ...(plan ? [region(`Body plan · ${plan}`, declaration(WILD_PLAN_FN[plan] ?? plan))] : []),
         region('Parameters (getSchema)', declaration('getSchema')),
         region('Rig (getRig)', declaration('getRig')),
@@ -307,9 +332,9 @@ export function sourcesFor(def: AssetDef, extra: { wildPlan?: string } = {}): So
     case 'builtin': {
       const key = def.path.slice(8);
       const fn = BUILTINS[key]?.createAsset?.name;
-      const file = key === 'fish' ? 'src/assets/builtin/fish.ts' : ['seal', 'cetacean', 'man-o-war', 'sea-hare'].includes(key) ? 'src/assets/builtin/marine.ts' : 'src/assets/builtin/fungi.ts';
+      const file = key === 'fish' ? 'src/assets/models/builtin/fish.ts' : ['seal', 'cetacean', 'man-o-war', 'sea-hare'].includes(key) ? 'src/assets/models/builtin/marine.ts' : 'src/assets/models/builtin/fungi.ts';
       add(file, file.split('/').pop()!, fn ? [region(`Model · ${fn}`, declaration(fn))] : []);
-      add('src/assets/builtin/index.ts', 'builtin/index.ts', [region('Registry', declaration('BUILTINS'))]);
+      add('src/assets/models/builtin/index.ts', 'builtin/index.ts', [region('Registry', declaration('BUILTINS'))]);
       break;
     }
     case 'aquarium':
@@ -317,6 +342,15 @@ export function sourcesFor(def: AssetDef, extra: { wildPlan?: string } = {}): So
         ...(species ? [region(`Species · ${species}`, branch(`P.species === '${species}'`))] : []),
         region('Parameters', declaration('params')),
         region('Build (createAsset)', declaration('createAsset')),
+      ]);
+      break;
+    case 'water':
+      add(def.path, def.path.split('/').pop()!, [region('Parameters', declaration('params')), region('Build (createAsset)', declaration('createAsset'))]);
+      add(WATER_KIT, 'water/kit.mjs', [
+        region('Zones, params and assembly (bindModule)', declaration('bindModule')),
+        region('Water material', declaration('makeWaterMaterial')),
+        region('Material buckets (assemble)', declaration('assemble')),
+        region('Diorama cut-away (dioramaSkirt)', declaration('dioramaSkirt')),
       ]);
       break;
     default:
