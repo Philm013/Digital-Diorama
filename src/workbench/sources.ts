@@ -108,10 +108,10 @@ function objectEntry(container: string | RegExp, key: string): Region['find'] {
     return [start, stop];
   };
 }
-/** a whole top-level declaration: `function name(`, `const NAME =`, `export function name(` ... */
+/** a whole top-level declaration: `function name(`, `const NAME =`, `class Name`, `export function name(` ... */
 function declaration(name: string): Region['find'] {
   return (text) => {
-    const re = new RegExp(`(^|\\n)(export\\s+)?(async\\s+)?(function\\s+${esc(name)}\\s*\\(|const\\s+${esc(name)}\\s*[:=])`);
+    const re = new RegExp(`(^|\\n)(export\\s+)?(async\\s+)?(function\\s+${esc(name)}\\s*\\(|const\\s+${esc(name)}\\s*[:=]|class\\s+${esc(name)}\\b)`);
     const m = re.exec(text);
     if (!m) return null;
     const start = m.index + (m[1] ? 1 : 0);
@@ -124,6 +124,16 @@ function declaration(name: string): Region['find'] {
     const end = text[at] === '{' || text[at] === '[' || text[at] === '(' ? matchBracket(text, at) : text.indexOf('\n', at);
     const semi = text.slice(end, end + 2).match(/^\s*;/);
     return [start, end + (semi ? semi[0].length : 0)];
+  };
+}
+/** a top-level assignment such as `REF.mouse = { ... };` */
+function assignment(target: string): Region['find'] {
+  return (text) => {
+    const m = new RegExp(`(^|\\n)${esc(target)}\\s*=\\s*`).exec(text);
+    if (!m) return null;
+    const start = m.index + (m[1] ? 1 : 0), open = m.index + m[0].length;
+    const end = matchBracket(text, open);
+    return [start, end + (text[end] === ';' ? 1 : 0)];
   };
 }
 /** the line(s) of a call like `animal('red-fox', ...)` */
@@ -193,7 +203,8 @@ export function sourcesFor(def: AssetDef, extra: { wildPlan?: string } = {}): So
       const refTable: Region['find'] = (text) => {
         const at = preset(text);
         const ref = at && [...text.slice(at[0], at[1]).matchAll(/\bref:\s*REF\.(\w+)/g)].pop()?.[1];
-        return ref ? objectEntry('const REF = {', ref)(text) : null;
+        // (most tables are entries of `const REF = {...}`; a few are added after it as `REF.name = {...}`)
+        return ref ? objectEntry('const REF = {', ref)(text) ?? assignment(`REF.${ref}`)(text) : null;
       };
       // (the elephant has its own builder and clips; every other mammal is laid out from a measured reference table;
       // all share the limb-root blend, the feet's line keeping, the girdle-drop smoothing and the gait tables)
