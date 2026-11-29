@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BACKDROPS, paintClouds, paintLand } from '../engine/backdropPainter';
+import { BACKDROPS, BANDS, paintClouds, paintLand } from '../engine/backdropPainter';
 
 const cache = new Map<string, string>();
 
@@ -63,7 +63,7 @@ export function biomeThumb(backdropId: string, w = 480, h = 270): string {
   ctx.fillRect(0, 0, w, h);
   const land = document.createElement('canvas');
   land.width = w * 2; land.height = h * 2;
-  paintLand(land, style, 0.7, 3);
+  for (const b of BANDS) paintLand(land, style.bands[b], { horizon: 0.7, seed: 3, haze: style.haze, clear: b === 'far' });
   const clouds = document.createElement('canvas');
   clouds.width = w; clouds.height = h;
   paintClouds(clouds, style.clouds, 0.6, 5);

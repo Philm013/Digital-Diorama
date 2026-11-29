@@ -39,6 +39,7 @@ export const HELP: HelpTopic[] = [
       { q: 'How do I add water?', a: 'Stamp a 💧 Lake landform, or switch Water on in the land tools and set its level.', lesson: 'paint' },
       { q: 'How do I raise or dig the land by hand?', a: 'Land tools → ✋ Sculpt (once unlocked): Raise, Dig, Smooth, Flatten and Rocky brushes. Hold still to keep building in one spot.', lesson: 'sculpt' },
       { q: 'How do I make my box bigger or smaller?', a: 'Build with nothing selected → World & land → Diorama size. Growing adds new land of the same habitat around the edges.' },
+      { q: 'How do I change the picture on the walls?', a: 'Build with nothing selected → World & land → Backdrop. Pick a scene, mix the far, middle and close-up parts from different scenes, change their colours, make the mountains taller, or turn the birds and fireflies on or off.' },
     ],
   },
   {
@@ -62,7 +63,7 @@ export const HELP: HelpTopic[] = [
     id: 'code', emoji: '🧩', title: 'Code', items: [
       { q: 'How do I start coding?', a: 'Code (once unlocked) → choose an object in the row at the top → tap an idea, or drag in a yellow “when ▶ clicked” block from Events → press ▶ Play.', lesson: 'code' },
       { q: 'Why does everything jump back when I press Stop?', a: 'Stop puts the diorama back exactly as you built it, so scripts can never mess up your work.' },
-      { q: 'Can I code the weather, time or camera?', a: 'Yes: choose 🌍 World at the start of the row. It has blocks for time, weather, seasons, captions and the camera.' },
+      { q: 'Can I code the weather, time or camera?', a: 'Yes: choose 🌍 World at the start of the row. It has blocks for time, weather, seasons, the backdrop, captions and the camera.' },
       { q: 'How do I test one script?', a: 'Click any stack of blocks to run just that stack. Running blocks glow.' },
     ],
   },

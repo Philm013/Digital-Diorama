@@ -49,7 +49,7 @@ export function buildToolbox(isWorld: boolean) {
   ] };
   const world = { kind: 'category', name: 'World', categorystyle: 'world', contents: [
     label('Time & weather'), b('dd_set_time', { H: num(20) }), b('dd_change_time', { H: num(1) }), b('dd_day_cycle', { S: num(4) }),
-    b('dd_weather'), b('dd_season'), b('dd_fog', { P: num(50) }), b('dd_wind', { P: num(60) }), b('dd_water_level', { H: num(0) }), sep,
+    b('dd_weather'), b('dd_season'), b('dd_fog', { P: num(50) }), b('dd_wind', { P: num(60) }), b('dd_water_level', { H: num(0) }), b('dd_backdrop'), b('dd_backdrop_life'), sep,
     label('Camera & story'), b('dd_caption', { TEXT: txt('Welcome to the savanna!'), SECS: num(3) }), b('dd_cam_look', { TARGET: obj('dd_obj_self', '@self') }),
     b('dd_cam_follow', { TARGET: obj('dd_obj_self', '@self') }), b('dd_cam_overview'), sep,
     label('Shared values'), b('dd_set_shared', { V: num(0) }), b('dd_change_shared', { V: num(1) }), b('dd_get_shared'), sep,

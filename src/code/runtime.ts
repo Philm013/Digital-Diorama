@@ -149,7 +149,8 @@ export class ScriptRuntime {
         a.setHome();
       }
     }
-    if (snap) e.setEnv(snap.env, false);
+    // backdropOpts is spelled out: a JSON snapshot drops it when unset, and the run may have set it
+    if (snap) e.setEnv({ ...snap.env, backdropOpts: snap.env.backdropOpts }, false);
     e.follow(null);
     this.running = false;
     this.hats.clear();
@@ -699,6 +700,8 @@ class ThreadApi {
   dayCycle(s: number) { this.e.setEnv({ daySpeed: Math.max(0, Number(s) || 0) }, false); }
   weather(w: string) { this.e.setEnv({ weather: w as Weather }, false); }
   season(s: string) { this.e.setEnv({ season: s as Season }, false); }
+  backdrop(id: string) { if (id !== this.e.env.backdrop) this.e.setEnv({ backdrop: String(id) }, false); }
+  backdropLife(on: boolean) { this.e.setEnv({ backdropOpts: { ...this.e.env.backdropOpts, life: on ? undefined : false } }, false); }
   fog(p: number) { this.e.setEnv({ fog: clamp((Number(p) || 0) / 100, 0, 1) }, false); }
   wind(p: number) { this.e.setEnv({ wind: clamp((Number(p) || 0) / 100, 0, 1) }, false); }
   waterLevel(h: number) { if (this.e.terrain) { this.e.terrain.setWaterLevel(Number(h) || 0); this.e.water?.sync(); } }
