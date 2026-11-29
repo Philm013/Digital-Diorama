@@ -25,6 +25,26 @@ export type BaseDoc =
   | { kind: 'terrain'; terrain: TerrainDoc }
   | { kind: 'asset'; asset: string; params: Record<string, unknown> };
 
+/** A student's changes to the painted backdrop; every field left out keeps the preset's own choice. */
+export interface BackdropOptions {
+  /** the preset that paints each band in place of the backdrop's own; 'none' leaves the band empty */
+  far?: string;
+  mid?: string;
+  near?: string;
+  /** a colour each band leans toward */
+  tint?: { far?: string; mid?: string; near?: string };
+  /** how tall the hills, mountains, cliffs and kelp stand (1 = as painted) */
+  height?: number;
+  /** 0..1 cloud cover */
+  clouds?: number;
+  /** the brushstroke seed: a new one repaints the same scene with different shapes */
+  seed?: number;
+  /** birds, fireflies, fish, aurora and heat haze moving over the painting */
+  life?: boolean;
+  /** far layers slide less than near ones as the camera turns, like a view through a window */
+  depth?: boolean;
+}
+
 export interface EnvDoc {
   time: number;
   daySpeed: number;
@@ -34,6 +54,7 @@ export interface EnvDoc {
   season: Season;
   frame: FrameStyle;
   backdrop: string;
+  backdropOpts?: BackdropOptions;
   grass: number;
   trueScale: boolean;
   labels: boolean;

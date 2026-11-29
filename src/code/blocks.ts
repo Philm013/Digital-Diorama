@@ -1,6 +1,7 @@
 import * as Blockly from 'blockly';
 import { javascriptGenerator, Order } from 'blockly/javascript';
 import { codeContext, COLORS, COLOR_EMOJI } from './context';
+import { BACKDROPS } from '../engine/backdropPainter';
 
 /** A dropdown that accepts any stored value, so menus whose options change (objects, joints…) never lose data. */
 class FieldDynamic extends Blockly.FieldDropdown {
@@ -40,6 +41,7 @@ const SOUNDS: Opt[] = [['🐦 chirp', 'chirp'], ['🎵 tweet', 'tweet'], ['🦉 
   ['🐝 buzz', 'buzz'], ['🦗 cricket', 'cricket'], ['💦 splash', 'splash'], ['🫧 bubbles', 'bubble'], ['🎈 pop', 'pop'], ['🔔 chime', 'chime'], ['🥁 drum', 'drum'], ['⛈️ thunder', 'thunder'],
   ['😋 munch', 'munch'], ['💨 whoosh', 'whoosh'], ['🦆 quack', 'quack'], ['🐄 moo', 'moo'], ['🐑 baa', 'baa'], ['🐭 squeak', 'squeak'], ['🐍 hiss', 'hiss'], ['🐦‍⬛ caw', 'caw'], ['🐴 neigh', 'neigh'], ['🐗 grunt', 'grunt'], ['🎉 yay', 'yay']];
 const WEATHER: Opt[] = [['☀️ clear', 'clear'], ['⛅ cloudy', 'cloudy'], ['🌧️ rain', 'rain'], ['⛈️ storm', 'storm'], ['❄️ snow', 'snow'], ['🌫️ fog', 'fog']];
+const SCENES: Opt[] = Object.values(BACKDROPS).map((b): Opt => [`${b.emoji} ${b.name}`, b.id]);
 const SEASONS: Opt[] = [['🌱 spring', 'spring'], ['☀️ summer', 'summer'], ['🍂 autumn', 'autumn'], ['❄️ winter', 'winter']];
 const COLOR_OPTS: Opt[] = Object.keys(COLORS).map((c): Opt => [`${COLOR_EMOJI[c]} ${c}`, c]);
 
@@ -152,6 +154,8 @@ const defs: unknown[] = [
   { type: 'dd_day_cycle', message0: 'day–night cycle speed %1', args0: [N('S')], ...stmt('world_blocks', 'Game hours per real minute. 0 stops the clock.') },
   { type: 'dd_weather', message0: 'set weather to %1', args0: [DD('W', WEATHER)], ...stmt('world_blocks', 'Change the weather.') },
   { type: 'dd_season', message0: 'set season to %1', args0: [DD('S', SEASONS)], ...stmt('world_blocks', 'Change the season.') },
+  { type: 'dd_backdrop', message0: 'paint backdrop %1', args0: [DD('B', SCENES)], ...stmt('world_blocks', 'Paint a different scene on the walls of the box.') },
+  { type: 'dd_backdrop_life', message0: 'backdrop animals %1', args0: [DD('ON', [['on', 'on'], ['off', 'off']])], ...stmt('world_blocks', 'Birds, fireflies and fish moving across the backdrop.') },
   { type: 'dd_fog', message0: 'set fog to %1 %%', args0: [N('P')], ...stmt('world_blocks', 'Misty or clear.') },
   { type: 'dd_wind', message0: 'set wind to %1 %%', args0: [N('P')], ...stmt('world_blocks', 'How hard the grass and trees sway.') },
   { type: 'dd_water_level', message0: 'set water level to %1 m', args0: [N('H')], ...stmt('world_blocks', 'Flood or drain the land (sculpted terrain only).') },
@@ -312,6 +316,8 @@ F['dd_change_time'] = (b) => S(`api.changeTime(${v(b, 'H')});`);
 F['dd_day_cycle'] = (b) => S(`api.dayCycle(${v(b, 'S')});`);
 F['dd_weather'] = (b) => S(`api.weather(${q(b.getFieldValue('W'))});`);
 F['dd_season'] = (b) => S(`api.season(${q(b.getFieldValue('S'))});`);
+F['dd_backdrop'] = (b) => S(`api.backdrop(${q(b.getFieldValue('B'))});`);
+F['dd_backdrop_life'] = (b) => S(`api.backdropLife(${b.getFieldValue('ON') === 'on'});`);
 F['dd_fog'] = (b) => S(`api.fog(${v(b, 'P')});`);
 F['dd_wind'] = (b) => S(`api.wind(${v(b, 'P')});`);
 F['dd_water_level'] = (b) => S(`api.waterLevel(${v(b, 'H')});`);

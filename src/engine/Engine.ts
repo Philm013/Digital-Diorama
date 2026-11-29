@@ -10,7 +10,7 @@ import { autoPaintBrush, styleForBiome, terrainLevels, waterDistance } from './l
 import { inferGen, resampleTerrain, type TerrainGen, type TerrainRecipe } from './terrainGen';
 import { cellFor } from './sizes';
 import { Water } from './Water';
-import { Frame } from './Frame';
+import { Frame, type BackdropSetup } from './Frame';
 import { SkyDome, skyAt, type SkyState } from './Sky';
 import { Groundcover } from './Groundcover';
 import { WeatherFX } from './Weather';
@@ -21,7 +21,7 @@ import { getDef } from '../assets/catalog';
 import { buildModel } from '../assets/builder';
 import type { AssetDef } from '../assets/types';
 import { clamp, nextFrame, uid, disposeObject } from './util';
-import { BACKDROPS } from './backdropPainter';
+import { BACKDROPS, mixHex, resolveBackdrop } from './backdropPainter';
 
 export type EngineEvent =
   | { type: 'change' }
@@ -432,7 +432,7 @@ export class Engine {
       groundY = s / n; backY = Math.max(bs / bn, groundY);
     } else { groundY = 0; backY = 1; }
     const subtitle = this.doc.author ? `by ${this.doc.author}` : (BACKDROPS[env.backdrop]?.name ?? '');
-    this.frame.build(env.frame, env.backdrop, { minX: b.minX, maxX: b.maxX, minZ: b.minZ, maxZ: b.maxZ, bottomY: b.bottom, topY: b.top, groundY, backGroundY: backY }, this.doc.title, subtitle);
+    this.frame.build(env.frame, this.backdropSetup(), { minX: b.minX, maxX: b.maxX, minZ: b.minZ, maxZ: b.maxZ, bottomY: b.bottom, topY: b.top, groundY, backGroundY: backY }, this.doc.title, subtitle);
     const endless = !!this.endless?.active;
     this.sky.mesh.visible = env.frame === 'island' || env.frame === 'open' || !!this.walk?.active;
     const room = (env.frame === 'shoebox' || env.frame === 'museum') && !endless;
@@ -447,12 +447,39 @@ export class Engine {
     sc.updateProjectionMatrix();
   }
 
+  /** snow lying on the land: winter, or snowy weather */
+  private snowCover() {
+    const env = this.env;
+    return env.season === 'winter' ? 0.85 : env.weather === 'snow' ? 0.5 : 0;
+  }
+
+  /** what the painted backdrop shows: the preset and the student's choices, the season, and the land in front of it */
+  backdropSetup(): BackdropSetup {
+    const env = this.env;
+    let ground: string | undefined;
+    const t = this.terrain;
+    if (t) {
+      // the ground types along the back edge of the land, averaged, so the painted ground carries it on
+      const n: Record<number, number> = {};
+      for (let j = 0; j < Math.min(3, t.nz); j++) for (let i = 0; i < t.nx; i += 2) { const k = t.paint[j * t.nx + i]; n[k] = (n[k] ?? 0) + 1; }
+      let total = 0;
+      for (const [k, c] of Object.entries(n)) {
+        const col = GROUND_TYPES[Number(k)]?.color;
+        if (!col) continue;
+        ground = ground ? mixHex(ground, col, c / (total + c)) : col;
+        total += c;
+      }
+    }
+    return { resolved: resolveBackdrop(env.backdrop, env.backdropOpts), season: env.season, snow: this.snowCover(), ground };
+  }
+
   setEnv(patch: Partial<EnvDoc>, recordUndo = true) {
     if (recordUndo) this.pushUndo();
     const prev = { ...this.env };
     Object.assign(this.doc.env, patch);
     const env = this.env;
     if (patch.frame !== undefined || patch.backdrop !== undefined) this.buildFrame();
+    else if ('backdropOpts' in patch || patch.season !== undefined || patch.weather !== undefined) this.frame.setBackdrop(this.backdropSetup());
     if (patch.weather !== undefined && patch.weather !== prev.weather) this.buildWeather();
     if ((patch.grass !== undefined && patch.grass !== prev.grass) || (patch.season !== undefined && patch.season !== prev.season)) this.rebuildGroundcover(true);
     if (patch.labels !== undefined) for (const a of this.actors.values()) this.syncActorLabel(a);
@@ -490,7 +517,12 @@ export class Engine {
     this.hemi.intensity = s.hemiIntensity * (1 + overcast * 0.3) * (under ? 1.55 : 1) + this.weather.flash * 2;
     this.fill.intensity = 0.35 * (1 - night * 0.8);
     this.renderer.toneMappingExposure = 1.05 + night * 0.25;
-    this.frame.applySky(s, overcast, this.time, under ? { top: '#0d3a5a', horizon: '#2f8fb0' } : undefined);
+    const wet = env.weather === 'rain' ? 0.7 : env.weather === 'storm' ? 1 : 0;
+    this.frame.applySky(s, overcast, {
+      under, wind: env.wind, rain: under ? 0 : wet, snow: !under && env.weather === 'snow' ? 1 : 0, flash: this.weather.flash,
+      mist: clamp(env.fog * 0.8 + (env.weather === 'fog' ? 0.55 : 0) + (under ? 0 : wet * 0.3 + (env.weather === 'snow' ? 0.25 : 0)), 0, 0.95),
+      mistColor: under ? new THREE.Color('#2a7f9e').multiplyScalar(1 - night * 0.7) : s.horizon.clone().lerp(new THREE.Color('#c8ccd0'), overcast * 0.6),
+    });
     this.sky.apply(s, overcast, this.time, s.horizon.clone().lerp(new THREE.Color('#a9bccb'), 0.4).multiplyScalar(1 - night * 0.7));
     // fog: subtle depth haze, thick for fog weather or underwater
     const size = Math.max(b.maxX - b.minX, b.maxZ - b.minZ);
@@ -522,7 +554,7 @@ export class Engine {
       u.uRain.value = env.weather === 'rain' ? 0.8 : env.weather === 'storm' ? 1 : 0;
       u.uNight.value = night;
     }
-    this.terrain?.setSnow(env.season === 'winter' || env.weather === 'snow' ? (env.season === 'winter' ? 0.85 : 0.5) : 0);
+    this.terrain?.setSnow(this.snowCover());
     WIND.uWind.value = env.wind * (env.weather === 'storm' ? 2.2 : env.weather === 'rain' ? 1.3 : 1);
     // night lights in assets
     for (const a of this.actors.values()) a.model?.setNight?.(night);
@@ -930,7 +962,8 @@ export class Engine {
     }
     // env
     const envChanged = JSON.stringify(s.env) !== JSON.stringify(this.doc.env);
-    if (envChanged) this.setEnv(s.env, false);
+    // backdropOpts is spelled out: the snapshot is JSON, which drops it when it was unset
+    if (envChanged) this.setEnv({ ...s.env, backdropOpts: s.env.backdropOpts }, false);
     // actors: reconcile
     const want = new Map(s.actors.map((a) => [a.id, a]));
     for (const a of [...this.actors.values()]) if (!want.has(a.id) && !a.isClone) this.removeActor(a.id, false);
@@ -1164,6 +1197,7 @@ export class Engine {
     else if (!this.xr?.active) this.controls.update();
     // the sky dome is centred on the eye, so it surrounds you however far you roam
     this.sky.mesh.position.copy(this.camera.position);
+    this.frame.update(dt, this.time, this.camera.position, this.controls.target);
     this.updateInset(dt);
     this.renderer.render(this.scene, this.camera);
     if (!this.xr?.active) { this.labels.render(this.scene, this.camera); this.declutterLabels(); this.adaptResolution(dt); }

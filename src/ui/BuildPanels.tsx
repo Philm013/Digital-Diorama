@@ -6,7 +6,7 @@ import type { AssetDef } from '../assets/types';
 import { getSchema } from '../assets/builder';
 import type { ParamSpec } from '../assets/modules';
 import { roleOf, ROLE_META } from '../assets/foodweb';
-import { BACKDROPS } from '../engine/backdropPainter';
+import { BackdropControls } from './BackdropPanel';
 import { LandTools, SizeSection } from './LandPanel';
 import type { FrameStyle, Season, Weather } from '../engine/types';
 import { BIOME_BY_ID } from '../biomes/templates';
@@ -413,13 +413,9 @@ function DioramaPanel({ onCollapse, compact }: { onCollapse?: () => void; compac
         {t && <SizeSection />}
         {engine.base && <BaseTileSection />}
         <Section title="Sky & weather"><EnvironmentControls /></Section>
+        <Section title="Backdrop" tour="backdrop-section"><BackdropControls /></Section>
         <Section title="Display">
           <div><div className="mb-1 text-[13px] font-semibold text-ink/80">Frame</div><Segmented size="sm" value={env.frame === 'open' ? 'island' : env.frame} onChange={(f) => engine.setEnv({ frame: f })} options={FRAMES} /></div>
-          <label className="block text-[13px]"><span className="font-semibold text-ink/80">Painted backdrop</span>
-            <select className="dd-input mt-1" value={env.backdrop} onChange={(e) => engine.setEnv({ backdrop: e.target.value })}>
-              {Object.values(BACKDROPS).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-            </select>
-          </label>
           <Toggle label="Labels on toothpicks" checked={env.labels} onChange={(v) => engine.setEnv({ labels: v })} />
           <Toggle label="True sizes (no magnifying)" checked={env.trueScale} onChange={(v) => engine.setEnv({ trueScale: v })} />
         </Section>

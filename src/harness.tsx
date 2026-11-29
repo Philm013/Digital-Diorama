@@ -31,6 +31,9 @@ if (frame) doc.env.frame = frame as any;
 const time = params.get('time');
 if (time) doc.env.time = Number(time);
 if (params.get('labels')) doc.env.labels = true;
+for (const k of ['season', 'weather', 'backdrop'] as const) { const x = params.get(k); if (x) (doc.env as any)[k] = x; }
+const opts = params.get('backdropOpts');
+if (opts) doc.env.backdropOpts = JSON.parse(opts);
 engine.load(doc).then(() => {
   const focus = params.get('focus');
   if (focus) {
