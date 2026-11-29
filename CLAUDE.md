@@ -111,6 +111,9 @@ legless snakes read 0; the saved JSON has every measure, including lift.
 
 ## Adding things
 
+`docs/NEXT-STEPS.md` holds the recommended next steps, the full asset-integration guide (catalog fields, the model
+contract, compatibility rules) and a pre-merge checklist.
+
 - **A species on an existing module:** a row in the matching `src/assets/data-*.ts` table, or an `add({...})` in
   `catalog.ts`: module path, params, biomes, taxonomy, diet, food tags (`tags` it is, `eats` it eats) and a fact.
   Then run the food-web check. Photos and range maps: `node tools/fetch-species-media.mjs --only <id>`.
