@@ -23,6 +23,8 @@ export interface Profile {
   completedBiomes: string[];
   /** a teacher switched the ranger path off: everything is available */
   unlockAll?: boolean;
+  /** habitats where the player has won a Food Fight match */
+  foodFightWinsByBiome?: string[];
   created: number;
 }
 
@@ -138,6 +140,10 @@ export const BADGES: BadgeDef[] = [
   { id: 'tiny-explorer', emoji: '🐜', name: 'Ant’s-Eye View', how: 'Walk in at an ant’s eye level', color: '#a0522d' },
   { id: 'three-stars', emoji: '⭐', name: 'Superstar Habitat', how: 'Earn 3 stars on a diorama', color: '#e0a800' },
   { id: 'world-traveller', emoji: '🧭', name: 'World Traveller', how: 'Build dioramas in 5 different biomes', color: '#0b8a8a' },
+  { id: 'food-fighter', emoji: '🥊', name: 'Food Fighter', how: 'Complete your first Food Fight match', color: '#d97706' },
+  { id: 'apex-strategist', emoji: '👑', name: 'Apex Strategist', how: 'Win Food Fight with a top predator totem', color: '#c23b3b' },
+  { id: 'comeback-kid', emoji: '🌱', name: 'Back from Extinction', how: 'Rebuild after your totem goes extinct and win', color: '#2e9e5b' },
+  { id: 'biome-brawler', emoji: '🌍', name: 'Biome Champion', how: 'Win Food Fight matches in 5 different habitats', color: '#2563eb' },
 ];
 export const BADGE_BY_ID = Object.fromEntries(BADGES.map((b) => [b.id, b]));
 export function awardBadge(id: string) {
@@ -181,4 +187,27 @@ export function recordStars(projectId: string, biome: string, stars: number, sil
     addXp(100, 'Expedition complete');
   }
   if (stars >= 3) awardBadge('three-stars');
+}
+
+/** Awards XP and Food Fight badges at the end of a completed match. */
+export function recordFoodFightMatch(opts: {
+  biomeId: string;
+  won: boolean;
+  isApexTotem: boolean;
+  cameBackFromExtinction: boolean;
+}) {
+  addXp(opts.won ? 60 : 35, opts.won ? 'Won Food Fight!' : 'Completed Food Fight');
+  awardBadge('food-fighter');
+  if (!opts.won) return;
+  if (opts.isApexTotem) awardBadge('apex-strategist');
+  if (opts.cameBackFromExtinction) awardBadge('comeback-kid');
+  if (opts.biomeId && opts.biomeId !== 'blank') {
+    const prev = profile.foodFightWinsByBiome ?? [];
+    if (!prev.includes(opts.biomeId)) {
+      const next = [...prev, opts.biomeId];
+      profile = { ...profile, foodFightWinsByBiome: next };
+      save();
+      if (next.length >= 5) awardBadge('biome-brawler');
+    }
+  }
 }

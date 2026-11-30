@@ -12,11 +12,17 @@ import { InTray, Tray, TrayHeader } from './Tray';
  */
 const Host = createContext<HTMLElement | null>(null);
 export const PanelHost = Host.Provider;
+export const usePanelHost = () => useContext(Host);
 
 /** the open dialogs and panels, so a tab bar can close them all */
 const live = new Set<() => void>();
 /** Close every open dialog and panel: a tab or another mode was chosen. */
 export function closePanels() { for (const close of [...live]) close(); }
+/** Register a custom panel/sheet so switching tabs or modes closes it alongside Modal panels. */
+export function registerOpenPanel(close: () => void): () => void {
+  live.add(close);
+  return () => { live.delete(close); };
+}
 
 /**
  * A dialog that never leaves anyone stuck.

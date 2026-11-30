@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { clsx } from 'clsx';
 import { starGoals, type Health } from '../../game/ecology';
 import { Modal } from '../Modal';
+import { useBackLayer } from '../backStack';
 import { FEATURES, needFor, nextStage, type Stage } from '../../game/unlocks';
 import { BIOME_BY_ID } from '../../biomes/templates';
 import { useProfile } from './useGame';
-import { ChevronDown, ChevronUp, Heart, Trophy, Lightbulb, CheckCircle2, Circle, GraduationCap } from 'lucide-react';
+import { ChevronDown, ChevronUp, Heart, Trophy, Lightbulb, CheckCircle2, Circle, GraduationCap, X } from 'lucide-react';
 import { levelOf, type Profile } from '../../game/progress';
 import type { GameState } from './useGame';
 import type { Quest } from '../../game/ecology';
@@ -185,7 +186,7 @@ function QuestRow({ q, compact, onLearn }: { q: Quest; compact?: boolean; onLear
   );
 }
 
-/** compact floating quest tracker shown over the viewport */
+/** compact floating quest tracker shown over the desktop viewport */
 export function QuestTracker({ game, onOpen, mobile, learnable }: { game: GameState; onOpen: () => void; mobile?: boolean; learnable?: (questId: string) => QuestLearn }) {
   const [open, setOpen] = useState(() => { try { return localStorage.getItem('dd-quests-open') !== '0'; } catch { return true; } });
   useEffect(() => { try { localStorage.setItem('dd-quests-open', open ? '1' : '0'); } catch { /* ignore */ } }, [open]);
@@ -208,6 +209,301 @@ export function QuestTracker({ game, onOpen, mobile, learnable }: { game: GameSt
           <button onClick={onOpen} className="w-full rounded-2xl py-1.5 text-center font-display text-[12px] font-bold uppercase tracking-wider text-white/60 hover:bg-white/5 hover:text-white">All quests →</button>
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * Slim full-width Top-HUD Quest Bar for mobile Build & Explore modes (matching Food Fight's HUD):
+ * Sits edge-to-edge directly under AppBar — eliminating the partial-width floating dropdown over the 3D scene
+ * while keeping stars, quest count, and the live next quest visible while actively building.
+ */
+export function MobileQuestBar({
+  game,
+  open,
+  onToggle,
+  learnable,
+}: {
+  game: GameState;
+  open: boolean;
+  onToggle: () => void;
+  learnable?: (questId: string) => QuestLearn;
+}) {
+  if (!game.quests.length) return null;
+  const nextQuest = game.quests.find((q) => !q.done);
+  const nextLearn = nextQuest ? learnable?.(nextQuest.id) : undefined;
+
+  return (
+    <div
+      data-tour="quest-tracker"
+      className="dd-ff-hud relative z-30 flex h-9 shrink-0 items-center gap-1.5 border-t border-white/10 px-2.5 text-white"
+    >
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-label={`Quests: ${game.done} of ${game.quests.length} complete. ${nextQuest ? `Next: ${nextQuest.title}` : 'All quests complete'}`}
+        onClick={onToggle}
+        className="dd-ff-focus flex min-w-0 flex-1 items-center gap-2 rounded-lg py-0.5 text-left"
+      >
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-white/10 px-1.5 py-0.5 font-display text-[11px] font-bold text-amber-200 tabular-nums">
+          <Trophy size={13} className="text-amber-300" aria-hidden="true" />
+          <Stars n={game.stars} size={10} />
+          <span>{game.done}/{game.quests.length}</span>
+        </span>
+
+        {nextQuest ? (
+          <span className="flex min-w-0 flex-1 items-center gap-1.5 text-xs">
+            <span className="shrink-0 text-sm leading-none" aria-hidden="true">{nextQuest.emoji}</span>
+            <span className="truncate font-display text-[11.5px] font-bold text-white">{nextQuest.title}</span>
+            {nextQuest.need > 1 && (
+              <span className="shrink-0 rounded bg-white/12 px-1 py-0.2 font-display text-[10px] font-bold text-sky-200 tabular-nums">
+                {nextQuest.cur}/{nextQuest.need}
+              </span>
+            )}
+            <span className="hidden shrink-0 rounded-full bg-amber-300/20 px-1.5 text-[10px] font-bold text-amber-200 min-[390px]:inline">
+              +{nextQuest.xp}
+            </span>
+          </span>
+        ) : (
+          <span className="truncate font-display text-xs font-bold text-emerald-300">
+            🎉 Every quest complete — superstar habitat!
+          </span>
+        )}
+      </button>
+
+      {!open && nextQuest && nextLearn && (
+        <button
+          type="button"
+          onClick={() => nextLearn(nextQuest.id)}
+          data-tour={`quest-learn-${nextQuest.id}`}
+          className="dd-ff-focus flex h-6.5 shrink-0 items-center gap-1 rounded-lg bg-amber-300 px-2 font-display text-[10.5px] font-bold text-ink shadow"
+        >
+          <GraduationCap size={12} aria-hidden="true" />
+          <span>How</span>
+        </button>
+      )}
+
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-label={open ? 'Collapse quests drawer' : 'Show all quests'}
+        onClick={onToggle}
+        className={clsx(
+          'dd-ff-focus flex h-6.5 shrink-0 items-center gap-0.5 rounded-lg px-2 font-display text-[10.5px] font-bold transition',
+          open ? 'bg-amber-300 text-ink shadow' : 'bg-white/12 text-white hover:bg-white/20',
+        )}
+      >
+        <span>{open ? 'Hide' : 'All'}</span>
+        <ChevronDown size={13} aria-hidden="true" className={clsx('transition-transform', open && 'rotate-180')} />
+      </button>
+    </div>
+  );
+}
+
+/**
+ * Full-width translucent Dark-Glass Tactical Quest HUD Drawer for mobile Build & Explore:
+ * Drops edge-to-edge under MobileQuestBar using Food Fight's `.dd-ff-hud` & 2-column `.dd-ff-hud-card` tiles.
+ */
+export function MobileQuestDrawer({
+  open,
+  onClose,
+  game,
+  learnable,
+}: {
+  open: boolean;
+  onClose: () => void;
+  game: GameState;
+  learnable?: (questId: string) => QuestLearn;
+}) {
+  const [filter, setFilter] = useState<'all' | 'todo' | 'done'>('all');
+  useBackLayer(open, onClose);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    const onCoach = (e: MouseEvent) => {
+      if ((e.target as Element | null)?.closest?.('[data-coach]')) onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('click', onCoach, true);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('click', onCoach, true);
+    };
+  }, [open, onClose]);
+
+  const counts = useMemo(() => {
+    const done = game.quests.filter((q) => q.done).length;
+    return { all: game.quests.length, todo: game.quests.length - done, done };
+  }, [game.quests]);
+
+  const filtered = useMemo(() => {
+    if (filter === 'todo') return game.quests.filter((q) => !q.done);
+    if (filter === 'done') return game.quests.filter((q) => q.done);
+    // Show active quests first, completed quests after so next actions are always at the top!
+    return [...game.quests].sort((a, b) => Number(a.done) - Number(b.done));
+  }, [game.quests, filter]);
+
+  if (!open) return null;
+
+  const nextStar = game.stars >= 3 ? null : game.stars === 2 ? game.quests.length : game.stars === 1 ? 10 : 5;
+
+  return (
+    <div className="pointer-events-auto absolute inset-0 z-[44] flex flex-col">
+      {/* Subtle tap-outside scrim over the 3D scene below */}
+      <div
+        aria-hidden="true"
+        onClick={onClose}
+        className="absolute inset-0 bg-black/35 backdrop-blur-[1px]"
+      />
+
+      <section
+        role="region"
+        aria-label="Diorama quests HUD"
+        data-tour="quest-log"
+        className="dd-ff-hud relative z-10 flex max-h-[min(66dvh,calc(100%-10px))] w-full flex-col overflow-hidden rounded-b-[24px] text-white shadow-2xl"
+      >
+        {/* Top Summary + Filter Rail */}
+        <div className="space-y-1.5 border-b border-white/10 px-3 py-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <Stars n={game.stars} size={15} />
+              <span className="font-display text-xs font-bold text-white">
+                {game.done}/{game.quests.length} done
+                <span className="ml-1.5 font-semibold text-amber-200">
+                  {nextStar ? `· ${nextStar - game.done} more for next ⭐` : '· All ⭐ earned!'}
+                </span>
+              </span>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1">
+              <div className="flex items-center rounded-lg bg-black/30 p-0.5" role="group" aria-label="Filter quests">
+                {([
+                  ['all', `All ${counts.all}`],
+                  ['todo', `To Do ${counts.todo}`],
+                  ['done', `Done ${counts.done}`],
+                ] as const).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={filter === id}
+                    onClick={() => setFilter(id)}
+                    className={clsx(
+                      'dd-ff-focus h-6 rounded-md px-2 font-display text-[10.5px] font-bold tabular-nums transition',
+                      filter === id ? 'bg-amber-300 text-ink shadow-sm' : 'text-white/85 hover:bg-white/10',
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                aria-label="Close quests"
+                onClick={onClose}
+                className="dd-ff-focus grid h-7 w-7 place-items-center rounded-lg bg-white/12 text-white hover:bg-white/20"
+              >
+                <X size={15} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          <ExpeditionStrip game={game} />
+        </div>
+
+        {/* High-Density 2-Column Mobile Tactical Quest Grid */}
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-1.5 overflow-y-auto overscroll-contain p-2.5 min-[390px]:grid-cols-2">
+          {filtered.length === 0 ? (
+            <p className="col-span-full py-5 text-center font-display text-xs font-bold text-white/80">
+              {filter === 'todo' ? '🎉 Every quest in this diorama is complete!' : 'No completed quests yet — add plants and animals to begin!'}
+            </p>
+          ) : (
+            filtered.map((q) => {
+              const onLearn = !q.done ? learnable?.(q.id) : undefined;
+              return (
+                <div
+                  key={q.id}
+                  style={{ ['--role' as string]: q.done ? '#22c55e' : '#eab308' }}
+                  className={clsx(
+                    'dd-ff-hud-card flex min-w-0 flex-col justify-between gap-1.5 rounded-xl p-2 text-left',
+                    q.done && 'opacity-70',
+                  )}
+                >
+                  <div className="flex items-start gap-2">
+                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#fffdf8] text-base shadow-inner" aria-hidden="true">
+                      {q.emoji}
+                    </span>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-1">
+                        <span
+                          className={clsx(
+                            'font-display text-xs font-bold leading-tight text-white',
+                            q.done && 'line-through decoration-white/45',
+                          )}
+                        >
+                          {q.title}
+                        </span>
+                        <span className="flex shrink-0 items-center gap-1">
+                          <span className="rounded bg-amber-300/20 px-1.5 py-0.5 font-display text-[9.5px] font-bold text-amber-200 tabular-nums">
+                            +{q.xp}
+                          </span>
+                          {q.done ? (
+                            <CheckCircle2 size={15} className="shrink-0 text-[#4ade80]" aria-label="Completed" />
+                          ) : (
+                            <Circle size={15} className="shrink-0 text-white/30" aria-hidden="true" />
+                          )}
+                        </span>
+                      </div>
+
+                      {!q.done && (
+                        <p className="mt-0.5 text-[10.5px] font-semibold leading-snug text-white/85">
+                          {q.hint}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {(!q.done && (q.need > 1 || onLearn)) && (
+                    <div className="flex items-center justify-between gap-2 pt-0.5">
+                      {q.need > 1 ? (
+                        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/15">
+                            <div
+                              className="h-full rounded-full bg-gradient-to-r from-[#ffe066] to-[#38bdf8] transition-all duration-500"
+                              style={{ width: `${Math.min(100, (q.cur / q.need) * 100)}%` }}
+                            />
+                          </div>
+                          <span className="font-display text-[10px] font-bold tabular-nums text-amber-200">
+                            {q.cur}/{q.need}
+                          </span>
+                        </div>
+                      ) : (
+                        <span />
+                      )}
+
+                      {onLearn && (
+                        <button
+                          type="button"
+                          onClick={() => onLearn(q.id)}
+                          data-tour={`quest-learn-${q.id}`}
+                          className="dd-ff-focus flex h-6.5 shrink-0 items-center gap-1 rounded-lg bg-amber-300 px-2 font-display text-[10px] font-bold text-ink shadow"
+                        >
+                          <GraduationCap size={12} aria-hidden="true" />
+                          <span>Show me</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+      </section>
     </div>
   );
 }

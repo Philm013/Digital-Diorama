@@ -728,6 +728,7 @@ export class Engine {
     // flags and toothpicks stay home while roaming the endless world
     const show = this.env.labels && !this.endless?.active && a.doc.label?.show !== false && a.def.category !== 'sky' && a.def.category !== 'habitats';
     const saved = a.doc.label;
+    a.setLabelSelected(this.selectedId === a.id);
     a.doc.label = { ...(saved ?? {}), show };
     a.syncLabel();
     a.doc.label = saved;
@@ -735,9 +736,13 @@ export class Engine {
 
   select(id: string | null) {
     if (this.selectedId === id) return;
-    this.getActor(this.selectedId)?.setSelected(false);
+    const prev = this.getActor(this.selectedId);
+    prev?.setSelected(false);
+    prev?.setLabelSelected(false);
     this.selectedId = id;
-    this.getActor(id)?.setSelected(this.mode === 'build' || this.mode === 'code');
+    const next = this.getActor(id);
+    next?.setSelected(this.mode === 'build' || this.mode === 'code');
+    next?.setLabelSelected(true);
     this.emit({ type: 'select', id });
     this.changed(false);
   }
@@ -762,22 +767,109 @@ export class Engine {
 
   /* ================= picking ================= */
   private raycaster = new THREE.Raycaster();
+  private pickProj = new THREE.Vector3();
   private ndc(clientX: number, clientY: number) {
     const r = this.renderer.domElement.getBoundingClientRect();
     return new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
   }
+
   /**
-   * The actor under a screen point. `slop` (px) adds "fat-finger" tolerance: when the
-   * centre ray misses, rays on two small rings around the point are tried, nearest first,
-   * so thin legs, tails and tiny insects are still easy to tap.
+   * Hit-tests visible toothpick `.dd-flag` labels and `.dd-bubble` speech bubbles so tapping or clicking
+   * a label anywhere in the app selects/triggers its asset cleanly.
+   */
+  pickLabel(clientX: number, clientY: number, pad = 4): { actor: Actor; point: THREE.Vector3 } | null {
+    if (this.topView || this.labels.domElement.style.visibility === 'hidden') return null;
+    let best: Actor | null = null;
+    let bestScore = Infinity;
+
+    const testEl = (a: Actor, el: HTMLElement | undefined, skipOff: boolean) => {
+      if (!el || el.style.display === 'none') return;
+      if (skipOff && el.classList.contains('dd-flag-off')) return;
+      const r = el.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) return;
+      if (clientX < r.left - pad || clientX > r.right + pad || clientY < r.top - pad || clientY > r.bottom + pad) return;
+
+      const edgeDx = Math.max(0, r.left - clientX, clientX - r.right);
+      const edgeDy = Math.max(0, r.top - clientY, clientY - r.bottom);
+      const edgeDist = Math.hypot(edgeDx, edgeDy);
+      const camDist = a.root.position.distanceTo(this.camera.position);
+      const selBias = this.selectedId === a.id ? -0.5 : 0;
+      const score = edgeDist * 100 + camDist + selBias;
+      if (score < bestScore) {
+        bestScore = score;
+        best = a;
+      }
+    };
+
+    for (const a of this.actors.values()) {
+      if (!a.root.visible || !a.model) continue;
+      testEl(a, a.label?.element, true);
+      testEl(a, a.bubble?.element, false);
+    }
+
+    return best ? { actor: best, point: (best as Actor).root.position.clone() } : null;
+  }
+
+  /**
+   * Screen-space projected bounding-circle hit-test for small/thin creatures (frogs, insects, fungi,
+   * wildflowers, spindly saplings) so small screens get magnetic ~48-56px touch targets.
+   */
+  private pickByScreenCircle(clientX: number, clientY: number, slop: number, maxCamDist = Infinity): { actor: Actor; point: THREE.Vector3; distPx: number } | null {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const fovRad = (this.camera.fov * Math.PI) / 180;
+    const pxPerUnitAt1m = rect.height / (2 * Math.tan(fovRad / 2));
+
+    let best: { actor: Actor; point: THREE.Vector3; distPx: number; score: number } | null = null;
+
+    for (const a of this.actors.values()) {
+      if (!a.root.visible || !a.model) continue;
+      const center3D = this.pickProj.copy(a.root.position);
+      center3D.y += a.height * 0.45;
+      const camDist = center3D.distanceTo(this.camera.position);
+      if (camDist <= 0.05 || camDist > maxCamDist) continue;
+
+      center3D.project(this.camera);
+      if (center3D.z < -1 || center3D.z > 1) continue;
+
+      const sx = rect.left + (center3D.x * 0.5 + 0.5) * rect.width;
+      const sy = rect.top + (-center3D.y * 0.5 + 0.5) * rect.height;
+      const distPx = Math.hypot(clientX - sx, clientY - sy);
+
+      const worldR = Math.max(a.radius, a.height * 0.45);
+      const projR = (worldR * pxPerUnitAt1m) / camDist;
+      // Grant small creatures a magnetic minimum touch radius (`slop`), without inflating giant background trees/rocks.
+      const hitR = projR > slop * 1.4
+        ? Math.min(projR * 0.85, slop + 14)
+        : clamp(Math.max(projR * 1.15, slop), 16, slop + 16);
+
+      if (distPx > hitR) continue;
+      const score = distPx / hitR + camDist * 0.006;
+      if (!best || score < best.score) {
+        best = { actor: a, point: a.root.position.clone(), distPx, score };
+      }
+    }
+
+    return best ? { actor: best.actor, point: best.point, distPx: best.distPx } : null;
+  }
+
+  /**
+   * The actor under a screen point. Checks visible `.dd-flag` / `.dd-bubble` labels first, then
+   * exact 3D mesh + toothpick raycast, multi-ring fat-finger rays, and screen-space projected
+   * bounding circles so tiny assets and labels are effortless to tap on small screens.
    */
   pickActor(clientX: number, clientY: number, slop = 0): { actor: Actor; point: THREE.Vector3 } | null {
-    const roots = [...this.actors.values()].filter((a) => a.root.visible && a.model).map((a) => a.root);
+    // 1. Direct label / speech-bubble hit-test (works in Explore, Build, Code, Play & Food Fight).
+    const labelHit = this.pickLabel(clientX, clientY, slop > 0 ? Math.min(8, slop * 0.3) : 2);
+    if (labelHit) return labelHit;
+
+    const visibleActors = [...this.actors.values()].filter((a) => a.root.visible && a.model);
+    const roots = visibleActors.map((a) => a.root);
     const cast = (x: number, y: number) => {
       this.raycaster.setFromCamera(this.ndc(x, y), this.camera);
       const hits = this.raycaster.intersectObjects(roots, true);
       for (const h of hits) {
-        if ((h.object as THREE.Mesh).name === 'selection-ring' || h.object.name === 'toothpick') continue;
+        if (h.object.name === 'selection-ring' || h.object.name === 'halo') continue;
         let o: THREE.Object3D | null = h.object;
         while (o && !o.userData.actorId) o = o.parent;
         const id = o?.userData.actorId;
@@ -785,16 +877,33 @@ export class Engine {
       }
       return null;
     };
+
     const hit = cast(clientX, clientY);
-    if (hit || slop <= 0) return hit;
-    for (const r of [slop * 0.5, slop]) {
+    if (hit) {
+      // On touch/small screens, if a large background tree/rock caught the ray behind a tiny foreground creature
+      // right under the user's thumb, rescue the tiny foreground creature!
+      if (slop >= 14 && hit.actor.radius > 1.1) {
+        const hitDist = hit.point.distanceTo(this.camera.position);
+        const tinyNear = this.pickByScreenCircle(clientX, clientY, 20, hitDist - 0.15);
+        if (tinyNear && tinyNear.actor.radius <= 1.1 && tinyNear.distPx <= 18) {
+          return { actor: tinyNear.actor, point: tinyNear.point };
+        }
+      }
+      return hit;
+    }
+
+    if (slop <= 0) return null;
+
+    for (const r of [slop * 0.4, slop * 0.75, slop]) {
       for (let k = 0; k < 8; k++) {
         const a = (k / 8) * Math.PI * 2;
         const h = cast(clientX + Math.cos(a) * r, clientY + Math.sin(a) * r);
         if (h) return h;
       }
     }
-    return null;
+
+    const circleHit = this.pickByScreenCircle(clientX, clientY, slop);
+    return circleHit ? { actor: circleHit.actor, point: circleHit.point } : null;
   }
   /** point on the ground (terrain or habitat tile) under the cursor */
   pickGround(clientX: number, clientY: number, includeActors = false): { point: THREE.Vector3; actor?: Actor } | null {

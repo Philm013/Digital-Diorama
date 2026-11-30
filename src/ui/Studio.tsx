@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ArrowLeft, Play, Square, Undo2, Redo2, Compass, Hammer, Blocks, MoreHorizontal, Save, Download, Camera, Maximize, Volume2, VolumeX, Settings2, FileImage, BookOpen, Plus, Trophy, Sparkles, GraduationCap, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, Play, Square, Undo2, Redo2, Compass, Hammer, Blocks, MoreHorizontal, Save, Download, Camera, Maximize, Volume2, VolumeX, Settings2, FileImage, BookOpen, Plus, Trophy, Sparkles, Swords, GraduationCap, type LucideIcon } from 'lucide-react';
 import { clsx } from 'clsx';
 import { Engine } from '../engine/Engine';
 import type { DioramaDoc, Mode } from '../engine/types';
@@ -20,7 +20,7 @@ import { BIOME_BY_ID } from '../biomes/templates';
 import { BottomSheet } from './BottomSheet';
 import { ContextBar } from './ContextBar';
 import { Celebrations } from './game/Celebrate';
-import { HealthChip, XpChip, QuestTracker, QuestLog, Stars, type QuestLearn } from './game/Hud';
+import { HealthChip, XpChip, QuestTracker, QuestLog, MobileQuestBar, MobileQuestDrawer, Stars, type QuestLearn } from './game/Hud';
 import { Journal, journalSummary } from './game/Journal';
 import { useGame, useProfile } from './game/useGame';
 import { awardBadge } from '../game/progress';
@@ -30,6 +30,7 @@ import { LockedNotice } from './game/Locked';
 import { haptic, uiSound, setUiSound } from './feedback';
 import { Coach } from './learn/Coach';
 import { LearnHub } from './learn/LearnHub';
+import { FoodFightHost, isFoodFightArenaDoc } from './foodfight/FoodFightHost';
 import { startLesson, useLearn } from '../learn/store';
 import { LESSONS, LESSON_BY_ID, QUEST_LESSON, lessonOpen, nextLesson } from '../learn/lessons';
 import { learnSignal } from '../learn/signals';
@@ -51,11 +52,21 @@ const MODES = [['explore', 'Explore', Compass], ['build', 'Build', Hammer], ['co
 const MODE_TABS: ShellTab<Mode>[] = MODES.map(([id, label, icon], k) => ({ id, label, icon, title: `${label} (${k + 1})` }));
 const PHONE_TABS: ShellTab<Mode | 'journal'>[] = [...MODE_TABS, { id: 'journal', label: 'Journal', icon: BookOpen, title: 'Field journal (J)' }];
 
-export function Studio({ doc, settings, setSettings, onExit }: { doc: DioramaDoc; settings: Settings; setSettings: (s: Settings) => void; onExit: () => void }) {
+export function Studio({ doc, settings, setSettings, initialFoodFight, onExit }: {
+  doc: DioramaDoc;
+  settings: Settings;
+  setSettings: (s: Settings) => void;
+  initialFoodFight?: { allowBiomeSwitch: boolean; joinCode?: string } | null;
+  onExit: () => void;
+}) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [api, setApi] = useState<StudioApi | null>(null);
   const [mode, setModeState] = useState<Mode>('explore');
   const [playing, setPlaying] = useState(false);
+  const [foodFight, setFoodFight] = useState<{ allowBiomeSwitch: boolean; joinCode?: string } | null>(initialFoodFight ?? null);
+  const foodFightRef = useRef(foodFight);
+  foodFightRef.current = foodFight;
+  const arenaOnly = isFoodFightArenaDoc(doc.id);
   const [loading, setLoading] = useState<{ done: number; total: number; label: string } | null>({ done: 0, total: 1, label: 'Opening the box…' });
   const [toasts, setToasts] = useState<Toast[]>([]);
   /** the open panel (Learn & help is Ranger training's lessons and the reference) */
@@ -90,7 +101,7 @@ export function Studio({ doc, settings, setSettings, onExit }: { doc: DioramaDoc
     const runtime = new ScriptRuntime(engine);
     const ambience = new Ambience();
     engine.walk = new WalkMode(engine);
-    engine.autosave = (d) => { void saveProject(d); };
+    engine.autosave = (d) => { if (!isFoodFightArenaDoc(d.id) && !foodFightRef.current) void saveProject(d); };
     const studio: StudioApi = { engine, runtime, ambience, settings, setSettings };
     (window as unknown as { __engine: Engine }).__engine = engine;
     (window as unknown as { __runtime: ScriptRuntime }).__runtime = runtime;
@@ -117,14 +128,14 @@ export function Studio({ doc, settings, setSettings, onExit }: { doc: DioramaDoc
     });
     setApi(studio);
     void engine.load(doc).then(() => {
-      void saveProject(engine.serialize());
+      if (!arenaOnly && !foodFightRef.current) void saveProject(engine.serialize());
     });
     return () => {
       off();
       runtime.stop();
       ambience.stop();
       engine.walk?.exit();
-      const final = engine.doc ? engine.serialize() : null;
+      const final = engine.doc && !isFoodFightArenaDoc(engine.doc.id) && !foodFightRef.current ? engine.serialize() : null;
       if (final) void saveProject(final);
       engine.dispose();
     };
@@ -134,7 +145,7 @@ export function Studio({ doc, settings, setSettings, onExit }: { doc: DioramaDoc
   const engine = api?.engine;
   const runtime = api?.runtime;
   const version = useSyncExternalStore(engine?.subscribe ?? noopSub, engine?.getVersion ?? zero);
-  const game = useGame(engine, version, !!engine && !loading);
+  const game = useGame(engine, version, !!engine && !loading && !foodFight && !arenaOnly);
   const profile = useProfile();
 
   const setMode = useCallback((m: Mode) => {
@@ -174,7 +185,7 @@ export function Studio({ doc, settings, setSettings, onExit }: { doc: DioramaDoc
   const exit = useCallback(async () => {
     if (exiting.current) return;
     exiting.current = true;
-    if (engine?.doc) {
+    if (engine?.doc && !isFoodFightArenaDoc(engine.doc.id) && !foodFightRef.current) {
       runtime?.stop();
       try {
         const d = engine.serialize();
@@ -213,6 +224,7 @@ export function Studio({ doc, settings, setSettings, onExit }: { doc: DioramaDoc
   useEffect(() => {
     if (!engine || !runtime) return;
     const down = (e: KeyboardEvent) => {
+      if (foodFightRef.current) return;
       if (runtime.running) runtime.key(e.key === ' ' ? ' ' : e.key, true);
       if (isTypingTarget(e.target)) return;
       const mod = e.ctrlKey || e.metaKey;
@@ -273,14 +285,23 @@ export function Studio({ doc, settings, setSettings, onExit }: { doc: DioramaDoc
   const modeTabs = useMemo(() => MODE_TABS.map((t) => (t.id === 'code' ? { ...t, locked: codeLocked } : t)), [codeLocked]);
   const phoneTabs = useMemo(() => PHONE_TABS.map((t) => (t.id === 'code' ? { ...t, locked: codeLocked } : t)), [codeLocked]);
   const [sheetIdx, setSheetIdx] = useState(1);
-  const phonePanel = !wide && (mode === 'build' || mode === 'code');
+  const phonePanel = !wide && !foodFight && (mode === 'build' || mode === 'code');
   const selected = engine?.getActor(engine.selectedId);
-  const showContext = !!ctx && mode === 'build' && !playing && !!selected && !selected.isClone && !engine?.walk?.active;
-  // roaming the endless world: nothing but the view and its own controls
-  const immersive = !!engine?.walk?.active && !!engine.walk.endless;
+  const showContext = !!ctx && !foodFight && mode === 'build' && !playing && !!selected && !selected.isClone && !engine?.walk?.active;
+  // roaming the endless world (or inside Food Fight): nothing but the view and its own controls
+  const immersive = (!!engine?.walk?.active && !!engine.walk.endless) || !!foodFight;
+  const startFoodFightInStudio = useCallback(() => {
+    if (!engine) return;
+    runtime?.stop();
+    if (engine.walk?.active) engine.walk.exit();
+    closePanels();
+    setPanel(null);
+    uiSound('open');
+    haptic(8);
+    setFoodFight({ allowBiomeSwitch: false });
+  }, [engine, runtime]);
   const goCode = useCallback(() => { if (engine && selected) { engine.select(selected.id); setMode('code'); } }, [engine, selected, setMode]);
   const learn = useLearn();
-  const lessonOn = !!learn.active && !loading;
   /** a quest's "Show me how": the lesson that teaches it, when it is open on the ranger path */
   const learnable = useCallback((questId: string): QuestLearn => {
     const l = LESSON_BY_ID[QUEST_LESSON[questId] ?? ''];
@@ -289,6 +310,7 @@ export function Studio({ doc, settings, setSettings, onExit }: { doc: DioramaDoc
   }, [profile, learn.active, closePanel]);
   const lessonsDone = LESSONS.filter((l) => learn.done.includes(l.id)).length;
   const menuItems: MenuEntry[] = !engine ? [] : [
+    { icon: Swords, label: 'Food Fight', run: startFoodFightInStudio },
     { icon: GraduationCap, label: 'Learn & help', hint: 'H', run: () => openPanel('learn') },
     { icon: BookOpen, label: 'Field journal', hint: 'J', run: () => openPanel('journal') },
     { icon: Trophy, label: 'Quests', hint: 'Q', run: () => openPanel('quests') },
@@ -347,30 +369,61 @@ export function Studio({ doc, settings, setSettings, onExit }: { doc: DioramaDoc
         </div>
       </AppBar>
 
+      {/* Mobile integrated Top-HUD Quest Bar (matches Food Fight HUD; active in both Build & Explore) */}
+      {!wide && !immersive && !loading && !foodFight && mode !== 'code' && !engine?.walk?.active && (
+        <MobileQuestBar
+          game={game}
+          open={panel === 'quests'}
+          onToggle={() => {
+            uiSound('tick');
+            haptic(5);
+            if (panel !== 'quests') closePanels();
+            togglePanel('quests');
+          }}
+          learnable={learnable}
+        />
+      )}
+
       {/* ---------------- body ---------------- */}
       <div className={clsx('relative flex min-h-0 flex-1', phonePanel && !landscape && 'flex-col')}>
-        {ctx && (
-          <StudioContext.Provider value={ctx}>
-            {wide && mode === 'build' && libOpen && <aside className="dd-side z-20 w-[340px] shrink-0 overflow-hidden border-r border-black/10"><LibraryPanel onCollapse={() => setLibOpen(false)} /></aside>}
-            {wide && mode === 'code' && <aside className="dd-side z-20 w-[56%] min-w-[460px] max-w-[980px] shrink-0 overflow-hidden border-r border-black/10"><CodePanel /></aside>}
-          </StudioContext.Provider>
-        )}
+          {ctx && !foodFight && (
+            <StudioContext.Provider value={ctx}>
+              {wide && mode === 'build' && libOpen && <aside className="dd-side z-20 w-[340px] shrink-0 overflow-hidden border-r border-black/10"><LibraryPanel onCollapse={() => setLibOpen(false)} /></aside>}
+              {wide && mode === 'code' && <aside className="dd-side z-20 w-[56%] min-w-[460px] max-w-[980px] shrink-0 overflow-hidden border-r border-black/10"><CodePanel /></aside>}
+            </StudioContext.Provider>
+          )}
         <div className={clsx('relative min-w-0 flex-1', phonePanel && 'min-h-[96px]')} data-tour="viewport">
           <div ref={hostRef} className="absolute inset-0 overflow-hidden bg-[#d8cfc2]" />
           {ctx && (
             <StudioContext.Provider value={ctx}>
-              <Viewport mode={mode} playing={playing} toast={toast} />
-              {mode === 'explore' && <ExploreLayer wide={wide} landscape={landscape} playing={playing} panel={panel} webAt={webAt} onPanel={openPanel} onClosePanel={closePanel} />}
-              {/* (on phones it makes way for the lesson card while a lesson runs) */}
-              {!loading && mode !== 'code' && !(mode === 'build' && !wide) && !(mode === 'explore' && !wide && selected) && !engine?.walk?.active && !(lessonOn && !wide) && (
-                <div className={clsx('pointer-events-none absolute z-20', wide ? 'left-3 top-3' : 'left-2 top-2')}>
-                  <QuestTracker game={game} mobile={!wide || mode === 'build'} onOpen={() => openPanel('quests')} learnable={learnable} />
+              <Viewport mode={foodFight ? 'explore' : mode} playing={playing} toast={toast} />
+              {!foodFight && mode === 'explore' && <ExploreLayer wide={wide} landscape={landscape} playing={playing} panel={panel} webAt={webAt} onPanel={openPanel} onClosePanel={closePanel} onFoodFight={startFoodFightInStudio} />}
+              {foodFight && !loading && engine && (
+                <FoodFightHost
+                  engine={engine}
+                  settings={settings}
+                  setSettings={setSettings}
+                  playerName={settings.author || profile.name || 'Ranger'}
+                  allowBiomeSwitch={foodFight.allowBiomeSwitch}
+                  initialJoinCode={foodFight.joinCode}
+                  onExitFoodFight={() => {
+                    if (arenaOnly) {
+                      onExit();
+                    } else {
+                      setFoodFight(null);
+                    }
+                  }}
+                />
+              )}
+              {wide && !loading && !foodFight && mode !== 'code' && !engine?.walk?.active && (
+                <div className="pointer-events-none absolute left-3 top-3 z-20">
+                  <QuestTracker game={game} onOpen={() => openPanel('quests')} learnable={learnable} />
                 </div>
               )}
-              {wide && mode === 'build' && !libOpen && (
+              {wide && !foodFight && mode === 'build' && !libOpen && (
                 <button onClick={() => setLibOpen(true)} data-tour="open-inventory" className="dd-3d absolute bottom-5 left-4 z-20 flex h-14 items-center gap-2 rounded-2xl bg-[#7c5cff] px-5 font-display text-base font-bold text-white [--edge:#4b33b8]"><Plus size={20} /> Add things</button>
               )}
-              {wide && mode === 'build' && !inspOpen && (
+              {wide && !foodFight && mode === 'build' && !inspOpen && (
                 <button onClick={() => setInspOpen(true)} data-tour="open-inspector" className="dd-3d absolute bottom-5 right-4 z-20 flex h-12 items-center gap-2 rounded-2xl bg-white px-4 font-display text-sm font-bold text-ink [--edge:rgba(0,0,0,.2)]"><Settings2 size={18} /> {selected ? 'Edit' : 'Diorama'}</button>
               )}
               {showContext && wide && <ContextBar onCode={goCode} />}
@@ -378,7 +431,7 @@ export function Studio({ doc, settings, setSettings, onExit }: { doc: DioramaDoc
           )}
           {loading && <LoadingScreen biome={biome} loading={loading} />}
         </div>
-        {ctx && wide && mode === 'build' && inspOpen && (
+        {ctx && !foodFight && wide && mode === 'build' && inspOpen && (
           <StudioContext.Provider value={ctx}>
             <aside className="dd-side z-20 w-[330px] shrink-0 overflow-hidden border-l border-black/10"><InspectorPanel onCollapse={() => setInspOpen(false)} /></aside>
           </StudioContext.Provider>
@@ -387,6 +440,14 @@ export function Studio({ doc, settings, setSettings, onExit }: { doc: DioramaDoc
           <StudioContext.Provider value={ctx}>
             <MobileSheet mode={mode} index={sheetIdx} setIndex={setSheetIdx} side={landscape} showActions={showContext} onCode={goCode} />
           </StudioContext.Provider>
+        )}
+        {!wide && !foodFight && (
+          <MobileQuestDrawer
+            open={panel === 'quests'}
+            onClose={() => closePanel('quests')}
+            game={game}
+            learnable={learnable}
+          />
         )}
         {/* where panels go on phones and tablets: they pull out over the diorama like the home
             screen's trays, leaving the top bar and the tab bar in place (any tab leaves them) */}
@@ -410,7 +471,7 @@ export function Studio({ doc, settings, setSettings, onExit }: { doc: DioramaDoc
 
       <Celebrations sound={settings.sound} onLearn={(id) => startLesson(id)} />
       <LockedNotice />
-      {ctx && (
+      {ctx && !foodFight && !arenaOnly && (
         <StudioContext.Provider value={ctx}>
           <Coach mode={mode} setMode={setMode} game={game} wide={wide} ready={!loading} tips={settings.tips} sound={settings.sound}
             model={doc.kind === 'model'} biome={{ name: biome?.name ?? 'diorama', emoji: biome?.emoji ?? '📦' }} onOpenHub={() => openPanel('learn')} />
@@ -445,7 +506,7 @@ export function Studio({ doc, settings, setSettings, onExit }: { doc: DioramaDoc
       <Modal open={panel === 'journal'} onClose={() => closePanel('journal')} wide titleId="dd-journal-title" icon="📖" accent="#c98a00" title="Field journal" subtitle={journalSummary(profile)}>
         <Journal />
       </Modal>
-      <Modal open={panel === 'quests'} onClose={() => closePanel('quests')} wide icon="🏆" accent="#e0a800" title="Quests" subtitle={`This diorama · ${game.done} of ${game.quests.length || 16} done`}>
+      <Modal open={panel === 'quests' && wide} onClose={() => closePanel('quests')} wide icon="🏆" accent="#e0a800" title="Quests" subtitle={`This diorama · ${game.done} of ${game.quests.length || 16} done`}>
         <QuestLog game={game} learnable={learnable} />
       </Modal>
       <Modal open={panel === 'settings'} onClose={() => closePanel('settings')} icon="⚙️" accent="#5a6b7d" title="Settings" subtitle="This device and this diorama">

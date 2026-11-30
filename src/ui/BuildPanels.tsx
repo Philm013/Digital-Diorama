@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { clsx } from 'clsx';
-import { Search, Copy, Trash2, Crosshair, Blocks, Mountain, ArrowDown, Wand2, Sun, Moon, RotateCcw, RotateCw, PanelLeftClose, PanelRightClose } from 'lucide-react';
+import { Search, Copy, Trash2, Crosshair, Blocks, Mountain, ArrowDown, Wand2, Sun, Moon, RotateCcw, RotateCw, PanelLeftClose, PanelRightClose, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { CATALOG, CATEGORY_META, getDef } from '../assets/catalog';
 import type { AssetDef } from '../assets/types';
 import { getSchema } from '../assets/builder';
@@ -188,6 +188,8 @@ function ActorInspector({ id, onCollapse, compact }: { id: string; onCollapse?: 
   const def = a.def;
   const [schema, setSchema] = useState<Record<string, ParamSpec> | null>(null);
   const [tab, setTab] = useState<'place' | 'label' | 'look' | 'about'>('place');
+  const [slimName, setSlimName] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const [, bump] = useState(0);
   useEffect(() => { let live = true; void getSchema(def).then((s) => { if (live) setSchema(s); }); return () => { live = false; }; }, [def]);
   useEngineEvent((e) => { if (e.type === 'actors') bump((x) => x + 1); });
@@ -198,8 +200,19 @@ function ActorInspector({ id, onCollapse, compact }: { id: string; onCollapse?: 
   const deg = Math.round(((180 - (a.root.rotation.y * 180) / Math.PI) % 360 + 360) % 360);
 
   const heroBg = { background: `linear-gradient(135deg, ${rm.color}1f, transparent 70%)` };
+  const placedActors = engine.actorList.filter((x) => !x.isClone);
+  const curActorIdx = placedActors.findIndex((x) => x.id === id);
+  const stepActor = (dir: -1 | 1) => {
+    if (placedActors.length <= 1) return;
+    const next = placedActors[(curActorIdx + dir + placedActors.length) % placedActors.length];
+    uiSound('tick');
+    haptic(6);
+    engine.select(next.id);
+    engine.focusActor(next.id, 0.65);
+  };
+
   const nameRow = (
-    <div className={clsx('flex gap-3', compact ? 'items-center' : 'items-start')}>
+    <div className={clsx('flex gap-2.5', compact ? 'items-center' : 'items-start')}>
       <div className={clsx('grid shrink-0 place-items-center bg-white shadow-sm ring-1 ring-black/5', compact ? 'h-11 w-11 rounded-xl' : 'h-16 w-16 rounded-2xl')}><AssetThumb id={def.id} emoji={def.emoji} size={compact ? 40 : 58} /></div>
       <div className="min-w-0 flex-1">
         <input className={clsx('w-full rounded-lg bg-transparent px-1 font-display font-bold outline-none hover:bg-black/5 focus:bg-white', compact ? 'text-base leading-tight' : 'text-lg')} value={a.doc.name}
@@ -219,25 +232,101 @@ function ActorInspector({ id, onCollapse, compact }: { id: string; onCollapse?: 
           </>
         )}
       </div>
-      {onCollapse && <IconBtn label="Hide panel" onClick={onCollapse} className="h-9 w-9 text-ink/50"><PanelRightClose size={18} /></IconBtn>}
+      <div className="flex shrink-0 items-center gap-1">
+        {placedActors.length > 1 && (
+          <>
+            <IconBtn label="Select previous object in diorama" onClick={() => stepActor(-1)} className="h-8 w-8 rounded-xl bg-black/[0.05] text-ink/70 hover:bg-black/10"><ChevronLeft size={17} /></IconBtn>
+            <IconBtn label="Select next object in diorama" onClick={() => stepActor(1)} className="h-8 w-8 rounded-xl bg-black/[0.05] text-ink/70 hover:bg-black/10"><ChevronRight size={17} /></IconBtn>
+          </>
+        )}
+        <IconBtn label="Deselect object (World & land)" onClick={() => { uiSound('tick'); engine.select(null); }} className="h-8 w-8 rounded-xl bg-black/[0.05] text-ink/70 hover:bg-black/10"><X size={16} /></IconBtn>
+        {onCollapse && <IconBtn label="Hide panel" onClick={onCollapse} className="h-9 w-9 text-ink/50"><PanelRightClose size={18} /></IconBtn>}
+      </div>
     </div>
   );
   const tabRow = (
-    <div className={clsx('flex gap-1 rounded-2xl bg-black/[0.05] p-1', !compact && 'mt-3')}>
+    <div className="flex gap-1 rounded-2xl bg-black/[0.05] p-1">
       {([['place', '📍 Place'], ['label', '🏷️ Label'], ['look', '🎨 Look'], ['about', 'ℹ️ Info']] as const).map(([t, l]) => (
-        <button key={t} data-tour={`insp-${t}`} onClick={() => { setTab(t); uiSound('tick'); }} className={clsx('flex-1 rounded-xl font-display text-[12.5px] font-semibold transition', compact ? 'h-8' : 'h-9', tab === t ? 'bg-white text-ink shadow-sm' : 'text-ink/55 hover:text-ink')}>{l}</button>
+        <button key={t} data-tour={`insp-${t}`} onClick={() => { setTab(t); uiSound('tick'); }} className={clsx('flex-1 rounded-xl font-display text-[12.5px] font-semibold transition', compact ? 'h-8' : 'h-9', tab === t ? 'bg-white text-ink shadow-sm' : 'text-ink/60 hover:text-ink')}>{l}</button>
       ))}
     </div>
   );
 
   return (
     <div className="flex h-full flex-col" data-tour="inspector">
-      {!compact && <div className="border-b border-black/5 p-3" style={heroBg}>{nameRow}{tabRow}</div>}
-      {/* phones: the name scrolls away and the tabs stay pinned, so the content gets the room */}
-      <div className={clsx('min-h-0 flex-1 overflow-y-auto overscroll-contain', compact ? 'pb-3' : 'px-3 py-3')}>
-        {compact && <div className="px-2.5 pb-1.5 pt-2" style={heroBg}>{nameRow}</div>}
-        {compact && <div className="sticky top-0 z-10 border-b border-black/5 bg-[#fbf8f1] px-2.5 py-1.5">{tabRow}</div>}
-        <div className={compact ? 'px-3 pt-3' : undefined}>
+      {/* Full asset identity scrolls up into a slim single-line sticky bar right above the tabs */}
+      <div
+        ref={scrollRef}
+        onScroll={(e) => {
+          const y = e.currentTarget.scrollTop;
+          setSlimName((cur) => (cur ? y > 18 : y > 52));
+        }}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-3"
+      >
+        <div className={clsx(compact ? 'px-2.5 pb-1.5 pt-2' : 'px-3 pb-2 pt-3')} style={heroBg}>{nameRow}</div>
+        <div className={clsx('sticky top-0 z-10 border-b border-black/8 bg-[#fbf8f1]/96 backdrop-blur-md', compact ? 'px-2.5 py-1.5' : 'px-3 py-1.5')}>
+          <div
+            className={clsx(
+              'flex items-center gap-1.5 overflow-hidden transition-[max-height,opacity,margin] duration-150',
+              slimName ? 'mb-1.5 max-h-8 opacity-100' : 'pointer-events-none mb-0 max-h-0 opacity-0',
+            )}
+          >
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-hidden="true"
+              onClick={() => {
+                uiSound('tick');
+                scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="flex min-w-0 flex-1 items-center gap-1.5 text-left outline-none"
+            >
+              <span className="grid h-5 w-5 shrink-0 place-items-center rounded-md bg-white shadow-xs ring-1 ring-black/10">
+                <AssetThumb id={def.id} emoji={def.emoji} size={18} />
+              </span>
+              <span className="truncate font-display text-[13px] font-bold leading-none text-ink">{a.doc.name || def.name}</span>
+              <span className="hidden shrink-0 items-center gap-1 rounded-full bg-black/[0.06] px-1.5 py-0.5 text-[10px] font-bold text-ink/75 min-[340px]:inline-flex">
+                <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: rm.color }} />
+                {rm.label}
+              </span>
+            </button>
+            <div className="flex shrink-0 items-center gap-0.5">
+              {placedActors.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    tabIndex={slimName ? 0 : -1}
+                    aria-label="Select previous object in diorama"
+                    onClick={() => stepActor(-1)}
+                    className="grid h-6 w-6 place-items-center rounded-lg bg-black/[0.05] text-ink/75 hover:bg-black/10"
+                  >
+                    <ChevronLeft size={14} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    tabIndex={slimName ? 0 : -1}
+                    aria-label="Select next object in diorama"
+                    onClick={() => stepActor(1)}
+                    className="grid h-6 w-6 place-items-center rounded-lg bg-black/[0.05] text-ink/75 hover:bg-black/10"
+                  >
+                    <ChevronRight size={14} aria-hidden="true" />
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                tabIndex={slimName ? 0 : -1}
+                aria-label="Deselect object"
+                onClick={() => { uiSound('tick'); engine.select(null); }}
+                className="grid h-6 w-6 place-items-center rounded-lg bg-black/[0.05] text-ink/75 hover:bg-black/10"
+              >
+                <X size={14} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+          {tabRow}
+        </div>
+        <div className="px-3 pt-3">
         {tab === 'place' && (
           <div className="space-y-4">
             <div>
@@ -392,20 +481,48 @@ function DioramaPanel({ onCollapse, compact }: { onCollapse?: () => void; compac
   useEngineVersion();
   const env = engine.env;
   const t = engine.terrain;
+  const placed = engine.actorList.filter((x) => !x.isClone);
   return (
     <div className="flex h-full flex-col" data-tour="world-panel">
       {compact ? (
         <div className="flex items-baseline gap-2 border-b border-black/5 px-3 py-1.5">
           <div className="font-display text-[15px] font-bold">🌍 World & land</div>
-          <div className="truncate text-[11.5px] text-ink/55">Tap something in the scene to edit it</div>
+          <div className="truncate text-[11.5px] text-ink/55">Tap an object or label to edit it</div>
         </div>
       ) : (
         <div className="flex items-start gap-2 border-b border-black/5 p-3">
           <div className="flex-1">
             <div className="font-display text-lg font-bold">World & land</div>
-            <div className="text-xs text-ink/55">Tap something in the scene to edit it.</div>
+            <div className="text-xs text-ink/55">Tap an object or its label in the scene to edit it.</div>
           </div>
           {onCollapse && <IconBtn label="Hide panel" onClick={onCollapse} className="h-9 w-9 text-ink/50"><PanelRightClose size={18} /></IconBtn>}
+        </div>
+      )}
+      {placed.length > 0 && (
+        <div className="border-b border-black/5 bg-black/[0.02] px-3 py-2">
+          <div className="mb-1 flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-ink/55">
+            <span>In this diorama ({placed.length})</span>
+            <span className="font-normal normal-case text-ink/45">Tap to select</span>
+          </div>
+          <div className="dd-scroll-x flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            {placed.map((x) => (
+              <button
+                key={x.id}
+                type="button"
+                onClick={() => {
+                  uiSound('tick');
+                  haptic(6);
+                  engine.select(x.id);
+                  engine.focusActor(x.id, 0.7);
+                }}
+                className="flex h-8 shrink-0 items-center gap-1.5 rounded-xl bg-white px-2.5 font-display text-xs font-semibold text-ink shadow-sm ring-1 ring-black/8 transition active:scale-95"
+              >
+                <span aria-hidden="true">{x.def.emoji}</span>
+                <span className="max-w-[116px] truncate">{x.name}</span>
+                {x.doc.scripts ? <Blocks size={12} className="text-ink/45" aria-hidden="true" /> : null}
+              </button>
+            ))}
+          </div>
         </div>
       )}
       <div className="min-h-0 flex-1 overflow-y-auto px-3">

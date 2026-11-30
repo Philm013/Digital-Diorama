@@ -49,6 +49,7 @@ export class Actor {
   holds = new Map<string, number>();
   private restQuats = new Map<string, THREE.Quaternion>();
   label?: CSS2DObject;
+  labelSelected = false;
   toothpick?: THREE.Mesh;
   bubble?: CSS2DObject;
   private bubbleTimer = 0;
@@ -202,6 +203,7 @@ export class Actor {
       this.toothpick = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1, 5).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: '#d9b77e', roughness: 0.8 }));
       this.toothpick.castShadow = true;
       this.toothpick.name = 'toothpick';
+      this.toothpick.userData.actorId = this.doc.id;
       this.root.add(this.toothpick);
     }
     if (this.toothpick) {
@@ -211,13 +213,21 @@ export class Actor {
     if (!this.label) {
       const el = document.createElement('div');
       el.className = 'dd-flag';
+      el.dataset.actorId = this.doc.id;
       this.label = new CSS2DObject(el);
       this.label.center.set(0, 1);
       this.root.add(this.label);
     }
+    this.label.element.dataset.actorId = this.doc.id;
     this.label.element.textContent = text;
+    this.label.element.classList.toggle('dd-flag-selected', this.labelSelected);
     this.label.center.set(floating ? 0.5 : 0, 1);
     this.label.position.set(off, h, 0);
+  }
+
+  setLabelSelected(on: boolean) {
+    this.labelSelected = on;
+    this.label?.element.classList.toggle('dd-flag-selected', on);
   }
 
   say(text: string, seconds = 0, think = false) {
@@ -225,11 +235,13 @@ export class Actor {
     if (!this.bubble) {
       const el = document.createElement('div');
       el.className = 'dd-bubble';
+      el.dataset.actorId = this.doc.id;
       this.bubble = new CSS2DObject(el);
       this.bubble.center.set(0.5, 1);
       this.root.add(this.bubble);
     }
     const el = this.bubble.element;
+    el.dataset.actorId = this.doc.id;
     el.textContent = text;
     el.classList.toggle('think', think);
     this.bubble.position.set(0, (this.model?.height ?? 1) + 0.25 / (this.root.scale.x || 1), 0);

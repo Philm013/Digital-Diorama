@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { clsx } from 'clsx';
-import { X, Crosshair, Volume2, Footprints, Earth, Tag, Network, BookOpen, Presentation, Clock, CloudSun, ChevronLeft, ChevronRight, Pause, Play, Video, Maximize2, CheckCircle2, Circle, Glasses, Smartphone, Move, Library } from 'lucide-react';
+import { X, Crosshair, Volume2, Footprints, Earth, Tag, Network, BookOpen, Presentation, Clock, CloudSun, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Pause, Play, Video, Maximize2, CheckCircle2, Circle, Glasses, Smartphone, Move, Library, Swords } from 'lucide-react';
 import { XRMode } from '../engine/XRMode';
 import { useEngine, useEngineEvent, useEngineVersion } from './store';
-import { Btn, Chip, IconBtn, Segmented, Slider, statusColor } from './common';
+import { Btn, Chip, Segmented, Slider, statusColor } from './common';
+import { useBackLayer } from './backStack';
 import { Modal } from './Modal';
 import type { PanelId } from './Studio';
 import { ROLE_META, LINK_META, dietText, partnersOf } from '../assets/foodweb';
@@ -27,10 +28,11 @@ import { learnSignal } from '../learn/signals';
 import { useSpeciesMedia } from './species/media';
 import { Credit, SpeciesMore, SpeciesPhoto, StatusScale } from './species/SpeciesInfo';
 
-export function ExploreLayer({ wide, landscape, panel, webAt, onPanel, onClosePanel }: {
+export function ExploreLayer({ wide, landscape, panel, webAt, onPanel, onClosePanel, onFoodFight }: {
   wide: boolean; landscape?: boolean; playing?: boolean;
   /** the studio's open panel (the food web, optionally opened on one organism, and the guide are two of them) */
   panel: PanelId | null; webAt: string | null; onPanel: (p: PanelId, at?: string) => void; onClosePanel: (p: PanelId) => void;
+  onFoodFight?: () => void;
 }) {
   const engine = useEngine();
   useEngineVersion();
@@ -88,11 +90,14 @@ export function ExploreLayer({ wide, landscape, panel, webAt, onPanel, onClosePa
   );
   if (tour) return <Tour onExit={() => setTour(false)} />;
   const actor = engine.getActor(card);
+  const closeCard = useCallback(() => { setCard(null); engine.select(null); }, [engine]);
+  useBackLayer(!!actor && !walking, closeCard);
   const tools: { key: string; icon: React.ReactNode; label: string; on?: boolean; fn: () => void; sep?: boolean; needs?: FeatureId }[] = [
     { key: 'labels', icon: <Tag size={20} />, label: 'Labels', on: engine.env.labels, fn: () => engine.setEnv({ labels: !engine.env.labels }, false) },
     { key: 'time', icon: <Clock size={20} />, label: timeLabel(engine.env.time), on: pop === 'time', fn: () => setPop(pop === 'time' ? null : 'time') },
     { key: 'weather', icon: <CloudSun size={20} />, label: 'Weather', on: pop === 'weather', fn: () => setPop(pop === 'weather' ? null : 'weather'), sep: true, needs: 'weather' },
     { key: 'web', icon: <Network size={20} />, label: 'Food web', fn: () => onPanel('web') },
+    ...(onFoodFight ? [{ key: 'foodfight', icon: <Swords size={20} aria-hidden="true" />, label: 'Food Fight', fn: onFoodFight }] : []),
     { key: 'guide', icon: <BookOpen size={20} />, label: 'Guide', fn: () => onPanel('guide') },
     // on phones the Journal is in the tab bar
     ...(wide || landscape ? [{ key: 'journal', icon: <Library size={20} />, label: 'Journal', fn: () => onPanel('journal') }] : []),
@@ -105,8 +110,24 @@ export function ExploreLayer({ wide, landscape, panel, webAt, onPanel, onClosePa
   ];
   return (
     <>
-      {actor && !walking && <InfoCard actor={actor} wide={wide} side={wide || !!landscape} onClose={() => { setCard(null); engine.select(null); }} onWalk={walkIn} onWeb={() => onPanel('web', actor.id)} />}
-      {!walking && !(actor && !wide) && (
+      {actor && !walking && (
+        <InfoCard
+          actor={actor}
+          wide={wide}
+          landscape={!!landscape}
+          onSelectActor={(id) => {
+            uiSound('tick');
+            haptic(6);
+            engine.select(id);
+            engine.focusActor(id, 0.7);
+            setCard(id);
+          }}
+          onClose={closeCard}
+          onWalk={walkIn}
+          onWeb={() => onPanel('web', actor.id)}
+        />
+      )}
+      {!walking && !actor && (
         <div className={clsx('pointer-events-none absolute inset-x-0 z-20 flex justify-center px-2', wide ? 'bottom-4' : 'bottom-2')}>
           <div className="dd-hotbar dd-scroll-x pointer-events-auto relative flex max-w-full items-center gap-1 overflow-x-auto rounded-[22px] p-1.5" data-tour="hotbar">
             {tools.map((t) => (
@@ -167,16 +188,33 @@ function WeatherPop() {
   );
 }
 
-/* ---------------- info card ---------------- */
+/* ---------------- docked selected-asset bottom panel ---------------- */
 function factText(a: Actor) {
   const d = a.def;
   return [a.doc.note, d.info.fact ?? d.info.blurb].filter(Boolean).join(' ');
 }
-function InfoCard({ actor, wide, side, onClose, onWalk, onWeb }: { actor: Actor; wide: boolean; side: boolean; onClose: () => void; onWalk: (eye: number) => void; onWeb: () => void }) {
+
+function InfoCard({
+  actor,
+  wide,
+  landscape,
+  onSelectActor,
+  onClose,
+  onWalk,
+  onWeb,
+}: {
+  actor: Actor;
+  wide: boolean;
+  landscape: boolean;
+  onSelectActor: (id: string) => void;
+  onClose: () => void;
+  onWalk: (eye: number) => void;
+  onWeb: () => void;
+}) {
   const engine = useEngine();
   const version = useEngineVersion();
+  const titleId = useId();
   const d = actor.def;
-  // its place in this diorama's food web (the same model as the food web diagram)
   const web = useMemo(() => dioramaWeb(engine), [engine, version]); // eslint-disable-line react-hooks/exhaustive-deps
   const wnode = web.nodes.find((n) => n.ids.includes(actor.id));
   const role = wnode?.role ?? (d.category === 'plants' ? 'producer' : 'abiotic');
@@ -185,103 +223,527 @@ function InfoCard({ actor, wide, side, onClose, onWalk, onWeb }: { actor: Actor;
   const chain = [info.kingdom, info.phylum, info.class, info.order, info.family].filter(Boolean) as string[];
   const ex = actor.model?.exhibitScale ?? 1;
   const [following, setFollowing] = useState(false);
-  // reading the card discovers the species (XP the first time)
-  const [isNew] = useState(() => d.living !== false && !isDiscovered(d.id));
-  useEffect(() => { if (d.living !== false) discover(d.id, d.name, d.emoji); }, [d]);
+
+  // Measure parent viewport height for responsive bottom-sheet snaps (Peek / Comfort / Expanded)
+  const cardRef = useRef<HTMLElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [parentH, setParentH] = useState(600);
+  const [snapIdx, setSnapIdx] = useState<0 | 1 | 2>(1);
+  const [dragH, setDragH] = useState<number | null>(null);
+  const [scrollTop, setScrollTop] = useState(0);
+  const dragRef = useRef<{
+    y0: number;
+    h0: number;
+    lastY: number;
+    lastT: number;
+    v: number;
+    moved: boolean;
+    onButton: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    const p = cardRef.current?.parentElement;
+    if (!p) return;
+    const sync = () => setParentH(Math.max(240, p.clientHeight));
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(p);
+    return () => ro.disconnect();
+  }, []);
+
+  const snaps = useMemo<[number, number, number]>(() => {
+    const peek = 50;
+    const comfort =
+      landscape && !wide
+        ? Math.max(172, Math.min(parentH - 40, Math.round(parentH * 0.58)))
+        : wide
+          ? Math.max(268, Math.min(430, Math.round(parentH * 0.48)))
+          : Math.max(242, Math.min(parentH - 64, Math.round(parentH * 0.50)));
+    const expanded = Math.max(comfort + 44, Math.min(parentH - 10, Math.round(parentH * 0.86)));
+    return [peek, comfort, expanded];
+  }, [parentH, wide, landscape]);
+
+  const panelH = dragH ?? snaps[snapIdx];
+
+  // Reading the panel discovers the species (XP the first time); switching actors resets scroll cleanly
+  const [discoveredNow, setDiscoveredNow] = useState<string | null>(null);
+  useEffect(() => {
+    setFollowing(false);
+    setScrollTop(0);
+    scrollRef.current?.scrollTo({ top: 0 });
+    setSnapIdx((cur) => (cur === 0 ? 1 : cur));
+    if (d.living !== false && !isDiscovered(d.id)) {
+      setDiscoveredNow(actor.id);
+    } else {
+      setDiscoveredNow(null);
+    }
+    if (d.living !== false) discover(d.id, d.name, d.emoji);
+  }, [actor.id, d]);
+
+  const isNew = discoveredNow === actor.id;
+
   useEffect(() => () => { engine.follow(null); stopSpeech(); }, [engine, actor.id]);
-  // phones: the card covers a big part of the view (below in portrait, beside in landscape), so
-  // centre the scene in the space that is left and glide the camera (no zoom) to bring the tapped
-  // organism into it. On a desktop the card covers little: only glide if it hides the organism.
-  const cardRef = useRef<HTMLDivElement>(null);
+
+  // Optically frame the 3D scene in the visible viewport above the docked bottom panel
   useEffect(() => {
     const el = cardRef.current;
     if (!el) return;
-    const p = actor.root.position.clone().setY(actor.root.position.y + actor.height * 0.5);
-    if (wide) {
-      const v = p.clone().project(engine.camera);
-      const w = engine.container.clientWidth, x = (v.x * 0.5 + 0.5) * w;
-      if (x > w - el.offsetWidth - 40 || v.z > 1) engine.centerOn(p);
-      return;
-    }
-    const apply = () => (side ? engine.setViewInset(0, el.offsetWidth + 16) : engine.setViewInset(el.offsetHeight + 8, 0));
+    const apply = () => {
+      const maxInset = Math.round(parentH * (wide ? 0.55 : 0.62));
+      engine.setViewInset(Math.min(el.offsetHeight + 8, maxInset), 0);
+    };
     apply();
     const ro = new ResizeObserver(apply);
     ro.observe(el);
+    const p = actor.root.position.clone().setY(actor.root.position.y + actor.height * 0.5);
     engine.centerOn(p);
     return () => { ro.disconnect(); engine.setViewInset(0, 0); };
-  }, [engine, actor, wide, side]);
+  }, [engine, actor, parentH, wide]);
+
+  const selectableActors = useMemo(
+    () => engine.actorList.filter((a) => !a.isClone && a.root.visible && a.def.category !== 'sky' && a.def.category !== 'habitats'),
+    [engine, version], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const curIdx = selectableActors.findIndex((a) => a.id === actor.id);
+  const stepActor = (dir: -1 | 1) => {
+    if (selectableActors.length <= 1) return;
+    const next = selectableActors[(curIdx + dir + selectableActors.length) % selectableActors.length];
+    onSelectActor(next.id);
+  };
+
+  const readAloud = () => {
+    audio();
+    void speak(`${actor.name}. ${info.scientific ? 'Scientific name: ' + info.scientific + '.' : ''} ${factText(actor)}`);
+  };
+
+  // Drag handle pointer gestures (resize between Peek / Comfort / Expanded, or fling below Peek to dismiss)
+  const onHandleDown = (e: React.PointerEvent<HTMLElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const t = e.target as HTMLElement;
+    if (t.closest('input, select, textarea, a')) return;
+    const onButton = !!t.closest('button');
+    if (!onButton) e.currentTarget.setPointerCapture(e.pointerId);
+    dragRef.current = {
+      y0: e.clientY,
+      h0: panelH,
+      lastY: e.clientY,
+      lastT: performance.now(),
+      v: 0,
+      moved: false,
+      onButton,
+    };
+  };
+  const onHandleMove = (e: React.PointerEvent<HTMLElement>) => {
+    const s = dragRef.current;
+    if (!s) return;
+    const dy = s.y0 - e.clientY; // + = dragging upward
+    if (!s.moved && Math.abs(dy) > (s.onButton ? 10 : 4)) {
+      s.moved = true;
+      if (s.onButton) {
+        try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+      }
+    }
+    if (!s.moved) return;
+    const now = performance.now();
+    s.v = (s.lastY - e.clientY) / Math.max(1, now - s.lastT); // px/ms, + = up, - = down
+    s.lastY = e.clientY;
+    s.lastT = now;
+    setDragH(Math.max(28, Math.min(snaps[2] * 1.02, s.h0 + dy)));
+  };
+  const onHandleUp = () => {
+    const s = dragRef.current;
+    dragRef.current = null;
+    if (!s) return;
+    if (!s.moved) {
+      if (!s.onButton) {
+        setDragH(null);
+        setSnapIdx((cur) => (cur === 0 ? 1 : cur === 1 ? 2 : 1));
+        uiSound('tick');
+      }
+      return;
+    }
+    const cur = dragH ?? panelH;
+    setDragH(null);
+    // Dragged down past peek or flung swiftly downward from peek/comfort -> close panel
+    if (cur < snaps[0] - 12 || (s.v < -0.65 && cur <= snaps[1] + 12 && snapIdx <= 1)) {
+      haptic(8);
+      onClose();
+      return;
+    }
+    let best: 0 | 1 | 2 = 1;
+    if (Math.abs(s.v) > 0.45) {
+      if (s.v > 0) best = cur < snaps[1] - 12 ? 1 : 2;
+      else best = cur > snaps[1] + 12 ? 1 : 0;
+    } else {
+      let bestDist = Infinity;
+      ([0, 1, 2] as const).forEach((i) => {
+        const dist = Math.abs(snaps[i] - cur);
+        if (dist < bestDist) {
+          bestDist = dist;
+          best = i;
+        }
+      });
+    }
+    setSnapIdx(best);
+    haptic(6);
+  };
+
   const eatsList = wnode ? web.food(wnode.id).map((e) => ({ n: web.byId.get(e.from)!, kind: e.kind })) : [];
   const eatenBy = wnode ? web.eaters(wnode.id).map((e) => ({ n: web.byId.get(e.to)!, kind: e.kind })) : [];
   const partners = partnersOf(d.id).filter((p) => engine.actorList.some((o) => o.def.id === p.other));
-  // a real photo, a description and a range map (scenery and rocks have none)
   const media = useSpeciesMedia(d.living !== false ? d.id : undefined);
-  // room for the photo (kept while it loads, so nothing jumps); without one, the compact model header
   const tall = d.living !== false && media !== null && (media === undefined || !!media.photo);
+
+  // Smooth 0 -> 1 scroll progress driving the shrinking name bar (1 immediately in Peek snap)
+  const collapse = snapIdx === 0 ? 1 : Math.max(0, Math.min(1, (scrollTop - 14) / 52));
+  const isSlim = collapse > 0.55;
+  const topBtnCls = isSlim
+    ? 'bg-black/[0.06] text-ink/80 hover:bg-black/12'
+    : 'bg-black/45 text-white backdrop-blur-sm hover:bg-black/60';
+
   return (
-    <div ref={cardRef} data-tour="species-card" className={clsx('dd-species-card dd-pop absolute z-30 flex flex-col overflow-hidden rounded-[28px]', wide ? 'right-4 top-4 max-h-[calc(100%-32px)] w-[370px]' : side ? 'bottom-2 right-2 top-2 w-[min(370px,50%)]' : 'inset-x-2 bottom-2 max-h-[64%]')} style={{ ['--role' as string]: rm.color }}>
-      {/* (stays put while the card scrolls) */}
-      <IconBtn label="Close" onClick={onClose} className="absolute right-2 top-2 z-10 bg-black/30 text-white backdrop-blur-sm hover:bg-black/45"><X size={18} /></IconBtn>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        <SpeciesPhoto def={d} media={media} fallbackModel={false} className={clsx('shrink-0 border-b-4', !tall ? 'h-[116px]' : wide ? 'h-[196px]' : side ? 'h-[150px]' : 'h-[168px]')}
-          overlay={(photo) => (
-            <>
-              {photo && <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[72%] bg-gradient-to-t from-black/75 via-black/30 to-transparent" />}
-              {!photo && <span className="absolute bottom-2 left-2.5"><AssetThumb id={d.id} emoji={d.emoji} size={88} /></span>}
-              <div className={clsx('absolute inset-x-0 bottom-0 pb-2.5 pr-3 text-white [text-shadow:0_1px_3px_rgba(0,0,0,.45)]', photo ? 'pl-[76px]' : 'pl-[106px]')}>
-                {isNew && <span className="dd-ribbon mb-1 inline-block rounded-full px-2 py-0.5 font-display text-[10.5px] font-bold uppercase tracking-wider [text-shadow:none]">✨ New discovery +15 XP</span>}
-                <div className="font-display text-[22px] font-bold leading-tight">{actor.name}</div>
-                {info.scientific && <div className="truncate text-sm italic text-white/85">{info.scientific}</div>}
+    <section
+      ref={cardRef}
+      aria-labelledby={titleId}
+      data-tour="species-card"
+      className={clsx(
+        'dd-asset-sheet pointer-events-auto absolute bottom-0 z-30 flex flex-col overflow-hidden rounded-t-[24px]',
+        dragH === null && 'dd-asset-sheet-snap',
+        wide ? 'inset-x-0 mx-auto w-full max-w-[680px]' : 'inset-x-0 w-full',
+      )}
+      style={{ height: panelH, ['--role' as string]: rm.color }}
+    >
+      {/* -------- Pinned Top Handle & Shrinking Slim Identification Line -------- */}
+      <div
+        className="absolute inset-x-0 top-0 z-20 cursor-grab touch-none select-none active:cursor-grabbing"
+        onPointerDown={onHandleDown}
+        onPointerMove={onHandleMove}
+        onPointerUp={onHandleUp}
+        onPointerCancel={onHandleUp}
+      >
+        {/* Frosted slim bar backdrop that materializes smoothly on scroll */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 border-b border-black/10 bg-[#fbf8f1]/96 backdrop-blur-md"
+          style={{ opacity: collapse }}
+        >
+          <div className="absolute inset-x-0 bottom-0 h-[2px]" style={{ backgroundColor: rm.color, opacity: 0.85 }} />
+        </div>
+
+        {/* Tactile drag grip indicator */}
+        <div className="relative flex justify-center pb-0.5 pt-1.5" aria-hidden="true">
+          <span
+            className={clsx(
+              'h-1 w-9 rounded-full transition-colors duration-150',
+              isSlim ? 'bg-black/22' : 'bg-white/80 shadow-[0_1px_2px_rgba(0,0,0,0.45)]',
+            )}
+          />
+        </div>
+
+        {/* Single-line identity + controls strip */}
+        <div className="relative flex h-[34px] items-center gap-2 px-3 pb-1">
+          {/* Shrunk slim asset identity (hidden at scrollTop=0 over hero; glides in as hero scrolls away) */}
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-hidden="true"
+            onClick={() => {
+              uiSound('tick');
+              if (snapIdx === 0) setSnapIdx(1);
+              else scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            className={clsx(
+              'flex min-w-0 flex-1 items-center gap-2 text-left outline-none',
+              isSlim ? 'pointer-events-auto' : 'pointer-events-none',
+            )}
+            style={{ opacity: collapse, transform: `translateY(${(1 - collapse) * 5}px)` }}
+          >
+            <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-white shadow-xs ring-1 ring-black/10">
+              <AssetThumb id={d.id} emoji={d.emoji} size={22} />
+            </span>
+            <span className="truncate font-display text-[14px] font-bold leading-none text-ink">{actor.name}</span>
+            <span className="hidden shrink-0 items-center gap-1 rounded-full bg-black/[0.06] px-1.5 py-0.5 text-[10.5px] font-bold text-ink/75 min-[360px]:inline-flex">
+              <span className="h-2 w-2 rounded-full" style={{ backgroundColor: rm.color }} />
+              {rm.label}
+            </span>
+          </button>
+
+          {/* Always-reachable compact top-right controls */}
+          <div className="ml-auto flex shrink-0 items-center gap-1">
+            {isSlim && (
+              <>
+                <button
+                  type="button"
+                  aria-label={`Read ${actor.name} aloud`}
+                  onClick={() => { uiSound('tick'); readAloud(); }}
+                  className={clsx('grid h-7 w-7 place-items-center rounded-xl transition active:scale-95', topBtnCls)}
+                >
+                  <Volume2 size={15} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Focus camera on ${actor.name}`}
+                  onClick={() => { uiSound('tick'); engine.focusActor(actor.id); }}
+                  className={clsx('grid h-7 w-7 place-items-center rounded-xl transition active:scale-95', topBtnCls)}
+                >
+                  <Crosshair size={15} aria-hidden="true" />
+                </button>
+              </>
+            )}
+            {!isSlim && selectableActors.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  aria-label="Previous organism in diorama"
+                  onClick={() => stepActor(-1)}
+                  className={clsx('grid h-7 w-7 place-items-center rounded-xl transition active:scale-95', topBtnCls)}
+                >
+                  <ChevronLeft size={16} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Next organism in diorama"
+                  onClick={() => stepActor(1)}
+                  className={clsx('grid h-7 w-7 place-items-center rounded-xl transition active:scale-95', topBtnCls)}
+                >
+                  <ChevronRight size={16} aria-hidden="true" />
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              aria-label={snapIdx === 2 ? 'Compact panel size' : 'Expand panel for reading'}
+              onClick={() => {
+                uiSound('tick');
+                setSnapIdx((cur) => (cur === 2 ? 1 : cur === 0 ? 1 : 2));
+              }}
+              className={clsx('grid h-7 w-7 place-items-center rounded-xl transition active:scale-95', topBtnCls)}
+            >
+              {snapIdx === 2 ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronUp size={16} aria-hidden="true" />}
+            </button>
+            <button
+              type="button"
+              aria-label="Close panel"
+              onClick={() => { uiSound('tick'); onClose(); }}
+              className={clsx('grid h-7 w-7 place-items-center rounded-xl transition active:scale-95', topBtnCls)}
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* -------- Scrollable Hero & Reading Body -------- */}
+      <div
+        ref={scrollRef}
+        onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
+        className={clsx(
+          'min-h-0 flex-1 overflow-y-auto overscroll-contain',
+          (wide || landscape) && 'pb-[max(env(safe-area-inset-bottom),8px)]',
+          snapIdx === 0 && dragH === null && 'invisible pointer-events-none',
+        )}
+      >
+        {tall ? (
+          <SpeciesPhoto
+            def={d}
+            media={media}
+            fallbackModel={false}
+            className={clsx('shrink-0 border-b-[3px]', wide ? 'h-[164px]' : landscape ? 'h-[124px]' : 'h-[142px]')}
+            overlay={(photo) => (
+              <>
+                <div
+                  aria-hidden="true"
+                  className={clsx(
+                    'pointer-events-none absolute inset-0',
+                    photo
+                      ? 'bg-gradient-to-t from-black/80 via-black/32 to-black/22'
+                      : 'bg-gradient-to-t from-black/55 via-transparent to-black/18',
+                  )}
+                />
+                {!photo && (
+                  <span className="absolute bottom-2 left-2.5">
+                    <AssetThumb id={d.id} emoji={d.emoji} size={80} />
+                  </span>
+                )}
+                <div
+                  className={clsx(
+                    'absolute inset-x-0 bottom-0 pb-2.5 pr-3 text-white [text-shadow:0_1px_3px_rgba(0,0,0,.55)]',
+                    photo ? 'pl-[74px]' : 'pl-[98px]',
+                  )}
+                  style={{
+                    opacity: Math.max(0, 1 - collapse * 1.08),
+                    transform: `translateY(${-collapse * 10}px) scale(${1 - collapse * 0.08})`,
+                    transformOrigin: 'left bottom',
+                  }}
+                >
+                  {isNew && (
+                    <span className="dd-ribbon mb-1 inline-block rounded-full px-2 py-0.5 font-display text-[10px] font-bold uppercase tracking-wider [text-shadow:none]">
+                      ✨ New discovery +15 XP
+                    </span>
+                  )}
+                  <h2 id={titleId} className="font-display text-[20px] font-bold leading-tight sm:text-[22px]">
+                    {actor.name}
+                  </h2>
+                  {info.scientific && <div className="truncate text-[13px] italic text-white/90">{info.scientific}</div>}
+                </div>
+              </>
+            )}
+          />
+        ) : (
+          <div
+            className="dd-species-hero relative isolate border-b-[3px] px-3.5 pb-3 pt-8 text-white"
+            style={{ borderColor: rm.color }}
+          >
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-t from-black/55 via-black/20 to-black/18" />
+            <div
+              className="flex items-center gap-3"
+              style={{
+                opacity: Math.max(0, 1 - collapse * 1.08),
+                transform: `translateY(${-collapse * 8}px) scale(${1 - collapse * 0.07})`,
+                transformOrigin: 'left bottom',
+              }}
+            >
+              <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-white/90 shadow-sm ring-2 ring-white/70">
+                <AssetThumb id={d.id} emoji={d.emoji} size={50} />
+              </span>
+              <div className="min-w-0 flex-1 [text-shadow:0_1px_3px_rgba(0,0,0,.5)]">
+                {isNew && (
+                  <span className="dd-ribbon mb-1 inline-block rounded-full px-2 py-0.5 font-display text-[10px] font-bold uppercase tracking-wider [text-shadow:none]">
+                    ✨ New discovery +15 XP
+                  </span>
+                )}
+                <h2 id={titleId} className="font-display text-[20px] font-bold leading-tight sm:text-[22px]">
+                  {actor.name}
+                </h2>
+                {info.scientific && <div className="truncate text-[13px] italic text-white/90">{info.scientific}</div>}
               </div>
-            </>
-          )} />
-        {media?.photo && <Credit c={media.photo} className="px-4 pt-1.5" />}
-        <div className="space-y-3 px-4 pb-3 pt-3 text-sm">
-          <div className="flex flex-wrap gap-1">
+            </div>
+          </div>
+        )}
+
+        <div className="space-y-2.5 px-3.5 pb-4 pt-2.5 text-sm sm:px-4">
+          {media?.photo && <Credit c={media.photo} />}
+
+          {/* Chips + Sleek Inline Quick-Action Pills (scrolls away cleanly so full height goes to reading) */}
+          <div className="flex flex-wrap items-center gap-1">
             <Chip color={rm.color}>{rm.emoji} {rm.label}</Chip>
-            {info.diet && info.diet !== 'none' && info.diet !== 'producer' && <Chip color="#5a6b7d">diet: {info.diet}</Chip>}
+            {info.diet && info.diet !== 'none' && info.diet !== 'producer' && <Chip color="#4b5b6b">diet: {info.diet}</Chip>}
             {info.status && <Chip color={statusColor(info.status)}>{info.status}</Chip>}
           </div>
-          {(info.fact || info.blurb) && <p className="leading-relaxed text-ink/85">💡 {info.fact ?? info.blurb}</p>}
-          {actor.doc.note && <div className="rounded-2xl bg-amber-50 p-3 text-ink/85 ring-1 ring-amber-200"><div className="mb-0.5 text-[11px] font-bold uppercase tracking-wide text-amber-700">My notes</div>{actor.doc.note}</div>}
-          <div className="grid grid-cols-2 gap-2 text-[12px]">
+
+          <div className="grid grid-cols-4 gap-1.5" role="group" aria-label="Organism camera and audio actions">
+            <CardBtn icon={<Crosshair size={15} aria-hidden="true" />} label="Focus" onClick={() => engine.focusActor(actor.id)} />
+            <CardBtn icon={<Volume2 size={15} aria-hidden="true" />} label="Read" onClick={readAloud} />
+            <CardBtn
+              icon={<Video size={15} aria-hidden="true" />}
+              label={following ? 'Stop' : 'Follow'}
+              on={following}
+              onClick={() => {
+                if (following) {
+                  engine.follow(null);
+                  setFollowing(false);
+                } else {
+                  engine.focusActor(actor.id, 0.8, () => engine.follow(actor.id));
+                  setFollowing(true);
+                }
+              }}
+            />
+            <CardBtn
+              icon={<Footprints size={15} aria-hidden="true" />}
+              label="Eye level"
+              onClick={() => onWalk(Math.max(0.03, Math.min(1.6, actor.height * 0.9)))}
+            />
+          </div>
+
+          {(info.fact || info.blurb) && <p className="leading-relaxed text-ink/90">💡 {info.fact ?? info.blurb}</p>}
+          {actor.doc.note && (
+            <div className="rounded-2xl bg-amber-50 p-3 text-ink/90 ring-1 ring-amber-200">
+              <div className="mb-0.5 text-[11px] font-bold uppercase tracking-wide text-amber-800">My notes</div>
+              {actor.doc.note}
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-2 text-[12px] sm:grid-cols-4">
             {info.habitat && <Fact k="Lives in" v={info.habitat} />}
             {info.size && <Fact k="Real size" v={info.size} />}
             {ex >= 1.05 && <Fact k="Shown at" v={`×${ex < 10 ? ex.toFixed(1) : Math.round(ex)} life size`} />}
-            {d.loco !== 'sessile' && d.loco !== 'scenery' && <Fact k="Moves by" v={{ walk: 'walking', fly: 'flying', swim: 'swimming', slither: 'slithering', hop: 'hopping', crawl: 'crawling' }[d.loco] ?? d.loco} />}
+            {d.loco !== 'sessile' && d.loco !== 'scenery' && (
+              <Fact
+                k="Moves by"
+                v={{ walk: 'walking', fly: 'flying', swim: 'swimming', slither: 'slithering', hop: 'hopping', crawl: 'crawling' }[d.loco] ?? d.loco}
+              />
+            )}
           </div>
+
           {d.living !== false && (
-            <div className="space-y-1.5 rounded-2xl bg-black/[0.03] p-3 text-[12.5px]">
-              {d.category === 'animals' && d.info.eats?.length ? <div className="text-ink/70"><b className="text-ink/85">Diet:</b> {dietText(d)}</div> : null}
-              {wnode?.hungry && <div className="rounded-xl bg-red-50 px-2.5 py-1.5 font-semibold text-red-800 ring-1 ring-red-200">⚠️ Nothing it can eat is here yet.</div>}
+            <div className="space-y-1.5 rounded-2xl bg-black/[0.035] p-3 text-[12.5px]">
+              {d.category === 'animals' && d.info.eats?.length ? (
+                <div className="text-ink/80">
+                  <b className="text-ink/90">Diet:</b> {dietText(d)}
+                </div>
+              ) : null}
+              {wnode?.hungry && (
+                <div className="rounded-xl bg-red-50 px-2.5 py-1.5 font-semibold text-red-800 ring-1 ring-red-200">
+                  ⚠️ Nothing it can eat is here yet.
+                </div>
+              )}
               {eatsList.length > 0 && <FoodRow label={wnode?.role === 'decomposer' ? '♻ Breaks down:' : '🍽️ Eats here:'} items={eatsList} />}
               {eatenBy.length > 0 && <FoodRow label={wnode?.source ? '♻ Recycled by:' : '⚠️ Eaten by:'} items={eatenBy} />}
-              {partners.map((p) => <div key={p.other} className="text-emerald-800"><b>🤝 Partner — {getDef(p.other)?.name}:</b> {p.how}</div>)}
-              <button type="button" onClick={onWeb} className="mt-0.5 flex items-center gap-1 font-display text-[12.5px] font-bold text-[#3d85c6] hover:underline">🕸️ See it in the food web →</button>
+              {partners.map((p) => (
+                <div key={p.other} className="text-emerald-800">
+                  <b>🤝 Partner — {getDef(p.other)?.name}:</b> {p.how}
+                </div>
+              ))}
+              <button
+                type="button"
+                onClick={onWeb}
+                className="mt-0.5 flex items-center gap-1 font-display text-[12.5px] font-bold text-[#2563eb] hover:underline"
+              >
+                🕸️ See it in the food web →
+              </button>
             </div>
           )}
+
           {d.living !== false && <StatusScale status={info.status} redlist={media?.redlist} iucn={media?.iucn} />}
           <SpeciesMore media={media} name={d.name} />
           {chain.length > 1 && (
-            <div className="flex flex-wrap items-center gap-1 text-[11px] font-bold text-ink/55" aria-label="Classification">
-              {chain.map((c, i) => <span key={c + i} className="flex items-center gap-1">{i > 0 && <span className="text-ink/30">›</span>}<span className="rounded-md bg-black/5 px-1.5 py-0.5">{c}</span></span>)}
+            <div className="flex flex-wrap items-center gap-1 text-[11px] font-bold text-ink/65" aria-label="Classification">
+              {chain.map((c, i) => (
+                <span key={c + i} className="flex items-center gap-1">
+                  {i > 0 && <span className="text-ink/40">›</span>}
+                  <span className="rounded-md bg-black/5 px-1.5 py-0.5">{c}</span>
+                </span>
+              ))}
             </div>
           )}
         </div>
       </div>
-      <div className="grid grid-cols-4 gap-1.5 border-t border-black/5 p-2.5">
-        <CardBtn icon={<Crosshair size={18} />} label="Focus" onClick={() => engine.focusActor(actor.id)} />
-        <CardBtn icon={<Volume2 size={18} />} label="Read" onClick={() => { audio(); void speak(`${actor.name}. ${info.scientific ? 'Scientific name: ' + info.scientific + '.' : ''} ${factText(actor)}`); }} />
-        <CardBtn icon={<Video size={18} />} label={following ? 'Stop' : 'Follow'} on={following} onClick={() => { if (following) { engine.follow(null); setFollowing(false); } else { engine.focusActor(actor.id, 0.8, () => engine.follow(actor.id)); setFollowing(true); } }} />
-        <CardBtn icon={<Footprints size={18} />} label="Eye level" onClick={() => onWalk(Math.max(0.03, Math.min(1.6, actor.height * 0.9)))} />
-      </div>
-    </div>
+    </section>
   );
 }
 function CardBtn({ icon, label, onClick, on }: { icon: React.ReactNode; label: string; onClick: () => void; on?: boolean }) {
-  return <button onClick={() => { uiSound('tick'); onClick(); }} className={clsx('flex h-14 flex-col items-center justify-center gap-0.5 rounded-2xl font-display text-[11.5px] font-semibold transition active:scale-95', on ? 'bg-amber-200 text-ink' : 'bg-black/[0.04] text-ink/75 hover:bg-black/[0.08]')}>{icon}{label}</button>;
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={() => { uiSound('tick'); onClick(); }}
+      className={clsx(
+        'flex h-[38px] items-center justify-center gap-1.5 rounded-xl px-2 font-display text-[12px] font-semibold transition active:scale-95',
+        on ? 'bg-amber-200 text-ink ring-1 ring-amber-400' : 'bg-black/[0.05] text-ink/85 hover:bg-black/[0.09]',
+      )}
+    >
+      {icon}
+      <span className="truncate">{label}</span>
+    </button>
+  );
 }
 function Fact({ k, v }: { k: string; v: string }) {
-  return <div className="rounded-xl bg-black/[0.03] px-2.5 py-1.5"><div className="text-[10px] font-bold uppercase tracking-wide text-ink/45">{k}</div><div className="font-semibold text-ink/85">{v}</div></div>;
+  return (
+    <div className="rounded-xl bg-black/[0.035] px-2.5 py-1.5">
+      <div className="text-[10px] font-bold uppercase tracking-wide text-ink/65">{k}</div>
+      <div className="font-semibold text-ink/90">{v}</div>
+    </div>
+  );
 }
 function FoodRow({ label, items }: { label: string; items: { n: { id: string; name: string; emoji: string; count: number }; kind: keyof typeof LINK_META }[] }) {
   return (

@@ -11,8 +11,8 @@
   --color-sky: #3f86d8;
 }
 
-html, body, #root { height: 100%; margin: 0; }
-@supports (height: 100dvh) { #root { height: 100dvh; } }
+html, body, #root { height: 100%; margin: 0; overflow: hidden; }
+@supports (height: 100dvh) { html, body, #root { height: 100dvh; } }
 .dd-studio { -webkit-user-select: none; user-select: none; }
 .dd-studio input, .dd-studio textarea, .dd-studio select { -webkit-user-select: text; user-select: text; }
 body {
@@ -40,7 +40,21 @@ body {
   white-space: nowrap;
   transform: translateY(2px) rotate(-1.5deg);
   max-width: 160px; overflow: hidden; text-overflow: ellipsis;
-  transition: opacity 0.25s ease;
+  transition: opacity 0.25s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+@media (pointer: coarse) {
+  .dd-flag {
+    font-size: 12.5px;
+    padding: 5px 10px 5px 8px;
+    max-width: 176px;
+  }
+}
+.dd-flag.dd-flag-selected {
+  background: #fffbeb;
+  border-left-color: #f59e0b;
+  box-shadow: 0 0 0 2px #fbbf24, 0 4px 10px rgba(40, 28, 10, 0.36);
+  font-weight: 700;
+  z-index: 5;
 }
 .dd-flag.dd-flag-off { opacity: 0; }
 .dd-bubble {
@@ -257,8 +271,15 @@ textarea.dd-input { resize: vertical; line-height: 1.4; }
 }
 .dd-inv-card .dd-inv-glow { background: radial-gradient(60% 55% at 50% 45%, color-mix(in srgb, var(--role) 26%, transparent), transparent 70%); }
 
-/* species "trading card" */
+/* species "trading card" & docked selected-asset bottom panel */
 .dd-species-card { background: #fffdf8; box-shadow: 0 30px 60px -20px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(0, 0, 0, 0.05); }
+.dd-asset-sheet {
+  background: #fbf8f1;
+  box-shadow: 0 -16px 46px -12px rgba(0, 0, 0, 0.55), 0 -1px 0 rgba(255, 255, 255, 0.78) inset, 0 0 0 1px rgba(0, 0, 0, 0.08);
+  animation: dd-asset-sheet-up 0.26s cubic-bezier(0.2, 0.9, 0.25, 1) backwards;
+}
+.dd-asset-sheet-snap { transition: height 0.28s cubic-bezier(0.2, 0.9, 0.25, 1); }
+@keyframes dd-asset-sheet-up { from { opacity: 0; transform: translateY(36px); } to { opacity: 1; transform: none; } }
 .dd-species-hero {
   background:
     radial-gradient(70% 80% at 50% 60%, rgba(255, 255, 255, 0.55), transparent 70%),
@@ -376,8 +397,8 @@ button.dd-lesson-card:active { transform: scale(0.98); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dd-cloud, .dd-bob, .dd-beat, .dd-ribbon, .dd-medal, .dd-swap, .dd-slide-in { animation: none !important; }
-  .dd-tray-anim, .dd-sheet-snap { transition-duration: 0.01s !important; }
+  .dd-cloud, .dd-bob, .dd-beat, .dd-ribbon, .dd-medal, .dd-swap, .dd-slide-in, .dd-asset-sheet { animation: none !important; }
+  .dd-tray-anim, .dd-sheet-snap, .dd-sheet-anim, .dd-asset-sheet-snap { transition-duration: 0.01s !important; }
   .dd-gdot, .dd-gdot::after, .dd-coach-ring::after, .dd-coach-wait i, .dd-coach-yay { animation: none !important; }
   .dd-coach-card.dd-coach-placed { transition: opacity 0.2s ease; }
 }
@@ -397,4 +418,205 @@ button.dd-lesson-card:active { transform: scale(0.98); }
 
 @media (max-width: 640px) {
   .dd-flag { font-size: 10.5px; padding: 2px 6px 2px 5px; border-left-width: 2px; max-width: 120px; }
+}
+
+/* ======================================================================
+   Food Fight mode: tactile wooden species cards, trophic gauges & HUD
+   ====================================================================== */
+@layer components {
+  .dd-ff-hud {
+    background: linear-gradient(180deg, rgba(24, 38, 30, 0.88) 0%, rgba(14, 22, 18, 0.93) 100%);
+    box-shadow: 0 12px 32px -10px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 0 1px rgba(255, 255, 255, 0.08);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+  }
+  .dd-ff-hud-card {
+    background:
+      radial-gradient(70% 55% at 50% 45%, color-mix(in srgb, var(--role, #3f7d3a) 26%, transparent), transparent 74%),
+      linear-gradient(180deg, rgba(38, 58, 46, 0.96) 0%, rgba(20, 32, 25, 0.98) 100%);
+    color: #ffffff;
+    box-shadow: 0 3px 0 #0c1510, 0 6px 14px -4px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+    transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.14s ease;
+  }
+  .dd-ff-hud-card:hover { filter: brightness(1.08); transform: translateY(-2px); }
+  .dd-ff-hud-card:active { transform: translateY(2px); box-shadow: 0 1px 0 #0c1510; }
+  .dd-ff-hud-card.is-selected {
+    background:
+      radial-gradient(75% 60% at 50% 45%, color-mix(in srgb, var(--role, #3f7d3a) 38%, transparent), transparent 76%),
+      linear-gradient(180deg, #2b4536 0%, #1b2d23 100%);
+    box-shadow: 0 0 0 2.5px #ffcf3d, 0 4px 0 #0c1510, 0 12px 22px -4px rgba(0, 0, 0, 0.65);
+    transform: translateY(-4px);
+  }
+  .dd-ff-board-visor {
+    background: radial-gradient(92% 88% at 50% 50%, rgba(14, 24, 18, 0.68), rgba(10, 18, 13, 0.48));
+    -webkit-backdrop-filter: blur(5px);
+    backdrop-filter: blur(5px);
+  }
+  .dd-ff-tray {
+    background: linear-gradient(180deg, rgba(28, 42, 34, 0.94) 0%, rgba(16, 25, 20, 0.97) 100%);
+    box-shadow: 0 -12px 34px -10px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 0 0 1px rgba(255, 255, 255, 0.06);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+  }
+  .dd-ff-card {
+    background:
+      radial-gradient(65% 55% at 50% 46%, color-mix(in srgb, var(--role, #3f7d3a) 22%, transparent), transparent 72%),
+      linear-gradient(180deg, #fffdf8 0%, #f3ecdd 100%);
+    color: #2b2620;
+    box-shadow: 0 3px 0 #cbbba0, 0 6px 14px -4px rgba(0, 0, 0, 0.45), inset 0 1px 0 #ffffff;
+    transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.14s ease;
+  }
+  .dd-ff-card:hover { filter: brightness(1.03); transform: translateY(-2px); }
+  .dd-ff-card:active { transform: translateY(2px); box-shadow: 0 1px 0 #cbbba0; }
+  .dd-ff-card.is-selected {
+    background:
+      radial-gradient(70% 60% at 50% 46%, color-mix(in srgb, var(--role, #3f7d3a) 30%, transparent), transparent 75%),
+      linear-gradient(180deg, #ffffff 0%, #fffbeb 100%);
+    box-shadow: 0 0 0 3px #fbbf24, 0 4px 0 #b47800, 0 12px 22px -4px rgba(0, 0, 0, 0.6);
+    transform: translateY(-5px);
+  }
+  .dd-ff-ticker {
+    background: linear-gradient(90deg, rgba(16, 25, 20, 0.94), rgba(22, 34, 27, 0.92), rgba(16, 25, 20, 0.94));
+    box-shadow: 0 6px 18px -8px rgba(0, 0, 0, 0.55), inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+  }
+  .dd-ff-ticker-track {
+    display: flex;
+    width: max-content;
+    animation: dd-ff-marquee var(--ticker-dur, 28s) linear infinite;
+  }
+  .dd-ff-ticker-track:hover,
+  .dd-ff-ticker-track:focus-within,
+  .dd-ff-ticker-track.is-paused {
+    animation-play-state: paused;
+  }
+  .dd-ff-wildcard {
+    background: linear-gradient(180deg, #c2410c 0%, #9a3412 100%);
+    color: #fffdf8;
+    box-shadow: 0 4px 0 #5c1d08, 0 8px 18px -4px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 237, 213, 0.35);
+    transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.14s ease;
+  }
+  .dd-ff-wildcard:hover { filter: brightness(1.08); transform: translateY(-2px); }
+  .dd-ff-wildcard:active { transform: translateY(2px); box-shadow: 0 1px 0 #5c1d08; }
+  .dd-ff-wildcard.is-selected {
+    box-shadow: 0 0 0 3px #fde047, 0 4px 0 #5c1d08;
+    transform: translateY(-4px);
+  }
+  .dd-ff-focus:focus-visible {
+    outline: 3px solid #fde047;
+    outline-offset: 2px;
+  }
+  .dd-ff-board-hybrid {
+    background: radial-gradient(90% 85% at 50% 50%, rgba(16, 26, 20, 0.32), rgba(12, 20, 15, 0.14));
+  }
+  .dd-ff-board-2d {
+    background: linear-gradient(180deg, #dceef8 0%, #eef5e6 34%, #d7c797 35%, #b9a46b 100%);
+  }
+  .dd-ff-snap-x {
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: 12px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .dd-ff-snap-card {
+    scroll-snap-align: start;
+  }
+
+  /* Card-played spotlight & Wild Card flip animations */
+  .dd-ff-card-launch {
+    animation: dd-ff-card-launch 0.48s cubic-bezier(0.2, 1.25, 0.3, 1) both;
+  }
+  .dd-ff-wild-flip {
+    animation: dd-ff-wild-flip 0.62s cubic-bezier(0.22, 1.2, 0.36, 1) both;
+  }
+  .dd-ff-node-boon {
+    animation: dd-ff-node-boon 0.65s cubic-bezier(0.22, 1.35, 0.36, 1);
+  }
+  .dd-ff-node-hit {
+    animation: dd-ff-node-hit 0.52s ease-in-out;
+  }
+  .dd-ff-float-up {
+    animation: dd-ff-delta-pop 0.45s cubic-bezier(0.22, 1.35, 0.36, 1) both;
+  }
+  .dd-ff-beat-in {
+    animation: dd-ff-beat-in 0.28s cubic-bezier(0.2, 1, 0.3, 1) both;
+  }
+  .dd-ff-beat-bar {
+    transform-origin: left center;
+    animation: dd-ff-beat-bar var(--beat-ms, 1500ms) linear forwards;
+  }
+  .dd-ff-energy-pulse {
+    stroke-dasharray: 10 14;
+    animation: dd-ff-dash-flow 0.75s linear infinite;
+  }
+  .dd-ff-gauge-arc {
+    transition: stroke-dasharray 0.55s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.3s ease;
+  }
+  .dd-ff-vignette {
+    animation: dd-ff-vignette-fade 1.6s ease-out forwards;
+  }
+}
+
+@keyframes dd-ff-card-launch {
+  0% { opacity: 0; transform: translateY(56px) scale(0.72) rotate(-4deg); }
+  65% { opacity: 1; transform: translateY(-4px) scale(1.04) rotate(0.5deg); }
+  100% { opacity: 1; transform: translateY(0) scale(1) rotate(0); }
+}
+@keyframes dd-ff-wild-flip {
+  0% { opacity: 0; transform: perspective(600px) rotateY(-95deg) scale(0.75); }
+  65% { opacity: 1; transform: perspective(600px) rotateY(12deg) scale(1.05); }
+  100% { opacity: 1; transform: perspective(600px) rotateY(0deg) scale(1); }
+}
+@keyframes dd-ff-node-boon {
+  0%, 100% { transform: scale(1); }
+  35% { transform: scale(1.18); filter: drop-shadow(0 0 14px rgba(74, 222, 128, 0.85)); }
+  70% { transform: scale(0.97); }
+}
+@keyframes dd-ff-node-hit {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px) rotate(-3deg); filter: drop-shadow(0 0 12px rgba(248, 113, 113, 0.9)); }
+  45% { transform: translateX(6px) rotate(3deg); }
+  70% { transform: translateX(-4px); }
+}
+@keyframes dd-ff-delta-pop {
+  0% { opacity: 0; transform: scale(0.55) translateY(4px); }
+  65% { opacity: 1; transform: scale(1.15) translateY(-1px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+@keyframes dd-ff-beat-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes dd-ff-beat-bar {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes dd-ff-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+@keyframes dd-ff-dash-flow {
+  from { stroke-dashoffset: 24; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes dd-ff-vignette-fade {
+  0% { opacity: 0; }
+  20% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dd-ff-card, .dd-ff-hud-card, .dd-ff-wildcard, .dd-ff-gauge-arc { transition: none !important; }
+  .dd-ff-card:hover, .dd-ff-card.is-selected, .dd-ff-hud-card:hover, .dd-ff-hud-card.is-selected, .dd-ff-wildcard:hover, .dd-ff-wildcard.is-selected { transform: none !important; }
+  .dd-ff-card-launch, .dd-ff-wild-flip, .dd-ff-node-boon, .dd-ff-node-hit, .dd-ff-float-up, .dd-ff-beat-in, .dd-ff-beat-bar, .dd-ff-ticker-track, .dd-ff-energy-pulse, .dd-ff-vignette { animation: none !important; }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .dd-ff-hud, .dd-ff-tray, .dd-ff-ticker, .dd-ff-board-hybrid, .dd-ff-board-visor { background: rgba(18, 28, 22, 0.96); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
+@media (prefers-contrast: more) {
+  .dd-ff-card { border: 2px solid #2b2620; }
+  .dd-ff-hud-card, .dd-ff-wildcard { border: 2px solid #ffffff; }
+  .dd-ff-hud, .dd-ff-tray, .dd-ff-ticker, .dd-ff-board-hybrid, .dd-ff-board-visor { background: #111b15; -webkit-backdrop-filter: none; backdrop-filter: none; }
 }

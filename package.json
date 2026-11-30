@@ -9,12 +9,14 @@
     "workbench": "vite --open /workbench.html",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check:foodfight": "node tools/foodfight-check.mjs"
   },
   "dependencies": {
     "blockly": "12.5.1",
     "clsx": "2.1.1",
     "lucide-react": "0.577.0",
+    "peerjs": "^1.5.5",
     "react": "19.2.6",
     "react-dom": "19.2.6",
     "three": "0.186.1"

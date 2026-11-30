@@ -197,6 +197,7 @@ export function FoodWebView({ onVisit, initial }: { onVisit: (actorId: string) =
                 <g key={n.id} transform={`translate(${p.x},${p.y})`} className="cursor-pointer" opacity={dim ? 0.25 : 1}
                   onClick={(ev) => { ev.stopPropagation(); pick(n.id); }} onMouseEnter={() => setHover(n.id)} onMouseLeave={() => setHover(null)}
                   role="button" aria-label={`${n.name}${n.hungry ? ', nothing to eat here' : ''}`}>
+                  <rect x={-44} y={-R - 6} width={88} height={R * 2 + 28} rx={12} fill="transparent" />
                   {isSel && <circle r={R + 7} fill="none" stroke="#e0662f" strokeWidth={3} />}
                   {mark && <circle r={R + 6} fill={mark === 'starve' ? '#e5484d33' : mark === 'lose' ? '#f08c2e33' : '#3d85c633'} stroke={mark === 'starve' ? '#e5484d' : mark === 'lose' ? '#f08c2e' : '#3d85c6'} strokeWidth={2} />}
                   <circle r={R} fill={n.source ? '#fffaf0' : '#fff'} stroke={n.hungry ? '#e5484d' : c} strokeWidth={2.6} strokeDasharray={n.source || n.hungry ? '4 3' : undefined} />

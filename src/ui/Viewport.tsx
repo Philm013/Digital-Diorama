@@ -160,7 +160,7 @@ export function Viewport({ mode, playing, toast }: { mode: Mode; playing: boolea
           }
           return;
         }
-        const hit = engine.pickActor(e.clientX, e.clientY, d.touch ? 18 : 6);
+        const hit = engine.pickActor(e.clientX, e.clientY, d.touch ? 26 : 8);
         if (hit && !hit.actor.isClone) {
           if (!d.touch || engine.selectedId === hit.actor.id) arm(d, hit.actor, e);
           else {
@@ -185,7 +185,7 @@ export function Viewport({ mode, playing, toast }: { mode: Mode; playing: boolea
       const r = el.getBoundingClientRect();
       if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
       if (modeRef.current === 'build' && engine.brush.tool) { el.style.cursor = engine.pickGround(e.clientX, e.clientY) ? 'crosshair' : 'grab'; return; }
-      const hit = engine.pickActor(e.clientX, e.clientY);
+      const hit = engine.pickActor(e.clientX, e.clientY, 4);
       el.style.cursor = hit ? (modeRef.current === 'build' && !playingRef.current ? 'grab' : 'pointer') : '';
     };
     const onMove = (e: PointerEvent) => {
@@ -285,9 +285,12 @@ export function Viewport({ mode, playing, toast }: { mode: Mode; playing: boolea
       }
       if (d.dragging && d.actor) { engine.commitTransform(d.actor); engine.changed(); dragEvent(false); haptic(10); uiSound('tick'); return; }
       const moved = Math.hypot(e.clientX - d.x, e.clientY - d.y);
-      if (moved > 8 || performance.now() - d.t > 600) return;
-      // a tap
-      const hit = d.actor ? { actor: d.actor } : engine.pickActor(e.clientX, e.clientY, d.touch ? 24 : 10);
+      if (moved > (d.touch ? 15 : 8) || performance.now() - d.t > (d.touch ? 700 : 600)) return;
+      // a tap (checks lift point first, then initial touch-down point in case a thumb rolled slightly or a walking animal stepped)
+      const tapSlop = d.touch ? 30 : 12;
+      const hit = d.actor
+        ? { actor: d.actor }
+        : engine.pickActor(e.clientX, e.clientY, tapSlop) ?? engine.pickActor(d.x, d.y, tapSlop);
       const m = modeRef.current;
       const now = performance.now();
       if (hit && lastTap.id === hit.actor.id && now - lastTap.t < 350) { engine.focusActor(hit.actor.id); lastTap = { t: 0, id: '' }; return; }
