@@ -34,6 +34,7 @@ src/assets/models/     the procedural generators, grouped by the engine they are
   beach/ aquarium/ plants/ rocks/   self-contained modules
   flora/ builtin/ proc/             the app's own TypeScript models on a vertex-coloured geometry kit (proc/kit.ts)
 src/engine/            three.js world (Engine, Terrain, terrain generation, water, sky, weather, Actor, walk, XR, roam)
+                       and the painted backdrop: backdrops.ts (scenes), backdropPainter.ts (paints them, in a worker)
 src/biomes/            the 14 habitat templates and the factory that turns one into a document
 src/code/              Blockly blocks, compiler, runtime, sound
 src/game/ src/learn/   progress, quests, unlocks; Ranger training lessons
@@ -99,6 +100,7 @@ Chromium installed on the machine.
 | herp rig | `node tools/herp-gait-check.mjs` (same flags) |
 | bird rig | `node tools/bird-check.mjs` |
 | catalog diets, food tags, foodweb.ts | `node tools/foodweb-check.mjs` |
+| backdrop painter or presets (`src/engine/backdrops.ts`, `backdropPainter.ts`) | `node tools/backdrop-preview.mjs --out shots/backdrops` (seconds; `--ids`, `--season`, `--snow`, `--side`), then look in the app at a few times of day: the shader in `Frame.ts` adds the sky, the light and everything that moves |
 | UI, panels, navigation | `node tools/ui-check.mjs --out shots/ui-check`, `node tools/home-check.mjs --out shots/home-check` |
 | lessons, coach, anything a lesson drives | `node tools/learn-check.mjs --out shots/learn-check --suite first,tips,more` |
 

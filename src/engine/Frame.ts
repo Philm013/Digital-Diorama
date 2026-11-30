@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { FrameStyle, Season } from './types';
-import { BANDS, bandHaze, paintClouds, paintLand, resolveBackdrop, type Band, type BackdropLife, type ResolvedBackdrop } from './backdropPainter';
+import { BANDS, bandHaze, resolveBackdrop, type Band, type BackdropLife, type ResolvedBackdrop } from './backdrops';
+import { paintBackdrop, type PaintJob, type PaintResult } from './backdropPainter';
 import { skyAt, type SkyState } from './Sky';
 import { rng } from './util';
 
@@ -8,16 +9,20 @@ const backVert = /* glsl */ `
 varying vec2 vUv;
 void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 /*
- * The backdrop is painted in three bands (far, middle, near), each a texture whose colour is already
- * mixed with the preset's haze colour (uRefHaze) by about uBandHaze. The shader takes that haze back
- * out and puts in the haze of the moment (uLiveHaze: dusk, night, the deep sea), then mixes in the
- * mist, so distant hills go gold at sunset and vanish in fog. Everything that moves is drawn here:
- * parallax, sway, drifting clouds, the animals and the weather.
+ * The backdrop is painted in three bands (far, middle, near), each a colour texture with a relief texture beside it
+ * saying which way each pixel's surface faces. The shader lights the painting from wherever the painted sun (or moon)
+ * stands, so the faces turned toward it brighten and the others fall into shadow as it crosses the sky. Each band's
+ * colour is already mixed with the preset's haze (uRefHaze) by about uBandHaze; the shader swaps that for the haze of
+ * the moment (uLiveHaze: dusk, night, the deep sea) and adds the mist, so far hills go gold at sunset and vanish in
+ * fog. Everything that moves is drawn here too: parallax, sway, clouds, mist, animals and weather.
  */
 const backFrag = /* glsl */ `
 uniform sampler2D uFar;
 uniform sampler2D uMid;
 uniform sampler2D uNear;
+uniform sampler2D uFarR;
+uniform sampler2D uMidR;
+uniform sampler2D uNearR;
 uniform sampler2D uClouds;
 uniform vec3 uTop;
 uniform vec3 uHorizon;
@@ -28,6 +33,8 @@ uniform vec3 uMistColor;
 uniform vec3 uBandHaze;
 uniform vec3 uShiftX;
 uniform vec3 uShiftY;
+uniform vec3 uAmbient;
+uniform vec3 uLightCol;
 uniform float uNight;
 uniform float uDusk;
 uniform float uSunUp;
@@ -37,37 +44,74 @@ uniform float uHorizonV;
 uniform float uAspect;
 uniform float uUnderwater;
 uniform float uMist;
+uniform float uValley;
 uniform float uRain;
 uniform float uSnow;
 uniform float uFlash;
 uniform float uWind;
 uniform float uCloudShift;
+uniform float uLightLow;
 uniform vec4 uFlock;
 uniform vec4 uLife;
 uniform float uBubbles;
 uniform vec2 uTexSize;
 uniform vec2 uSun;
 uniform vec2 uMoon;
+uniform vec2 uLightPos;
 varying vec2 vUv;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float hash1(float n) { return fract(sin(n * 91.345) * 47453.12); }
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+// the painted textures store their top row first
+vec4 tex(sampler2D t, vec2 q) { return texture2D(t, vec2(q.x, 1.0 - q.y)); }
+float lum(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 
-vec3 shadeBand(vec4 t, float h, float depth, vec3 light) {
+// open water is painted with alpha 250/255, lit windows with 245/255
+float isSea(float a) { return 1.0 - step(0.006, abs(a - 0.9804)); }
+float isGlow(float a) { return 1.0 - step(0.006, abs(a - 0.9608)); }
+
+vec3 shadeBand(vec4 t, float relief, float h, float depth, float side) {
+  float nx = relief * 2.0 - 1.0;
+  float diff = clamp(0.62 + 0.62 * nx * side, 0.06, 1.3);
   vec3 own = max(t.rgb - h * uRefHaze, 0.0);
-  vec3 c = own * light + h * uLiveHaze;
+  vec3 c = own * (uAmbient + uLightCol * diff) + h * uLiveHaze;
   return mix(c, uMistColor, clamp(uMist * depth, 0.0, 1.0));
 }
 
-// open water is painted with alpha 250/255: glints of sun (or moon) and a slow swell
-vec3 sea(vec3 c, vec4 t, vec2 p) {
-  float m = step(0.955, t.a) * step(t.a, 0.99);
-  if (m < 0.5) return c;
-  vec2 g = vec2(p.x * 260.0, p.y * 700.0);
-  float h = hash(floor(g));
-  float tw = pow(max(0.0, sin(uTime * 2.5 + h * 60.0)), 10.0) * step(0.9, h);
-  vec3 glint = mix(uSunColor * uSunUp, vec3(0.75, 0.82, 1.0) * 0.6, uNight) * (1.0 - uOvercast * 0.8);
-  c *= 1.0 + 0.07 * sin(p.x * 50.0 + p.y * 300.0 - uTime * 1.3);
-  return c + glint * tw * 0.8;
+// water mirrors the sky (most at its far edge), with the sun's or moon's glitter path running down it toward you
+vec3 seaShade(vec4 t, float near, vec2 uv, vec2 p, float h) {
+  vec3 own = max(t.rgb - h * uRefHaze, 0.0) * (uAmbient + uLightCol * 0.62) + h * uLiveHaze;
+  vec3 sky = mix(uHorizon, uTop, 0.12 + 0.3 * near);
+  vec3 c = mix(own, sky, mix(0.45, 0.12, near));
+  vec3 lc = mix(uSunColor * uSunUp, vec3(0.75, 0.8, 1.0) * 0.6, uNight) * (1.0 - uOvercast * 0.85);
+  float dx = abs(uv.x - uLightPos.x) * uAspect, w = 0.025 + 0.22 * near;
+  vec2 g = vec2(p.x * 320.0, p.y * 680.0);
+  float sp = step(0.8, hash(floor(g) + floor(uTime * 3.0 + hash(floor(g)) * 7.0)));
+  c += lc * exp(-dx * dx / (w * w)) * (0.18 + sp * 1.1) * (0.35 + 0.65 * uLightLow);
+  float hg = hash(floor(vec2(p.x * 260.0, p.y * 700.0)));
+  c += lc * pow(max(0.0, sin(uTime * 2.5 + hg * 60.0)), 10.0) * step(0.9, hg) * 0.5;
+  c *= 1.0 + 0.05 * sin(p.x * 50.0 + p.y * 300.0 - uTime * 1.3);
+  return mix(c, uMistColor, clamp(uMist * 0.6, 0.0, 1.0));
+}
+
+vec3 land(vec4 t, float relief, float h, float depth, float side, vec2 uv, vec2 p) {
+  if (isSea(t.a) > 0.5) return seaShade(t, relief, uv, p, h);
+  vec3 c = shadeBand(t, relief, h, depth, side);
+  // windows light up after dark, most of them
+  if (isGlow(t.a) > 0.5) c = mix(c, vec3(1.0, 0.78, 0.42) * 1.25, uNight * 0.9 * step(0.3, hash(floor(p * vec2(150.0, 90.0)))));
+  return c;
+}
+
+// mist lying in the valleys, drifting slowly: thickest in the morning and in fog
+float valleyMist(vec2 p, float centre, float width) {
+  float b = exp(-pow((p.y - centre) / width, 2.0));
+  if (b < 0.02 || uValley < 0.01) return 0.0;
+  float n = vnoise(vec2(p.x * 2.2 - uTime * 0.012, p.y * 26.0)) * 0.6 + vnoise(vec2(p.x * 7.0 + uTime * 0.02, p.y * 55.0)) * 0.4;
+  return b * smoothstep(0.2, 0.75, n) * uValley;
 }
 
 float birdShape(vec2 d, float lift) {
@@ -115,20 +159,34 @@ void main() {
   vec2 uv = vUv;
   float v = uv.y;
   vec2 p = vec2(uv.x * uAspect, v);
-  vec3 sky = mix(uHorizon, uTop, smoothstep(uHorizonV, 1.0, v));
+  float hgt = clamp((v - uHorizonV) / (1.0 - uHorizonV), 0.0, 1.0);
+  vec3 sky = mix(uHorizon, uTop, pow(hgt, 0.55));
   vec2 ds = (uv - uSun) * vec2(uAspect, 1.0);
   float rs = length(ds);
   vec2 dm = (uv - uMoon) * vec2(uAspect, 1.0);
   float rm = length(dm);
   if (uUnderwater < 0.5) {
-    sky += uSunColor * (smoothstep(0.045, 0.038, rs) * 1.2 + exp(-rs * 9.0) * 0.45) * uSunUp * (1.0 - uOvercast * 0.8);
+    // a pale band of haze along the horizon, the sun's glow, and at dusk the whole horizon alight on its side
+    sky = mix(sky, uHorizon * 1.08 + 0.03, exp(-hgt * 14.0) * 0.35);
+    sky += uSunColor * (exp(-rs * 2.8) * 0.28 + exp(-rs * 10.0) * 0.45) * uSunUp * (0.6 + 0.8 * uDusk) * (1.0 - uOvercast * 0.75);
+    sky += uSunColor * exp(-abs(ds.x) * 0.6) * exp(-hgt * 7.0) * uDusk * 0.45 * (1.0 - uOvercast * 0.6);
+    sky += uSunColor * smoothstep(0.045, 0.038, rs) * 1.2 * uSunUp * (1.0 - uOvercast * 0.85);
     float moon = smoothstep(0.03, 0.026, rm) * (1.0 - smoothstep(0.03, 0.02, length(dm - vec2(0.012, 0.006))) * 0.85);
-    sky = mix(sky, vec3(0.93, 0.95, 1.0), moon * uNight);
-    sky += vec3(0.6, 0.7, 1.0) * exp(-rm * 14.0) * 0.18 * uNight;
+    moon *= 0.85 + 0.15 * vnoise(dm * 160.0);
+    sky = mix(sky, vec3(0.93, 0.95, 1.0), moon * uNight * (1.0 - uOvercast * 0.8));
+    sky += vec3(0.6, 0.7, 1.0) * exp(-rm * 14.0) * 0.18 * uNight * (1.0 - uOvercast * 0.7);
     if (uNight > 0.02) {
+      // the Milky Way, and stars thicker along it: many faint, a few bright, some warm, some blue
+      float mwy = uHorizonV + 0.45 + 0.18 * sin(p.x * 0.55 + 1.0);
+      float band = exp(-pow((v - mwy) * 4.5, 2.0));
+      float mw = band * (0.45 + 0.55 * vnoise(p * vec2(9.0, 14.0))) * (0.6 + 0.4 * vnoise(p * 40.0));
+      float clear = (1.0 - uOvercast) * smoothstep(uHorizonV, uHorizonV + 0.2, v);
+      sky += vec3(0.55, 0.6, 0.8) * mw * 0.14 * uNight * clear;
       vec2 sp = floor(uv * vec2(uAspect * 220.0, 220.0));
-      float st = step(0.985, hash(sp)) * (0.55 + 0.45 * sin(uTime * 1.7 + hash(sp + 2.0) * 40.0));
-      sky += vec3(st) * uNight * smoothstep(uHorizonV, uHorizonV + 0.2, v) * (1.0 - uOvercast);
+      float hs = hash(sp);
+      float st = step(0.985 - band * 0.012, hs) * (0.55 + 0.45 * sin(uTime * 1.7 + hash(sp + 2.0) * 40.0));
+      vec3 sc = mix(vec3(1.0, 0.88, 0.75), vec3(0.78, 0.87, 1.0), hash(sp + 5.0));
+      sky += sc * st * (0.6 + 1.2 * step(0.997, hs)) * uNight * clear;
       // northern lights: curtains of green fading to violet, rippling slowly along the walls
       if (uLife.y > 0.0) {
         float wave = sin(p.x * 1.7 + uTime * 0.07) * 0.06 + sin(p.x * 4.3 - uTime * 0.11) * 0.025;
@@ -140,21 +198,37 @@ void main() {
         sky += ac * curtain * rays * fade * uNight * uLife.y * 0.38 * (1.0 - uOvercast);
       }
     }
+    sky = mix(sky, vec3(lum(sky) * 0.85 + 0.05), uOvercast * 0.7);
   } else {
-    // rippling light from the surface far above
-    float w = sin(uv.x * 60.0 + uTime * 0.8) * sin(uv.x * 23.0 - uTime * 0.6);
-    sky += vec3(0.08, 0.12, 0.12) * w * smoothstep(0.6, 1.0, v);
+    // sunbeams slanting down from the surface, and its rippling light along the top
+    float rays = 0.0;
+    for (int k = 0; k < 3; k++) {
+      float fk = float(k);
+      float xr = p.x * (0.9 + fk * 0.6) + (1.0 - v) * (0.3 + 0.1 * fk) + sin(uTime * 0.12 + fk * 2.1) * 0.15;
+      rays += pow(max(0.0, sin(xr * 5.0 + fk * 1.7)), 12.0) * (0.55 - fk * 0.15);
+    }
+    sky += vec3(0.55, 0.85, 0.95) * rays * smoothstep(uHorizonV - 0.15, 1.0, v) * 0.35 * (1.0 - uNight * 0.8);
+    float cs = abs(sin(p.x * 18.0 + sin(v * 30.0 + uTime * 0.9) * 1.5 + uTime * 0.3) * sin(p.x * 11.0 - v * 22.0 + uTime * 0.7));
+    sky += vec3(0.5, 0.8, 0.85) * pow(cs, 3.0) * smoothstep(0.8, 1.0, v) * 0.22 * (1.0 - uNight * 0.8);
   }
-  float lum = dot(sky, vec3(0.299, 0.587, 0.114));
-  sky = mix(sky, vec3(lum * 0.85 + 0.05), uOvercast * 0.7);
-  vec4 cl = texture2D(uClouds, uv + vec2(uCloudShift - uShiftX.x * 1.3, -uShiftY.x));
-  float cover = clamp(cl.a * (1.0 + uOvercast * 0.8), 0.0, 1.0);
-  vec3 cloudCol = mix(vec3(1.0), uHorizon * 1.1, 0.22 + uDusk * 0.4) * (1.0 - 0.8 * uNight) * (1.0 - uOvercast * 0.45);
-  cloudCol += uSunColor * uDusk * 0.25 * (1.0 - uNight);
-  sky = mix(sky, cloudCol, cover * (0.9 + 0.1 * uOvercast));
+  // clouds, lit from wherever the sun is: bright where they face it, sky-blue in their own shade, gold at dusk
+  vec4 cl = tex(uClouds, uv + vec2(uCloudShift - uShiftX.x * 1.3, -uShiftY.x));
+  if (cl.a > 0.004) {
+    vec3 l3 = cl.rgb / cl.a;
+    float cside = clamp((uLightPos.x - uv.x) * uAspect * 0.6, -1.0, 1.0);
+    float lt = cside < 0.0 ? mix(l3.g, l3.r, -cside) : mix(l3.g, l3.b, cside);
+    lt = mix(l3.g, lt, uLightLow);
+    vec3 litCol = mix(vec3(1.0, 0.99, 0.97), uSunColor * 1.1, uDusk * 0.85);
+    vec3 shadeCol = mix(uHorizon, uTop, 0.45) * 0.78 + 0.04;
+    vec3 cc = mix(shadeCol, litCol, lt) * mix(1.0, 0.16, uNight);
+    cc += vec3(0.5, 0.55, 0.7) * lt * 0.12 * uNight;
+    cc += uSunColor * cl.a * (1.0 - cl.a) * 4.0 * exp(-rs * 5.0) * uSunUp * 0.8;
+    cc = mix(cc, uHorizon, smoothstep(uHorizonV + 0.25, uHorizonV, v) * 0.45);
+    cc = mix(cc, vec3(lum(cc) * 0.85), uOvercast * 0.55);
+    sky = mix(sky, cc, min(1.0, cl.a * (1.0 + uOvercast * 0.6)));
+  }
   sky += vec3(0.75, 0.8, 1.0) * uFlash * 0.8;
 
-  vec3 light = mix(vec3(1.0), vec3(0.1, 0.13, 0.22), uNight) * mix(vec3(1.0), vec3(1.15, 0.86, 0.7), uDusk * 0.6) * (1.0 - uOvercast * 0.25) + uFlash * 0.4;
   // treetops sway with the wind (kelp with the swell); heat haze wobbles the horizon
   float above = clamp((v - uHorizonV + 0.02) / 0.14, 0.0, 1.0);
   float swayW = sin(uTime * 1.7 + p.x * 90.0) * 0.6 + sin(uTime * 1.1 + p.x * 37.0) * 0.4;
@@ -162,14 +236,18 @@ void main() {
     ? sin(uTime * 0.6 + p.x * 6.0) * 0.003 * clamp((v - uHorizonV + 0.02) / 0.5, 0.0, 1.0)
     : swayW * (0.00008 + 0.0004 * uWind) * above;
   float shimmer = uLife.z * uSunUp * sin(v * 900.0 + uTime * 7.0) * 0.00035 * exp(-abs(v - uHorizonV - 0.08) * 25.0);
-  vec4 tf = texture2D(uFar, uv - vec2(uShiftX.x - shimmer, uShiftY.x));
-  vec4 tm = texture2D(uMid, uv - vec2(uShiftX.y - shimmer * 0.6 - (uUnderwater > 0.5 ? sway : 0.0), uShiftY.y));
-  vec4 tn = texture2D(uNear, uv - vec2(uShiftX.z - sway, uShiftY.z));
+  vec2 uvF = uv - vec2(uShiftX.x - shimmer, uShiftY.x);
+  vec2 uvM = uv - vec2(uShiftX.y - shimmer * 0.6 - (uUnderwater > 0.5 ? sway : 0.0), uShiftY.y);
+  vec2 uvN = uv - vec2(uShiftX.z - sway, uShiftY.z);
+  vec4 tf = tex(uFar, uvF), tm = tex(uMid, uvM), tn = tex(uNear, uvN);
+  float side = uUnderwater > 0.5 ? 0.0 : clamp((uLightPos.x - uv.x) * uAspect * 0.7, -1.0, 1.0) * uLightLow;
+  vec3 mistCol = mix(uHorizon, vec3(0.95), 0.5) * clamp(lum(uAmbient + uLightCol * 0.62), 0.1, 1.1);
 
   vec3 col = sky;
-  col = mix(col, shadeBand(tf, uBandHaze.x, 1.0, light), tf.a);
+  col = mix(col, land(tf, tex(uFarR, uvF).r, uBandHaze.x, 1.0, side, uv, p), tf.a);
   col = birds(col, p, uAspect);
-  col = mix(col, sea(shadeBand(tm, uBandHaze.y, 0.6, light), tm, p), tm.a);
+  col = mix(col, mistCol, valleyMist(p, uHorizonV + 0.065, 0.03) * 0.45);
+  col = mix(col, land(tm, tex(uMidR, uvM).r, uBandHaze.y, 0.6, side, uv, p), tm.a);
   // fish schools and bubbles swim between the middle and the near band
   if (uLife.w > 0.0 && v > uHorizonV && v < 0.95) {
     float a = 0.0;
@@ -204,7 +282,8 @@ void main() {
       col += vec3(0.75, 0.95, 1.0) * ring * 0.45 * uBubbles * smoothstep(uHorizonV - 0.05, uHorizonV + 0.1, v);
     }
   }
-  col = mix(col, sea(shadeBand(tn, uBandHaze.z, 0.25, light), tn, p), tn.a);
+  col = mix(col, mistCol, valleyMist(p, uHorizonV + 0.015, 0.018) * 0.35);
+  col = mix(col, land(tn, tex(uNearR, uvN).r, uBandHaze.z, 0.25, side, uv, p), tn.a);
   // fireflies blinking low over the land at night
   if (uLife.x > 0.0 && uNight > 0.05) {
     vec2 g = vec2(p.x * 26.0, (v - uHorizonV + 0.06) * 26.0);
@@ -218,9 +297,9 @@ void main() {
     }
   }
   // painterly grain on the land
-  float land = max(tf.a, max(tm.a, tn.a));
-  col *= 1.0 + (hash(floor(uv * uTexSize)) - 0.5) * 0.07 * land;
-  // distant rain and snow falling across the scene
+  float landA = max(tf.a, max(tm.a, tn.a));
+  col *= 1.0 + (hash(floor(uv * uTexSize)) - 0.5) * 0.05 * landA;
+  // distant rain and snow falling across the scene; underwater, specks of marine snow drifting down
   if (uRain > 0.0) {
     vec2 g = vec2(p.x * 160.0 + v * (8.0 + uWind * 40.0), v * 9.0 + uTime * 12.0);
     vec2 cell = floor(g);
@@ -229,15 +308,18 @@ void main() {
     float streak = step(1.0 - 0.4 * uRain, h) * smoothstep(0.1, 0.0, lx) * smoothstep(0.0, 0.4, fract(g.y)) * smoothstep(1.0, 0.6, fract(g.y));
     col = mix(col * (1.0 - 0.1 * uRain), vec3(0.8, 0.85, 0.9) * (1.0 - uNight * 0.7), streak * 0.3);
   }
-  if (uSnow > 0.0) {
+  float flakes = max(uSnow, uUnderwater * 0.35);
+  if (flakes > 0.0) {
     for (int k = 0; k < 2; k++) {
       float sc = k == 0 ? 50.0 : 90.0;
-      vec2 g = vec2(p.x * sc + sin(v * 9.0 + uTime * 0.8 + float(k)) * 0.4 + uTime * uWind * 0.6, v * sc + uTime * (k == 0 ? 2.2 : 1.4));
+      float fall = (k == 0 ? 2.2 : 1.4) * (uUnderwater > 0.5 ? 0.08 : 1.0);
+      vec2 g = vec2(p.x * sc + sin(v * 9.0 + uTime * 0.8 + float(k)) * 0.4 + uTime * uWind * 0.6, v * sc + uTime * fall);
       vec2 cell = floor(g);
       float h = hash(cell + float(k) * 17.0);
-      if (h > 1.0 - 0.35 * uSnow) {
+      if (h > 1.0 - 0.35 * flakes) {
         float d = length(fract(g) - 0.25 - 0.5 * vec2(hash(cell + 1.3), hash(cell + 2.9)));
-        col = mix(col, vec3(1.0) * (1.0 - uNight * 0.6), smoothstep(k == 0 ? 0.12 : 0.09, 0.02, d) * 0.85);
+        float size = uUnderwater > 0.5 ? 0.05 : (k == 0 ? 0.12 : 0.09);
+        col = mix(col, vec3(1.0) * (1.0 - uNight * 0.6), smoothstep(size, 0.02, d) * (uUnderwater > 0.5 ? 0.35 : 0.85));
       }
     }
   }
@@ -363,8 +445,31 @@ const FLOCKS: Record<NonNullable<BackdropLife['flock']>, [number, number, number
 /** how far each band slides as the camera turns, as a fraction of the strip's length per radian */
 const PARALLAX: Record<Band, number> = { far: 0.022, mid: 0.011, near: 0 };
 const NOON = skyAt(12).horizon.clone();
+const WHITE = new THREE.Color(1, 1, 1), MOON = new THREE.Color(0.55, 0.62, 0.85);
 const GREY = new THREE.Color(0.6, 0.62, 0.65);
 const UNDER_TOP = new THREE.Color('#0d3a5a'), UNDER_HORIZON = new THREE.Color('#2f8fb0');
+
+/** A data texture for a painted band (colour, or relief), or the clouds; its pixels arrive from the painter. */
+function paintTexture(format: THREE.PixelFormat, srgb: boolean, wrapS: THREE.Wrapping) {
+  const t = new THREE.DataTexture(new Uint8Array(format === THREE.RedFormat ? 1 : 4), 1, 1, format, THREE.UnsignedByteType);
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 4;
+  // mirrored at the ends, so a band slid sideways for depth never shows a smeared edge
+  t.wrapS = wrapS;
+  t.wrapT = THREE.MirroredRepeatWrapping;
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.needsUpdate = true;
+  return t;
+}
+
+/** Hands a texture new pixels; one that changes size is released first (its storage on the GPU has a fixed size). */
+function setPixels(t: THREE.DataTexture, data: Uint8Array | Uint8ClampedArray, width: number, height: number) {
+  if (t.image.width !== width || t.image.height !== height) t.dispose();
+  t.image = { data: data as Uint8Array, width, height };
+  t.needsUpdate = true;
+}
 
 export class Frame {
   group = new THREE.Group();
@@ -374,10 +479,15 @@ export class Frame {
   setup: BackdropSetup = { resolved: resolveBackdrop('meadow'), season: 'summer', snow: 0 };
   table?: THREE.Mesh;
   plaque?: THREE.Mesh;
-  private canvases = {} as Record<Band, HTMLCanvasElement>;
-  private textures = {} as Record<Band, THREE.CanvasTexture>;
-  private cloudTex: THREE.CanvasTexture;
-  private cloudCanvas = document.createElement('canvas');
+  /** resolves once the backdrop asked for last has been painted */
+  ready: Promise<void> = Promise.resolve();
+  private colorTex = {} as Record<Band, THREE.DataTexture>;
+  private reliefTex = {} as Record<Band, THREE.DataTexture>;
+  private cloudTex: THREE.DataTexture;
+  private size: [number, number];
+  private worker?: Worker | null;
+  private job = 0;
+  private onPainted?: () => void;
   private horizonV = 0.3;
   private aspect = 4;
   private painted = '';
@@ -389,32 +499,27 @@ export class Frame {
 
   constructor(hiRes: boolean) {
     this.group.name = 'frame';
-    const w = hiRes ? 4096 : 2048, h = hiRes ? 1024 : 512;
+    this.size = hiRes ? [4096, 1024] : [2048, 512];
     for (const b of BANDS) {
-      // the far band is hazy and soft, so half the resolution does
-      const c = document.createElement('canvas');
-      c.width = b === 'far' ? w / 2 : w; c.height = b === 'far' ? h / 2 : h;
-      const t = new THREE.CanvasTexture(c);
-      t.colorSpace = THREE.SRGBColorSpace;
-      t.anisotropy = 4;
-      // mirrored at the ends, so a band slid sideways for depth never shows a smeared edge
-      t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping;
-      this.canvases[b] = c; this.textures[b] = t;
+      this.colorTex[b] = paintTexture(THREE.RGBAFormat, true, THREE.MirroredRepeatWrapping);
+      this.reliefTex[b] = paintTexture(THREE.RedFormat, false, THREE.MirroredRepeatWrapping);
     }
-    this.cloudCanvas.width = w / 2; this.cloudCanvas.height = h / 2;
-    this.cloudTex = new THREE.CanvasTexture(this.cloudCanvas);
-    this.cloudTex.wrapS = THREE.RepeatWrapping;
+    // the clouds tile round the walls as they drift
+    this.cloudTex = paintTexture(THREE.RGBAFormat, false, THREE.RepeatWrapping);
+    const [w, h] = this.size;
     this.uniforms = {
-      uFar: { value: this.textures.far }, uMid: { value: this.textures.mid }, uNear: { value: this.textures.near }, uClouds: { value: this.cloudTex },
+      uFar: { value: this.colorTex.far }, uMid: { value: this.colorTex.mid }, uNear: { value: this.colorTex.near },
+      uFarR: { value: this.reliefTex.far }, uMidR: { value: this.reliefTex.mid }, uNearR: { value: this.reliefTex.near }, uClouds: { value: this.cloudTex },
       uTop: { value: new THREE.Color('#4f8ed6') }, uHorizon: { value: new THREE.Color('#cfe4f2') }, uSunColor: { value: new THREE.Color('#fff1cf') },
       uRefHaze: { value: new THREE.Color() }, uLiveHaze: { value: new THREE.Color() }, uMistColor: { value: new THREE.Color() },
+      uAmbient: { value: new THREE.Color(0.38, 0.38, 0.38) }, uLightCol: { value: new THREE.Color(1, 1, 1) },
       uBandHaze: { value: new THREE.Vector3() }, uShiftX: { value: new THREE.Vector3() }, uShiftY: { value: new THREE.Vector3() },
       uNight: { value: 0 }, uDusk: { value: 0 }, uSunUp: { value: 1 }, uOvercast: { value: 0 }, uTime: { value: 0 },
-      uHorizonV: { value: 0.3 }, uAspect: { value: 4 }, uUnderwater: { value: 0 },
-      uMist: { value: 0 }, uRain: { value: 0 }, uSnow: { value: 0 }, uFlash: { value: 0 }, uWind: { value: 0.3 }, uCloudShift: { value: 0 },
+      uHorizonV: { value: 0.3 }, uAspect: { value: 4 }, uUnderwater: { value: 0 }, uLightLow: { value: 0.5 },
+      uMist: { value: 0 }, uValley: { value: 0 }, uRain: { value: 0 }, uSnow: { value: 0 }, uFlash: { value: 0 }, uWind: { value: 0.3 }, uCloudShift: { value: 0 },
       uFlock: { value: new THREE.Vector4() }, uLife: { value: new THREE.Vector4() }, uBubbles: { value: 0 },
       uTexSize: { value: new THREE.Vector2(w, h) },
-      uSun: { value: new THREE.Vector2(0.5, 0.8) }, uMoon: { value: new THREE.Vector2(0.3, 0.8) },
+      uSun: { value: new THREE.Vector2(0.5, 0.8) }, uMoon: { value: new THREE.Vector2(0.3, 0.8) }, uLightPos: { value: new THREE.Vector2(0.5, 0.8) },
     };
   }
 
@@ -526,7 +631,7 @@ export class Frame {
     }
   }
 
-  /** Paint the backdrop for a setup; repaints only when something that shows in the painting changed. */
+  /** Paints the backdrop for a setup (in a worker); repaints only when something that shows in the painting changed. */
   setBackdrop(setup: BackdropSetup) {
     this.setup = setup;
     const r = setup.resolved, u = this.uniforms;
@@ -542,16 +647,45 @@ export class Frame {
     const key = JSON.stringify([r.bands, r.tint, r.height, r.clouds, r.seed, under ? '' : setup.season, under ? 0 : setup.snow, setup.ground, this.horizonV]);
     if (key === this.painted) return;
     this.painted = key;
-    const horizon = 1 - this.horizonV;
-    for (const b of BANDS) {
-      paintLand(this.canvases[b], r.bands[b], {
-        horizon, seed: r.seed, haze: r.style.haze, season: under ? 'summer' : setup.season, snow: under ? 0 : setup.snow,
-        tint: r.tint[b], height: r.height, ground: setup.ground, flagSea: b !== 'far',
-      });
-      this.textures[b].needsUpdate = true;
+    const horizon = 1 - this.horizonV, [W, H] = this.size;
+    const job: PaintJob = {
+      id: ++this.job,
+      bands: BANDS.map((b) => ({
+        // the far band is hazy and soft, so half the resolution does
+        W: b === 'far' ? W / 2 : W, H: b === 'far' ? H / 2 : H, layers: r.bands[b],
+        opts: { horizon, seed: r.seed, haze: r.style.haze, season: under ? 'summer' : setup.season, snow: under ? 0 : setup.snow, tint: r.tint[b], height: r.height, ground: setup.ground, flags: true },
+      })),
+      clouds: { W: W / 2, H: H / 2, amount: r.clouds, kind: r.style.cloudKind, horizon, seed: r.seed + 2 },
+    };
+    this.ready = new Promise((res) => { this.onPainted = res; });
+    const w = this.painter();
+    if (w) w.postMessage(job);
+    else this.receive(paintBackdrop(job));
+  }
+
+  /** the painting worker, made on first use; null where workers are unavailable (painting then happens here) */
+  private painter() {
+    if (this.worker === undefined) {
+      try {
+        this.worker = new Worker(new URL('./backdropWorker.ts', import.meta.url), { type: 'module' });
+        this.worker.onmessage = (e: MessageEvent<PaintResult>) => this.receive(e.data);
+        this.worker.onerror = () => { this.worker?.terminate(); this.worker = null; this.painted = ''; this.setBackdrop(this.setup); };
+      } catch { this.worker = null; }
     }
-    paintClouds(this.cloudCanvas, r.clouds, horizon, r.seed + 2);
-    this.cloudTex.needsUpdate = true;
+    return this.worker;
+  }
+
+  private receive(res: PaintResult) {
+    // a newer repaint has been asked for since: wait for that one
+    if (res.id !== this.job) return;
+    const [W, H] = this.size;
+    BANDS.forEach((b, k) => {
+      const w = b === 'far' ? W / 2 : W, h = b === 'far' ? H / 2 : H;
+      setPixels(this.colorTex[b], res.bands[k].color, w, h);
+      setPixels(this.reliefTex[b], res.bands[k].relief, w, h);
+    });
+    setPixels(this.cloudTex, res.clouds, W / 2, H / 2);
+    this.onPainted?.();
   }
 
   applySky(s: SkyState, overcast: number, w: BackdropWeather) {
@@ -572,9 +706,19 @@ export class Frame {
       const k = (1 - 0.35 * s.dusk) * (1 - 0.5 * s.night);
       live.setRGB(live.r * Math.min(1.15, s.horizon.r / NOON.r) * k, live.g * Math.min(1.15, s.horizon.g / NOON.g) * k, live.b * Math.min(1.15, s.horizon.b / NOON.b) * k, THREE.LinearSRGBColorSpace)
         .lerp(GREY, overcast * 0.5);
+      // keep only a hint of the sky's colour, or a sunset would dye every distant hill the same orange
+      const l = live.r * 0.299 + live.g * 0.587 + live.b * 0.114;
+      live.lerp(new THREE.Color(l, l, l), 0.4);
     }
     (u.uMistColor.value as THREE.Color).copy(w.mistColor);
     (u.uSunColor.value as THREE.Color).copy(s.sunColor);
+    // light on the painted land: the sky's own light from above, and the sun (or moon) from where it is painted
+    const flat = overcast * 0.6;
+    const amb = (u.uAmbient.value as THREE.Color).copy(s.hemiSky).lerp(WHITE, 0.65);
+    amb.multiplyScalar((w.under ? 0.5 : 0.38) * (1 - s.night * 0.85) + 0.05 + 0.62 * flat * s.sunUp + Math.min(1, w.flash) * 0.4);
+    const lc = (u.uLightCol.value as THREE.Color);
+    if (w.under) lc.setRGB(0.72, 0.9, 0.95).multiplyScalar(0.55 * (1 - s.night * 0.8));
+    else lc.copy(WHITE).lerp(s.sunColor, 0.15 + 0.55 * s.dusk).multiplyScalar(s.sunUp * (1 - flat)).add(MOON.clone().multiplyScalar(0.13 * s.night));
     u.uNight.value = s.night;
     u.uDusk.value = s.dusk;
     u.uSunUp.value = s.sunUp;
@@ -590,6 +734,12 @@ export class Frame {
     (u.uSun.value as THREE.Vector2).set(0.82 - 0.64 * dayT, hv + (1 - hv) * 0.82 * Math.max(-0.2, Math.sin(ang)));
     const nt = ((s.hour + 6) % 24) / 12 - 1; // moon arc across the night
     (u.uMoon.value as THREE.Vector2).set(0.78 - 0.56 * (nt + 1) / 2, hv + (1 - hv) * (0.45 + 0.35 * Math.sin(((nt + 1) / 2) * Math.PI)));
+    const lp = (u.uLightPos.value as THREE.Vector2).copy(s.night > 0.5 ? u.uMoon.value : u.uSun.value);
+    // a low light rakes across the slopes; one high overhead lights them all alike
+    u.uLightLow.value = 1 - THREE.MathUtils.smoothstep((lp.y - hv) / (1 - hv), 0.3, 0.85);
+    // mist gathers in the valleys in the early morning, and in fog and rain
+    const morning = THREE.MathUtils.smoothstep(s.hour, 4.5, 6.5) * (1 - THREE.MathUtils.smoothstep(s.hour, 8.5, 11));
+    u.uValley.value = Math.min(1, this.setup.resolved.style.mist * (0.25 + 0.6 * morning) + w.mist * 0.5);
   }
 
   /** Every frame: the clock, clouds drifting with the wind, and the bands sliding apart as the camera turns. */
@@ -625,7 +775,9 @@ export class Frame {
 
   dispose() {
     this.clear();
-    for (const b of BANDS) this.textures[b].dispose();
+    this.worker?.terminate();
+    this.worker = null;
+    for (const b of BANDS) { this.colorTex[b].dispose(); this.reliefTex[b].dispose(); }
     this.cloudTex.dispose();
   }
 }
