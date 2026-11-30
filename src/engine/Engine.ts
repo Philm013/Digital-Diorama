@@ -21,7 +21,8 @@ import { getDef } from '../assets/catalog';
 import { buildModel } from '../assets/builder';
 import type { AssetDef } from '../assets/types';
 import { clamp, nextFrame, uid, disposeObject } from './util';
-import { BACKDROPS, mixHex, resolveBackdrop } from './backdropPainter';
+import { BACKDROPS, resolveBackdrop } from './backdrops';
+import { mixHex } from './backdropPainter';
 
 export type EngineEvent =
   | { type: 'change' }
@@ -305,6 +306,8 @@ export class Engine {
     await nextFrame();
     this.buildFrame();
     this.applyEnv();
+    // the painting arrives from a worker; worth a short wait, or the walls would show bare sky until it lands
+    await Promise.race([this.frame.ready, new Promise((r) => setTimeout(r, 2500))]);
     done++;
     progress('Growing grass…');
     await nextFrame();

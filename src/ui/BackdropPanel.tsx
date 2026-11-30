@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { clsx } from 'clsx';
 import { Dices, RotateCcw, X } from 'lucide-react';
-import { BACKDROPS, BANDS, BAND_NAMES, resolveBackdrop, type Band } from '../engine/backdropPainter';
+import { BACKDROPS, BANDS, BAND_NAMES, resolveBackdrop, type Band } from '../engine/backdrops';
 import type { BackdropOptions } from '../engine/types';
 import { useEngine, useEngineVersion } from './store';
 import { Btn, Slider, Toggle } from './common';
@@ -57,7 +57,7 @@ export function BackdropControls() {
   useEffect(() => setClouds(r.clouds), [r.clouds]);
   const sameWorld = Object.values(BACKDROPS).filter((b) => !!b.underwater === !!base.underwater);
   const shown = env.frame === 'shoebox' || env.frame === 'museum';
-  const bandColor = (b: Band) => o.tint?.[b] ?? r.bands[b].find((l) => l.kind !== 'rays' && l.kind !== 'ground')?.color ?? r.bands[b][0]?.color ?? '#808080';
+  const bandColor = (b: Band) => o.tint?.[b] ?? r.bands[b].find((l) => l.kind !== 'ground')?.color ?? r.bands[b][0]?.color ?? '#808080';
   return (
     <div className="space-y-3">
       {!shown && <p className="rounded-xl bg-amber-100/70 px-2.5 py-1.5 text-[12px] text-ink/70">The painted backdrop shows on the 📦 Shoebox and 🏛️ Museum frames.</p>}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { BACKDROPS, BANDS, paintClouds, paintLand } from '../engine/backdropPainter';
+import { BACKDROPS, BANDS } from '../engine/backdrops';
+import { composeStill, newPlate, paintBand, paintClouds } from '../engine/backdropPainter';
 
 const cache = new Map<string, string>();
 
@@ -53,26 +54,20 @@ export function biomeThumb(backdropId: string, w = 480, h = 270): string {
   const hit = cache.get(key);
   if (hit) return hit;
   const style = BACKDROPS[backdropId] ?? BACKDROPS.meadow;
+  // small cards are painted at twice their size and shrunk, so the brushwork stays fine
+  const k = w * h > 100000 ? 1 : 2, W = w * k, H = h * k, horizon = 0.7;
+  const plates = BANDS.map((b) => { const p = newPlate(W, H); paintBand(p, style.bands[b], { horizon, seed: 3, haze: style.haze }); return p; });
+  const clouds = newPlate(W, H);
+  paintClouds(clouds, style.clouds, style.cloudKind, horizon, 5);
+  const img = new ImageData(W, H);
+  composeStill(img.data, W, H, plates, style.underwater ? null : clouds, horizon,
+    { top: style.underwater ? '#0b3d5c' : '#4a8fdb', horizon: style.underwater ? '#2f95b5' : '#d4e8f4', under: !!style.underwater });
+  const big = document.createElement('canvas');
+  big.width = W; big.height = H;
+  big.getContext('2d')!.putImageData(img, 0, 0);
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
-  const ctx = c.getContext('2d')!;
-  const sky = ctx.createLinearGradient(0, 0, 0, h * 0.75);
-  if (style.underwater) { sky.addColorStop(0, '#0b3d5c'); sky.addColorStop(1, '#2f95b5'); }
-  else { sky.addColorStop(0, '#4a8fdb'); sky.addColorStop(1, '#d4e8f4'); }
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, w, h);
-  const land = document.createElement('canvas');
-  land.width = w * 2; land.height = h * 2;
-  for (const b of BANDS) paintLand(land, style.bands[b], { horizon: 0.7, seed: 3, haze: style.haze, clear: b === 'far' });
-  const clouds = document.createElement('canvas');
-  clouds.width = w; clouds.height = h;
-  paintClouds(clouds, style.clouds, 0.6, 5);
-  if (!style.underwater) {
-    ctx.fillStyle = 'rgba(255,244,214,0.95)';
-    ctx.beginPath(); ctx.arc(w * 0.78, h * 0.2, h * 0.07, 0, Math.PI * 2); ctx.fill();
-  }
-  ctx.drawImage(clouds, 0, 0, w, h);
-  ctx.drawImage(land, 0, 0, w, h);
+  c.getContext('2d')!.drawImage(big, 0, 0, w, h);
   const url = c.toDataURL('image/jpeg', 0.85);
   cache.set(key, url);
   return url;

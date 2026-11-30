@@ -1,7 +1,7 @@
 import * as Blockly from 'blockly';
 import { javascriptGenerator, Order } from 'blockly/javascript';
 import { codeContext, COLORS, COLOR_EMOJI } from './context';
-import { BACKDROPS } from '../engine/backdropPainter';
+import { BACKDROPS } from '../engine/backdrops';
 
 /** A dropdown that accepts any stored value, so menus whose options change (objects, joints…) never lose data. */
 class FieldDynamic extends Blockly.FieldDropdown {
