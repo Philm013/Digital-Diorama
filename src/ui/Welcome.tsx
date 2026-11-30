@@ -626,6 +626,8 @@ function FirstExpeditionHero({
 }) {
   return (
     <div className={clsx('dd-card rounded-[22px]', tight ? 'space-y-2 p-2.5' : compact ? 'space-y-2.5 p-3' : 'space-y-3 p-3.5')}>
+      {/* (the three steps say it on screen; the heading names them for screen readers) */}
+      <h2 className="sr-only">How it works</h2>
       <div className="grid grid-cols-3 gap-1.5 text-center text-[11.5px] font-bold text-ink">
         <div className={clsx('rounded-xl bg-amber-50/90 px-1.5 ring-1 ring-amber-200/80', tight ? 'py-1' : 'py-1.5')}>
           <span className={tight ? 'mr-1 text-sm' : 'block text-lg'} aria-hidden="true">🗺️</span>
@@ -650,7 +652,7 @@ function FirstExpeditionHero({
         )}
       >
         <Sparkles size={18} aria-hidden="true" />
-        <span>Start Your First Expedition</span>
+        <span>Start your first expedition</span>
       </button>
     </div>
   );
@@ -928,7 +930,7 @@ function TrainingCard({
         'dd-card-dark flex w-full min-w-0 items-center gap-2.5 rounded-[20px] pr-3 text-left text-white transition hover:brightness-105 active:scale-[0.99]',
         tight ? 'p-2' : compact ? 'p-2.5' : 'p-3',
       )}
-      aria-label="Ranger training: interactive lessons and help"
+      aria-label="Ranger training: lessons and help"
     >
       <span
         className={clsx(
@@ -939,8 +941,8 @@ function TrainingCard({
         <GraduationCap size={tight ? 19 : 21} aria-hidden="true" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block font-display text-[10.5px] font-bold uppercase tracking-[0.1em] text-amber-300">
-          Guided Lessons · {done}/{LESSONS.length}
+        <span className="block truncate font-display text-[10.5px] font-bold uppercase tracking-[0.1em] text-amber-300">
+          Ranger training · {done}/{LESSONS.length} lessons
         </span>
         <span className={clsx('block font-display font-bold leading-snug text-white', tight ? 'text-[13px]' : 'text-sm')}>
           {next
