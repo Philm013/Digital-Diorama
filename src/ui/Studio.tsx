@@ -304,6 +304,7 @@ export function Studio({ doc, settings, setSettings, initialFoodFight, onExit }:
   }, [engine, runtime]);
   const goCode = useCallback(() => { if (engine && selected) { engine.select(selected.id); setMode('code'); } }, [engine, selected, setMode]);
   const learn = useLearn();
+  const lessonOn = !!learn.active && !loading;
   /** a quest's "Show me how": the lesson that teaches it, when it is open on the ranger path */
   const learnable = useCallback((questId: string): QuestLearn => {
     const l = LESSON_BY_ID[QUEST_LESSON[questId] ?? ''];
@@ -371,8 +372,8 @@ export function Studio({ doc, settings, setSettings, initialFoodFight, onExit }:
         </div>
       </AppBar>
 
-      {/* Mobile integrated Top-HUD Quest Bar (matches Food Fight HUD; active in both Build & Explore) */}
-      {!wide && !immersive && !loading && !foodFight && mode !== 'code' && !engine?.walk?.active && (
+      {/* phones: the quest bar under the top bar, in Build and Explore (it makes way for the lesson card while a lesson runs) */}
+      {!wide && !immersive && !loading && !foodFight && mode !== 'code' && !engine?.walk?.active && !lessonOn && (
         <MobileQuestBar
           game={game}
           open={panel === 'quests'}

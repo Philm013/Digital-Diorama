@@ -190,6 +190,12 @@ function ActorInspector({ id, onCollapse, compact }: { id: string; onCollapse?: 
   const [tab, setTab] = useState<'place' | 'label' | 'look' | 'about'>('place');
   const [slimName, setSlimName] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const heroRef = useRef<HTMLDivElement>(null);
+  // phones: a tab's content comes up under the pinned tabs (the name scrolls away), so it gets the room
+  const revealTab = () => requestAnimationFrame(() => {
+    const sc = scrollRef.current, h = heroRef.current?.offsetHeight ?? 0;
+    if (sc && sc.scrollTop < h) sc.scrollTo({ top: h, behavior: 'smooth' });
+  });
   const [, bump] = useState(0);
   useEffect(() => { let live = true; void getSchema(def).then((s) => { if (live) setSchema(s); }); return () => { live = false; }; }, [def]);
   useEngineEvent((e) => { if (e.type === 'actors') bump((x) => x + 1); });
@@ -261,7 +267,7 @@ function ActorInspector({ id, onCollapse, compact }: { id: string; onCollapse?: 
   const tabRow = (
     <div className="flex gap-1 rounded-2xl bg-black/[0.05] p-1">
       {([['place', '📍 Place'], ['label', '🏷️ Label'], ['look', '🎨 Look'], ['about', 'ℹ️ Info']] as const).map(([t, l]) => (
-        <button key={t} data-tour={`insp-${t}`} onClick={() => { setTab(t); uiSound('tick'); }} className={clsx('flex-1 rounded-xl font-display text-[12.5px] font-semibold transition', compact ? 'h-8' : 'h-9', tab === t ? 'bg-white text-ink shadow-sm' : 'text-ink/60 hover:text-ink')}>{l}</button>
+        <button key={t} data-tour={`insp-${t}`} onClick={() => { setTab(t); uiSound('tick'); if (compact) revealTab(); }} className={clsx('flex-1 rounded-xl font-display text-[12.5px] font-semibold transition', compact ? 'h-8' : 'h-9', tab === t ? 'bg-white text-ink shadow-sm' : 'text-ink/60 hover:text-ink')}>{l}</button>
       ))}
     </div>
   );
@@ -277,7 +283,7 @@ function ActorInspector({ id, onCollapse, compact }: { id: string; onCollapse?: 
         }}
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-3"
       >
-        <div className={clsx(compact ? 'px-2.5 pb-1.5 pt-2' : 'px-3 pb-2 pt-3')} style={heroBg}>{nameRow}</div>
+        <div ref={heroRef} className={clsx(compact ? 'px-2.5 pb-1.5 pt-2' : 'px-3 pb-2 pt-3')} style={heroBg}>{nameRow}</div>
         <div className={clsx('sticky top-0 z-10 border-b border-black/8 bg-[#fbf8f1]/96 backdrop-blur-md', compact ? 'px-2.5 py-1.5' : 'px-3 py-1.5')}>
           <div
             className={clsx(

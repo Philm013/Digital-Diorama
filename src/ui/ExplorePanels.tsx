@@ -88,10 +88,11 @@ export function ExploreLayer({ wide, landscape, panel, webAt, onPanel, onClosePa
       </div>
     </div>
   );
-  if (tour) return <Tour onExit={() => setTour(false)} />;
   const actor = engine.getActor(card);
   const closeCard = useCallback(() => { setCard(null); engine.select(null); }, [engine]);
-  useBackLayer(!!actor && !walking, closeCard);
+  useBackLayer(!!actor && !walking && !tour, closeCard);
+  // (after every hook: React needs the same hooks on every render, tour or not)
+  if (tour) return <Tour onExit={() => setTour(false)} />;
   const tools: { key: string; icon: React.ReactNode; label: string; on?: boolean; fn: () => void; sep?: boolean; needs?: FeatureId }[] = [
     { key: 'labels', icon: <Tag size={20} />, label: 'Labels', on: engine.env.labels, fn: () => engine.setEnv({ labels: !engine.env.labels }, false) },
     { key: 'time', icon: <Clock size={20} />, label: timeLabel(engine.env.time), on: pop === 'time', fn: () => setPop(pop === 'time' ? null : 'time') },
