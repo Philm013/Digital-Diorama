@@ -44,7 +44,7 @@ const ROLE_SHORT: Record<Role, string> = {
 /**
  * High-Density Target Species Inspector inside the HUD Dock:
  * - Row 1: `grid-cols-[auto_1fr_auto]` pinning Ring on left, Identity in center, Zoom/Close on right (never wraps buttons onto an orphan row).
- * - Row 2: `grid-cols-2` side-by-side Food Supply & Predation Risk even on mobile (zero half-empty full-width boxes).
+ * - Row 2: `grid-cols-2` side-by-side Food Supply & Predation Risk, phones included.
  * - Row 3: Equal-width tactical action buttons (`Boost`, `Shield`, `Keystone`) when actionable.
  */
 export function HudTargetStrip({
@@ -132,22 +132,22 @@ export function HudTargetStrip({
           {(owner || species.shieldTurns > 0 || species.keystoneTurns > 0 || species.mutualistActive) && (
             <div className="mt-1 flex flex-wrap items-center gap-1 text-[10px] font-bold">
               {owner && (
-                <span className="rounded-full px-2 py-0.2 text-white" style={{ backgroundColor: owner.color }}>
+                <span className="rounded-full px-2 py-px text-white" style={{ backgroundColor: owner.color }}>
                   ⭐ {owner.name}
                 </span>
               )}
               {species.shieldTurns > 0 && (
-                <span className="rounded-full bg-sky-800 px-2 py-0.2 text-white">
+                <span className="rounded-full bg-sky-800 px-2 py-px text-white">
                   🛡️ {Math.ceil(species.shieldTurns)}r
                 </span>
               )}
               {species.keystoneTurns > 0 && (
-                <span className="rounded-full bg-amber-300 px-2 py-0.2 text-ink">
+                <span className="rounded-full bg-amber-300 px-2 py-px text-ink">
                   🌟 {Math.ceil(species.keystoneTurns)}r
                 </span>
               )}
               {species.mutualistActive && (
-                <span className="rounded-full bg-teal-900 px-2 py-0.2 text-teal-100">🤝 Symbiosis</span>
+                <span className="rounded-full bg-teal-900 px-2 py-px text-teal-100">🤝 Symbiosis</span>
               )}
             </div>
           )}
@@ -176,7 +176,7 @@ export function HudTargetStrip({
         </div>
       </div>
 
-      {/* Row 2: Always 2-Column Side-by-Side Food & Risk (Zero Half-Empty Boxes!) */}
+      {/* Row 2: food and risk side by side */}
       <div className="grid grid-cols-2 gap-1.5">
         <div className="min-w-0 rounded-xl bg-emerald-950/60 px-2 py-1.5 text-[11px] ring-1 ring-emerald-400/25">
           <div className="font-display text-[10.5px] font-bold text-emerald-200">
@@ -195,7 +195,7 @@ export function HudTargetStrip({
                   <span
                     key={id}
                     className={clsx(
-                      'inline-flex items-center gap-0.5 rounded px-1.5 py-0.2 text-[10px] font-semibold',
+                      'inline-flex items-center gap-0.5 rounded px-1.5 py-px text-[10px] font-semibold',
                       pop > 0 ? 'bg-emerald-900 text-emerald-100' : 'bg-white/10 text-white/75',
                     )}
                   >
@@ -226,7 +226,7 @@ export function HudTargetStrip({
                   <span
                     key={id}
                     className={clsx(
-                      'inline-flex items-center gap-0.5 rounded px-1.5 py-0.2 text-[10px] font-semibold',
+                      'inline-flex items-center gap-0.5 rounded px-1.5 py-px text-[10px] font-semibold',
                       pop > 0 ? 'bg-rose-900 text-rose-100' : 'bg-white/10 text-white/75',
                     )}
                   >
@@ -243,7 +243,7 @@ export function HudTargetStrip({
         </div>
       </div>
 
-      {/* Row 3: Equal-Width Action Bar (Only when playable actions exist!) */}
+      {/* Row 3: equal-width actions, when there are any to play */}
       {(canBoost || canShield || canKeystone) && (
         <div className="flex items-center gap-1.5 pt-0.5">
           {canBoost && (
@@ -299,7 +299,7 @@ export function HudTargetStrip({
 /**
  * Playable Species Hand Strip & Horizontal-Tile Multi-Column Grid:
  * - Strip Mode: Compact `128px` cards with side-by-side Portrait + Role/Pop header, Name, and inline Food-Status + Diet box.
- * - Grid Mode: Sleek horizontal 2-column deck tiles (`[38px Portrait] + [Name + Action Pill + Diet]`) using 100% of column width with zero dead air!
+ * - Grid Mode: horizontal deck tiles in 2 columns (`[38px Portrait] + [Name + Action Pill + Diet]`), each filling its column.
  */
 export function HudHandStrip({
   state,
@@ -443,7 +443,7 @@ export function HudHandStrip({
             )}
           >
             {isGridLayout ? (
-              /* ---- GRID / SIDE-RAIL MODE: Sleek Horizontal Card Tile (Zero Dead Space!) ---- */
+              /* ---- grid and side-rail mode: a horizontal tile ---- */
               <>
                 <span className="relative grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[#fffdf8] shadow-inner">
                   {isVirtualSpecies(card.speciesId) ? (
@@ -689,7 +689,7 @@ export function HudPowersStrip({
         </button>
       </div>
 
-      {/* 3 Equal Columns Even on Mobile — Zero Full-Width Vertical Bloat! */}
+      {/* three equal columns, phones included */}
       <div className="grid grid-cols-3 gap-1.5">
         <button
           type="button"
@@ -953,14 +953,14 @@ export function HudLogStrip({
             {entries.map((t) => (
               <li key={t.turnIndex} className="rounded-lg bg-white/[0.05] px-2 py-1.5 ring-1 ring-white/8">
                 <div className="flex flex-wrap items-center justify-between gap-1">
-                  <span className="rounded bg-amber-300 px-1.5 py-0.2 font-display text-[10px] font-bold text-ink">
+                  <span className="rounded bg-amber-300 px-1.5 py-px font-display text-[10px] font-bold text-ink">
                     R{t.round}·T{t.turnIndex}
                   </span>
                   <div className="flex flex-wrap gap-1 text-[10px] font-bold tabular-nums">
                     {t.scoreDeltas.map((s) => {
                       const diff = s.to - s.from;
                       return (
-                        <span key={s.seatId} className="rounded bg-white/10 px-1.5 py-0.2">
+                        <span key={s.seatId} className="rounded bg-white/10 px-1.5 py-px">
                           {s.badgeEmoji} {s.to}{diff !== 0 ? `(${diff > 0 ? `+${diff}` : diff})` : ''}
                         </span>
                       );
@@ -986,7 +986,7 @@ export function HudLogStrip({
                         <span
                           key={pd.id}
                           className={clsx(
-                            'rounded px-1.5 py-0.2',
+                            'rounded px-1.5 py-px',
                             diff > 0 ? 'bg-emerald-950 text-emerald-200' : 'bg-rose-950 text-rose-200',
                           )}
                         >

@@ -268,6 +268,8 @@ export class Engine {
     const progress = (label: string) => { this.emit({ type: 'loading', done, total, label }); };
     progress('Shaping the land…');
     await nextFrame();
+    // (the studio may close while a diorama loads: a disposed engine builds nothing more)
+    if (this.disposed) return;
     // ---- base ----
     if (doc.base.kind === 'terrain') {
       this.terrain = Terrain.fromDoc(doc.base.terrain);
@@ -304,6 +306,7 @@ export class Engine {
     done++;
     progress('Painting the backdrop…');
     await nextFrame();
+    if (this.disposed) return;
     this.buildFrame();
     this.applyEnv();
     // the painting arrives from a worker; worth a short wait, or the walls would show bare sky until it lands
@@ -311,6 +314,7 @@ export class Engine {
     done++;
     progress('Growing grass…');
     await nextFrame();
+    if (this.disposed) return;
     this.rebuildGroundcover(true);
     this.buildWeather();
     // ---- actors ----
@@ -321,6 +325,7 @@ export class Engine {
       if (!def) continue;
       await this.spawn(a, def);
       await nextFrame();
+      if (this.disposed) return;
     }
     done++;
     this.frameCamera(true);

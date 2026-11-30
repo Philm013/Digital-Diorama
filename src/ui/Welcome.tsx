@@ -400,7 +400,7 @@ export function Welcome({
 /**
  * 4 progressive density tiers (`0` = spacious -> `3` = ultra-compact).
  * `useLayoutEffect` measures `innerRef.offsetHeight` against `outerRef.clientHeight` (`areaH`)
- * before paint and steps down until the entire Home screen fits cleanly with zero scroll.
+ * before paint and steps down until the entire Home screen fits without scrolling.
  */
 type DensityLevel = 0 | 1 | 2 | 3;
 const MAX_DENSITY: DensityLevel = 3;
@@ -533,7 +533,7 @@ function HomeCore({
               <div className="h-[96px] animate-pulse rounded-[24px] bg-white/45" />
             )}
 
-            {/* Balanced 2-Column Mode Row (Horizontal Icon + Text — Zero Clutter, Zero Cutoff) */}
+            {/* two mode tiles side by side, each an icon beside its text */}
             <div className={clsx('grid grid-cols-2', tight ? 'gap-2' : 'gap-2.5')}>
               <ModeCard
                 onClick={() => onTab('expeditions')}

@@ -95,7 +95,11 @@ export class FoodFightStage3D {
     void this.syncState(initialState, []);
   }
 
-  async detach(): Promise<void> {
+  /**
+   * Takes the match off the stage. `restore` puts the diorama back as it was; without it the engine is left empty,
+   * for a caller that loads another habitat or closes the studio next.
+   */
+  async detach(restore = true): Promise<void> {
     this.detached = true;
     this.queued = null;
     if (this.tickFn) {
@@ -118,15 +122,14 @@ export class FoodFightStage3D {
     this.lastSpawned.clear();
     this.speciesByActorId.clear();
     this.engine.setViewInset(0, 0);
-
-    if (this.savedDoc) {
+    if (restore && this.savedDoc) {
       await this.engine.load(this.savedDoc);
-      if (this.savedEnv) {
-        this.engine.setEnv(this.savedEnv, false);
-      }
+      if (this.engine.disposed) return;
+      if (this.savedEnv) this.engine.setEnv(this.savedEnv, false);
+      this.engine.frameCamera();
     }
+    // (only now: a save due from the match's weather must not catch the diorama half loaded)
     this.engine.autosave = this.savedAutosave;
-    this.engine.frameCamera();
   }
 
   private updateFx(dt: number): void {

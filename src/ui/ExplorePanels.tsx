@@ -624,7 +624,7 @@ function InfoCard({
         <div className="space-y-2.5 px-3.5 pb-4 pt-2.5 text-sm sm:px-4">
           {media?.photo && <Credit c={media.photo} />}
 
-          {/* Chips + Sleek Inline Quick-Action Pills (scrolls away cleanly so full height goes to reading) */}
+          {/* chips and quick actions (they scroll away, so reading gets the full height) */}
           <div className="flex flex-wrap items-center gap-1">
             <Chip color={rm.color}>{rm.emoji} {rm.label}</Chip>
             {info.diet && info.diet !== 'none' && info.diet !== 'producer' && <Chip color="#4b5b6b">diet: {info.diet}</Chip>}
@@ -728,12 +728,12 @@ function CardBtn({ icon, label, onClick, on }: { icon: React.ReactNode; label: s
       aria-pressed={on}
       onClick={() => { uiSound('tick'); onClick(); }}
       className={clsx(
-        'flex h-[38px] items-center justify-center gap-1.5 rounded-xl px-2 font-display text-[12px] font-semibold transition active:scale-95',
+        'flex h-[44px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 font-display text-[11.5px] font-semibold leading-none transition active:scale-95 sm:h-[38px] sm:flex-row sm:gap-1.5 sm:px-2 sm:text-[12px]',
         on ? 'bg-amber-200 text-ink ring-1 ring-amber-400' : 'bg-black/[0.05] text-ink/85 hover:bg-black/[0.09]',
       )}
     >
       {icon}
-      <span className="truncate">{label}</span>
+      <span className="max-w-full truncate">{label}</span>
     </button>
   );
 }

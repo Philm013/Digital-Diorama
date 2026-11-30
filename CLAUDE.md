@@ -38,8 +38,10 @@ src/engine/            three.js world (Engine, Terrain, terrain generation, wate
 src/biomes/            the 14 habitat templates and the factory that turns one into a document
 src/code/              Blockly blocks, compiler, runtime, sound
 src/game/ src/learn/   progress, quests, unlocks; Ranger training lessons
+src/foodfight/         Food Fight: deck, the turn engine, Wild Cards, bots, recap pacing (all plain TypeScript, no DOM),
+                       the session hook, PeerJS rooms (net.ts) and the 3D stage (stage3d.ts)
 src/storage/           projects in IndexedDB
-src/ui/                React UI (home, studio, panels, journal, coach)
+src/ui/                React UI (home, studio, panels, journal, coach; foodfight/ is the match's lobby, HUD and results)
 src/workbench/         the animal workbench (dev only) and its Vite plugin (devServer.ts)
 src/review/            review.html, the asset review harness
 tools/                 checks and scripts
@@ -99,7 +101,8 @@ Chromium installed on the machine.
 | mammal rig | `node tools/gait-check.mjs --save /tmp/gait.json` before, `--compare` after (≈4 min; `--only horse,lion` for a few) |
 | herp rig | `node tools/herp-gait-check.mjs` (same flags) |
 | bird rig | `node tools/bird-check.mjs` |
-| catalog diets, food tags, foodweb.ts | `node tools/foodweb-check.mjs` |
+| catalog diets, food tags, foodweb.ts | `node tools/foodweb-check.mjs`, then `node tools/foodfight-check.mjs` (Food Fight deals its hands from the food web) |
+| Food Fight rules, deck, Wild Cards, bots (`src/foodfight/`) | `node tools/foodfight-check.mjs` (≈30 s: every habitat's hands, 140 bot matches with replays, the bots' ladder); then play a match in the app (`#fight=savanna`) on a phone, a phone held sideways and a desktop |
 | backdrop painter or presets (`src/engine/backdrops.ts`, `backdropPainter.ts`) | `node tools/backdrop-preview.mjs --out shots/backdrops` (seconds; `--ids`, `--season`, `--snow`, `--side`), then look in the app at a few times of day: the shader in `Frame.ts` adds the sky, the light and everything that moves |
 | UI, panels, navigation | `node tools/ui-check.mjs --out shots/ui-check`, `node tools/home-check.mjs --out shots/home-check` |
 | lessons, coach, anything a lesson drives | `node tools/learn-check.mjs --out shots/learn-check --suite first,tips,more` |

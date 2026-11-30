@@ -86,6 +86,8 @@ export class FoodFightHostPeer {
   private peer: Peer | null = null;
   private connsBySeat = new Map<string, DataConnection>();
   private secretBySeat = new Map<string, string>();
+  /** the seat each connection plays; seats are renumbered when the host removes one in the lobby */
+  private seatByConn = new Map<DataConnection, string>();
   private cb: HostPeerCallbacks;
   private destroyed = false;
   private retries = 0;
@@ -124,9 +126,12 @@ export class FoodFightHostPeer {
     });
   }
 
-  private handleConnection(conn: DataConnection) {
-    let boundSeatId: string | null = null;
+  private bind(seatId: string, conn: DataConnection) {
+    this.connsBySeat.set(seatId, conn);
+    this.seatByConn.set(conn, seatId);
+  }
 
+  private handleConnection(conn: DataConnection) {
     conn.on('data', (raw) => {
       if (this.destroyed || !raw || typeof raw !== 'object') return;
       const msg = raw as ClientToHostMsg;
@@ -155,8 +160,7 @@ export class FoodFightHostPeer {
         }
 
         if (existingSeatId) {
-          boundSeatId = existingSeatId;
-          this.connsBySeat.set(existingSeatId, conn);
+          this.bind(existingSeatId, conn);
           this.cb.onClientJoin({
             clientId: msg.clientId,
             secret: msg.secret,
@@ -186,9 +190,8 @@ export class FoodFightHostPeer {
           return;
         }
 
-        boundSeatId = res.seatId;
         this.secretBySeat.set(res.seatId, msg.secret);
-        this.connsBySeat.set(res.seatId, conn);
+        this.bind(res.seatId, conn);
         const { state, lockedSeatIds } = sanitizeStateForWire(this.cb.getState(), res.seatId);
         this.safeSend(conn, { type: 'welcome', assignedSeatId: res.seatId, roomCode: this.roomCode, state, lockedSeatIds });
         this.broadcastState();
@@ -207,10 +210,12 @@ export class FoodFightHostPeer {
     });
 
     const onClose = () => {
-      if (this.destroyed || !boundSeatId) return;
-      if (this.connsBySeat.get(boundSeatId) === conn) {
-        this.connsBySeat.delete(boundSeatId);
-        this.cb.onClientDisconnect(boundSeatId);
+      const seatId = this.seatByConn.get(conn);
+      this.seatByConn.delete(conn);
+      if (this.destroyed || !seatId) return;
+      if (this.connsBySeat.get(seatId) === conn) {
+        this.connsBySeat.delete(seatId);
+        this.cb.onClientDisconnect(seatId);
       }
     };
     conn.on('close', onClose);
@@ -237,12 +242,45 @@ export class FoodFightHostPeer {
     }
   }
 
+  /** The host removed a seat in the lobby: its player is told, and the connection is closed. */
+  dropSeat(seatId: string) {
+    const conn = this.connsBySeat.get(seatId);
+    this.connsBySeat.delete(seatId);
+    this.secretBySeat.delete(seatId);
+    if (!conn) return;
+    this.seatByConn.delete(conn);
+    this.safeSend(conn, { type: 'room_full', reason: 'The host removed your seat.' });
+    // (a moment's grace, so the message arrives before the channel closes)
+    window.setTimeout(() => { try { conn.close(); } catch { /* ignore */ } }, 400);
+  }
+
+  /**
+   * Seats were renumbered after a removal (`[old, new]` pairs, in order): every connection follows its player
+   * to the new seat id and is welcomed again under it, so a client never acts for someone else's seat.
+   */
+  renameSeats(pairs: [string, string][]) {
+    const moved = pairs.flatMap(([from, to]) => {
+      const conn = this.connsBySeat.get(from);
+      const secret = this.secretBySeat.get(from);
+      this.connsBySeat.delete(from);
+      this.secretBySeat.delete(from);
+      return conn && secret ? [{ to, conn, secret }] : [];
+    });
+    for (const { to, conn, secret } of moved) {
+      this.secretBySeat.set(to, secret);
+      this.bind(to, conn);
+      const { state, lockedSeatIds } = sanitizeStateForWire(this.cb.getState(), to);
+      this.safeSend(conn, { type: 'welcome', assignedSeatId: to, roomCode: this.roomCode, state, lockedSeatIds });
+    }
+  }
+
   destroy() {
     this.destroyed = true;
     for (const conn of this.connsBySeat.values()) {
       try { conn.close(); } catch { /* ignore */ }
     }
     this.connsBySeat.clear();
+    this.seatByConn.clear();
     try { this.peer?.destroy(); } catch { /* ignore */ }
     this.peer = null;
   }
@@ -265,6 +303,8 @@ export class FoodFightClientPeer {
   private cb: ClientPeerCallbacks;
   private pingTimer: number | null = null;
   private destroyed = false;
+  /** the host turned this client away (a full room, or its seat removed): the closing channel says nothing more */
+  private refused = false;
 
   constructor(roomCode: string, playerName: string, cb: ClientPeerCallbacks) {
     this.roomCode = normalizeRoomCode(roomCode);
@@ -303,6 +343,8 @@ export class FoodFightClientPeer {
           this.cb.onStatus('connected', this.roomCode);
           this.cb.onWelcome(msg.assignedSeatId, msg.roomCode, msg.state, msg.lockedSeatIds);
         } else if (msg.type === 'room_full') {
+          this.refused = true;
+          this.assignedSeatId = null;
           this.cb.onStatus('error', msg.reason);
         } else if (msg.type === 'state_sync') {
           this.cb.onStateSync(msg.state, msg.events, msg.lockedSeatIds);
@@ -312,7 +354,7 @@ export class FoodFightClientPeer {
       });
 
       conn.on('close', () => {
-        if (!this.destroyed) this.cb.onStatus('disconnected', 'Host connection closed.');
+        if (!this.destroyed && !this.refused) this.cb.onStatus('disconnected', 'Host connection closed.');
       });
 
       conn.on('error', (err) => {

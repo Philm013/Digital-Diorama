@@ -64,7 +64,7 @@ export interface FoodFightLobbyProps {
 }
 
 /**
- * Integrated Pre-Match HUD over the Live 3D Habitat (Zero Modal Sheet Overlays!):
+ * Pre-match HUD laid over the live 3D habitat:
  * - Top HUD Console: Mode selector + Live 3D Habitat switcher + Inline Rules toggle.
  * - Center Stage: Open, orbitable 3D Diorama updating live when switching habitats!
  * - Bottom HUD Console: Compact dark-glass Seat & Totem selectors (with inline 4-column Totem Grid) + Launch Rail.
@@ -214,7 +214,7 @@ export function FoodFightLobby({
           )}
         </div>
 
-        {/* Row B: Live 3D Habitat Ribbon (updates 3D background live!) */}
+        {/* Row B: the habitats (choosing one loads it behind the lobby) */}
         {canEditSettings && allowBiomeSwitch && (
           <div className="dd-scroll-x flex items-center gap-1 overflow-x-auto border-t border-white/8 bg-black/20 px-2 py-1.5">
             {BIOMES.map((b) => {
@@ -267,7 +267,7 @@ export function FoodFightLobby({
           </div>
         )}
 
-        {/* Inline Rules HUD Drawer (Zero Modal!) */}
+        {/* the rules, folded out inside the HUD */}
         {canEditSettings && rulesOpen && (
           <div className="dd-scroll-x flex items-center gap-2 overflow-x-auto border-t border-white/10 bg-black/40 px-2.5 py-1.5 text-[11px] font-bold">
             <div className="flex shrink-0 items-center gap-1 rounded-lg bg-white/10 p-0.5">
@@ -600,7 +600,7 @@ export function FoodFightLobby({
                       </button>
                     </div>
 
-                    {/* Inline Dark-Glass Totem Grid (Expands cleanly inside HUD!) */}
+                    {/* the totem choices, folded out inside the HUD */}
                     {isPickerOpen && (
                       <div className="mt-1.5 rounded-xl bg-black/45 p-1.5 ring-1 ring-white/10">
                         <div className="mb-1.5 flex items-center justify-between gap-1">

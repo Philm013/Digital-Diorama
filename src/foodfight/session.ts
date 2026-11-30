@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { chooseBotAction } from './ai';
-import { getBiomeSpeciesPool, getTotemCandidates } from './deck';
+import { biomeHasWater, getBiomeSpeciesPool, getTotemCandidates } from './deck';
 import {
   cloneState,
   createFoodFightState,
@@ -150,6 +150,11 @@ export function useFoodFightSession(opts: FoodFightSessionOptions) {
             if (existing) {
               existing.connected = true;
               existing.peerId = peerId;
+              // a bot that stood in while the player was away hands the seat back
+              if (existing.control === 'ai') {
+                existing.control = 'remote';
+                existing.botSkill = undefined;
+              }
               if (name.trim()) existing.name = name.trim().slice(0, 22);
               stateRef.current = cur;
               setState(cur);
@@ -349,7 +354,8 @@ export function useFoodFightSession(opts: FoodFightSessionOptions) {
     Object.assign(cur.config, patch);
     if (biomeChanged) {
       cur.config.fromCustomDiorama = false;
-      const pool = getBiomeSpeciesPool(cur.config.biomeId);
+      cur.hasWater = biomeHasWater(cur.config.biomeId);
+      const pool = getBiomeSpeciesPool(cur.config.biomeId, { hasWater: cur.hasWater });
       const totems = getTotemCandidates(pool);
       const used = new Set<string>();
       for (const s of cur.seats) {
@@ -428,9 +434,11 @@ export function useFoodFightSession(opts: FoodFightSessionOptions) {
     const idx = cur.seats.findIndex((s) => s.id === seatId);
     if (idx <= 0) return; // Keep p1 host/lead seat.
     cur.seats.splice(idx, 1);
-    // Re-index themes cleanly so badges/colors stay consistent.
+    // Seats are numbered P1..P4 in order, each with its theme: the seats after the removed one move up.
+    const renamed: [string, string][] = [];
     cur.seats.forEach((s, i) => {
       const th = SEAT_THEMES[i];
+      if (s.id !== th.id) renamed.push([s.id, th.id]);
       s.id = th.id;
       s.color = th.color;
       s.edge = th.edge;
@@ -438,6 +446,8 @@ export function useFoodFightSession(opts: FoodFightSessionOptions) {
     });
     stateRef.current = cur;
     setState(cur);
+    hostRef.current?.dropSeat(seatId);
+    hostRef.current?.renameSeats(renamed);
     hostRef.current?.broadcastState();
   }, [role]);
 
@@ -455,7 +465,7 @@ export function useFoodFightSession(opts: FoodFightSessionOptions) {
     onTurnRef.current?.(started, started.lastEvents);
   }, [role]);
 
-  /** Submits a player's turn action (works identically across Local, Host, and Remote Client!). */
+  /** Submits a player's turn action, the same way for local, host and remote client sessions. */
   const submitAction = useCallback(
     (seatId: string, action: TurnAction) => {
       const cur = stateRef.current;
@@ -603,10 +613,9 @@ export function useFoodFightSession(opts: FoodFightSessionOptions) {
     return () => window.clearInterval(iv);
   }, [state.phase, state.turnIndex, state.config.turnTimerSec, role, recapPending, commitAuthoritativeTurn]);
 
-  /** Which seat(s) this screen is allowed to control right now. */
+  /** Which seat(s) this screen is allowed to control right now: a host plays its own seats as pass-and-play. */
   const controllableSeatIds = useMemo(() => {
     if (role === 'client') return clientSeatId ? [clientSeatId] : [];
-    if (role === 'host') return ['p1'];
     return state.seats.filter((s) => s.control === 'local').map((s) => s.id);
   }, [role, clientSeatId, state.seats]);
 

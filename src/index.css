@@ -26,7 +26,9 @@ body {
 
 /* ---------- 3D viewport ---------- */
 .dd-canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; display: block; touch-action: none; outline: none; }
-.dd-labels { position: absolute !important; inset: 0; pointer-events: none; overflow: hidden; }
+/* three.js gives every label a z-index (nearest on top, up to the number of labels): the layer keeps them among
+   themselves, under the panels and HUDs laid over the view */
+.dd-labels { position: absolute !important; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
 
 .dd-flag {
   font-family: var(--font-display);
@@ -452,45 +454,6 @@ button.dd-lesson-card:active { transform: scale(0.98); }
     -webkit-backdrop-filter: blur(5px);
     backdrop-filter: blur(5px);
   }
-  .dd-ff-tray {
-    background: linear-gradient(180deg, rgba(28, 42, 34, 0.94) 0%, rgba(16, 25, 20, 0.97) 100%);
-    box-shadow: 0 -12px 34px -10px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 0 0 1px rgba(255, 255, 255, 0.06);
-    -webkit-backdrop-filter: blur(10px);
-    backdrop-filter: blur(10px);
-  }
-  .dd-ff-card {
-    background:
-      radial-gradient(65% 55% at 50% 46%, color-mix(in srgb, var(--role, #3f7d3a) 22%, transparent), transparent 72%),
-      linear-gradient(180deg, #fffdf8 0%, #f3ecdd 100%);
-    color: #2b2620;
-    box-shadow: 0 3px 0 #cbbba0, 0 6px 14px -4px rgba(0, 0, 0, 0.45), inset 0 1px 0 #ffffff;
-    transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.14s ease;
-  }
-  .dd-ff-card:hover { filter: brightness(1.03); transform: translateY(-2px); }
-  .dd-ff-card:active { transform: translateY(2px); box-shadow: 0 1px 0 #cbbba0; }
-  .dd-ff-card.is-selected {
-    background:
-      radial-gradient(70% 60% at 50% 46%, color-mix(in srgb, var(--role, #3f7d3a) 30%, transparent), transparent 75%),
-      linear-gradient(180deg, #ffffff 0%, #fffbeb 100%);
-    box-shadow: 0 0 0 3px #fbbf24, 0 4px 0 #b47800, 0 12px 22px -4px rgba(0, 0, 0, 0.6);
-    transform: translateY(-5px);
-  }
-  .dd-ff-ticker {
-    background: linear-gradient(90deg, rgba(16, 25, 20, 0.94), rgba(22, 34, 27, 0.92), rgba(16, 25, 20, 0.94));
-    box-shadow: 0 6px 18px -8px rgba(0, 0, 0, 0.55), inset 0 -1px 0 rgba(255, 255, 255, 0.08);
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
-  }
-  .dd-ff-ticker-track {
-    display: flex;
-    width: max-content;
-    animation: dd-ff-marquee var(--ticker-dur, 28s) linear infinite;
-  }
-  .dd-ff-ticker-track:hover,
-  .dd-ff-ticker-track:focus-within,
-  .dd-ff-ticker-track.is-paused {
-    animation-play-state: paused;
-  }
   .dd-ff-wildcard {
     background: linear-gradient(180deg, #c2410c 0%, #9a3412 100%);
     color: #fffdf8;
@@ -510,9 +473,6 @@ button.dd-lesson-card:active { transform: scale(0.98); }
   .dd-ff-board-hybrid {
     background: radial-gradient(90% 85% at 50% 50%, rgba(16, 26, 20, 0.32), rgba(12, 20, 15, 0.14));
   }
-  .dd-ff-board-2d {
-    background: linear-gradient(180deg, #dceef8 0%, #eef5e6 34%, #d7c797 35%, #b9a46b 100%);
-  }
   .dd-ff-snap-x {
     scroll-snap-type: x mandatory;
     scroll-padding-inline: 12px;
@@ -522,13 +482,7 @@ button.dd-lesson-card:active { transform: scale(0.98); }
     scroll-snap-align: start;
   }
 
-  /* Card-played spotlight & Wild Card flip animations */
-  .dd-ff-card-launch {
-    animation: dd-ff-card-launch 0.48s cubic-bezier(0.2, 1.25, 0.3, 1) both;
-  }
-  .dd-ff-wild-flip {
-    animation: dd-ff-wild-flip 0.62s cubic-bezier(0.22, 1.2, 0.36, 1) both;
-  }
+  /* web tokens reacting to the turn, the recap's beats and the links' flowing energy */
   .dd-ff-node-boon {
     animation: dd-ff-node-boon 0.65s cubic-bezier(0.22, 1.35, 0.36, 1);
   }
@@ -557,16 +511,6 @@ button.dd-lesson-card:active { transform: scale(0.98); }
   }
 }
 
-@keyframes dd-ff-card-launch {
-  0% { opacity: 0; transform: translateY(56px) scale(0.72) rotate(-4deg); }
-  65% { opacity: 1; transform: translateY(-4px) scale(1.04) rotate(0.5deg); }
-  100% { opacity: 1; transform: translateY(0) scale(1) rotate(0); }
-}
-@keyframes dd-ff-wild-flip {
-  0% { opacity: 0; transform: perspective(600px) rotateY(-95deg) scale(0.75); }
-  65% { opacity: 1; transform: perspective(600px) rotateY(12deg) scale(1.05); }
-  100% { opacity: 1; transform: perspective(600px) rotateY(0deg) scale(1); }
-}
 @keyframes dd-ff-node-boon {
   0%, 100% { transform: scale(1); }
   35% { transform: scale(1.18); filter: drop-shadow(0 0 14px rgba(74, 222, 128, 0.85)); }
@@ -591,10 +535,6 @@ button.dd-lesson-card:active { transform: scale(0.98); }
   from { transform: scaleX(0); }
   to { transform: scaleX(1); }
 }
-@keyframes dd-ff-marquee {
-  from { transform: translateX(0); }
-  to { transform: translateX(-50%); }
-}
 @keyframes dd-ff-dash-flow {
   from { stroke-dashoffset: 24; }
   to { stroke-dashoffset: 0; }
@@ -606,17 +546,16 @@ button.dd-lesson-card:active { transform: scale(0.98); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dd-ff-card, .dd-ff-hud-card, .dd-ff-wildcard, .dd-ff-gauge-arc { transition: none !important; }
-  .dd-ff-card:hover, .dd-ff-card.is-selected, .dd-ff-hud-card:hover, .dd-ff-hud-card.is-selected, .dd-ff-wildcard:hover, .dd-ff-wildcard.is-selected { transform: none !important; }
-  .dd-ff-card-launch, .dd-ff-wild-flip, .dd-ff-node-boon, .dd-ff-node-hit, .dd-ff-float-up, .dd-ff-beat-in, .dd-ff-beat-bar, .dd-ff-ticker-track, .dd-ff-energy-pulse, .dd-ff-vignette { animation: none !important; }
+  .dd-ff-hud-card, .dd-ff-wildcard, .dd-ff-gauge-arc { transition: none !important; }
+  .dd-ff-hud-card:hover, .dd-ff-hud-card.is-selected, .dd-ff-wildcard:hover, .dd-ff-wildcard.is-selected { transform: none !important; }
+  .dd-ff-node-boon, .dd-ff-node-hit, .dd-ff-float-up, .dd-ff-beat-in, .dd-ff-beat-bar, .dd-ff-energy-pulse, .dd-ff-vignette { animation: none !important; }
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .dd-ff-hud, .dd-ff-tray, .dd-ff-ticker, .dd-ff-board-hybrid, .dd-ff-board-visor { background: rgba(18, 28, 22, 0.96); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .dd-ff-hud, .dd-ff-board-hybrid, .dd-ff-board-visor { background: rgba(18, 28, 22, 0.96); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 
 @media (prefers-contrast: more) {
-  .dd-ff-card { border: 2px solid #2b2620; }
   .dd-ff-hud-card, .dd-ff-wildcard { border: 2px solid #ffffff; }
-  .dd-ff-hud, .dd-ff-tray, .dd-ff-ticker, .dd-ff-board-hybrid, .dd-ff-board-visor { background: #111b15; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .dd-ff-hud, .dd-ff-board-hybrid, .dd-ff-board-visor { background: #111b15; -webkit-backdrop-filter: none; backdrop-filter: none; }
 }

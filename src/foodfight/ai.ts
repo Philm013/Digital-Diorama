@@ -61,7 +61,7 @@ function evaluatePosition(state: FoodFightState, seatId: string, endgameAware = 
   val += Math.min(18, activePreyBiomass * 1.15) * futureWeight;
   val -= activePredBiomass * 1.45 * futureWeight;
 
-  // Also reward second-order food (Producers feeding our prey!).
+  // Also reward second-order food (the producers feeding our prey).
   let foundationBiomass = 0;
   for (const preyId of preyIds) {
     const sub = getRelatedTrophicIds(state, preyId);

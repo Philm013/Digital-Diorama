@@ -65,6 +65,9 @@ export function FoodFightHost({
   const initialWater = useMemo(() => hasWater(engine), [engine]);
   const stageRef = useRef<FoodFightStage3D | null>(null);
   const loadedBiomeRef = useRef<string>(engine.doc?.biome ?? 'savanna');
+  // arena habitats load one after another, and the stage waits while one is loading
+  const arenaJob = useRef<Promise<void>>(Promise.resolve());
+  const arenaLoads = useRef(0);
 
   const handle3DTap = useCallback((speciesId: string) => {
     uiSound('tick');
@@ -83,84 +86,89 @@ export function FoodFightHost({
     },
   });
 
+  const latestStateRef = useRef(session.state);
+  latestStateRef.current = session.state;
+
+  const syncRef = useRef<() => void>(() => {});
+  /** Runs loads (a habitat, or the diorama put back) one after another; the stage catches up with the match after each. */
+  const queue = useCallback((job: () => Promise<void>) => {
+    arenaLoads.current++;
+    arenaJob.current = arenaJob.current.then(job).catch((e) => console.error(e)).finally(() => {
+      arenaLoads.current--;
+      if (!engine.disposed) syncRef.current();
+    });
+  }, [engine]);
+
+  /** Puts the stage in step with the match: off in the lobby, on (and synced) while playing and at the end. */
+  const syncStage = useCallback(() => {
+    if (arenaLoads.current > 0) return;
+    const st = latestStateRef.current;
+    if (st.phase === 'lobby') {
+      const prev = stageRef.current;
+      stageRef.current = null;
+      if (prev) queue(() => prev.detach());
+      return;
+    }
+    if (!stageRef.current) {
+      const stage = new FoodFightStage3D(engine, () => settingsRef.current.sound, handle3DTap);
+      stageRef.current = stage;
+      stage.attach(st);
+    } else {
+      void stageRef.current.syncState(st, []);
+    }
+  }, [engine, handle3DTap, queue]);
+  syncRef.current = syncStage;
+
+  // In an arena (and as a client) the stage shows the match's habitat: a different one is loaded in its place.
   useEffect(() => {
-    const targetBiome = session.state.config.biomeId;
-    if ((!allowBiomeSwitch && session.role !== 'client') || targetBiome === loadedBiomeRef.current) return;
-    if (!BIOME_BY_ID[targetBiome]) return;
-
-    loadedBiomeRef.current = targetBiome;
-    let cancelled = false;
-    void (async () => {
-      if (stageRef.current) {
-        await stageRef.current.detach();
-        stageRef.current = null;
-      }
-      if (cancelled) return;
-      const arenaDoc = makeFoodFightArenaDoc(targetBiome, settingsRef.current.quality);
-      await engine.load(arenaDoc);
-      if (cancelled) return;
-      if (session.state.phase !== 'lobby') {
-        const st = new FoodFightStage3D(engine, () => settingsRef.current.sound, handle3DTap);
-        stageRef.current = st;
-        st.attach(session.state);
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [session.state.config.biomeId, session.state.phase, session.role, allowBiomeSwitch, engine, handle3DTap]);
+    const target = session.state.config.biomeId;
+    if ((!allowBiomeSwitch && session.role !== 'client') || target === loadedBiomeRef.current || !BIOME_BY_ID[target]) return;
+    loadedBiomeRef.current = target;
+    queue(async () => {
+      // (a habitat chosen while this one waited its turn replaces it)
+      if (loadedBiomeRef.current !== target || engine.disposed) return;
+      const prev = stageRef.current;
+      stageRef.current = null;
+      if (prev) await prev.detach(false);
+      await engine.load(makeFoodFightArenaDoc(target, settingsRef.current.quality));
+    });
+  }, [session.state.config.biomeId, session.role, allowBiomeSwitch, engine, queue]);
 
   useEffect(() => {
     if (session.state.phase === 'lobby') {
       setInspectedSpeciesId(null);
       engine.setViewInset(180, 0);
-      if (stageRef.current) {
-        const prev = stageRef.current;
-        stageRef.current = null;
-        void prev.detach();
-      }
+    }
+    syncStage();
+  }, [session.state.phase, engine, syncStage]);
+
+  useEffect(() => () => {
+    const st = stageRef.current;
+    stageRef.current = null;
+    // (React cleans up the studio before this: when the studio is closing, its engine is already disposed)
+    if (engine.disposed) {
+      void st?.detach(false);
       return;
     }
-
-    if (!stageRef.current) {
-      const st = new FoodFightStage3D(engine, () => settingsRef.current.sound, handle3DTap);
-      stageRef.current = st;
-      st.attach(session.state);
-    } else {
-      void stageRef.current.syncState(session.state, []);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session.state.phase, engine]);
-
-  useEffect(() => {
-    return () => {
-      engine.setViewInset(0, 0);
-      if (stageRef.current) {
-        void stageRef.current.detach();
-        stageRef.current = null;
-      }
-    };
+    engine.setViewInset(0, 0);
+    void st?.detach();
   }, [engine]);
 
   const handleExit = useCallback(async () => {
     engine.setViewInset(0, 0);
-    if (stageRef.current) {
-      const st = stageRef.current;
-      stageRef.current = null;
-      await st.detach();
-    }
+    await arenaJob.current;
+    const st = stageRef.current;
+    stageRef.current = null;
+    // leaving an arena leaves the studio too, so there is no diorama to put back
+    if (st) await st.detach(!allowBiomeSwitch);
     onExitFoodFight();
-  }, [engine, onExitFoodFight]);
+  }, [engine, allowBiomeSwitch, onExitFoodFight]);
 
   const toggleSound = useCallback(() => {
     const next = { ...settingsRef.current, sound: !settingsRef.current.sound };
     setSettings(next);
     saveSettings(next);
   }, [setSettings]);
-
-  const latestStateRef = useRef(session.state);
-  latestStateRef.current = session.state;
 
   const handleHudInset = useCallback((bottomPx: number, rightPx: number) => {
     if (stageRef.current) {

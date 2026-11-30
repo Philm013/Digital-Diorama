@@ -37,7 +37,7 @@ async function run(name, ctxOpts, phone) {
   if (!p) { console.log('target not found'); await browser.close(); return; }
   if (phone) await pg.touchscreen.tap(p.x, p.y); else await pg.mouse.click(p.x, p.y);
   await pg.waitForTimeout(1800);
-  const card = await pg.evaluate(`!!document.querySelector('.dd-species-card')`);
+  const card = await pg.evaluate(`!!document.querySelector('[data-tour="species-card"]')`);
   const disc = await pg.evaluate(`JSON.parse(localStorage.getItem('dd-profile') || '{}').discovered || []`);
   console.log(name, 'info card:', card, 'discovered:', disc.length);
   await pg.screenshot({ path: path.join(OUT, `${name}-card.png`) });
