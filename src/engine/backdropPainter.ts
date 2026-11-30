@@ -104,10 +104,10 @@ class VNoise {
     for (let o = 0; o < oct; o++) { s += a * this.n(x * f + o * 17.3, y * f + o * 9.1); n += a; a *= 0.5; f *= 2.03; }
     return s / n;
   }
-  /** ridges where the noise crosses zero; soft keeps each crest rounded at the finest scale, so a grid can follow it */
-  ridged(x: number, y: number, oct: number, soft = 0) {
+  /** ridges where the noise crosses zero */
+  ridged(x: number, y: number, oct: number) {
     let s = 0, a = 0.5, f = 1;
-    for (let o = 0; o < oct; o++) { const n = this.n(x * f + o * 5.7, y * f + o * 3.3), v = 1 - Math.sqrt(n * n + soft); s += a * v * v; a *= 0.5; f *= 2.03; }
+    for (let o = 0; o < oct; o++) { const v = 1 - Math.abs(this.n(x * f + o * 5.7, y * f + o * 3.3)); s += a * v * v; a *= 0.5; f *= 2.03; }
     return s;
   }
 }
@@ -212,13 +212,14 @@ function terrain(c: Ctx, L: BackdropLayer, kind: TerrainKind) {
   for (let gt = 0; gt < GT; gt++) {
     const t = tOf(gt), stretch = 1 + 1.3 * t, k = persp(t);
     for (let gx = 0; gx < GX; gx++) {
-      const x = gx * 2, u = x / W * 3 * freq * stretch, v = t * 1.5 + sv;
+      // features shrink toward the middle of the strip (the back wall) as they recede, so each side wall recedes toward the back
+      const x = gx * 2, u = ((x - W / 2) * stretch + W / 2) / W * 3 * freq, v = t * 1.5 + sv;
       let s = 0;
       switch (kind) {
         case 'range': {
           // worn ranges: a few massifs along the wall, a main crest toward the back, foothills before it
           const massif = 0.5 + 0.5 * smooth(-0.6, 0.6, N.n(u * 0.45, 3.3));
-          s = smooth(-0.1, 0.85, t) * massif * clamp(0.62 + 0.8 * N.eroded(u * 1.4, v * 0.9, 7), 0, 2);
+          s = smooth(-0.1, 0.85, t) * massif * clamp(0.62 + 0.8 * N.eroded(u * 1.4, v * 0.9, 6), 0, 2);
           break;
         }
         case 'hills':
@@ -321,7 +322,7 @@ function terrain(c: Ctx, L: BackdropLayer, kind: TerrainKind) {
     const dt = DT[i0] * w00 + DT[i0 + 1] * w10 + DT[i1] * w01 + DT[i1 + 1] * w11;
     const e = es[i0] * w00 + es[i0 + 1] * w10 + es[i1] * w01 + es[i1 + 1] * w11;
     const cav = clamp((hh - (BL[i0] * w00 + BL[i0 + 1] * w10 + BL[i1] * w01 + BL[i1 + 1] * w11)) / (amp * 0.04 + 1), -1, 1);
-    const k = persp(t), wu = x * (1 + 1.3 * t), wv = (t + 1) * depthScale;
+    const k = persp(t), wu = (x - W / 2) * (1 + 1.3 * t) + W / 2, wv = (t + 1) * depthScale;
     // faces rising away from you are steep walls; level ground is seen at a glance and catches the sky
     const steep = Math.max(0, dt) * k / (amp * 0.6 + foot), up = 1 / (1 + steep * 1.6 + Math.abs(dx) * 1.2);
     let nx = -tanh(dx * 2.4) * 0.95;
@@ -495,9 +496,11 @@ function ground(c: Ctx, L: BackdropLayer) {
     const t = (y - base) / Math.max(1, H - base), row = 1.06 - 0.34 * t;
     // far below the horizon the diorama's own land covers the wall, so plain rows will do
     if (y >= yTex) { solidRows(p, y, y + 1, mul(col, row)); continue; }
+    // the texture fades out toward the plain rows below, so there is no seam where it stops
+    const fade = 1 - smooth(yTex - 50 * px, yTex, y);
     for (let x = 0; x < W; x++) {
       const cov = y + 1 - base >= 1 ? 1 : y + 1 - base;
-      const k = row + 0.06 * N.n(x / (90 * px), y / (22 * px)) + 0.05 * N.n(x / (12 * px) + 5, y / (4 * px));
+      const k = row + fade * (0.06 * N.n(x / (90 * px), y / (22 * px)) + 0.05 * N.n(x / (12 * px) + 5, y / (4 * px)));
       over(p, y * W + x, col[0] * k, col[1] * k, col[2] * k, cov, 128);
     }
   }
@@ -627,7 +630,7 @@ function bareTree(c: Ctx, x: number, y: number, s: number, t: TreeStyle, snowCol
   const branch = (x0: number, y0: number, len: number, ang: number, w: number, depth: number) => {
     const x1 = x0 + Math.sin(ang) * len, y1 = y0 - Math.cos(ang) * len;
     capsule(c, x0, y0, x1, y1, w, w * 0.7, t.trunk, 0.4);
-    if (snowCol && depth >= 1 && w > 0.8 * px) capsule(c, x0, y0 - w * 0.5, x1, y1 - w * 0.5, w * 0.45, w * 0.3, snowCol, 0.2);
+    if (snowCol && depth >= 2 && w > 1.2 * px) capsule(c, x0, y0 - w * 0.55, x1, y1 - w * 0.55, w * 0.32, w * 0.22, snowCol, 0.2, 0, 0.8);
     if (depth <= 0) return;
     const n = 2 + (R() < 0.4 ? 1 : 0);
     for (let k = 0; k < n; k++) branch(x1, y1, len * (0.62 + R() * 0.15), ang + (k - (n - 1) / 2) * (0.5 + R() * 0.3), w * 0.62, depth - 1);
@@ -740,7 +743,8 @@ function trees(c: Ctx, L: BackdropLayer) {
     if (dense) {
       const top = new Float32Array(W);
       for (let x = 0; x < W; x++) top[x] = groundAt(x) + yOff - sz * scale * (kind === 'conifer' ? 0.22 : 0.36) * (1 + 0.3 * N.n(x / (5 * px), row * 7.7) + 0.2 * N.n(x / (30 * px), row));
-      const und = hazed(c, mix(mul(leaf, winterBare ? 0.75 : 0.68), [60, 52, 44], winterBare ? 0.5 : 0.12), rh);
+      // in winter the wood's floor shows through bare branches: grey-brown, dusted with snow
+      const und = hazed(c, winterBare ? mix([112, 102, 92], SNOW, c.snow * 0.35) : mix(mul(leaf, 0.7), [60, 52, 44], 0.12), rh);
       fillUnder(c, top, und, row === rows - 1);
     }
     for (let i = 0; i < n; i++) {
@@ -779,14 +783,14 @@ function fillUnder(c: Ctx, top: Float32Array, col: RGB, toFloor: boolean) {
   const { p, W, H, px } = c;
   const N = new VNoise(c.seed * 61 + 5), depth = 40 * px;
   const c32 = new Uint32Array(p.color.buffer, p.color.byteOffset, W * H);
-  const floor = (255 << 24 | Math.round(col[2] * 0.72) << 16 | Math.round(col[1] * 0.72) << 8 | Math.round(col[0] * 0.72)) >>> 0;
+  const floor = (255 << 24 | Math.round(col[2] * 0.82) << 16 | Math.round(col[1] * 0.82) << 8 | Math.round(col[0] * 0.82)) >>> 0;
   for (let x = 0; x < W; x++) {
     const tp = top[x], end = toFloor ? H : Math.min(H, Math.ceil(tp + depth));
     for (let y = Math.max(0, Math.floor(tp)); y < end; y++) {
       const d = y + 0.5 - tp, i = y * W + x;
       if (d > depth) { c32[i] = floor; p.relief[i] = 128; continue; }
       const cov = y + 1 - tp >= 1 ? 1 : y + 1 - tp, lf = N.n(x / (2.2 * px), y / (2 * px));
-      const k = (0.98 + 0.18 * lf) * (1 - 0.28 * d / depth);
+      const k = (0.98 + 0.18 * lf) * (1 - 0.18 * d / depth);
       over(p, i, col[0] * k, col[1] * k, col[2] * k, cov, rel(0.35 * lf));
     }
   }
@@ -802,7 +806,7 @@ function grass(c: Ctx, L: BackdropLayer) {
   if (c.season === 'spring') col = mix(col, hex('#8fd060'), 0.2);
   if (c.snow > 0) col = mix(col, SNOW, c.snow * 0.55);
   const n = Math.floor((L.density ?? 1) * W / (6 * px));
-  const flowers = (c.season === 'spring' || c.season === 'summer') && c.snow === 0 && /^#[5-8][0-9a-f]/i.test(L.color) && (L.density ?? 1) < 1.3;
+  const flowers = c.season === 'spring' || c.season === 'summer' ? (L.flowers ?? 0) * (c.snow > 0 ? 0 : 1) : 0;
   const petals: RGB[] = ['#f4d23c', '#ffffff', '#c58ad8', '#f08a6a'].map(hex);
   for (let i = 0; i < n; i++) {
     const x = R() * W, y = base + R() * sz * 0.7, hgt = sz * (0.35 + R() * 0.7);
@@ -811,7 +815,7 @@ function grass(c: Ctx, L: BackdropLayer) {
       const lean = (R() - 0.5) * hgt * 0.8;
       capsule(c, x + k * 2 * px, y, x + k * 2 * px + lean, y - hgt * (0.7 + R() * 0.3), 1.1 * px, 0.3 * px, cc, 0.25);
     }
-    if (flowers && R() < 0.12) dot(c, x + (R() - 0.5) * 4 * px, y - hgt * 0.8, 1.6 * px, hazed(c, petals[(R() * petals.length) | 0], h));
+    if (R() < 0.12 * flowers) dot(c, x + (R() - 0.5) * 4 * px, y - hgt * 0.8, 1.6 * px, hazed(c, petals[(R() * petals.length) | 0], h));
   }
 }
 
