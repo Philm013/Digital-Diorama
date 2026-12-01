@@ -39,7 +39,7 @@ export const WILDFORM_REMAP: Record<string, Partial<AssetDef>> = {
       // larger, open rosettes than a leopard's
       tail: { style: 'bushy', thk: 0.1, bush: 0.6, curl: 40 }, ear: { len: 0.17 }, pawW: 1.25, cheek: 1.25, spotFreq: 7.5,
       // a short face under a high, domed forehead
-      snout: 0.27, snoutW: 0.56, snoutD: 0.62, stop: 0.75, dome: 1.22, eye: 0.06,
+      snoutLen: 0.85, headD: 1.06, eye: 0.06,
       palette: { body: '#cdc9be', belly: '#efece5', pattern: '#4b4c50', marking: '#77777a', eye: '#a3b4a2', nose: '#a08c88' },
     },
   }),
@@ -75,7 +75,7 @@ export const WILDFORM_REMAP: Record<string, Partial<AssetDef>> = {
   'arctic-fox': mammal('fox', {
     // (compact and short-legged under a deep winter coat, with a short muzzle and a round face)
     size: 0.95, earSize: 0.5, muzzleLen: 0.68, legLen: 0.78, bodyLen: 0.85, tailLen: 0.95,
-    specOverride: { snoutW: 0.44, headD: 0.28, dome: 1.22, cheekLow: 1.2, depth: 0.5, points: 0, tailTip: 0,
+    specOverride: { headW: 1.08, headD: 1.06, depth: 0.5, points: 0, tailTip: 0,
       // (on the measured canid body: a deeper, broader body and thicker legs under the winter coat)
       refDepth: 1.18, refW: 1.25, foreBulkR: 1.15, hindBulkR: 1.1, palette: { body: '#f3f1ec', belly: '#fbfaf7', marking: '#e7e4dd', eye: '#ae8a3c', nose: '#1c1a19' } },
   }),
@@ -83,7 +83,7 @@ export const WILDFORM_REMAP: Record<string, Partial<AssetDef>> = {
   'fennec-fox': mammal('fox', {
     size: 0.52, earSize: 1.8, muzzleLen: 0.78, legLen: 0.86, bodyLen: 0.88,
     // (the huge ears spread outward in a V)
-    specOverride: { dome: 1.25, headD: 0.27, cheekLow: 1.15, snoutW: 0.42, points: 0, earZone: 'body', earTip: 0, tailTip: 0.12, tailTipZone: 'marking', ear: { spread: 34, cup: 0.6 }, palette: { body: '#e2c79c', belly: '#f7efe2', marking: '#3a2c20', eye: '#2a1d14', nose: '#1d1715' } },
+    specOverride: { headW: 1.05, snoutW: 0.92, points: 0, earZone: 'body', earTip: 0, tailTip: 0.12, tailTipZone: 'marking', ear: { spread: 34, cup: 0.6 }, palette: { body: '#e2c79c', belly: '#f7efe2', marking: '#3a2c20', eye: '#2a1d14', nose: '#1d1715' } },
   }),
   'eastern-gray-squirrel': mammal('squirrel', {
     size: 1.25, earStyle: 'pointed',
