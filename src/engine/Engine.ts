@@ -201,11 +201,18 @@ export class Engine {
   private atOverview = false;
 
   /**
-   * Screen pixels covered by UI along the bottom and right of the view (a phone's species card).
-   * The view's centre slides into the part that is still visible, so whatever the camera looks
-   * at — the animal you just tapped, a focused object — isn't hidden under the card.
+   * Screen pixels covered by UI along the bottom and right of the view (a phone's species card,
+   * Food Fight's dock). The view's centre slides into the part that is still visible, so whatever
+   * the camera looks at — the animal you just tapped, a focused object — isn't hidden under the
+   * card. A rail on the right also narrows the room the overview frames the diorama for, so a
+   * change in its width re-frames a camera still at the overview.
    */
-  setViewInset(bottom = 0, right = 0) { this.insetTarget.set(Math.max(0, right), Math.max(0, bottom)); }
+  setViewInset(bottom = 0, right = 0) {
+    const r = Math.max(0, right);
+    const railChanged = Math.abs(r - this.insetTarget.x) > 1;
+    this.insetTarget.set(r, Math.max(0, bottom));
+    if (railChanged && this.atOverview && this.doc && !this.topView && !this.walk?.active && !this.xr?.active) this.frameCamera(!this.flight);
+  }
   private insetTarget = new THREE.Vector2();
   private insetNow = new THREE.Vector2();
   private updateInset(dt: number) {
@@ -1106,8 +1113,11 @@ export class Engine {
     const w = b.maxX - b.minX, d = b.maxZ - b.minZ;
     const target = new THREE.Vector3((b.minX + b.maxX) / 2, Math.max(0, (this.terrain?.maxHeight() ?? 2) * 0.25), (b.minZ + b.maxZ) / 2 + d * 0.05);
     const fov = this.camera.fov * Math.PI / 180;
-    // in portrait we let the sides crop a little so the diorama fills the screen
-    const aspect = Math.max(0.72, this.camera.aspect);
+    // in portrait we let the sides crop a little so the diorama fills the screen. A rail on the
+    // right (setViewInset) narrows the view the diorama has to fit; a panel along the bottom only
+    // lifts the view's centre, since the diorama is wider than it is tall
+    const railShare = clamp(1 - this.insetTarget.x / (this.container.clientWidth || 1), 0.4, 1);
+    const aspect = Math.max(0.72, this.camera.aspect * railShare);
     const t = 2 * Math.tan(fov / 2);
     // the front corners are nearer the camera than the centre; in square-ish and landscape views
     // (a phone's viewer beside its panel) back off far enough to keep them in frame as well
