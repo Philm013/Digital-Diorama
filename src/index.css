@@ -481,6 +481,15 @@ button.dd-lesson-card:active { transform: scale(0.98); }
   .dd-ff-snap-card {
     scroll-snap-align: start;
   }
+  /* a line of tokens that scrolls sideways fades out at its right edge, so a cut-off token reads as "more this way" */
+  .dd-ff-fade-x {
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent);
+  }
+  .dd-ff-pop {
+    transform-origin: top right;
+    animation: dd-ff-pop-in 0.16s cubic-bezier(0.2, 1, 0.3, 1) both;
+  }
 
   /* web tokens reacting to the turn, the recap's beats and the links' flowing energy */
   .dd-ff-node-boon {
@@ -539,6 +548,10 @@ button.dd-lesson-card:active { transform: scale(0.98); }
   from { stroke-dashoffset: 24; }
   to { stroke-dashoffset: 0; }
 }
+@keyframes dd-ff-pop-in {
+  from { opacity: 0; transform: translateY(-6px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
 @keyframes dd-ff-vignette-fade {
   0% { opacity: 0; }
   20% { opacity: 1; }
@@ -548,7 +561,7 @@ button.dd-lesson-card:active { transform: scale(0.98); }
 @media (prefers-reduced-motion: reduce) {
   .dd-ff-hud-card, .dd-ff-wildcard, .dd-ff-gauge-arc { transition: none !important; }
   .dd-ff-hud-card:hover, .dd-ff-hud-card.is-selected, .dd-ff-wildcard:hover, .dd-ff-wildcard.is-selected { transform: none !important; }
-  .dd-ff-node-boon, .dd-ff-node-hit, .dd-ff-float-up, .dd-ff-beat-in, .dd-ff-beat-bar, .dd-ff-energy-pulse, .dd-ff-vignette { animation: none !important; }
+  .dd-ff-node-boon, .dd-ff-node-hit, .dd-ff-float-up, .dd-ff-beat-in, .dd-ff-beat-bar, .dd-ff-energy-pulse, .dd-ff-vignette, .dd-ff-pop { animation: none !important; }
 }
 
 @media (prefers-reduced-transparency: reduce) {

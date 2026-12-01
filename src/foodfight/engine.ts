@@ -218,6 +218,7 @@ function applySinglePlayerAction(state: FoodFightState, seat: PlayerSeat, action
       target.pop = Math.min(capFor(state, target.id, target.role), target.pop + 1);
       events.push({
         kind: 'power',
+        power: 'adapt',
         seatId: seat.id,
         speciesId: target.id,
         delta: 1,
@@ -229,6 +230,7 @@ function applySinglePlayerAction(state: FoodFightState, seat: PlayerSeat, action
       target.pop = Math.min(capFor(state, target.id, target.role), target.pop + 1);
       events.push({
         kind: 'power',
+        power: 'keystone',
         seatId: seat.id,
         speciesId: target.id,
         delta: 1,
@@ -786,8 +788,12 @@ export function getRelatedTrophicIds(state: FoodFightState, speciesId: string): 
   return { predatorIds, preyIds };
 }
 
-/** Fast (<1ms) non-mutating What-If preview for UI card/power hover & AI evaluation. */
+/**
+ * Fast (<1ms) non-mutating What-If preview of a move for the HUD. A Wild Card's draw is random, so its preview
+ * promises no changes; the HUD lists the events it could draw instead.
+ */
 export function previewAction(state: FoodFightState, seatId: string, action: TurnAction): ActionPreview {
+  if (action.kind === 'wildcard') return { action, scoreDelta: 0, speciesDeltas: [] };
   const seat = state.seats.find((s) => s.id === seatId) ?? state.seats[0];
   const beforeScore = seat?.score ?? 0;
 
@@ -820,62 +826,15 @@ export function previewAction(state: FoodFightState, seatId: string, action: Tur
   }
   speciesDeltas.sort((a, b) => Math.abs(b.to - b.from) - Math.abs(a.to - a.from));
 
-  if (action.kind === 'wildcard') {
-    const pool = eligibleWildcards(state.config.biomeId, state.config.ruleset);
-    return {
-      action,
-      headline: '🎲 Play Wild Card (Random Habitat Shock)',
-      detail: `Draws 1 of ${pool.length} events (${pool.slice(0, 4).map((w) => w.name).join(', ')}…)`,
-      scoreDelta: 0,
-      speciesDeltas: [],
-      predatorIds: [],
-      preyIds: [],
-    };
-  }
-
-  if (action.kind === 'power') {
-    const target = state.board[action.targetSpeciesId];
-    const rel = getRelatedTrophicIds(state, action.targetSpeciesId);
-    return {
-      action,
-      headline: action.power === 'adapt' ? `🛡️ Adapt ${target?.name ?? ''}` : `🌟 Keystone ${target?.name ?? ''}`,
-      detail: action.power === 'adapt' ? 'Halves predation & Wild Card losses for 2 rounds (+1 pop).' : 'Grants +2 bonus score per active food link for 3 rounds.',
-      scoreDelta,
-      speciesDeltas,
-      ...rel,
-    };
-  }
-
+  let warning: string | undefined;
   if (action.kind === 'card') {
     const slot = state.tray.find((c) => c.speciesId === action.speciesId);
-    const onBoard = state.board[action.speciesId];
-    const afterBoard = after.board[action.speciesId];
-    const rel = getRelatedTrophicIds(state, action.speciesId);
-    const activePreyCount = rel.preyIds.filter((id) => (state.board[id]?.pop ?? 0) > 0).length;
-    const starves = slot && slot.role !== 'producer' && slot.role !== 'decomposer' && activePreyCount === 0;
-
-    return {
-      action,
-      headline: onBoard
-        ? `${slot?.emoji ?? ''} Boost ${slot?.name ?? ''} (${onBoard.pop} → ${afterBoard?.pop ?? 0})`
-        : `${slot?.emoji ?? ''} Introduce ${slot?.name ?? ''} (→ ${afterBoard?.pop ?? 0})`,
-      detail: `${slot?.dietSummary ?? ''}${scoreDelta !== 0 ? ` · ${scoreDelta > 0 ? '+' : ''}${scoreDelta} pts` : ''}`,
-      warning: starves ? `No food for ${slot.name} on the board yet — it will starve immediately!` : undefined,
-      scoreDelta,
-      speciesDeltas,
-      ...rel,
-    };
+    const hasFood = getRelatedTrophicIds(state, action.speciesId).preyIds.some((id) => (state.board[id]?.pop ?? 0) > 0);
+    if (slot && slot.role !== 'producer' && slot.role !== 'decomposer' && !hasFood) {
+      warning = 'Nothing it eats is on the board yet, so it will starve!';
+    }
   }
-
-  return {
-    action,
-    headline: 'Observe Habitat',
-    detail: 'Pass this turn without playing a card.',
-    scoreDelta,
-    speciesDeltas,
-    predatorIds: [],
-    preyIds: [],
-  };
+  return { action, warning, scoreDelta, speciesDeltas };
 }
 
 /** Returns seats sorted from 1st place to last place (tie-breaking by totem population, then peak population). */

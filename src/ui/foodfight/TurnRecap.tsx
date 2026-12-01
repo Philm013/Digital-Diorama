@@ -1,64 +1,266 @@
 import { clsx } from 'clsx';
-import { ChevronDown, ChevronRight, Pause, Play, RotateCcw, SkipForward } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronDown, ChevronRight, Pause, Play, RotateCcw, SkipForward, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { getFoodFightDef, isVirtualSpecies } from '../../foodfight/deck';
+import { getFoodFightDef } from '../../foodfight/deck';
 import { beatDurationMs, buildRecapBeats, PACE_LABELS, pickChainEvents, type RecapBeat } from '../../foodfight/pacing';
-import { SEAT_THEMES, type FoodFightState, type TurnEvent, type TurnLogEntry, type TurnPace } from '../../foodfight/types';
+import {
+  SEAT_THEMES,
+  type FoodFightState,
+  type ScoreDeltaSummary,
+  type TurnEvent,
+  type TurnLogEntry,
+  type TurnPace,
+} from '../../foodfight/types';
 import { WILDCARDS } from '../../foodfight/wildcards';
-import { AssetThumb } from '../AssetThumb';
 import { isTypingTarget } from '../hooks';
-import { VirtualProducerArt } from './TrophicArenaBoard';
+import { ChangeBadge, CornerBadge, DeltaStrip, signed, SpeciesPortrait, SpeciesTile, speciesName } from './HudTokens';
 
 const PACES: TurnPace[] = ['step', 'normal', 'fast'];
 
+const REPORT_ID = 'ff-turn-report';
+
+/** the food web's reactions: the recap's badge for each, and the disc its icon sits on in the ticker and report */
 const CHAIN_STYLE: Partial<
-  Record<TurnEvent['kind'], { icon: string; badgeLabel: string; badgeClass: string }>
+  Record<TurnEvent['kind'], { icon: string; badgeLabel: string; badgeClass: string; disc: string }>
 > = {
   eat: {
     icon: '🍽️',
     badgeLabel: 'PREDATION',
     badgeClass: 'bg-rose-900 text-rose-100 ring-1 ring-rose-400/40',
+    disc: '#9f1239',
   },
   starve: {
     icon: '🥀',
     badgeLabel: 'STARVING',
     badgeClass: 'bg-amber-900 text-amber-100 ring-1 ring-amber-400/40',
+    disc: '#92400e',
   },
   boom: {
     icon: '💚',
     badgeLabel: 'THRIVING',
     badgeClass: 'bg-emerald-900 text-emerald-100 ring-1 ring-emerald-400/40',
+    disc: '#047857',
   },
   extinct: {
     icon: '💀',
     badgeLabel: 'EXTINCT',
     badgeClass: 'bg-slate-800 text-slate-100 ring-1 ring-slate-400/40',
+    disc: '#334155',
   },
   recycle: {
     icon: '♻️',
     badgeLabel: 'NUTRIENTS',
     badgeClass: 'bg-amber-900 text-amber-100 ring-1 ring-amber-400/40',
+    disc: '#78350f',
   },
   symbiosis: {
     icon: '🤝',
     badgeLabel: 'SYMBIOSIS',
     badgeClass: 'bg-teal-900 text-teal-100 ring-1 ring-teal-400/40',
+    disc: '#115e59',
   },
 };
-
-function SpeciesPortrait({ id, size = 30 }: { id?: string; size?: number }) {
-  if (!id) return null;
-  if (isVirtualSpecies(id)) return <VirtualProducerArt id={id} size={size - 2} />;
-  const def = getFoodFightDef(id);
-  return <AssetThumb id={id} emoji={def?.emoji ?? '🐾'} size={size} />;
-}
 
 function seatInfo(state: FoodFightState, seatId?: string) {
   const idx = state.seats.findIndex((s) => s.id === seatId);
   const seat = idx >= 0 ? state.seats[idx] : undefined;
   const theme = SEAT_THEMES.find((t) => t.id === seatId) ?? SEAT_THEMES[Math.max(0, idx)];
   return { seat, badge: theme?.badgeEmoji ?? '⭐' };
+}
+
+const isMove = (ev: TurnEvent) => ev.kind === 'introduce' || ev.kind === 'boost' || ev.kind === 'power' || ev.kind === 'wildcard';
+
+/** an engine message without its leading emoji, which the ticker and report show as the event's tile instead */
+function plainMessage(message: string): string {
+  return message.replace(/^(?:\p{Extended_Pictographic}|\uFE0F|\u200D)+\s*/u, '');
+}
+
+/** an event as one short line, the way a game's kill feed reads: who did what to whom */
+function feedText(state: FoodFightState, ev: TurnEvent): string {
+  const who = seatInfo(state, ev.seatId).seat?.name ?? 'A player';
+  const sp = speciesName(ev.speciesId);
+  switch (ev.kind) {
+    case 'introduce':
+      return `${who} introduced ${sp}`;
+    case 'boost':
+      return ev.speciesId ? `${who} boosted ${sp}` : plainMessage(ev.message);
+    case 'power':
+      return ev.power === 'keystone' ? `${who} crowned ${sp} keystone` : `${who} shielded ${sp}`;
+    case 'eat':
+      return `${sp} hunted ${speciesName(ev.preyId)}`;
+    case 'starve':
+      return `${sp} is starving`;
+    case 'boom':
+      return `${sp} is thriving`;
+    case 'extinct':
+      return `${sp} went extinct`;
+    case 'recycle':
+      return `${sp} recycled ${signed(ev.delta ?? 0)} soil nutrients`;
+    case 'symbiosis':
+      return `Symbiosis helps ${sp}`;
+    default:
+      return plainMessage(ev.message);
+  }
+}
+
+/** the population change an event's line shows (a decomposer's delta counts nutrients, so it is in the words) */
+function eventChange(ev: TurnEvent): number | null {
+  if (!ev.delta || ev.kind === 'recycle') return null;
+  return ev.delta;
+}
+
+/**
+ * An event's tile: the species it changed (the prey, for a hunt), framed in the mover's colour for a move, with the
+ * mover's badge (or the power) or the reaction's icon on its corner. A Wild Card shows its own emoji.
+ */
+function EventTile({ state, ev, size }: { state: FoodFightState; ev: TurnEvent; size: number }) {
+  const { seat, badge } = seatInfo(state, ev.seatId);
+  const small = size < 26;
+  if (ev.kind === 'wildcard') {
+    const wild = WILDCARDS.find((w) => w.id === ev.wildcardId);
+    return (
+      <span
+        aria-hidden="true"
+        className="relative grid shrink-0 place-items-center rounded-lg bg-gradient-to-b from-[#c2410c] to-[#9a3412] leading-none"
+        style={{ width: size, height: size, fontSize: Math.round(size * 0.55), boxShadow: `0 0 0 2px ${seat?.color ?? '#fcd34d'}` }}
+      >
+        {wild?.emoji ?? '🎲'}
+        {seat && (
+          <span className={clsx('absolute', small ? '-bottom-1 -right-1' : '-bottom-1.5 -right-1.5')}>
+            <CornerBadge bg={seat.color} small={small}>{badge}</CornerBadge>
+          </span>
+        )}
+      </span>
+    );
+  }
+  const id = ev.kind === 'eat' ? ev.preyId : ev.speciesId;
+  if (!id) {
+    return (
+      <span aria-hidden="true" className="grid shrink-0 place-items-center rounded-lg bg-white/10 text-xs" style={{ width: size, height: size }}>
+        {badge}
+      </span>
+    );
+  }
+  const move = isMove(ev);
+  const chain = CHAIN_STYLE[ev.kind];
+  const corner = move
+    ? seat && (
+        <CornerBadge bg={seat.color} small={small}>
+          {ev.kind === 'power' ? (ev.power === 'keystone' ? '🌟' : '🛡️') : badge}
+        </CornerBadge>
+      )
+    : chain && <CornerBadge bg={chain.disc} small={small}>{chain.icon}</CornerBadge>;
+  return <SpeciesTile id={id} size={size} ring={move ? seat?.color : undefined} faded={ev.kind === 'extinct'} corner={corner} />;
+}
+
+/** a seat's score change in its colour: its badge and the change (with its name on wider screens) */
+function ScoreShift({ d }: { d: ScoreDeltaSummary }) {
+  return (
+    <span
+      className="inline-flex shrink-0 items-center gap-1 rounded-lg px-1.5 py-0.5 font-display text-[10.5px] font-bold text-white tabular-nums"
+      style={{ backgroundColor: d.color }}
+    >
+      <span aria-hidden="true">{d.badgeEmoji}</span>
+      <span className="hidden sm:inline">{d.name}</span>
+      <span>{signed(d.to - d.from)} pts</span>
+    </span>
+  );
+}
+
+/**
+ * The last turn in full, dropped down from the ticker over the habitat: a header with the scores it changed, every
+ * move and reaction as a feed line (the tile, a short line, the change), and the population changes as one line of
+ * tokens. It floats, so opening it never pushes the HUD around; its header and tokens stay put and the feed scrolls
+ * when `style.maxHeight` leaves it little room.
+ */
+function TurnReport({
+  state,
+  entry,
+  style,
+  onClose,
+  onOpenLog,
+}: {
+  state: FoodFightState;
+  entry: TurnLogEntry;
+  style?: CSSProperties;
+  onClose: () => void;
+  onOpenLog: () => void;
+}) {
+  const events = [...entry.actionEvents, ...entry.chainEvents];
+  const shifts = entry.scoreDeltas.filter((d) => d.to !== d.from);
+  return (
+    <section
+      id={REPORT_ID}
+      aria-label={`Round ${entry.round}, turn ${entry.turnIndex} in detail`}
+      className="dd-ff-pop pointer-events-auto absolute left-2 top-full z-10 mt-1.5 ml-auto flex max-w-[560px] flex-col overflow-hidden rounded-2xl bg-gradient-to-b from-[#17261d] to-[#0f1813] text-white shadow-2xl ring-1 ring-white/15"
+      style={style}
+    >
+      <div className="flex shrink-0 items-center gap-1.5 border-b border-white/10 bg-black/30 py-1 pl-2.5 pr-1">
+        <h2 className="shrink-0 font-display text-[11px] font-bold uppercase tracking-wider text-amber-300">
+          Round {entry.round} · Turn {entry.turnIndex}
+        </h2>
+        <div className="dd-scroll-x flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+          {shifts.map((d) => (
+            <ScoreShift key={d.seatId} d={d} />
+          ))}
+        </div>
+        <button
+          type="button"
+          onClick={onOpenLog}
+          aria-label={`Show all ${state.turnLog.length} turns`}
+          className="dd-ff-focus flex h-7 shrink-0 items-center gap-1 rounded-lg bg-white/10 px-2 font-display text-[11px] font-bold text-amber-200 hover:bg-white/20"
+        >
+          <span aria-hidden="true">📜</span>
+          <span className="tabular-nums">{state.turnLog.length}</span>
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close turn details"
+          className="dd-ff-focus grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-white/10 text-white hover:bg-white/20"
+        >
+          <X size={14} aria-hidden="true" />
+        </button>
+      </div>
+
+      <ol className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain p-1.5">
+        {events.map((ev, i) => {
+          const move = isMove(ev);
+          const seat = move ? seatInfo(state, ev.seatId).seat : undefined;
+          const change = eventChange(ev);
+          return (
+            <li
+              key={i}
+              title={ev.message}
+              className={clsx(
+                'flex min-h-[32px] items-center gap-2 rounded-xl py-1 pl-2 pr-1',
+                move ? 'bg-white/[0.1]' : 'bg-white/[0.04]',
+              )}
+              style={seat ? { boxShadow: `inset 3px 0 0 ${seat.color}` } : undefined}
+            >
+              <EventTile state={state} ev={ev} size={24} />
+              <span className={clsx('min-w-0 flex-1 text-[12px] leading-snug', move ? 'font-bold' : 'font-semibold text-white/90')}>
+                {feedText(state, ev)}
+              </span>
+              {change !== null && <ChangeBadge n={change} className="text-[12px]" />}
+            </li>
+          );
+        })}
+        {entry.chainEvents.length === 0 && (
+          <li className="flex min-h-[32px] items-center gap-2 rounded-xl bg-white/[0.04] px-2 text-[12px] font-semibold text-white/75">
+            <span aria-hidden="true">🌿</span> The food web held steady
+          </li>
+        )}
+      </ol>
+
+      {entry.popDeltas.length > 0 && (
+        <div className="shrink-0 border-t border-white/10 bg-black/25 px-2 py-1.5">
+          <DeltaStrip deltas={entry.popDeltas} label="Population changes" />
+        </div>
+      )}
+    </section>
+  );
 }
 
 export function beatFocusSpecies(beat: RecapBeat | undefined): string | null {
@@ -91,6 +293,11 @@ export interface TurnRecapProps {
   waitingText: string | null;
   /** where a Wild Card's glow plays: over the habitat and under the HUD (the HUD's blur would trap it) */
   fxHost: HTMLElement | null;
+  /** the turn report is open; the overlay owns this so it can close the report from the keyboard */
+  reportOpen: boolean;
+  /** the report's right edge and height, so it clears the side rail and the dock */
+  reportStyle?: CSSProperties;
+  onReportOpenChange: (open: boolean) => void;
   onPaceChange: (p: TurnPace) => void;
   onBeat: (beat: RecapBeat) => void;
   onFocusSpecies: (id: string | null) => void;
@@ -99,13 +306,11 @@ export interface TurnRecapProps {
 }
 
 /**
- * Live Round Action Spotlight & Persistent Last-Turn Digest:
- * - During `recapPending` (or manual Replay), displays a prominent translucent HUD Spotlight Banner
- *   at the top of the 3D arena showing visual species portraits, Predator -> Prey equations,
- *   exact before -> after population shifts, and score deltas in full while
- *   the 3D animals animate unobstructed below.
- * - Between turns, keeps the latest turn's action & reaction pills clearly visible in the Top HUD
- *   with a 1-tap `Details` breakdown drawer and `Replay` trigger.
+ * The turn as it plays out and once it has:
+ * - While a turn resolves (`recapPending`, or Replay) a spotlight banner plays it beat by beat at the top of the
+ *   arena: the species' portraits, who ate whom, population and score changes, while the 3D animals act it out.
+ * - Between turns a ticker keeps the last turn in the top bar as event chips (a tile and its change; the words too
+ *   on wider screens). Tapping it, or Details, opens the turn report; Replay plays the turn again.
  */
 export function TurnRecap({
   state,
@@ -114,6 +319,9 @@ export function TurnRecap({
   replaySignal,
   waitingText,
   fxHost,
+  reportOpen,
+  reportStyle,
+  onReportOpenChange,
   onPaceChange,
   onBeat,
   onFocusSpecies,
@@ -124,7 +332,6 @@ export function TurnRecap({
   const [run, setRun] = useState<{ entry: TurnLogEntry; nonce: number } | null>(null);
   const [beatIdx, setBeatIdx] = useState(0);
   const [paused, setPaused] = useState(false);
-  const [digestExpanded, setDigestExpanded] = useState(false);
   const startedTurnRef = useRef(-1);
   const firedRef = useRef('');
 
@@ -132,9 +339,9 @@ export function TurnRecap({
     if (state.turnIndex === 0) {
       startedTurnRef.current = -1;
       setRun(null);
-      setDigestExpanded(false);
+      onReportOpenChange(false);
     }
-  }, [state.turnIndex]);
+  }, [state.turnIndex, onReportOpenChange]);
 
   useEffect(() => {
     if (!recapPending) return;
@@ -144,11 +351,11 @@ export function TurnRecap({
     }
     if (startedTurnRef.current === latest.turnIndex) return;
     startedTurnRef.current = latest.turnIndex;
-    setDigestExpanded(false);
+    onReportOpenChange(false);
     setRun({ entry: latest, nonce: Date.now() });
     setBeatIdx(0);
     setPaused(false);
-  }, [recapPending, latest, state.turnIndex, onDone]);
+  }, [recapPending, latest, state.turnIndex, onDone, onReportOpenChange]);
 
   const beats = useMemo(() => (run ? buildRecapBeats(run.entry) : []), [run]);
   const beat = beats[beatIdx];
@@ -175,15 +382,15 @@ export function TurnRecap({
 
   const replay = useCallback(() => {
     if (!latest) return;
-    setDigestExpanded(false);
+    onReportOpenChange(false);
     setRun({ entry: latest, nonce: Date.now() });
     setBeatIdx(0);
     setPaused(false);
-  }, [latest]);
+  }, [latest, onReportOpenChange]);
 
   useEffect(() => {
     if (replaySignal && latest) {
-      setDigestExpanded(false);
+      onReportOpenChange(false);
       setRun({ entry: latest, nonce: Date.now() });
       setBeatIdx(0);
       setPaused(false);
@@ -375,51 +582,29 @@ export function TurnRecap({
             {/* the beat itself */}
             <div key={`${run.nonce}-${beatIdx}`} className="dd-ff-beat-in px-2.5 py-1.5">
               {beat.kind === 'score' ? (
-                <div className="space-y-1">
-                  {entry.popDeltas.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-1 text-[10.5px] font-bold">
-                      {entry.popDeltas.map((pd) => {
-                        const diff = pd.to - pd.from;
-                        return (
-                          <span
-                            key={pd.id}
-                            className={clsx(
-                              'inline-flex items-center gap-1 rounded px-1.5 py-0.5 tabular-nums',
-                              diff > 0
-                                ? 'bg-emerald-950/90 text-emerald-200 ring-1 ring-emerald-400/30'
-                                : 'bg-rose-950/90 text-rose-200 ring-1 ring-rose-400/30',
-                            )}
-                          >
-                            <span aria-hidden="true">{pd.emoji}</span>
-                            <span>{pd.name}</span>
-                            <span>
-                              {pd.from}→{pd.to} ({diff > 0 ? `+${diff}` : diff})
-                            </span>
-                          </span>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px] font-bold">
-                    <div className="flex flex-wrap items-center gap-1">
+                <div className="space-y-1.5">
+                  <DeltaStrip deltas={entry.popDeltas} label="Population changes this turn" />
+                  <div className="flex items-center gap-1.5">
+                    <div className="dd-scroll-x flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
                       {entry.scoreDeltas.map((d) => {
                         const diff = d.to - d.from;
                         return (
-                          <span key={d.seatId} className="inline-flex items-center gap-1 rounded bg-white/10 px-1.5 py-0.5 tabular-nums">
+                          <span
+                            key={d.seatId}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-white/10 py-0.5 pl-1.5 pr-1 font-display text-[11px] font-bold tabular-nums"
+                            style={{ boxShadow: `inset 0 0 0 1.5px ${d.color}` }}
+                          >
                             <span aria-hidden="true">{d.badgeEmoji}</span>
-                            <span>{d.name}</span>
+                            <span className="hidden sm:inline">{d.name}</span>
                             <span className="text-amber-200">{d.to}</span>
-                            {diff !== 0 && (
-                              <span className={diff > 0 ? 'text-emerald-300' : 'text-rose-300'}>
-                                ({diff > 0 ? `+${diff}` : diff})
-                              </span>
-                            )}
+                            {diff !== 0 && <ChangeBadge n={diff} className="text-[10px]" />}
                           </span>
                         );
                       })}
                     </div>
-                    <span className="font-display text-[11px] font-bold text-amber-300">{nextUpLabel(state, entry)}</span>
+                    <span className="max-w-[55%] shrink-0 truncate font-display text-[11px] font-bold text-amber-300">
+                      {nextUpLabel(state, entry)}
+                    </span>
                   </div>
                 </div>
               ) : ev?.kind === 'eat' && ev.speciesId && ev.preyId ? (
@@ -505,18 +690,17 @@ export function TurnRecap({
     );
   }
 
-  /* ---------------- MODE B: PERSISTENT LAST-TURN LIVE DIGEST (Between Turns) ---------------- */
-  const topReactions = latest ? pickChainEvents(latest.chainEvents, 4) : [];
+  /* ---------------- MODE B: THE LAST TURN'S TICKER AND REPORT (between turns) ---------------- */
+  const tickerEvents = latest ? [...latest.actionEvents, ...pickChainEvents(latest.chainEvents, 4)] : [];
   const scoreShifts = latest ? latest.scoreDeltas.filter((d) => d.to !== d.from) : [];
+  const tickerSummary = [
+    ...tickerEvents.map((e) => e.message),
+    ...scoreShifts.map((d) => `${d.name} ${signed(d.to - d.from)} points.`),
+  ].join(' ');
 
   return (
-    <div
-      role="region"
-      aria-label="Live round activity feed"
-      className="pointer-events-auto border-t border-white/10 bg-black/30 text-white"
-    >
-      {/* Always-Visible Last-Turn Digest Row */}
-      <div className="flex min-h-[36px] items-center gap-1.5 px-2 py-1 sm:px-3">
+    <div role="region" aria-label="Last turn" className="pointer-events-auto relative border-t border-white/10 bg-black/30 text-white">
+      <div className="flex min-h-[38px] items-center gap-1.5 px-2 py-0.5 sm:px-3">
         {waitingText ? (
           <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-sky-950/90 px-2.5 py-0.5 font-display text-[10.5px] font-bold text-sky-200 ring-1 ring-sky-400/30">
             <span className="dd-coach-wait" aria-hidden="true"><i /><i /><i /></span>
@@ -529,86 +713,54 @@ export function TurnRecap({
           </span>
         )}
 
-        {/* the latest turn's events as chips */}
-        <div className="dd-scroll-x flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5">
-          {!latest ? (
-            <span className="text-[11.5px] font-semibold text-white/85">
-              🌱 Play Plants &amp; Grazers first so your Totem Animal has food when introduced!
-            </span>
-          ) : (
-            <>
-              {latest.actionEvents.map((a, idx) => {
-                const { seat, badge } = seatInfo(state, a.seatId);
-                return (
-                  <button
-                    key={`act-${idx}`}
-                    type="button"
-                    onClick={() => setDigestExpanded((v) => !v)}
-                    className="dd-ff-focus inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white/12 px-2.5 py-0.5 text-[11px] font-semibold text-white ring-1 ring-white/15 hover:bg-white/20"
-                  >
-                    {seat && (
-                      <span
-                        className="rounded px-1 py-px font-display text-[9.5px] font-bold text-white"
-                        style={{ backgroundColor: seat.color }}
-                      >
-                        {badge} {seat.name}
-                      </span>
-                    )}
-                    <span>{a.message}</span>
-                  </button>
-                );
-              })}
-
-              {topReactions.map((c, idx) => {
-                const isBoon = c.kind === 'boom' || c.kind === 'symbiosis' || c.kind === 'recycle';
-                return (
-                  <button
-                    key={`chn-${idx}`}
-                    type="button"
-                    onClick={() => setDigestExpanded((v) => !v)}
-                    className={clsx(
-                      'dd-ff-focus inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold',
-                      isBoon
-                        ? 'bg-emerald-950/90 text-emerald-200 ring-1 ring-emerald-400/30'
-                        : 'bg-rose-950/90 text-rose-200 ring-1 ring-rose-400/30',
-                    )}
-                  >
-                    <span>{c.message}</span>
-                  </button>
-                );
-              })}
-
-              {scoreShifts.map((s) => {
-                const diff = s.to - s.from;
+        {!latest ? (
+          <span className="min-w-0 flex-1 text-[11.5px] font-semibold leading-tight text-white/85">
+            🌱 Play Plants &amp; Grazers first so your Totem Animal has food when introduced!
+          </span>
+        ) : (
+          <div className="dd-scroll-x dd-ff-fade-x min-w-0 flex-1 overflow-x-auto">
+            <button
+              type="button"
+              aria-expanded={reportOpen}
+              aria-controls={REPORT_ID}
+              aria-label={`Last turn: ${tickerSummary} Show details.`}
+              onClick={() => onReportOpenChange(!reportOpen)}
+              className="dd-ff-focus flex w-max items-center gap-1 rounded-full py-1 pr-5 text-left focus-visible:[outline-offset:-3px]"
+            >
+              {tickerEvents.map((ev, i) => {
+                const change = eventChange(ev);
                 return (
                   <span
-                    key={`scr-${s.seatId}`}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-950/90 px-2 py-0.5 font-display text-[10.5px] font-bold text-amber-200 ring-1 ring-amber-400/30 tabular-nums"
+                    key={i}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white/10 py-0.5 pl-0.5 pr-1.5 ring-1 ring-white/10"
                   >
-                    <span aria-hidden="true">{s.badgeEmoji}</span>
-                    <span>{s.name}</span>
-                    <span>{diff > 0 ? `+${diff}` : diff} pts</span>
+                    <EventTile state={state} ev={ev} size={22} />
+                    <span className="hidden max-w-[240px] truncate text-[11px] font-semibold sm:inline">{feedText(state, ev)}</span>
+                    {change !== null && <ChangeBadge n={change} className="text-[10.5px]" />}
                   </span>
                 );
               })}
-            </>
-          )}
-        </div>
+              {scoreShifts.map((d) => (
+                <ScoreShift key={d.seatId} d={d} />
+              ))}
+            </button>
+          </div>
+        )}
 
-        {/* Right Controls: Expand Full Turn Breakdown + Replay */}
         {latest && (
           <div className="flex shrink-0 items-center gap-1">
             <button
               type="button"
-              aria-expanded={digestExpanded}
-              onClick={() => setDigestExpanded((v) => !v)}
+              aria-expanded={reportOpen}
+              aria-controls={REPORT_ID}
+              onClick={() => onReportOpenChange(!reportOpen)}
               className={clsx(
                 'dd-ff-focus flex h-7 items-center gap-1 rounded-lg px-2 font-display text-[10.5px] font-bold transition',
-                digestExpanded ? 'bg-amber-300 text-ink shadow' : 'bg-white/12 text-white hover:bg-white/20',
+                reportOpen ? 'bg-amber-300 text-ink shadow' : 'bg-white/12 text-white hover:bg-white/20',
               )}
             >
               <span>Details</span>
-              <ChevronDown size={12} aria-hidden="true" className={clsx('transition-transform', digestExpanded && 'rotate-180')} />
+              <ChevronDown size={12} aria-hidden="true" className={clsx('transition-transform', reportOpen && 'rotate-180')} />
             </button>
 
             <button
@@ -624,66 +776,17 @@ export function TurnRecap({
         )}
       </div>
 
-      {/* the latest turn in full, on demand */}
-      {digestExpanded && latest && (
-        <div className="max-h-[42dvh] overflow-y-auto overscroll-contain border-t border-white/10 bg-[#101b15]/96 px-3 py-2.5 text-xs">
-          <div className="mx-auto max-w-3xl space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-display text-xs font-bold uppercase tracking-wider text-amber-300">
-                Round {latest.round} · Turn {latest.turnIndex} Complete Breakdown
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setDigestExpanded(false);
-                  onOpenLog();
-                }}
-                className="dd-ff-focus rounded-lg bg-white/12 px-2.5 py-1 font-display text-[11px] font-bold text-amber-200 hover:bg-white/20"
-              >
-                📜 View All {state.turnLog.length} Turns
-              </button>
-            </div>
-
-            <div className="space-y-1">
-              {latest.actionEvents.map((a, i) => (
-                <div key={i} className="rounded-xl bg-white/[0.07] px-2.5 py-1.5 font-semibold text-white">
-                  🃏 {a.message}
-                </div>
-              ))}
-              {latest.chainEvents.length === 0 ? (
-                <div className="rounded-xl bg-white/[0.04] px-2.5 py-1.5 text-white/80">
-                  🌿 Food web remained stable this turn.
-                </div>
-              ) : (
-                latest.chainEvents.map((c, i) => (
-                  <div key={i} className="rounded-xl bg-white/[0.05] px-2.5 py-1.5 text-white/95">
-                    ↳ {c.message}
-                  </div>
-                ))
-              )}
-            </div>
-
-            {latest.popDeltas.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                <span className="font-display text-[10.5px] font-bold uppercase text-white/75">Pop Changes:</span>
-                {latest.popDeltas.map((pd) => {
-                  const diff = pd.to - pd.from;
-                  return (
-                    <span
-                      key={pd.id}
-                      className={clsx(
-                        'rounded-lg px-2 py-0.5 font-display text-[11px] font-bold tabular-nums',
-                        diff > 0 ? 'bg-emerald-900 text-emerald-100' : 'bg-rose-900 text-rose-100',
-                      )}
-                    >
-                      {pd.emoji} {pd.name}: {pd.from} → {pd.to} ({diff > 0 ? `+${diff}` : diff})
-                    </span>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </div>
+      {reportOpen && latest && (
+        <TurnReport
+          state={state}
+          entry={latest}
+          style={reportStyle}
+          onClose={() => onReportOpenChange(false)}
+          onOpenLog={() => {
+            onReportOpenChange(false);
+            onOpenLog();
+          }}
+        />
       )}
     </div>
   );

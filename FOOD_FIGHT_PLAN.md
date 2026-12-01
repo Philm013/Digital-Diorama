@@ -11,7 +11,7 @@ and the checks. Section 11 lists the work still open. The numbers are the code's
 | Where | What |
 |---|---|
 | `src/foodfight/` | the rules and the match. `types.ts`, `deck.ts`, `engine.ts`, `wildcards.ts`, `ai.ts` and `pacing.ts` are plain TypeScript (no DOM, no three.js) and run in Node; `session.ts` is the React hook behind a match, `net.ts` the PeerJS rooms and `stage3d.ts` the match acted out in the diorama |
-| `src/ui/foodfight/` | the screens: `FoodFightHost.tsx` (wires a match into the studio), `FoodFightLobby.tsx`, the match HUD `FoodFightOverlay.tsx` with `TurnRecap.tsx`, `TrophicArenaBoard.tsx` and `FoodFightPanels.tsx`, and `FoodFightResults.tsx` |
+| `src/ui/foodfight/` | the screens: `FoodFightHost.tsx` (wires a match into the studio), `FoodFightLobby.tsx`, the match HUD `FoodFightOverlay.tsx` with `TurnRecap.tsx`, `TrophicArenaBoard.tsx`, `FoodFightPanels.tsx` and `HudTokens.tsx` (its species tiles and change tokens), and `FoodFightResults.tsx` |
 | `tools/foodfight-check.mjs` | the check (`npm run check:foodfight`, section 10) |
 
 ```mermaid
@@ -184,8 +184,8 @@ only feeding links count: eating, egg-eating and scavenging. Every change below 
 
 ### Previews, the turn log and replays
 - `previewAction(state, seat, move)` resolves a move on a copy, with the other seats passing, and returns the
-  population and score changes and a warning when an animal would have nothing to eat. A Wild Card's preview lists
-  the events it could draw.
+  population and score changes and a warning when an animal would have nothing to eat. A Wild Card's draw is random,
+  so its preview has no changes, and the HUD lists the events it could draw (`eligibleWildcards`).
 - Every resolved turn adds a **turn log** entry (the last 40 are kept): the moves, the web's reactions and the
   population and score changes. The turn recap and the log are built from it (`pacing.ts`).
 - All chance comes from the match seed (`rngState`), so the same seed and moves replay exactly; the check replays 14
@@ -303,8 +303,11 @@ sequenceDiagram
     reactions in the order they happened (chosen by drama: extinctions, then hunts, starvation, booms, partnerships
     and recycling), then the scores — at
     Step (tap Next), Normal (1.85 s a beat) or Fast (0.7 s) pace, moves held 1.45 times as long; the pace is kept per
-    device. It can be paused, skipped and replayed, and between turns the latest turn's events stay as chips with a
-    details drawer;
+    device. It can be paused, skipped and replayed. Between turns the latest turn stays in the top bar as a ticker of
+    event chips (the species' tile and its change, and the words on wider screens); tapping it, or Details, drops the
+    **turn report** over the habitat: the scores it changed, every move and reaction as a line (tile, a short line,
+    the change) and the population changes. The report floats clear of the dock and the side rail, so opening it
+    moves nothing, and its lines scroll when the room is short;
   - the **web view** (`TrophicArenaBoard.tsx`): the board's food web, a band per trophic level, each species ringed by
     its threat (top arc: tan with no predators, red with the pressure) and how well it is fed (bottom arc, green),
     with its population, last change and owner's badge. It is laid out at the size it is shown, a band wrapping onto
@@ -313,7 +316,12 @@ sequenceDiagram
   - the **dock** (`FoodFightPanels.tsx`): the hand (a strip or a grid, filters for plants, plant-eaters and hunters,
     ✓ or ⚠️ for whether an animal has food on the board), the Wild Card, the powers, the board's species, the turn
     log, and a species panel (population, food and risk, Boost / Shield / Keystone). A first tap on a card shows its
-    preview; Play, or a second tap, plays it;
+    preview: the card's art with New or Boost, its population before and after, the score change, a warning when it
+    would starve, and every other species it changes (for the Wild Card, the events it could draw); Play, or a second
+    tap, plays it;
+  - population changes look the same in the preview, the turn report, the recap's closing beat and the log: one line
+    of tokens (`HudTokens.tsx`: the species' tile, name, new population and change) that scrolls sideways rather
+    than wrapping, so a busy turn takes no more room than a quiet one;
   - phones show the dock along the bottom, and phones held sideways a rail on the right under the top bar, with the
     preview below the cards; the 3D view stays centred in the room the HUD leaves (`Engine.setViewInset`).
 - **Results** (`FoodFightResults.tsx`): the champion, the standings (population, totem and web points, total), a score

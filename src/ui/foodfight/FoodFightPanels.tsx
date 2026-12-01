@@ -1,6 +1,7 @@
 import { clsx } from 'clsx';
 import {
   ArrowLeft,
+  ArrowRight,
   Crosshair,
   Plus,
   RotateCcw,
@@ -15,14 +16,17 @@ import { getRelatedTrophicIds } from '../../foodfight/engine';
 import { PACE_LABELS } from '../../foodfight/pacing';
 import {
   SEAT_THEMES,
+  type ActionPreview,
   type BoardSpecies,
   type FoodFightState,
   type PlayerSeat,
   type TurnAction,
   type TurnPace,
 } from '../../foodfight/types';
+import { eligibleWildcards } from '../../foodfight/wildcards';
 import { AssetThumb } from '../AssetThumb';
 import { haptic, uiSound } from '../feedback';
+import { CornerBadge, DeltaStrip, signed, SpeciesTile } from './HudTokens';
 import {
   computeBoardLayout,
   computeTurnFx,
@@ -40,6 +44,162 @@ const ROLE_SHORT: Record<Role, string> = {
   decomposer: 'Fungi',
   abiotic: 'Abiotic',
 };
+
+/**
+ * The move preview, laid out like a card in play: the card's art with what it does to its own species (from → to)
+ * and the seat's score, a warning when the species would starve, and every other species it changes as a line of
+ * tokens (for the Wild Card, the events it could draw). Its rows never wrap, so tapping from card to card keeps it
+ * the same height. In a narrow dock (phones, the side rail) the tokens take a second row; in a wide one they sit
+ * between the card and the buttons. `armed` (a card is selected, not just hovered) adds Cancel and Play.
+ */
+export function HudMovePreview({
+  state,
+  preview,
+  armed,
+  landscape,
+  onCancel,
+  onPlay,
+}: {
+  state: FoodFightState;
+  preview: ActionPreview;
+  armed: boolean;
+  landscape: boolean;
+  onCancel: () => void;
+  onPlay: () => void;
+}) {
+  const act = preview.action;
+  if (act.kind !== 'card' && act.kind !== 'wildcard') return null;
+  const slot = act.kind === 'card' ? state.tray.find((c) => c.speciesId === act.speciesId) : undefined;
+  const wildPool = act.kind === 'wildcard' ? eligibleWildcards(state.config.biomeId, state.config.ruleset) : [];
+  const onBoardPop = act.kind === 'card' ? state.board[act.speciesId]?.pop ?? 0 : 0;
+  const own = act.kind === 'card' ? preview.speciesDeltas.find((d) => d.id === act.speciesId) : undefined;
+  const from = own?.from ?? onBoardPop;
+  const to = own?.to ?? onBoardPop;
+  const ripples = preview.speciesDeltas.filter((d) => d !== own);
+  const strip = 'order-last w-full @2xl:order-none @2xl:w-auto @2xl:min-w-0 @2xl:flex-1';
+
+  return (
+    <div
+      role="region"
+      aria-label="Move preview"
+      className={clsx('@container border-white/10 bg-black/40 px-2.5 py-1.5 text-white', landscape ? 'border-t' : 'border-b')}
+    >
+      <div className="mx-auto flex max-w-[1320px] flex-wrap items-center gap-x-2 gap-y-1.5">
+        {/* the card's art with its verb on a ribbon, the way the hand's cards say New or +5 */}
+        <span className="relative shrink-0 pb-1">
+          {act.kind === 'card' ? (
+            <SpeciesTile id={act.speciesId} size={40} />
+          ) : (
+            <span
+              aria-hidden="true"
+              className="grid h-10 w-10 place-items-center rounded-lg bg-gradient-to-b from-[#c2410c] to-[#9a3412] text-xl shadow ring-2 ring-amber-300/70"
+            >
+              🎲
+            </span>
+          )}
+          {act.kind === 'card' && act.surge && (
+            <span aria-hidden="true" className="absolute -right-1.5 -top-1.5">
+              <CornerBadge bg="#d97706">⚡</CornerBadge>
+            </span>
+          )}
+          <span
+            aria-hidden="true"
+            className={clsx(
+              'absolute bottom-0 left-1/2 -translate-x-1/2 rounded px-1 font-display text-[9px] font-bold uppercase leading-[13px] tracking-wide shadow ring-1 ring-black/30',
+              act.kind !== 'card' ? 'bg-orange-600 text-white' : onBoardPop > 0 ? 'bg-emerald-700 text-white' : 'bg-amber-300 text-ink',
+            )}
+          >
+            {act.kind !== 'card' ? 'Wild' : onBoardPop > 0 ? 'Boost' : 'New'}
+          </span>
+        </span>
+
+        <div className="min-w-0 flex-1 @2xl:max-w-[340px]">
+          <div className="truncate font-display text-[13px] font-bold leading-tight">
+            <span className="sr-only">{act.kind !== 'card' ? 'Wild card: ' : onBoardPop > 0 ? 'Boost ' : 'Introduce '}</span>
+            {act.kind === 'card' ? slot?.name ?? '' : 'Random event'}
+          </div>
+          <div className="mt-1 flex min-w-0 items-center gap-1.5 font-display font-bold leading-none tabular-nums">
+            {act.kind === 'wildcard' ? (
+              <span className="truncate text-[11px] text-white/80">Draws 1 of {wildPool.length} events</span>
+            ) : (
+              <>
+                <span className="text-[13px]">
+                  <span className="sr-only">{`Population ${from} to ${to}${slot ? ` of ${slot.carryingCap}` : ''},`}</span>
+                  <span aria-hidden="true">
+                    {from}
+                    <span className="mx-0.5 text-white/55">→</span>
+                    <span className={to > from ? 'text-emerald-300' : to < from ? 'text-rose-300' : undefined}>{to}</span>
+                    {slot && <span className="text-[10.5px] text-white/50">/{slot.carryingCap}</span>}
+                  </span>
+                </span>
+                <span
+                  className={clsx(
+                    'rounded-md px-1.5 py-1 text-[11px]',
+                    preview.scoreDelta > 0
+                      ? 'bg-amber-300 text-ink'
+                      : preview.scoreDelta < 0
+                        ? 'bg-rose-700 text-white'
+                        : 'bg-white/10 text-white/75',
+                  )}
+                >
+                  {signed(preview.scoreDelta)} pts
+                </span>
+              </>
+            )}
+          </div>
+        </div>
+
+        {preview.warning && (
+          <p
+            title={preview.warning}
+            className="order-last w-full truncate rounded-lg bg-amber-950/85 px-2 py-1 text-[11px] font-bold text-amber-200 ring-1 ring-amber-400/40"
+          >
+            ⚠️ {preview.warning}
+          </p>
+        )}
+
+        {act.kind === 'wildcard' ? (
+          <ul aria-label="Events the Wild Card could draw" className={clsx('dd-scroll-x dd-ff-fade-x flex items-center gap-1 overflow-x-auto', strip)}>
+            {wildPool.map((w) => (
+              <li
+                key={w.id}
+                title={w.summary}
+                className="flex h-9 shrink-0 items-center gap-1 rounded-xl bg-[#7c2d12]/75 px-2 text-[11px] font-semibold ring-1 ring-orange-300/25"
+              >
+                <span aria-hidden="true">{w.emoji}</span>
+                <span>{w.name}</span>
+              </li>
+            ))}
+            <li aria-hidden="true" className="w-4 shrink-0" />
+          </ul>
+        ) : (
+          <DeltaStrip deltas={ripples} label="Other species this move changes" empty="No other species changes" className={strip} />
+        )}
+
+        {armed && (
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              aria-label="Cancel selected move"
+              onClick={onCancel}
+              className="dd-ff-focus grid h-9 w-9 place-items-center rounded-xl bg-white/12 text-white hover:bg-white/20"
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={onPlay}
+              className="dd-ff-focus dd-3d flex h-9 items-center gap-1 rounded-xl bg-[#15803d] px-3.5 font-display text-[13px] font-bold text-white [--edge:#0f582a]"
+            >
+              <span>Play</span>
+              <ArrowRight size={15} aria-hidden="true" />
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
 
 /**
  * High-Density Target Species Inspector inside the HUD Dock:
@@ -978,24 +1138,7 @@ export function HudLogStrip({
                   </div>
                 )}
 
-                {t.popDeltas.length > 0 && (
-                  <div className="mt-1 flex flex-wrap gap-1 text-[10px] font-bold tabular-nums">
-                    {t.popDeltas.map((pd) => {
-                      const diff = pd.to - pd.from;
-                      return (
-                        <span
-                          key={pd.id}
-                          className={clsx(
-                            'rounded px-1.5 py-px',
-                            diff > 0 ? 'bg-emerald-950 text-emerald-200' : 'bg-rose-950 text-rose-200',
-                          )}
-                        >
-                          {pd.emoji} {pd.name} {pd.from}→{pd.to}
-                        </span>
-                      );
-                    })}
-                  </div>
-                )}
+                <DeltaStrip deltas={t.popDeltas} label={`Population changes in turn ${t.turnIndex}`} className="mt-1" />
               </li>
             ))}
           </ol>

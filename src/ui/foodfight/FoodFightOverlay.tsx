@@ -1,7 +1,6 @@
 import { clsx } from 'clsx';
 import {
   ArrowLeft,
-  ArrowRight,
   Bot,
   Box,
   HelpCircle,
@@ -16,7 +15,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { getFoodFightDef, isVirtualSpecies } from '../../foodfight/deck';
 import { getRelatedTrophicIds } from '../../foodfight/engine';
 import { PACE_LABELS, type RecapBeat } from '../../foodfight/pacing';
@@ -39,6 +38,7 @@ import { useLayout } from '../shell';
 import {
   HudHandStrip,
   HudLogStrip,
+  HudMovePreview,
   HudPowersStrip,
   HudTargetStrip,
   HudWebStrip,
@@ -112,6 +112,7 @@ export function FoodFightOverlay({
   const [powersView, setPowersView] = useState(false);
   const [gearOpen, setGearOpen] = useState(false);
   const [tipsOpen, setTipsOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   const [trayFilter, setTrayFilter] = useState<TrayFilter>('all');
   const [hoverSpeciesId, setHoverSpeciesId] = useState<string | null>(null);
   const [recapFocusId, setRecapFocusId] = useState<string | null>(null);
@@ -203,13 +204,14 @@ export function FoodFightOverlay({
     const onKey = (e: KeyboardEvent) => {
       if (isTypingTarget(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'Escape') {
-        if (targetingPower || selectedAction || inspectedSpeciesId || powersView || gearOpen || tipsOpen) {
+        if (targetingPower || selectedAction || inspectedSpeciesId || powersView || gearOpen || tipsOpen || reportOpen) {
           setTargetingPower(null);
           setSelectedAction(null);
           onInspectSpecies(null);
           setPowersView(false);
           setGearOpen(false);
           setTipsOpen(false);
+          setReportOpen(false);
         }
         return;
       }
@@ -240,7 +242,7 @@ export function FoodFightOverlay({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [targetingPower, selectedAction, inspectedSpeciesId, powersView, gearOpen, tipsOpen, onInspectSpecies, canActNow, wide]);
+  }, [targetingPower, selectedAction, inspectedSpeciesId, powersView, gearOpen, tipsOpen, reportOpen, onInspectSpecies, canActNow, wide]);
 
   const previewTargetAction: TurnAction | null = useMemo(() => {
     if (selectedAction) return selectedAction;
@@ -326,67 +328,24 @@ export function FoodFightOverlay({
     return `${turnOwner} ${eventText} Scores: ${scoreText}.`;
   }, [state.phase, state.round, state.config.turnMode, state.lastEvents, state.seats, activeSeat?.name]);
 
-  // the selected move's preview, with Cancel and Play pinned to the right: under the cards on the side rail, so
-  // the cards stay put and a second tap on the selected card plays it
+  // the selected move's preview: above the cards in the dock, under them on the side rail, so the cards stay put and
+  // a second tap on the selected card plays it
   const previewBar = preview && (selectedAction || (wide && hoverSpeciesId)) && canActNow && !inspectedSpecies && dockMode === 'hand' && (
-    <div className={clsx('border-white/10 bg-black/40 px-2.5 py-1.5 text-xs', landscape ? 'border-t' : 'border-b')}>
-      <div className="mx-auto grid max-w-[1320px] grid-cols-[1fr_auto] items-center gap-2">
-        <div className="min-w-0 space-y-0.5">
-          <div className="text-[11.5px] leading-snug">
-            <span className="font-display font-bold text-amber-300">{preview.headline}</span>
-            <span className="ml-1.5 font-semibold text-white/90">{preview.detail}</span>
-          </div>
-
-          {(preview.warning || preview.speciesDeltas.length > 0) && (
-            <div className="flex flex-wrap items-center gap-1 text-[10px] font-bold leading-tight">
-              {preview.warning && (
-                <span className="rounded bg-amber-950/90 px-1.5 py-0.5 text-amber-200 ring-1 ring-amber-400/40">
-                  ⚠️ {preview.warning}
-                </span>
-              )}
-              {preview.speciesDeltas.map((sd) => {
-                const diff = sd.to - sd.from;
-                return (
-                  <span
-                    key={sd.id}
-                    className={clsx(
-                      'rounded px-1.5 py-0.5 tabular-nums',
-                      diff > 0 ? 'bg-emerald-900 text-emerald-100' : 'bg-rose-900 text-rose-100',
-                    )}
-                  >
-                    {sd.emoji} {sd.name} {sd.from}→{sd.to}
-                  </span>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {selectedAction ? (
-          <div className="flex shrink-0 items-center gap-1">
-            <button
-              type="button"
-              aria-label="Cancel selected move"
-              onClick={() => setSelectedAction(null)}
-              className="dd-ff-focus grid h-8 w-8 place-items-center rounded-xl bg-white/12 text-white hover:bg-white/20"
-            >
-              <X size={15} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              onClick={() => commitTurnAction(selectedAction)}
-              className="dd-ff-focus dd-3d flex h-8 items-center gap-1 rounded-xl bg-[#15803d] px-3 font-display text-xs font-bold text-white [--edge:#0f582a]"
-            >
-              <span>Play</span>
-              <ArrowRight size={14} aria-hidden="true" />
-            </button>
-          </div>
-        ) : (
-          <span />
-        )}
-      </div>
-    </div>
+    <HudMovePreview
+      state={state}
+      preview={preview}
+      armed={!!selectedAction}
+      landscape={landscape}
+      onCancel={() => setSelectedAction(null)}
+      onPlay={() => selectedAction && commitTurnAction(selectedAction)}
+    />
   );
+
+  // the turn report floats under the top bar, clear of the side rail and the dock (it scrolls its feed to fit)
+  const reportStyle: CSSProperties = {
+    right: 8 + (landscape ? dockSize.w : 0),
+    maxHeight: `max(150px, calc(100dvh - ${header.bottom + (landscape ? 0 : dockSize.h) + 14}px))`,
+  };
 
   if (state.phase === 'finished' && !recapPending) return null;
 
@@ -598,6 +557,9 @@ export function FoodFightOverlay({
           replaySignal={replaySignal}
           waitingText={waitingText}
           fxHost={fxHost}
+          reportOpen={reportOpen}
+          reportStyle={reportStyle}
+          onReportOpenChange={setReportOpen}
           onPaceChange={onPaceChange}
           onBeat={onPlayBeat}
           onFocusSpecies={setRecapFocusId}
@@ -646,7 +608,7 @@ export function FoodFightOverlay({
             </div>
             <ul className="mt-2 space-y-1.5 leading-relaxed text-white/95">
               <li>🌱 <strong>Feed First:</strong> Totem animals start off-board. Play Plants &amp; Grazers first so your Totem has food when introduced!</li>
-              <li>🃏 <strong>Tap Twice to Play:</strong> First tap previews every population &amp; score change; tap <strong>Play Move</strong> (or tap the card again) to commit.</li>
+              <li>🃏 <strong>Tap Twice to Play:</strong> First tap previews every population &amp; score change; tap <strong>Play</strong> (or tap the card again) to commit.</li>
               <li>👆 <strong>Direct 3D Inspect:</strong> Tap any 3D plant or animal in the habitat to inspect its full food supply, predators, and boost/shield options.</li>
             </ul>
           </div>
