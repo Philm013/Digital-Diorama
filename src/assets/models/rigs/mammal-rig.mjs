@@ -2969,14 +2969,15 @@ const HEAD = {
       [0.45, 0.14, 0.02, -0.18, 0.13, 0.85, 0.85], [0.6, 0.14, 0, -0.17, 0.125, 0.85, 0.88], [0.75, 0.15, -0.01, -0.16, 0.125, 0.85, 0.9], [0.86, 0.15, -0.02, -0.16, 0.13, 0.88, 0.95],
       [0.94, 0.12, -0.03, -0.15, 0.14, 0.95, 1], [1, 0.05, -0.04, -0.12, 0.13, 1, 1]],
     lip: [[0.3, -0.04], [0.6, -0.08], [0.85, -0.1], [0.95, -0.1], [1, -0.09]], n: [[0, 2, 2], [0.3, 2.4, 2.4], [0.8, 2.6, 2.8], [1, 2.4, 2.4]] },
-  // A hippo's (72 cm): a small braincase behind the eyes, ears and eyes raised on top, a waist behind the vast boxy
-  // muzzle (0.6 across over the canines and half the head's length deep); the mouth corner far back under the eyes.
+  // A hippo's (75 cm): eyes and ears raised on top of a small braincase, the top of the head dipping in front of them and
+  // swelling again over the nostrils; the vast boxy muzzle 0.7 across over the canines and as deep as the face, the jaw
+  // deepest at its angle under the eye; the mouth corner far back under the eyes.
   hippo: { s0: 0.38, eye: 0.26, mouth: 0.5, tmj: [0.28, -0.06], jawEnd: 0.97, join: [0.13, 0.05], back: 0.5,
-    st: [[0, 0.18, 0.13, 0.05, 0.1, 1, 1], [0.06, 0.23, 0.1, -0.1, 0.18, 0.95, 1], [0.15, 0.25, 0.06, -0.23, 0.23, 0.9, 1],
-      [0.27, 0.24, 0.04, -0.27, 0.25, 0.85, 1], [0.4, 0.19, 0.02, -0.27, 0.23, 0.9, 1], [0.55, 0.18, 0, -0.27, 0.23, 0.92, 1.04],
-      [0.7, 0.2, 0, -0.28, 0.28, 0.95, 1.05], [0.82, 0.21, 0, -0.28, 0.31, 0.95, 1.05], [0.92, 0.19, -0.01, -0.26, 0.31, 0.97, 1.02],
-      [1, 0.09, -0.02, -0.16, 0.26, 1, 1]],
-    lip: [[0.28, -0.05], [0.5, -0.09], [0.75, -0.1], [0.9, -0.1], [1, -0.08]], n: [[0, 2, 2], [0.3, 2.4, 2.4], [0.6, 2.8, 2.8], [1, 2.6, 2.6]] },
+    st: [[0, 0.2, 0.14, 0.05, 0.12, 1, 1], [0.06, 0.26, 0.11, -0.12, 0.2, 0.95, 1], [0.15, 0.29, 0.07, -0.27, 0.26, 0.9, 1],
+      [0.27, 0.27, 0.05, -0.32, 0.28, 0.85, 1], [0.4, 0.21, 0.03, -0.31, 0.26, 0.9, 1], [0.55, 0.2, 0.01, -0.31, 0.28, 0.92, 1.04],
+      [0.7, 0.23, 0, -0.31, 0.34, 0.95, 1.05], [0.82, 0.24, 0, -0.3, 0.37, 0.95, 1.05], [0.92, 0.23, -0.01, -0.29, 0.37, 0.97, 1.03],
+      [0.97, 0.2, -0.02, -0.27, 0.35, 0.98, 1.02], [1, 0.15, -0.02, -0.23, 0.32, 1, 1]],
+    lip: [[0.28, -0.05], [0.5, -0.1], [0.75, -0.11], [0.9, -0.11], [1, -0.09]], n: [[0, 2, 2], [0.3, 2.4, 2.4], [0.6, 2.8, 2.8], [1, 2.6, 2.6]] },
   // A lion's (40 cm, without the mane; side photographs): a high crown, the zygomatic arches 0.7 across, forward-facing eyes
   // past the middle of the head, a long straight bridge to a broad square muzzle and a deep chin.
   lion: { s0: 0.6, eye: 0.55, mouth: 0.68, tmj: [0.35, -0.14], jawEnd: 0.95, join: [0.12, 0.05], back: 0.6, noseCap: 0.35,
@@ -3370,8 +3371,8 @@ const SPECIES_DEFS = {
     palette: pal({ body: '#8a847c', belly: '#827c74', horn: '#6a6058', hoof: '#57514b', skin: '#7a6e68', nose: '#4a4440' }),
     ref: REF.rhino, },
   hippo: { label: 'Hippopotamus', fur: 0, headRef: HEAD.hippo, earInner: 'skin', fam: { stance: 'graviportal', nose: 'muzzle', pupil: 'round', nails: 4 }, marks: { breast: 0.03 }, H: 1.5, rump: 1.0, 
-    neckLen: 0.12, headAng: 22, headLen: 0.5, jawW: 0.92, eye: 0.045, eyeYaw: 40, eyeEl: 58, turret: true, nostrilA: 1.1,
-    ear: { style: 'round', len: 0.1, w: 0.6, s: 0.1, a: 0.6 }, tail: { style: 'flat', len: 0.18, thk: 0.04, set: -70, flat: 2 }, countershade: 0.3,
+    neckLen: 0.12, headAng: 14, headLen: 0.52, jawW: 0.92, eye: 0.045, eyeYaw: 40, eyeEl: 58, turret: true, nostrilA: 1.1,
+    ear: { style: 'round', len: 0.1, w: 0.6, s: 0.1, a: 0.6 }, tail: { style: 'flat', len: 0.18, thk: 0.04, set: -70, flat: 2 }, countershade: 0.25,
     palette: pal({ body: '#6e605e', belly: '#c49088', skin: '#c49088', nose: '#4a3e3c', mouth: '#c47a78' }),
     ref: REF.hippo, withers: 0, },
   boar: { label: 'Wild Boar', headRef: HEAD.boar, earInner: 'body', fam: UNGULATE, marks: { breast: 0.04 }, H: 0.85, rump: 0.86, withers: 0.07,
