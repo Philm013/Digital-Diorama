@@ -403,7 +403,8 @@ export class Actor {
 
   private autoClip(rel: number) {
     const has = (n: string) => this.actions.has(n);
-    if (this.def.family === 'bird') {
+    // (birds, and flying insects with a wingbeat clip: flap or glide in the air, walk on the ground)
+    if (this.def.family === 'bird' || (this.isFlyer && has('flap'))) {
       if (this.airborne) {
         if (has('glide') && rel > 3 && Math.sin(performance.now() / 2300 + this.circlePhase) > 0.35) this.play('glide', 0.4);
         else this.play('flap', 0.25, clamp(0.8 + rel * 0.05, 0.8, 1.6));
@@ -627,9 +628,9 @@ export class Actor {
     const dx = this.ambientTarget.x - p.x, dz = this.ambientTarget.z - p.z;
     const d = Math.hypot(dx, dz);
     let spd = (this.def.speed ?? 1) * Math.max(0.5, Math.sqrt(sc)) * 0.55;
-    // A bird on the ground walks no faster than its legs carry it (1.3 times its walk's own pace), however fast it
-    // flies, so its feet don't slide.
-    if (this.def.family === 'bird') { const w = this.gaitMeta('walk'); if (w?.speed) spd = Math.min(spd, w.speed * sc * 1.3); }
+    // A bird or a flying insect on the ground walks no faster than its legs carry it (1.3 times its walk's own pace),
+    // however fast it flies, so its feet don't slide.
+    if (this.def.family === 'bird' || this.isFlyer) { const w = this.gaitMeta('walk'); if (w?.speed) spd = Math.min(spd, w.speed * sc * 1.3); }
     if (d < 0.08 || this.ambientTimer <= 0) {
       this.ambient = 'idle';
       this.ambientTimer = 3 + this.R() * 6;

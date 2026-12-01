@@ -1,4 +1,4 @@
-export type Family = 'mammal' | 'bird' | 'wildform' | 'reptile' | 'plant' | 'deciduous' | 'rock' | 'water' | 'beach' | 'aquarium' | 'builtin' | 'flora';
+export type Family = 'mammal' | 'bird' | 'wildform' | 'reptile' | 'fish' | 'bug' | 'sea' | 'plant' | 'deciduous' | 'rock' | 'water' | 'beach' | 'aquarium' | 'builtin' | 'flora';
 export type Locomotion = 'walk' | 'fly' | 'swim' | 'slither' | 'hop' | 'crawl' | 'sessile' | 'scenery';
 export type Category = 'animals' | 'plants' | 'fungi' | 'habitats' | 'water' | 'land' | 'sky' | 'human' | 'finds';
 export type Diet = 'herbivore' | 'carnivore' | 'omnivore' | 'insectivore' | 'piscivore' | 'filter feeder' | 'detritivore' | 'decomposer' | 'producer' | 'nectarivore' | 'frugivore' | 'scavenger' | 'parasite' | 'carnivorous plant' | 'none';

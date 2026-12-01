@@ -1,11 +1,12 @@
 /*
  * FISH SCHOOL (High Detail)
  * A parametric low-poly model for three.js: one import, no loader, no textures, merged draw calls.
- * A school of fish as one instanced draw call — sardines, tuna, clownfish, koi, trout or neon
- * tetras, each with its own body proportions and markings — swimming in formation on a loop, a
- * figure-eight, or milling in a tight bait ball, every fish wagging as it turns. Shown inside a
- * cut-away aquarium of sand, rocks and swaying weed with caustics rippling over the floor and a
- * bubbler; switch the tank off to drop the school into any lake, reef or ocean.
+ * A school of fish as one instanced draw call — sardines, tuna, clownfish, koi, trout, Arctic char,
+ * blue-green chromis or neon tetras, each the fish rig's own measured, painted fish (src/assets/models/
+ * rigs/fish-rig.mjs) — swimming in formation on a loop, a figure-eight, or milling in a tight bait
+ * ball, a swimming wave running down every body. Shown inside a cut-away aquarium of sand, rocks and
+ * swaying weed with caustics rippling over the floor and a bubbler; switch the tank off to drop the
+ * school into any lake, reef or ocean.
  *
  * QUICK START
  *   import { createAsset } from './fish-school.mjs';
@@ -16,8 +17,8 @@
  *
  * PARAMETERS
  *   mergeForProduction  on/off (default off) — Merge for Production
- *   colorway            default | tuna | clownfish | koi | trout | neon — Theme
- *   species             sardine | tuna | clownfish | koi | trout | neon — Species
+ *   colorway            default | pond | stream — Theme (the water, sand and weed of the tank)
+ *   species             sardine | tuna | clownfish | koi | trout | char | chromis | neon — Species
  *   count               1–400 (default 90) — Fish
  *   size                0.3–3 (default 1) — Size
  *   behaviour           loop | eight | ball — Behaviour
@@ -27,10 +28,6 @@
  *   spread              0–4 m (default 1) — Spread
  *   tank                on/off (default on) — Aquarium
  *   seed                1–999 (default 3) — Seed
- *   body                colour (default #9ab8c8) — Body Colour
- *   belly               colour (default #eef2f4) — Belly Colour
- *   fin                 colour (default #5a7a8a) — Fin Colour
- *   stripe              colour (default #f4f4f0) — Stripe Colour
  *   sand                colour (default #d8c8a0) — Sand Colour
  *   sandDark            colour (default #c4b48c) — Sand Dark Colour
  *   rock                colour (default #7a7468) — Rock Colour
@@ -54,23 +51,24 @@ import {
   rng, noise2, fbm2, smooth, mixC, addRock, heightField, dioramaSkirt, makeWaterMaterial, waterify, waterGrid,
   waterColumnSides, makeSwayMaterial, swayify, partsBag, makeEmitter, makeFishSchool, bindModule
 } from './kit.mjs';
+import { schoolBody, swimWave } from '../rigs/fish-rig.mjs';
 
-const BASE = { body: '#9ab8c8', belly: '#eef2f4', fin: '#5a7a8a', stripe: '#f4f4f0', sand: '#d8c8a0', sandDark: '#c4b48c', rock: '#7a7468', weed: '#4f8a4a', weedDark: '#3a6a3a', water: '#3f9fbf', deep: '#145a7a', foam: '#f6fcff' };
+const BASE = { sand: '#d8c8a0', sandDark: '#c4b48c', rock: '#7a7468', weed: '#4f8a4a', weedDark: '#3a6a3a', water: '#3f9fbf', deep: '#145a7a', foam: '#f6fcff' };
 export const COLORWAYS = {
   'default': { ...BASE },
-  tuna: { ...BASE, body: '#2a3a5a', belly: '#d8dce0', fin: '#f2c81e' },
-  clownfish: { ...BASE, body: '#ff7a1a', belly: '#ff9a3a', fin: '#1e1e22', stripe: '#fafaf6' },
-  koi: { ...BASE, body: '#ff8a3a', belly: '#f8f0e0', fin: '#f4f4ee', stripe: '#f8f4ec', water: '#4a8a7a', deep: '#1f4a40' },
-  trout: { ...BASE, body: '#8a9a6a', belly: '#e8d8b8', fin: '#7a6a4a', water: '#5a9a8a', deep: '#2a5a4a', sand: '#9a8a6a', sandDark: '#8a7a5a' },
-  neon: { ...BASE, body: '#2a6aff', belly: '#ff3a3a', fin: '#d8e8ff', stripe: '#3affff' },
+  pond: { ...BASE, water: '#4a8a7a', deep: '#1f4a40' },
+  stream: { ...BASE, water: '#5a9a8a', deep: '#2a5a4a', sand: '#9a8a6a', sandDark: '#8a7a5a' },
 };
+/** each species' fish on the fish rig, and the tank theme that suits it */
+const RIG = { sardine: 'sardine', tuna: 'tuna', clownfish: 'clownfish', koi: 'koi', trout: 'brown-trout', char: 'arctic-char', chromis: 'chromis', neon: 'neon-tetra' };
+const THEME = { koi: 'pond', trout: 'stream', char: 'stream' };
 // the kit's colour, parameter and assembly helpers, bound to this module's own tables
 const { zonesFor, colorOverrides, baseParams, zoneParams, resolveParams, finalize } =
   bindModule({ BASE, COLORWAYS, params: () => params, rig: () => rig });
 export const presets = COLORWAYS;
 export const params = {
   ...baseParams(),
-  species: { type: 'choice', default: 'sardine', options: ['sardine', 'tuna', 'clownfish', 'koi', 'trout', 'neon'], label: 'Species', affects: 'geometry', describe: 'Body shape, size and markings (with the Default theme, also its natural colours).' },
+  species: { type: 'choice', default: 'sardine', options: Object.keys(RIG), label: 'Species', affects: 'geometry', describe: 'The fish (its body, fins and markings), and with the Default theme the tank that suits it.' },
   count: { type: 'range', default: 90, min: 1, max: 400, step: 1, label: 'Fish', affects: 'geometry', describe: 'Number of fish (one draw call).' },
   size: { type: 'range', default: 1, min: 0.3, max: 3, step: 0.05, label: 'Size', affects: 'geometry', describe: 'Scale on the species’ typical length.' },
   behaviour: { type: 'choice', default: 'loop', options: ['loop', 'eight', 'ball'], label: 'Behaviour', affects: 'geometry', describe: 'Formation loop, figure-eight, or a milling bait ball.' },
@@ -88,23 +86,20 @@ export const night = {};
 
 export function createAsset(userParams = {}) {
   const p = resolveParams(userParams);
-  const cw = p.colorway === 'default' && COLORWAYS[p.species] ? p.species : p.colorway;
+  const cw = p.colorway === 'default' && THEME[p.species] ? THEME[p.species] : p.colorway;
   const C = zonesFor(cw, colorOverrides(userParams, cw));
   const g = new THREE.Group();
   g.name = 'fish-school';
   const P = partsBag();
-  const SP = {
-    sardine: { len: 0.2, shape: { width: 0.13, height: 0.17, tail: 0.9 } },
-    tuna: { len: 1.6, shape: { width: 0.2, height: 0.27, tail: 1.35 } },
-    clownfish: { len: 0.1, shape: { width: 0.17, height: 0.3, tail: 0.8 }, stripes: { at: [0.45, -0.02, -0.6], width: 0.09 } },
-    koi: { len: 0.55, shape: { width: 0.2, height: 0.24, tail: 1.15 }, stripes: { at: [0.32, -0.25], width: 0.16 } },
-    trout: { len: 0.4, shape: { width: 0.14, height: 0.2, tail: 1 } },
-    neon: { len: 0.035, shape: { width: 0.14, height: 0.2, tail: 0.9 }, stripes: { at: [0.1, 0.25, 0.4], width: 0.12 } },
-  }[p.species];
-  const Lf = SP.len * p.size, R = p.radius, Dp = p.depth, wan = Math.max(0.1, Math.min(R * 0.15, Dp * 0.4));
+  // typical lengths (m) of the fish in a school
+  const SP = { sardine: 0.2, tuna: 1.6, clownfish: 0.1, koi: 0.55, trout: 0.4, char: 0.45, chromis: 0.08, neon: 0.035 };
+  const Lf = SP[p.species] * p.size, R = p.radius, Dp = p.depth, wan = Math.max(0.1, Math.min(R * 0.15, Dp * 0.4));
+  // one fish from the fish rig, bent by a swimming wave whose tail beat suits the speed (at most 5 beats a second)
+  const fish = schoolBody(RIG[p.species], Lf);
+  const wave = swimWave(fish.material, fish.length, { amp: 0.08, freq: 2 * Math.PI * Math.min(5, Math.max(0.8, p.speed / (0.65 * fish.length))) });
   const school = makeFishSchool('school', {
-    count: p.count, center: [0, -Dp, 0], radius: [R, R * 0.7], wander: wan, speed: p.speed, size: Lf, colors: [C.body, C.belly, C.fin], spread: p.spread, seed: p.seed,
-    path: p.behaviour, shape: SP.shape, stripes: SP.stripes ? { ...SP.stripes, color: C.stripe } : null,
+    count: p.count, center: [0, -Dp, 0], radius: [R, R * 0.7], wander: wan, speed: p.speed, size: Lf, spread: p.spread, seed: p.seed,
+    path: p.behaviour, body: { geometry: fish.geometry, material: fish.material, wave },
   });
   let waterMat = null, swayMat = null;
   const emitters = [];
