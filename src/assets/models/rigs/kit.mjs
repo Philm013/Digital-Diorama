@@ -11,7 +11,7 @@
  *   skeleton        Rig (rest bones carry identity rotations, so clip angles are world aligned), weight blending
  *   clips           bakeClip (even keys, plus keys wherever the joints turn fast), sampleGap, applySample
  *   coat atlas      every painted loft and membrane is a patch; paintAtlas paints them all into one texture per asset
- *                   (paintPatch: adaptive sampling, soft edges, coat grain, skin creases and scales), and coatGloss
+ *                   (paintPatch: adaptive sampling, soft edges, coat grain, fur strokes, skin creases and scales), and coatGloss
  *                   keeps gloss in its alpha; normals are smoothed with sharp creases and blended across limb seams
  *   output          MAT / GLASS_MAT, finish (merged per material, or named parts for editing), measure, DETAIL
  *   posing          two-bone IK, frame and quaternion helpers, posed / setWorld / setPos (bird and herp rigs)
@@ -651,7 +651,7 @@ function paintAtlas(parts, cfg, hexOf) {
     if (c[3] && grain > 0) m = 1 + grain * ((0.6 * vnoise(P.x * f1, P.y * f1, P.z * f1 * 0.4, 17) + 0.4 * vnoise(P.x * f2, P.y * f2, P.z * f2, 29)) - 0.5) * 2;
     out[o] = c[0] * m; out[o + 1] = c[1] * m; out[o + 2] = c[2] * m;
   };
-  for (const pt of patches) paintPatch(pt, place.get(pt), data, AW, shade, cfg.soft !== false, cfg.crease);
+  for (const pt of patches) paintPatch(pt, place.get(pt), data, AW, shade, cfg.soft !== false, cfg.crease, cfg.fur ? { amp: cfg.fur, of: cfg.grainOf } : null);
   let white = null;
   for (const [it, pl] of place) if (it.white) white = [(pl.x + 2) / AW, (pl.y + 2) / AH];
   const tex = new THREE.DataTexture(data, AW, AH, THREE.RGBAFormat, THREE.UnsignedByteType);
@@ -692,6 +692,29 @@ function creaseTile() {
 }
 
 /**
+ * Fur: a periodic tile of soft strokes about four times longer than they are wide, light and dark, at two sizes, in
+ * [-1, 1]. Its long axis runs along a patch's rows, the way the hair lies along a body, down a leg and out along a
+ * tail; paintPatch shades a furred coat's texels by it (`cfg.fur`, the strength: mammals).
+ */
+const FUR_TILE = 128;
+let FUR2 = null;
+function furTile() {
+  if (FUR2) return FUR2;
+  const N = FUR_TILE, F = new Float32Array(N * N);
+  // value noise on a wrapped lattice gx across × gy along, smoothly interpolated (periodic, so the tile repeats seamlessly)
+  const layer = (gx, gy, seed) => (x, y) => {
+    const fx = (x / N) * gx, fy = (y / N) * gy, ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy;
+    const v = (i, j) => hash3(((i % gx) + gx) % gx, ((j % gy) + gy) % gy, 0, seed) * 2 - 1, sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+    return lerp(lerp(v(ix, iy), v(ix + 1, iy), sx), lerp(v(ix, iy + 1), v(ix + 1, iy + 1), sx), sy);
+  };
+  const a = layer(32, 8, 61), b = layer(64, 16, 62);
+  let mx = 1e-6;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const f = 0.65 * a(x, y) + 0.35 * b(x, y); F[y * N + x] = f; mx = Math.max(mx, Math.abs(f)); }
+  for (let i = 0; i < F.length; i++) F[i] /= mx;
+  return (FUR2 = F);
+}
+
+/**
  * Scales: a periodic tile of a staggered lattice of rounded scales (rows offset by half a scale, a little jittered),
  * storing for each texel its distance to the nearest scale's edge (f2 - f1) and to its centre (f1). paintPatch darkens
  * the seams between scales and lightens their crowns. `kind`: 'granular' (round beads: geckos, chameleons, Gila-like
@@ -722,7 +745,7 @@ function scaleTile(kind) {
   return F;
 }
 
-function paintPatch(pt, tile, data, AW, shade, soft, crease = null) {
+function paintPatch(pt, tile, data, AW, shade, soft, crease = null, fur = null) {
   const { grid, K, J, t, at, zoneAt, wrap } = pt, { x: X0, y: Y0, w, h } = tile, A = Math.round(255 * (pt.gloss ?? 1));
   const rowK = new Int32Array(h), rowF = new Float32Array(h), colJ = new Int32Array(w), colF = new Float32Array(w);
   let k = 0;
@@ -758,6 +781,8 @@ function paintPatch(pt, tile, data, AW, shade, soft, crease = null) {
     sy = s; sx = wrap ? (N * Math.max(1, Math.round((w * s) / N))) / w : s;
     ox = (pt.K * 37 + pt.J * 11) % N; oy = (pt.K * 13 + pt.J * 29) % N; cwid = crease.width; cdark = crease.dark;
   }
+  const ft = fur && fur.amp > 0 ? furTile() : null;
+  if (ft && !ct) { ox = (pt.K * 37 + pt.J * 11) % FUR_TILE; oy = (pt.K * 13 + pt.J * 29) % FUR_TILE; }
   for (let by = 0; by < ch; by++) for (let bx = 0; bx < cw; bx++) {
     const z = lat[by * lw + bx], uni = z === lat[by * lw + bx + 1] && z === lat[(by + 1) * lw + bx] && z === lat[(by + 1) * lw + bx + 1];
     for (let y = by * B; y < Math.min(h, by * B + B); y++) for (let x = bx * B; x < Math.min(w, bx * B + B); x++) {
@@ -766,6 +791,10 @@ function paintPatch(pt, tile, data, AW, shade, soft, crease = null) {
       shade(zz, P, rgb, (y * w + x) * 3);
       if (ct && crease.zones.includes(zz) && ct[((Math.floor(y * sy) + oy) % CREASE_TILE) * CREASE_TILE + ((Math.floor(x * sx) + ox) % CREASE_TILE)] < cwid) {
         const o = (y * w + x) * 3; rgb[o] *= cdark; rgb[o + 1] *= cdark; rgb[o + 2] *= cdark;
+      }
+      if (ft && fur.of(zz)) {
+        const o = (y * w + x) * 3, k = 1 + fur.amp * ft[((y + oy) % FUR_TILE) * FUR_TILE + ((x + ox) % FUR_TILE)];
+        rgb[o] *= k; rgb[o + 1] *= k; rgb[o + 2] *= k;
       }
       for (const { sc, st, ssx, ssy } of scs) {
         if (sc.zones && !sc.zones.includes(zz)) continue;

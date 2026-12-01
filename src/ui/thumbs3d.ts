@@ -8,7 +8,7 @@ import { buildModel } from '../assets/builder';
  * in memory and in IndexedDB so they appear instantly next time.
  */
 // Bump VERSION whenever models change shape: thumbnails are cached per device (IndexedDB) under it.
-const VERSION = 'v13';
+const VERSION = 'v14';
 const SIZE = 168;
 const mem = new Map<string, string>();
 const waiting = new Map<string, Set<(url: string) => void>>();

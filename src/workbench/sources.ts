@@ -206,10 +206,18 @@ export function sourcesFor(def: AssetDef, extra: { wildPlan?: string } = {}): So
         // (most tables are entries of `const REF = {...}`; a few are added after it as `REF.name = {...}`)
         return ref ? objectEntry('const REF = {', ref)(text) ?? assignment(`REF.${ref}`)(text) : null;
       };
+      // the measured head it is built with (`headRef: HEAD.lion` → lion: {...} in const HEAD)
+      const headTable: Region['find'] = (text) => {
+        const at = preset(text);
+        const head = at && /\bheadRef:\s*HEAD\.(\w+)/.exec(text.slice(at[0], at[1]))?.[1];
+        return head ? objectEntry('const HEAD = {', head)(text) : null;
+      };
       // (the elephant has its own builder and clips; every other mammal is laid out from a measured reference table;
       // all share the limb-root blend, the feet's line keeping, the girdle-drop smoothing and the gait tables)
       const measured = species === 'elephant' ? [] : [
         region('Reference table (measured layout)', refTable),
+        region('Head table (measured head)', headTable),
+        region('Measured head (headFace)', declaration('headFace')),
         region('Measured layout (refLayout)', declaration('refLayout')),
         region('Measured legs (refLeg)', declaration('refLeg')),
         region('Leg profiles (LEG)', declaration('LEG')),
@@ -258,7 +266,6 @@ export function sourcesFor(def: AssetDef, extra: { wildPlan?: string } = {}): So
       ]);
       add(...rigKit(species === 'elephant' ? [region('Skin creases (creaseTile)', declaration('creaseTile'))] : []));
       if (!wildId) add('src/assets/data-mammals.ts', 'data-mammals.ts', [region(`Row · ${species}`, row(species))]);
-      if (!wildId) add('src/assets/catalog.ts', 'catalog.ts', [region('Mammal catalog tweaks', declaration('MAMMAL_EXTRA'))]);
       break;
     }
     case 'bird':

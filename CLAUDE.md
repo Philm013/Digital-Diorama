@@ -66,7 +66,8 @@ the rig checks and the fingerprint check rely on.
   further down the file.
 - Asset ids (`mammal/lion`, `water/fish-school`, …) are stored in saved dioramas, journals and tuning.json: never
   rename one. Paths and file names can change freely.
-- Species presets: the mammal rig lays every animal out from a measured reference table (`REF`); the bird rig from
+- Species presets: the mammal rig lays every animal out from a measured reference table (`REF`) and builds its head
+  from a measured head (`HEAD`); the bird rig from
   field-guide measurements (`M`); the herp rig from measured tables per body plan. `specOverride` deep-merges changes
   onto a preset, which is how related species share a rig (data-remap.ts, catalog.ts, tuning.json).
 
@@ -122,7 +123,9 @@ legless snakes read 0; the saved JSON has every measure, including lift.
 - **A tree or herb:** a species in `src/assets/models/flora/trees.ts` or `herbs.ts` plus an `FL(...)` / `HB(...)`
   line in `catalog.ts`.
 - **A rigged mammal:** a preset in the mammal rig's `SPECIES_DEFS` with `ref: REF.<table>` (tune it with `refLen`,
-  `refDepth`, `refW`, `refNeck`, `foreBulkR`, `hindBulkR`, or add a measured `REF` table); a row in `data-mammals.ts`.
+  `refDepth`, `refW`, `refNeck`, `foreBulkR`, `hindBulkR`, a leg's `seg`, or add a measured `REF` table) and
+  `headRef: HEAD.<head>` (scale it with `headLen`, `headW`, `headD`, `snoutW`, `snoutD`, `snoutLen`, or add a measured
+  head); a row in `data-mammals.ts`.
 - **A model module:** put it in the folder of the engine it is built on, import what it needs from that family's
   `kit.mjs` (or keep it self-contained in beach/, aquarium/, plants/, rocks/), and add a catalog entry with its path.
 - **A biome:** a template in `src/biomes/templates.ts` (terrain recipe or habitat tile, environment, placements, guide).
