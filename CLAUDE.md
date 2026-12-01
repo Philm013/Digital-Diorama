@@ -102,7 +102,7 @@ Chromium installed on the machine.
 | herp rig | `node tools/herp-gait-check.mjs` (same flags) |
 | bird rig | `node tools/bird-check.mjs` |
 | catalog diets, food tags, foodweb.ts | `node tools/foodweb-check.mjs`, then `node tools/foodfight-check.mjs` (Food Fight deals its hands from the food web) |
-| Food Fight rules, deck, Wild Cards, bots (`src/foodfight/`) | `node tools/foodfight-check.mjs` (≈30 s: every habitat's hands, 140 bot matches with replays, the bots' ladder); then play a match in the app (`#fight=savanna`) on a phone, a phone held sideways and a desktop |
+| Food Fight rules, deck, Wild Cards, bots (`src/foodfight/`) | `node tools/foodfight-check.mjs` (≈30 s: every habitat's hands, 140 bot matches with replays, the bots' ladder); then play a match in the app (`#fight=savanna`) on a phone, a phone held sideways and a desktop; `FOOD_FIGHT_PLAN.md` gives the rules with their numbers, so change it with them |
 | backdrop painter or presets (`src/engine/backdrops.ts`, `backdropPainter.ts`) | `node tools/backdrop-preview.mjs --out shots/backdrops` (seconds; `--ids`, `--season`, `--snow`, `--side`), then look in the app at a few times of day: the shader in `Frame.ts` adds the sky, the light and everything that moves |
 | UI, panels, navigation | `node tools/ui-check.mjs --out shots/ui-check`, `node tools/home-check.mjs --out shots/home-check` |
 | lessons, coach, anything a lesson drives | `node tools/learn-check.mjs --out shots/learn-check --suite first,tips,more` |
