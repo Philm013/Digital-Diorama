@@ -41,8 +41,9 @@
  *            top outline of its body and neck at stations, its joints, and each leg's front and back edges and width
  *            down to the hoof or paw, in fractions of its shoulder height, read from conformation measurements,
  *            skeletons and photographs. Species tune their table with refLen, refDepth, refW, refNeck, foreBulkR and
- *            hindBulkR; hoofed, paw and sole legs share profiles measured on a horse, a lion and a bear (LEG). The
- *            elephant has its own builder (elephantBuild, see ELEPHANT).
+ *            hindBulkR; hoofed, paw and sole legs share profiles measured on a horse, a lion and a bear (LEG), which
+ *            each table thickens or thins joint by joint (`seg`: a cow's lean thigh, a lion's heavy forearm). Heads are
+ *            measured too (HEAD, see MEASURED HEADS). The elephant has its own builder (elephantBuild, see ELEPHANT).
  *   Torso    A section shape per station (`st`) over the measured outline; humps fall steeply in front
  *            (withersFront) and slope back to the loin (withersBack), keeping their width up to a rounded top (humpTop,
  *            humpN); a shaggy cape (shag: bison) frays over the hump and down the forearms (maneSlant, maneRag,
@@ -52,16 +53,22 @@
  *            body (blendLimbRoots) the body is the outer surface above the stifle and upper arm, and below it the leg
  *            flares into the body by the soft-union amount (fillet); normals are blended across the seams
  *            (blendSeamNormals) so each join shades as one surface.
- *   Feet     Hooves with a coronary band and a sloped toe wall (two claws on cloven feet, with dewclaws); compact paws
- *            with a round pad and arched toes; pad feet (elephant, rhino, hippo) resting flat on their front edge.
- *   Heads    Each station shapes its upper and lower halves apart (crownW, browW, bridgeW, cheekLow, lipW) over a real
- *            stop. Behind the mouth corner (mouthS) the cheek covers the jaw; in front, the jaw fits inside the upper
- *            lips (lipDepth, lipInset) with a rounded chin (chinN), the lips hang down the muzzle (lipN) and can carry
- *            a dark lip line (lipZone). Eyes stay at the stop (eyeReach) and can look forward (eyeFwd); a narrow
- *            throatlatch leads into a neck no wider than the back of the skull (neckCapW).
+ *   Feet     Hooves with a coronary band and a sloped toe wall (two claws on cloven feet, with dewclaws); paws a rounded
+ *            slipper with the toes across its front, ending at the leg's contact point; pad feet (elephant, rhino,
+ *            hippo) resting flat on their front edge.
+ *   Heads    Lofted through a measured head (HEAD): the top of the head, the mouth line, the underside of the jaw and
+ *            throat, the width and the level where it is widest, station by station from the back of the head to the
+ *            nose, each half of a section with its own width and squareness. Behind the mouth corner the cheek covers
+ *            the jaw; in front, the jaw fits inside the upper lips (lipDepth, lipInset) with a rounded chin (chinN) and
+ *            can carry a dark lip line (lipZone). The neck's end is fitted inside the head where it meets it (`join`),
+ *            so the poll and the throat are the head's own outline; muzzleLen lengthens the muzzle, not the skull.
+ *            Eyes stay at the stop (eyeReach), can look forward (eyeFwd) and open almond-shaped between their lids.
  *   Ears and horns  Erect ears are spread round the skull so they never cross over the crown; hanging ears lie flat
- *            against the head. Horn styles include the rhino's, a ram's curl wrapping the ear (curlR), ossicones,
+ *            against the head; their margins roll in over the conch, which is furred (earInner) unless the species'
+ *            ears are bare. Horn styles include the rhino's, a ram's curl wrapping the ear (curlR), ossicones,
  *            pronghorn and dagger horns; moose palms are cupped with tines round their edges.
+ *   Hair     A horse's mane lies on its neck, falling to one side from the crest, with a forelock and a full tail; a
+ *            lion's mane grows from behind the eyes round the face, neck and chest; tufted tails end in a brush.
  *   Gaits    Every foot follows a path (footTrack), planted and carried back at body speed in stance and swung forward
  *            in swing, and each leg is solved to reach it (solveLeg). Footfalls follow each family (GAIT_LIB,
  *            GAIT_TUNE): a lateral-sequence walk; a diagonal trot, or a pace for camels, llamas and giraffes; a
@@ -164,7 +171,7 @@ function tetraTorso(B, S, L) {
   const bump0 = shagBump ? (u, a, x, y) => hamBump(u, a) + shoulderBump(u, x, y, a) + markBump(u, a) + shagBump(u, a)
     : (u, a, x, y) => hamBump(u, a) + shoulderBump(u, x, y, a) + markBump(u, a);
   const bump = S.bumpFn ? (u, a, x, y) => bump0(u, a, x, y) + S.bumpFn(u, a, x, y) : bump0;
-  // section shape (see tetraLayout): the side narrows toward the top / bottom by each station's `st` factors
+  // section shape (see MEASURED LAYOUTS): the side narrows toward the top / bottom by each station's `st` factors
   const stT0 = prof(keys.map(k => [k.u, (k.st || [1, 1])[0]])), stB = prof(keys.map(k => [k.u, (k.st || [1, 1])[1]]));
   const stT = humpK > 0 ? (u) => lerp(stT0(u), S.humpTop ?? 0.98, humpW(u)) : stT0;
   const sect = (u, a, x, y, h1, h2) => {
@@ -587,8 +594,8 @@ function tetraEars(B, S, L) {
         const w = wMax * wp(u) * rootF(u), x0 = 2 * v - 1, ax = Math.abs(x0);
         const cupU = lerp(cup, Math.max(cup, 0.95), 1 - sstep(0.04, 0.42, u)) * (isHanging ? 0.7 : 1);
         // the margins roll in over the conch (the helix), less toward the tip and on hanging ears
-        const roll = (isHanging ? 0.4 : 1) * sstep(0.72, 1, ax) * (1 - 0.6 * sstep(0.55, 1, u)), x = x0 * (1 - 0.1 * roll);
-        return c.addScaledVector(s, w * (x + off) * side).addScaledVector(fc, cupU * w * (x * x - 0.35) + 0.14 * w * roll);
+        const roll = (isHanging ? 0.4 : 1) * sstep(0.75, 1, ax) * (1 - 0.6 * sstep(0.55, 1, u)), x = x0 * (1 - 0.06 * roll);
+        return c.addScaledVector(s, w * (x + off) * side).addScaledVector(fc, cupU * w * (x * x - 0.35) + 0.08 * w * roll);
       };
       return { p, n, base, axis, cs, at, flap, N };
     };
@@ -631,7 +638,7 @@ function tetraEars(B, S, L) {
       nv: Math.round(5 * det + 1),
       f: (u, v) => { const q = flap(u, v); if (pushAt) q.x += side * pushAt(u); return q; },
       // (thick at the root and along the rolled margins, thinning to the tip)
-      th: (u, v) => Math.max(0.0006, thick * wMax * 0.13 * (0.55 + 0.45 * (1 - u)) * (0.75 + 0.5 * sstep(0.7, 1, Math.abs(2 * v - 1)))),
+      th: (u, v) => Math.max(0.0006, thick * wMax * 0.09 * (0.55 + 0.45 * (1 - u)) * (0.8 + 0.4 * sstep(0.7, 1, Math.abs(2 * v - 1)))),
       // the inside of the conch: furred (`earInner`, the pale belly coat by default) or bare skin (pigs, mice, cats)
       zone: (u, v, face) => (face > 0) === (side > 0) && Math.abs(2 * v - 1) < innerW && u < innerLen && u > 0.05 ? (S.earInner ?? 'belly') : B.paint({ part: 'ear', u, a: v * TAU, P: at(u).c }),
       skin: (u) => u < 0.18 ? rig.W2('Head', bone, u / 0.18) : rig.W(bone),
@@ -1209,6 +1216,12 @@ function tetraTrunk(B, S, L) {
 /** Manes: horse/zebra crests as hair sheets along the neck crest; lion ruff as a shaggy collar loft; beards. */
 function tetraMane(B, S, L) {
   const M = S.mane;
+  // A moose's bell: a flap of hair-covered skin hanging from the throat under the jaw (`bell`, its length × the head's).
+  if (S.bell) {
+    const th = L.head.at(0.28, -Math.PI / 2), bl = S.bell * L.Lh, bw = bl * 0.22;
+    const pts = [th.p.clone().addScaledVector(th.n, -bw * 0.5), th.p.clone().add(V3(0, -bl * 0.5, -bl * 0.06)), th.p.clone().add(V3(0, -bl, -bl * 0.1))];
+    emit(B.part('mane', { group: 'mane' }), tube(pts, (u) => bw * (1 - 0.55 * u), 6, 8, { cap1: { type: 'round', len: 0.9, n: 2 }, bump: (u, a) => 0.1 * Math.sin(a * 5 + u * 7) * u }), 'body', B.rig.W('Head'));
+  }
   // (a beard is built even without a mane: goat, bison)
   if (!M || (M.style === 'none' && !M.beard)) return;
   const rig = B.rig, det = B.det, U = L.uOf, part = B.part('mane', { group: 'mane' });
@@ -2061,12 +2074,13 @@ function makePainter(S, L) {
         if (zone === 'belly') return zone;
         const n = fbm(x * 3, y * 3, z * 3, seed) - 0.5;
         if (torso) {
-          if (sa > 0.93) return 'pattern';
-          const along = u > U.neckRoot - 0.02 ? (P.x * L.nd.x + P.y * L.nd.y + P.z * L.nd.z) * k : z;
-          return sa > -0.5 && Math.cos(TAU * (along * (S.stripeFreq ?? 13) + n * 1.2 - sa * 0.3)) > 0.45 ? 'pattern' : zone;
+          if (sa > 0.94) return 'pattern';
+          // (narrow stripes, widest along the back and thinning down the flank, wavering and broken here and there)
+          const along = u > U.neckRoot - 0.02 ? (P.x * L.nd.x + P.y * L.nd.y + P.z * L.nd.z) * k : z, n2 = fbm(x * 9 + 4, y * 9, z * 9, seed + 7);
+          return sa > -0.45 && n2 > 0.3 && Math.cos(TAU * (along * (S.stripeFreq ?? 15) + n * 1.6 - sa * 0.35)) > 0.62 - 0.12 * Math.max(0, sa) ? 'pattern' : zone;
         }
-        if (part === 'tail') return u > 0.92 || Math.cos(TAU * u * 9) > 0.3 ? 'pattern' : zone;
-        if (limb) return P.y > 0.2 * L.elbowY && Math.cos(TAU * (y * 14 + n)) > 0.5 && !(sa < -0.2 && Math.abs(ca) < 0.6) ? 'pattern' : zone;
+        if (part === 'tail') return u > 0.92 || Math.cos(TAU * u * 9) > 0.45 ? 'pattern' : zone;
+        if (limb) return P.y > 0.2 * L.elbowY && Math.cos(TAU * (y * 14 + n)) > 0.62 && !(sa < -0.2 && Math.abs(ca) < 0.6) ? 'pattern' : zone;
         if (part === 'head') {
           if (u < s0 && sa > 0.5 && Math.cos(TAU * (Math.abs(ca) * 3.2 + u * 2)) > 0.55) return 'pattern';
           if (u < s0 && Math.abs(ca) > 0.6 && sa > -0.4 && Math.cos(TAU * (u * 7 + sa)) > 0.6) return 'pattern';
@@ -2119,9 +2133,9 @@ const CANID = { stance: 'digitigrade', marks: { hooks: 0.012, fossa: 0.025, ribs
 const FELID = { stance: 'digitigrade', marks: { hooks: 0.01, fossa: 0.02, ribs: 0.02, girth: 0.035, breast: 0.05, scapula: 0.07 }, quartersBox: 2.1, nose: 'feline', whiskerPads: true, pupil: 'slit', claws: 0.6, toes: 4, fang: 0.06, eyeYaw: 30, eyeEl: 16,
   // (eyes kept at the stop, whisker pads overhanging a small recessed chin, dark lips)
   eyeReach: 0.06, lipZone: 'lid', lipInset: 0.22, chinN: 2, cheekFrom: 0.3,
-  ear: { style: 'feline', len: 0.26, w: 0.85, s: 0.26, a: 0.66, spread: 26, tilt: 6, turn: 12, cup: 0.55 }, tail: { style: 'thin', len: 0.85, thk: 0.035, set: -40, curl: 30, tipCurl: 12 } };
+  ear: { style: 'feline', len: 0.26, w: 0.56, s: 0.26, a: 0.66, spread: 26, tilt: 6, turn: 12, cup: 0.55 }, tail: { style: 'thin', len: 0.85, thk: 0.035, set: -40, curl: 30, tipCurl: 12 } };
 const URSID = { stance: 'plantigrade', marks: { girth: 0.025, breast: 0.04, scapula: 0.03 }, quartersBox: 2.1, nose: 'pad', claws: 1.1, toes: 5, eyeYaw: 32, eye: 0.04, lipZone: 'lid', lipInset: 0.1,
-  ear: { style: 'round', len: 0.2, w: 0.95, s: 0.24, a: 0.78, spread: 28, tilt: 4, turn: 12, cup: 0.5 }, tail: { style: 'thin', len: 0.1, thk: 0.06, set: -40 } };
+  ear: { style: 'round', len: 0.2, w: 0.56, s: 0.24, a: 0.78, spread: 28, tilt: 4, turn: 12, cup: 0.5 }, tail: { style: 'thin', len: 0.1, thk: 0.06, set: -40 } };
 const RODENT = { stance: 'digitigrade', nose: 'pad', incisors: 0.09, whiskerPads: true, claws: 0.6, toes: 4, eye: 0.11, eyeYaw: 70, crouch: 0.8 };
 
 /* ════════════════════════════════════════════════════════════════════════════
@@ -2621,17 +2635,17 @@ const REF = {
     fore: soleFore([[0.07, 0.94, 0.3, 0.035, 0.05], [0.14, 0.66, 0.48, 0.065, 0.075], [0.15, 0.44, 0.35, 0.07, 0.075], [0.13, 0.1, 0.4, 0.055, 0.05], [0.13, 0.035, 0.49, 0.055, 0.03], [0.13, 0.012, 0.56, 0.04, 0.012]], 0.9),
     hind: soleHind([[0.12, 0.82, -0.46, 0.1, 0.12], [0.14, 0.5, -0.32, 0.07, 0.08], [0.12, 0.1, -0.5, 0.06, 0.06], [0.12, 0.035, -0.34, 0.06, 0.03], [0.12, 0.012, -0.26, 0.045, 0.012]], 0.9),
   },
-  // A 0.28 m badger: long, low and broad (0.6 U across), a wedge from the low, broad hindquarters forward to the pointed
-  // head on a neck as thick as the body; short, very thick legs with long digging claws.
+  // A 0.28 m badger: long, low and broad (0.6 U across), its belly 0.3 U off the ground, a wedge from the low, broad
+  // hindquarters forward to the pointed head on a neck as thick as the body; short, very thick legs with long digging claws.
   mustelid: {
-    belly: 0.42, len: 1.85, zF: 0.9, zB: -0.92, croup: 1.02, rumpBot: 0.52, fillet: 0.05,
+    belly: 0.3, len: 1.85, zF: 0.9, zB: -0.92, croup: 1.02, rumpBot: 0.4, fillet: 0.05,
     body: [
-      ['rump', -0.8, 0.95, 0.52, 0.2, 0.86, 0.84],
-      ['haunch', -0.6, 1.02, 0.46, 0.27, 0.94, 0.88],
-      ['flank', -0.36, 1.03, 0.44, 0.29, 0.95, 0.88],
-      ['loin', -0.1, 1.02, 0.42, 0.3, 0.95, 0.9],
-      ['barrel', 0.18, 1.0, 0.42, 0.29, 0.93, 0.88],
-      ['chest', 0.44, 1.0, 0.44, 0.24, 0.88, 0.8],
+      ['rump', -0.8, 0.95, 0.4, 0.2, 0.86, 0.84],
+      ['haunch', -0.6, 1.02, 0.34, 0.27, 0.94, 0.88],
+      ['flank', -0.36, 1.03, 0.32, 0.29, 0.95, 0.88],
+      ['loin', -0.1, 1.02, 0.3, 0.3, 0.95, 0.9],
+      ['barrel', 0.18, 1.0, 0.3, 0.29, 0.93, 0.88],
+      ['chest', 0.44, 1.0, 0.32, 0.24, 0.88, 0.8],
     ],
     neck: [
       ['neckRoot', 0.66, 0.74, 0.24, 0.24, 0.2, 0.92, 0.86],
@@ -2639,8 +2653,8 @@ const REF = {
       ['neck2', 0.87, 0.7, 0.17, 0.17, 0.15],
       ['neckTop', 0.95, 0.68, 0.15, 0.15, 0.13],
     ],
-    fore: soleFore([[0.1, 0.92, 0.44, 0.05, 0.07], [0.2, 0.62, 0.66, 0.08, 0.09], [0.22, 0.4, 0.52, 0.085, 0.09], [0.2, 0.1, 0.58, 0.07, 0.065], [0.2, 0.035, 0.7, 0.075, 0.035], [0.2, 0.012, 0.8, 0.055, 0.012]], 1.25),
-    hind: soleHind([[0.17, 0.72, -0.66, 0.12, 0.14], [0.2, 0.42, -0.5, 0.085, 0.09], [0.18, 0.1, -0.7, 0.07, 0.07], [0.18, 0.035, -0.52, 0.07, 0.035], [0.18, 0.012, -0.42, 0.055, 0.012]], 1.25),
+    fore: soleFore([[0.1, 0.92, 0.44, 0.05, 0.07], [0.2, 0.6, 0.66, 0.08, 0.09], [0.22, 0.3, 0.54, 0.085, 0.09], [0.2, 0.09, 0.58, 0.07, 0.065], [0.2, 0.035, 0.7, 0.075, 0.035], [0.2, 0.012, 0.8, 0.055, 0.012]], 1.3),
+    hind: soleHind([[0.17, 0.7, -0.66, 0.12, 0.14], [0.2, 0.32, -0.5, 0.085, 0.09], [0.18, 0.09, -0.7, 0.07, 0.07], [0.18, 0.035, -0.52, 0.07, 0.035], [0.18, 0.012, -0.42, 0.055, 0.012]], 1.3),
   },
   // A 0.3 m river otter: a long, supple body (2.1 U) arched over the loin, a thick neck as wide as the head, short legs
   // set wide, webbed plantigrade feet.
@@ -3076,63 +3090,61 @@ const HEAD = {
 
 const SPECIES_DEFS = {
   horse: { label: 'Horse', headRef: HEAD.equid, fam: UNGULATE, ref: REF.equid, withers: 0, marks: { hooks: 0.022, fossa: 0.03, ribs: 0.015, girth: 0.025, breast: 0.05, withers: 0.01 }, H: 1.6,
-    neckLen: 0.5, headAng: 60, headLen: 0.4, eye: 0.046, eyeS: 0.3, eyeEl: 24,
-    noseCap: 0.42, nostril: 0.34, nostrilA: 0.45, lipDepth: 0.32,
+    neckLen: 0.5, headAng: 60, headLen: 0.4, eye: 0.046, eyeEl: 24,
+    nostril: 0.34, nostrilA: 0.45, lipDepth: 0.32,
     foot: 'hoof', ear: { style: 'pointed', len: 0.26, w: 0.42, s: 0.07, a: 0.42, spread: 12, tilt: 6, turn: 30, cup: 0.6 },
     tail: { style: 'hair', len: 0.26, thk: 0.035, set: -50, hair: 2.7, hairW: 3.2 }, mane: { style: 'horse', h: 0.1 }, points: 0.45, countershade: 0.1,
     palette: pal({ body: '#7b4a2a', belly: '#9a6a46', marking: '#24170f', mane: '#1e1410', hoof: '#2e2724', nose: '#3a2d29', skin: '#3d302b' }) },
-  zebra: { label: 'Plains Zebra', headRef: HEAD.equid, fam: UNGULATE, H: 1.33, len: 1.0, depth: 0.47, rump: 0.99, withers: 0,
-    neckLen: 0.46, headAng: 58, headLen: 0.39, eye: 0.042, eyeS: 0.3,
+  zebra: { label: 'Plains Zebra', headRef: HEAD.equid, fam: UNGULATE, H: 1.33, rump: 0.99, withers: 0,
+    neckLen: 0.46, headAng: 58, headLen: 0.39, eye: 0.042, 
     foot: 'hoof', ear: { style: 'pointed', len: 0.33, w: 0.5, s: 0.07, a: 0.42, spread: 16, tilt: 4, turn: 30, cup: 0.6 },
     tail: { style: 'tuft', len: 0.36, thk: 0.022, set: -70, tuft: 2.2 }, mane: { style: 'crest', h: 0.09 }, pattern: 'stripes', countershade: 0.3,
     palette: pal({ body: '#f2efe6', belly: '#f6f3ec', marking: '#1b1a19', pattern: '#161515', mane: '#1a1918', hoof: '#2a2725', nose: '#1e1c1b', skin: '#3a3533' }),
     ref: REF.equid, refDepth: 1.05, refW: 1.04, foreBulkR: 1.04, hindBulkR: 1.04, marks: { hooks: 0.02, fossa: 0.025, ribs: 0.015, girth: 0.025, breast: 0.05, withers: 0.01 }, },
-  donkey: { label: 'Donkey', headRef: HEAD.equid, fam: UNGULATE, H: 1.2, len: 1.0, depth: 0.48, rump: 1.0, withers: 0,
-    neckLen: 0.44, headAng: 56, headLen: 0.42, eye: 0.04, eyeS: 0.3,
+  donkey: { label: 'Donkey', headRef: HEAD.equid, fam: UNGULATE, H: 1.2, rump: 1.0, withers: 0,
+    neckLen: 0.44, headAng: 56, headLen: 0.45, eye: 0.04, 
     foot: 'hoof', ear: { style: 'long', len: 0.55, w: 0.36, s: 0.07, a: 0.42, spread: 20, tilt: 6, turn: 30, cup: 0.6 },
     tail: { style: 'tuft', len: 0.42, thk: 0.02, set: -72, tuft: 2 }, mane: { style: 'crest', h: 0.07 }, muzzle: 'light', muzzleS: 0.55, dorsal: true, countershade: 0.45,
     palette: pal({ body: '#8b847c', belly: '#d9d3c8', marking: '#2a2622', mane: '#2a2622', hoof: '#33302d', nose: '#2b2826' }),
     ref: REF.equid, refNeck: 0.95, foreBulkR: 0.92, hindBulkR: 0.92, marks: { hooks: 0.03, fossa: 0.03, ribs: 0.02, girth: 0.025, breast: 0.04, withers: 0.005 }, },
-  cow: { label: 'Dairy Cow', headRef: HEAD.bovine, fam: UNGULATE, marks: { hooks: 0.11, fossa: 0.06, ribs: 0.02, girth: 0.03, breast: 0.05, withers: 0.025, spine: 0.03 }, H: 1.42, len: 1.16, depth: 0.58, rump: 1.0, 
-    neckLen: 0.3, headAng: 62, headLen: 0.39, eye: 0.05, eyeS: 0.3, eyeEl: 20,
-    // (a broad flat poll and forehead between the horns, a broad square muzzle)
-    
+  cow: { label: 'Dairy Cow', headRef: HEAD.bovine, fam: UNGULATE, marks: { hooks: 0.11, fossa: 0.06, ribs: 0.02, girth: 0.03, breast: 0.05, withers: 0.025, spine: 0.03 }, H: 1.42, rump: 1.0, 
+    neckLen: 0.3, headAng: 62, headLen: 0.36, eye: 0.05, eyeEl: 20,
     ear: { style: 'pointed', len: 0.3, w: 0.55, s: 0.12, a: 1.15, spread: 75, tilt: -10, turn: 40, cup: 0.4 }, horns: { style: 'cattle', len: 0.32, thk: 0.06, s: 0.04, a: 0.95 },
     tail: { style: 'tuft', len: 0.62, thk: 0.022, set: -84, tuft: 2.4 }, pattern: 'patches', countershade: 0.1, muzzle: 'light', muzzleS: 0.8, udder: 0.13,
     palette: pal({ body: '#f1ede4', belly: '#f4f0e8', pattern: '#1c1a19', marking: '#1c1a19', nose: '#d99a96', skin: '#d99a96', horn: '#e2d6b6', hoof: '#3b3330' }),
     ref: REF.bovine, withers: 0, },
-  deer: { label: 'White-tailed Deer', headRef: HEAD.cervid, fam: UNGULATE, marks: { hooks: 0.06, fossa: 0.06, ribs: 0.03, girth: 0.04, breast: 0.06, withers: 0.04 }, hoofWall: 48, H: 1.0, len: 1.0, depth: 0.42, rump: 1.02, neckLen: 0.48,
-    headAng: 55, headLen: 0.31, eye: 0.06, eyeS: 0.32,
+  deer: { label: 'White-tailed Deer', headRef: HEAD.cervid, fam: UNGULATE, marks: { hooks: 0.06, fossa: 0.06, ribs: 0.03, girth: 0.04, breast: 0.06, withers: 0.04 }, hoofWall: 48, H: 1.0, rump: 1.02, neckLen: 0.48,
+    headAng: 55, headLen: 0.31, eye: 0.06, 
     ear: { style: 'pointed', len: 0.5, w: 0.56, s: 0.1, a: 0.85, spread: 45, tilt: 4, turn: 35, cup: 0.6 }, horns: { style: 'whitetail', len: 1.15, thk: 0.075, s: 0.09, a: 0.5, tines: 4 },
     tail: { style: 'flat', len: 0.2, thk: 0.035, set: -20, flat: 2 }, tailUnder: true, rumpPatch: true, countershade: 0.55, muzzle: 'dark', muzzleS: 0.9,
     palette: pal({ body: '#9a6b42', belly: '#efe7da', marking: '#2a1d14', nose: '#1d1715', horn: '#cbb48c' }),
     ref: REF.cervid, withers: 0, },
   // A deep chest, thick ruff and full tail; a grizzled agouti coat with a dark saddle, tawny legs, pale lips and
   // cheeks under a dark nose, and a dark tail tip.
-  wolf: { label: 'Gray Wolf', headRef: HEAD.wolf, fam: CANID, H: 0.8, len: 1.15, depth: 0.46, rump: 0.97, neckLen: 0.32,
+  wolf: { label: 'Gray Wolf', headRef: HEAD.wolf, fam: CANID, H: 0.8, rump: 0.97, neckLen: 0.32,
     headAng: 22, headLen: 0.35, eye: 0.05, saddle: 0.26, countershade: 0.6, muzzle: 'light', muzzleS: 0.45, muzzleLow: true, cheeks: true,
     tail: { style: 'bushy', len: 0.55, thk: 0.07, set: -62, curl: 12, bush: 0.85 }, tailTip: 0.12, tailTipZone: 'marking', legZone: 'mane', grain: 2.4,
     palette: pal({ body: '#8b8276', belly: '#e6dfd1', marking: '#57504a', mane: '#b09673', eye: '#b9892c', nose: '#1a1817' }),
-    ref: REF.canid, withers: 0,
+    ref: REF.canid, withers: 0, refDepth: 1.06, refW: 1.14, foreBulkR: 1.08, hindBulkR: 1.05,
     },
-  cat: { label: 'Domestic Cat', headRef: HEAD.cat, earInner: 'skin', fam: FELID, H: 0.25, len: 1.45, depth: 0.46, rump: 1.04, neckLen: 0.3,
+  cat: { label: 'Domestic Cat', headRef: HEAD.cat, earInner: 'skin', fam: FELID, H: 0.25, rump: 1.04, neckLen: 0.3,
     // A brown mackerel tabby, eyes set into the face.
     headAng: 12, headLen: 0.34, eye: 0.105, eyeInset: 0.74,
-    ear: { len: 0.36, w: 0.78 }, tail: { len: 1.1, thk: 0.034, set: 20, curl: 45, tipCurl: 20 }, pattern: 'tabby', countershade: 0.55, cheeks: true, grain: 1.6,
+    ear: { len: 0.36, w: 0.58 }, tail: { len: 1.0, thk: 0.034, set: -25, curl: 42, tipCurl: 25 }, pattern: 'tabby', countershade: 0.55, cheeks: true, grain: 1.6,
     palette: pal({ body: '#8f7b5e', belly: '#dccfb6', pattern: '#2e2419', marking: '#2e2419', eye: '#a9a83c', nose: '#c27c72', skin: '#d99a92' }),
-    ref: REF.felid, withers: 0, refLen: 1.05, foreBulkR: 0.82, hindBulkR: 0.9, },
+    ref: REF.felid, withers: 0, refLen: 0.97, foreBulkR: 0.82, hindBulkR: 0.9, },
   // Big cats: heavy forelimbs, a broad, deep body and a broad head.
-  lion: { label: 'Lion', headRef: HEAD.lion, fam: FELID, H: 1.15, len: 1.35, depth: 0.52, rump: 0.98, neckLen: 0.3,
+  lion: { label: 'Lion', headRef: HEAD.lion, fam: FELID, H: 1.15, rump: 0.98, neckLen: 0.3,
     headAng: 18, headLen: 0.36, eye: 0.052,
-    ear: { style: 'round', len: 0.17, w: 0.95, s: 0.24, a: 0.8 }, tail: { style: 'tuft', len: 0.8, thk: 0.028, set: -60, curl: 20, tuft: 2.6 }, mane: { style: 'lion', size: 0.95 }, countershade: 0.45, cheeks: true, earTip: 0.4,
+    ear: { style: 'round', len: 0.17, w: 0.6, s: 0.24, a: 0.8 }, tail: { style: 'tuft', len: 0.8, thk: 0.028, set: -60, curl: 20, tuft: 2.6 }, mane: { style: 'lion', size: 0.95 }, countershade: 0.45, cheeks: true, earTip: 0.4,
     palette: pal({ body: '#c09356', belly: '#e9d4ae', marking: '#3a2a1c', mane: '#6b4425', eye: '#b8862a', nose: '#6a3d35' }),
     ref: REF.felid, withers: 0,
     foreBulkR: 1.2, hindBulkR: 1.12, },
-  tiger: { label: 'Bengal Tiger', headRef: HEAD.lion, fam: FELID, H: 1.0, len: 1.55, depth: 0.55, rump: 1.0, neckLen: 0.28,
-    headAng: 15, headLen: 0.38, eye: 0.052, ear: { style: 'round', len: 0.17, w: 0.95, s: 0.24, a: 0.82 },
+  tiger: { label: 'Bengal Tiger', headRef: HEAD.lion, fam: FELID, H: 1.0, rump: 1.0, neckLen: 0.28,
+    headAng: 15, headLen: 0.38, eye: 0.052, ear: { style: 'round', len: 0.17, w: 0.6, s: 0.24, a: 0.82 },
     tail: { style: 'thin', len: 0.95, thk: 0.045, set: -45, curl: 25, tipCurl: 15 }, pattern: 'tiger', countershade: 0.55, cheeks: true, earZone: 'pattern',
     palette: pal({ body: '#d27a2c', belly: '#f3ead8', pattern: '#1b1310', marking: '#1b1310', eye: '#c8a034', nose: '#c07a72' }),
-    ref: REF.felid, withers: 0, refLen: 1.12, refDepth: 1.1,
+    ref: REF.felid, withers: 0, refLen: 1.2, refDepth: 1.1,
     foreBulkR: 1.2, hindBulkR: 1.12,
     },
   // Built by its own builder (see ELEPHANT); these numbers are its scales: len, the torso from the point of shoulder
@@ -3143,206 +3155,201 @@ const SPECIES_DEFS = {
     ear: { style: 'fan', len: 1 }, trunk: { len: 1 }, tusks: { style: 'elephant', len: 0.45, thk: 0.07 },
     tail: { style: 'tuft', len: 0.37, thk: 0.017 }, gaits: { walk: 'walk', trot: 'amble', gallop: null }, pantograph: 1,
     palette: pal({ body: '#867f77', belly: '#776f68', marking: '#6c665f', pattern: '#57524c', mane: '#22201e', skin: '#8f7d77', hoof: '#d4cbba', teeth: '#efe6cf', nose: '#4b4542', lid: '#59524c', eye: '#3c2a1e', mouth: '#a27270' }) },
-  giraffe: { label: 'Giraffe', headRef: HEAD.giraffe, fam: UNGULATE, H: 3.0, len: 0.62, depth: 0.36, rump: 0.82, withers: 0,
+  giraffe: { label: 'Giraffe', headRef: HEAD.giraffe, fam: UNGULATE, H: 3.0, rump: 0.82, withers: 0,
     // (the croup slopes steeply from the high withers to slender quarters)
     rumpCap: 0.55,
-    neckLen: 0.66, headAng: 60, headLen: 0.19, eye: 0.06, eyeS: 0.3,
+    neckLen: 0.66, headAng: 60, headLen: 0.19, eye: 0.06, 
     ear: { style: 'pointed', len: 0.4, w: 0.42, s: 0.12, a: 1.05, spread: 70, tilt: -5, turn: 35 }, horns: { style: 'ossicones', len: 0.45, thk: 0.07, s: 0.1, a: 0.42 },
     tail: { style: 'tuft', len: 0.3, thk: 0.012, set: -80, tuft: 2.5 }, mane: { style: 'crest', h: 0.025 }, pattern: 'giraffe', countershade: 0,
     palette: pal({ body: '#e5cf9e', belly: '#efe0bd', pattern: '#9b5a2a', mane: '#6a3b1c', hoof: '#2e2724', horn: '#5a3a1f', nose: '#4a3a32' }),
     ref: REF.giraffe, },
-  bear: { label: 'Brown Bear', headRef: HEAD.bear, earInner: 'body', fam: URSID, H: 1.1, len: 1.3, depth: 0.56, rump: 0.97, withers: 0.08, neckLen: 0.26,
-    headAng: 22, headLen: 0.42, countershade: 0.1, muzzle: 'light', muzzleS: 0.7,
-    // (a big, broad head with a high forehead over a dished face)
+  bear: { label: 'Brown Bear', headRef: HEAD.bear, earInner: 'body', fam: URSID, H: 1.1, rump: 0.97, withers: 0.08, neckLen: 0.26,
+    headAng: 22, headLen: 0.4, countershade: 0.1, muzzle: 'light', muzzleS: 0.7,
     eye: 0.045,
     palette: pal({ body: '#6b4a2e', belly: '#5d3f27', marking: '#3a2818', hoof: '#2a2420', nose: '#161210' }),
     ref: REF.ursid, humpTop: 0.95, withersFront: 0.2, withersBack: 0.4,
     },
-  pig: { label: 'Domestic Pig', headRef: HEAD.suid, earInner: 'skin', fam: UNGULATE, marks: { breast: 0.03 }, H: 0.8, len: 1.4, depth: 0.62, rump: 1.02, neckLen: 0.06,
-    headAng: 30, headLen: 0.46, eye: 0.035, nose: 'disc', eyeYaw: 50,
-    // (fat jowls running into the neck, a straight cylindrical snout)
-    
+  pig: { label: 'Domestic Pig', headRef: HEAD.suid, earInner: 'skin', fam: UNGULATE, marks: { breast: 0.03 }, H: 0.8, rump: 1.02, neckLen: 0.06,
+    headAng: 30, headLen: 0.44, snoutLen: 0.74, snoutW: 1.12, eye: 0.035, nose: 'disc', eyeYaw: 50,
     ear: { style: 'semiPrick', len: 0.42, w: 0.58, s: 0.2, a: 0.75, spread: 30, tilt: 8, turn: 10, cup: 0.18, breakU: 0.62 }, tail: { style: 'curly', len: 0.3, thk: 0.018, turns: 1.6 },
     countershade: 0, palette: pal({ body: '#eab3a4', belly: '#ebb8aa', skin: '#e39a8c', nose: '#d98b80', mouth: '#9c4c4a', hoof: '#a08070' }),
     ref: REF.suid, withers: 0, },
   // A compact body under a large head.
-  rabbit: { label: 'Rabbit', headRef: HEAD.rabbit, earInner: 'skin', fam: RODENT, H: 0.15, len: 1.22, depth: 0.7, rump: 1.2, neckLen: 0.18,
-    headAng: 18, headLen: 0.62, noseCap: 0.35, padW: 0.8, eye: 0.1, eyeYaw: 75, crouch: 0.9, incisors: 0.07,
+  rabbit: { label: 'Rabbit', headRef: HEAD.rabbit, earInner: 'skin', fam: RODENT, H: 0.15, rump: 1.2, neckLen: 0.18,
+    headAng: 18, headLen: 0.62, padW: 0.8, eye: 0.1, eyeYaw: 75, crouch: 0.9, incisors: 0.07,
     ear: { style: 'long', len: 0.95, w: 0.32, s: 0.18, a: 0.5, spread: 14, tilt: 22, turn: 18, cup: 0.6 }, tail: { style: 'fluffy', len: 0.22, thk: 0.07, set: 40 },
     countershade: 0.5, tailTip: 1, tailTipZone: 'belly', palette: pal({ body: '#9a8068', belly: '#eee4d6', skin: '#dba59a', nose: '#c98b84', eye: '#2a1b12' }),
     ref: REF.rabbit, },
   // A stocky retriever: deep, broad chest, thick legs and neck, broad skull and muzzle, thick "otter" tail; pale
   // yellow coat.
-  dog: { label: 'Labrador Dog', headRef: HEAD.dog, fam: CANID, H: 0.58, len: 1.18, depth: 0.54, rump: 0.98, neckLen: 0.3,
-    headAng: 15, headLen: 0.4, noseCap: 0.32, eye: 0.045, padW: 0.7, padH: 0.7,
-    // (a broad, flat-topped skull and a long, deep muzzle with hanging flews)
+  dog: { label: 'Labrador Dog', headRef: HEAD.dog, fam: CANID, H: 0.58, rump: 0.98, neckLen: 0.3,
+    headAng: 15, headLen: 0.42, eye: 0.045, padW: 0.7, padH: 0.7,
     lipDepth: 0.38, lipInset: 0.04,
-    ear: { style: 'floppy', len: 0.44, w: 0.56, s: 0.22, a: 1.05, spread: 10, droop: 0.97, hang: 70, cup: 0.08, innerW: 0 }, tail: { style: 'thin', len: 0.6, thk: 0.07, set: -10, curl: -10 },
+    ear: { style: 'floppy', len: 0.44, w: 0.56, s: 0.22, a: 1.05, spread: 10, droop: 0.97, hang: 70, cup: 0.08, innerW: 0 }, tail: { style: 'thin', len: 0.55, thk: 0.085, set: -18, curl: -6 },
     countershade: 0.15, palette: pal({ body: '#e2c38c', belly: '#ecd4a8', nose: '#2a1d18', eye: '#5a3a1c' }),
-    ref: REF.canid, withers: 0, refDepth: 1.12, refW: 1.28, refLen: 0.98, foreBulkR: 1.3, hindBulkR: 1.25,
+    ref: REF.canid, withers: 0, refDepth: 1.18, refW: 1.36, refLen: 0.95, foreBulkR: 1.3, hindBulkR: 1.25,
     },
-  fox: { label: 'Red Fox', headRef: HEAD.wolf, fam: CANID, H: 0.4, len: 1.4, depth: 0.46, rump: 1.0, neckLen: 0.3,
+  fox: { label: 'Red Fox', headRef: HEAD.wolf, fam: CANID, H: 0.4, rump: 1.0, neckLen: 0.3,
     headAng: 18, headLen: 0.36, eye: 0.055, pupil: 'slit', slitW: 0.3,
     ear: { len: 0.45, w: 0.58 }, tail: { style: 'bushy', len: 0.95, thk: 0.1, set: -35, curl: 10, bush: 1.0 }, points: 0.55, tailTip: 0.14, tailTipZone: 'belly', earTip: 0.0, earZone: 'marking', countershade: 0.6, cheeks: true, grain: 1.5,
     palette: pal({ body: '#c4561e', belly: '#efe6da', marking: '#231a16', eye: '#c08c2a', nose: '#181412' }),
     ref: REF.canid, withers: 0, refLen: 1.14, foreBulkR: 0.88, hindBulkR: 0.9, },
-  hyena: { label: 'Spotted Hyena', headRef: HEAD.hyena, earInner: 'body', fam: CANID, H: 0.85, len: 1.1, depth: 0.5, rump: 0.8, withers: 0, neckLen: 0.34,
-    headAng: 20, headLen: 0.36, eye: 0.04, noseCap: 0.3, padW: 0.8, padH: 0.8,
-    ear: { style: 'round', len: 0.27, w: 0.85 }, tail: { style: 'bushy', len: 0.38, thk: 0.035, set: -70, bush: 0.6 }, mane: { style: 'crest', h: 0.05 }, pattern: 'hyena', countershade: 0.2, muzzle: 'dark', muzzleS: 0.4,
+  hyena: { label: 'Spotted Hyena', headRef: HEAD.hyena, earInner: 'body', fam: CANID, H: 0.85, rump: 0.8, withers: 0, neckLen: 0.34,
+    headAng: 20, headLen: 0.36, eye: 0.04, padW: 0.8, padH: 0.8,
+    ear: { style: 'round', len: 0.27, w: 0.5 }, tail: { style: 'bushy', len: 0.38, thk: 0.035, set: -70, bush: 0.6 }, mane: { style: 'crest', h: 0.05 }, pattern: 'hyena', spotFreq: 13, spotSize: 0.34, countershade: 0.2, muzzle: 'dark', muzzleS: 0.4,
     palette: pal({ body: '#b49a6c', belly: '#c8b38a', pattern: '#3a2b1e', marking: '#2d241b', mane: '#3a2b1e', nose: '#151110' }),
     ref: REF.hyena,
     foreBulkR: 1.12, hindBulkR: 1.05, },
-  cheetah: { label: 'Cheetah', headRef: HEAD.cheetah, fam: FELID, marks: { hooks: 0.04, fossa: 0.03, ribs: 0.04, girth: 0.05, breast: 0.05, scapula: 0.06, spine: 0.015 }, H: 0.8, len: 1.25, depth: 0.44, rump: 0.98, neckLen: 0.3,
-    headAng: 12, headLen: 0.24, eye: 0.072, claws: 0.4, ear: { style: 'round', len: 0.2, w: 0.95, s: 0.26, a: 0.85 },
-    tail: { style: 'thin', len: 0.85, thk: 0.032, set: -55, curl: 30, tipCurl: 25 }, pattern: 'spots', tearMark: true, countershade: 0.55, cheeks: true,
+  cheetah: { label: 'Cheetah', headRef: HEAD.cheetah, fam: FELID, marks: { hooks: 0.04, fossa: 0.03, ribs: 0.04, girth: 0.05, breast: 0.05, scapula: 0.06, spine: 0.015 }, H: 0.8, rump: 0.98, neckLen: 0.3,
+    headAng: 12, headLen: 0.24, eye: 0.072, claws: 0.4, ear: { style: 'round', len: 0.2, w: 0.6, s: 0.26, a: 0.85 },
+    tail: { style: 'thin', len: 0.85, thk: 0.032, set: -55, curl: 30, tipCurl: 25 }, pattern: 'spots', spotSize: 0.38, tearMark: true, countershade: 0.55, cheeks: true,
     palette: pal({ body: '#d9a856', belly: '#f2e6cc', pattern: '#1d1712', marking: '#1d1712', eye: '#b8862a', nose: '#2a1f1a' }),
     ref: REF.cheetah, withers: 0, },
-  leopard: { label: 'Leopard', headRef: HEAD.lion, fam: FELID, H: 0.65, len: 1.5, depth: 0.5, rump: 1.0, neckLen: 0.3,
-    headAng: 14, headLen: 0.35, eye: 0.058, ear: { style: 'round', len: 0.2, w: 0.95, s: 0.24, a: 0.8 },
-    tail: { style: 'thin', len: 1.2, thk: 0.035, set: -40, curl: 30, tipCurl: 20 }, pattern: 'rosettes', countershade: 0.55, cheeks: true,
+  leopard: { label: 'Leopard', headRef: HEAD.lion, fam: FELID, H: 0.65, rump: 1.0, neckLen: 0.3,
+    headAng: 14, headLen: 0.37, eye: 0.058, ear: { style: 'round', len: 0.2, w: 0.6, s: 0.24, a: 0.8 },
+    tail: { style: 'thin', len: 1.2, thk: 0.035, set: -40, curl: 30, tipCurl: 20 }, pattern: 'rosettes', spotFreq: 13.5, countershade: 0.55, cheeks: true,
     palette: pal({ body: '#d6a54e', belly: '#f2e5c8', pattern: '#1f1611', marking: '#a86a26', eye: '#b8a03a', nose: '#b07a6a' }),
     ref: REF.felid, withers: 0, refLen: 1.1, refDepth: 1.05, foreBulkR: 1.05, hindBulkR: 1.05,
     },
-  lynx: { label: 'Eurasian Lynx', headRef: HEAD.cat, fam: FELID, H: 0.62, len: 1.12, depth: 0.48, rump: 1.06, neckLen: 0.28,
+  lynx: { label: 'Eurasian Lynx', headRef: HEAD.cat, fam: FELID, H: 0.62, rump: 1.06, neckLen: 0.28,
     headAng: 14, headLen: 0.3, eye: 0.068, pawW: 1.25,
-    ear: { style: 'tufted', len: 0.34, w: 0.7, s: 0.26, a: 0.66, spread: 20 }, tail: { style: 'thin', len: 0.18, thk: 0.04, set: -30 }, tailTip: 0.35, earTip: 0.25,
-    pattern: 'spots', patternScale: 0.95, spotSize: 0.24, countershade: 0.6, cheeks: true, grain: 1.5,
+    ear: { style: 'tufted', len: 0.34, w: 0.48, s: 0.26, a: 0.66, spread: 20 }, tail: { style: 'thin', len: 0.18, thk: 0.04, set: -30 }, tailTip: 0.35, earTip: 0.25,
+    pattern: 'spots', patternScale: 0.95, spotSize: 0.31, countershade: 0.6, cheeks: true, grain: 1.5,
     palette: pal({ body: '#b8936a', belly: '#efe4d2', pattern: '#6e5038', marking: '#1d1714', eye: '#b8a03a', nose: '#b07a6a' }),
     ref: REF.felid, withers: 0, refLen: 0.9, refDepth: 0.92, foreBulkR: 0.85, hindBulkR: 0.9, },
   // Heavy limbs and a heavy body.
-  polarBear: { label: 'Polar Bear', headRef: HEAD.polar, earInner: 'body', fam: URSID, H: 1.3, len: 1.45, depth: 0.58, rump: 1.02, neckLen: 0.38,
-    // A long head with a slight Roman nose and a deep lower jaw flush with the cheek.
+  polarBear: { label: 'Polar Bear', headRef: HEAD.polar, earInner: 'body', fam: URSID, H: 1.3, rump: 1.02, neckLen: 0.38,
     headAng: 14, headLen: 0.32, pawW: 1.25, countershade: 0,
     ear: { len: 0.15 }, palette: pal({ body: '#ece6d6', belly: '#e6dfcd', marking: '#d6ceb8', nose: '#121010', hoof: '#2a2420', skin: '#2a2420' }),
     ref: REF.polar, withers: 0, },
-  panda: { label: 'Giant Panda', headRef: HEAD.panda, earInner: 'pattern', fam: URSID, H: 0.75, len: 1.3, depth: 0.6, rump: 1.0, neckLen: 0.22,
+  panda: { label: 'Giant Panda', headRef: HEAD.panda, earInner: 'pattern', fam: URSID, H: 0.75, rump: 1.0, neckLen: 0.22,
     headAng: 16, headLen: 0.42, lipInset: 0.12,
-    ear: { style: 'round', len: 0.22, w: 1.0, s: 0.2, a: 0.82 }, pattern: 'panda', countershade: 0,
+    ear: { style: 'round', len: 0.22, w: 0.6, s: 0.2, a: 0.82 }, pattern: 'panda', countershade: 0,
     palette: pal({ body: '#f1ede4', belly: '#f1ede4', pattern: '#1b1a1a', marking: '#1b1a1a', nose: '#121010', skin: '#1b1a1a' }),
     ref: REF.ursid, withers: 0, refLen: 0.92, refDepth: 1.1, refW: 1.12,
     },
   // A hunched, stocky body and a grizzled coat.
-  raccoon: { label: 'Raccoon', headRef: HEAD.raccoon, fam: { ...URSID, stance: 'plantigrade' }, H: 0.3, len: 1.3, depth: 0.66, rump: 1.2, neckLen: 0.22, grain: 2.2,
+  raccoon: { label: 'Raccoon', headRef: HEAD.raccoon, fam: { ...URSID, stance: 'plantigrade' }, H: 0.3, rump: 1.2, neckLen: 0.22, grain: 2.2,
     headAng: 15, headLen: 0.42, eye: 0.05, claws: 0.6,
-    ear: { style: 'round', len: 0.26, w: 0.85, s: 0.22, a: 0.68, spread: 20 }, tail: { style: 'bushy', len: 0.85, thk: 0.085, set: -30, bush: 0.5 }, pattern: 'raccoon', countershade: 0.3, earTip: 0.0, earZone: 'belly',
+    ear: { style: 'round', len: 0.26, w: 0.55, s: 0.22, a: 0.68, spread: 20 }, tail: { style: 'bushy', len: 0.85, thk: 0.085, set: -30, bush: 0.5 }, pattern: 'raccoon', countershade: 0.3, earTip: 0.0, earZone: 'belly',
     palette: pal({ body: '#8a847b', belly: '#cfc8bb', pattern: '#1e1c1a', marking: '#2b2825', nose: '#121010' }),
     ref: REF.procyonid, withers: 0, },
-  badger: { label: 'European Badger', headRef: HEAD.badger, earInner: 'body', fam: URSID, H: 0.28, len: 2.1, depth: 0.7, grain: 1.8, rump: 1.0, neckLen: 0.3,
+  badger: { label: 'European Badger', headRef: HEAD.badger, earInner: 'body', fam: URSID, H: 0.28, grain: 1.8, rump: 1.0, neckLen: 0.3,
     headAng: 18, headLen: 0.5, eye: 0.03, claws: 1.4,
-    ear: { style: 'round', len: 0.14, w: 1.0, s: 0.22, a: 0.95 }, tail: { style: 'bushy', len: 0.45, thk: 0.06, set: -20, bush: 0.4 }, pattern: 'badger', countershade: 0,
+    ear: { style: 'round', len: 0.14, w: 0.6, s: 0.22, a: 0.95 }, tail: { style: 'bushy', len: 0.45, thk: 0.06, set: -20, bush: 0.4 }, pattern: 'badger', countershade: 0,
     palette: pal({ body: '#8f8a84', belly: '#ece8df', pattern: '#1a1918', marking: '#1a1918', nose: '#121010' }),
     ref: REF.mustelid, withers: 0, },
-  otter: { label: 'River Otter', headRef: HEAD.otter, earInner: 'body', fam: { stance: 'plantigrade', nose: 'pad', whiskerPads: true, claws: 0.3 }, H: 0.3, len: 2.4, depth: 0.58, rump: 1.02, neckLen: 0.42,
+  otter: { label: 'River Otter', headRef: HEAD.otter, earInner: 'body', fam: { stance: 'plantigrade', nose: 'pad', whiskerPads: true, claws: 0.3 }, H: 0.3, rump: 1.02, neckLen: 0.42,
     // A broad flat skull, a short blunt muzzle with big whisker pads, small eyes set high and tiny round ears.
-    headAng: 8, headLen: 0.36, noseCap: 0.3, eye: 0.04, eyeEl: 36, eyeYaw: 48, webbed: true, toes: 5,
-    ear: { style: 'round', len: 0.1, w: 1.0, s: 0.22, a: 1.08 }, tail: { style: 'thin', len: 1.35, match: 0.75, set: -15 }, countershade: 0.45, cheeks: true,
+    headAng: 8, headLen: 0.36, eye: 0.04, eyeEl: 36, eyeYaw: 48, webbed: true, toes: 5,
+    ear: { style: 'round', len: 0.1, w: 0.6, s: 0.22, a: 1.08 }, tail: { style: 'thin', len: 1.35, match: 0.75, set: -15 }, countershade: 0.45, cheeks: true,
     palette: pal({ body: '#5e432c', belly: '#a68e72', nose: '#121010', web: '#3a2a1e' }),
     ref: REF.otter, withers: 0, },
   // A round body under a dense coat of short spines laid back (painted between the modelled quills).
-  hedgehog: { label: 'Hedgehog', headRef: HEAD.hedgehog, earInner: 'skin', fam: { stance: 'plantigrade', nose: 'pad', claws: 0.5 }, H: 0.06, len: 1.35, depth: 0.86, rump: 1.0, neckLen: 0.12,
+  hedgehog: { label: 'Hedgehog', headRef: HEAD.hedgehog, earInner: 'skin', fam: { stance: 'plantigrade', nose: 'pad', claws: 0.5 }, H: 0.06, rump: 1.0, neckLen: 0.12,
     headAng: 12, headLen: 0.8, eye: 0.06, quills: { len: 0.26, count: 700, lay: 1.05 }, spinyBack: true,
-    ear: { style: 'round', len: 0.2, w: 1.0, s: 0.25, a: 0.95 }, tail: { style: 'thin', len: 0.12, thk: 0.06, set: -30 }, countershade: 0.6,
+    ear: { style: 'round', len: 0.2, w: 0.6, s: 0.25, a: 0.95 }, tail: { style: 'thin', len: 0.12, thk: 0.06, set: -30 }, countershade: 0.6,
     palette: pal({ body: '#7d6a55', belly: '#cbb59a', marking: '#c9b996', pattern: '#4f3e2d', nose: '#121010', skin: '#d4a090' }),
     // Laid out from its own measurements (REF.hedgehog): a dome of spines on short plantigrade legs, half hidden
     // under it, with the head carried low.
     ref: REF.hedgehog, },
   // A compact, crouched body low on short legs, and a tail as bushy as the body is deep, arching up behind the back.
-  squirrel: { label: 'Red Squirrel', headRef: HEAD.squirrel, fam: RODENT, H: 0.095, len: 1.9, depth: 0.74, rump: 1.12, neckLen: 0.18,
+  squirrel: { label: 'Red Squirrel', headRef: HEAD.squirrel, fam: RODENT, H: 0.095, rump: 1.12, neckLen: 0.18,
     headAng: 15, headLen: 0.5, eye: 0.12,
-    ear: { style: 'tufted', len: 0.42, w: 0.55, s: 0.2, a: 0.55, spread: 15 }, tail: { style: 'bushy', len: 1.8, thk: 0.24, set: 62, curl: -8, tipCurl: -22, bush: 0.9 },
+    ear: { style: 'tufted', len: 0.42, w: 0.45, s: 0.2, a: 0.55, spread: 15 }, tail: { style: 'bushy', len: 1.8, thk: 0.24, set: 62, curl: -8, tipCurl: -22, bush: 0.9 },
     countershade: 0.65, palette: pal({ body: '#b5561f', belly: '#f2e4cc', marking: '#7a3812', nose: '#3a2a22', eye: '#140e0b' }),
     ref: REF.leaper, refLen: 1.02, refW: 0.88, foreBulkR: 0.85, hindBulkR: 0.9, },
-  beaver: { label: 'Beaver', headRef: HEAD.beaver, earInner: 'body', fam: { ...RODENT, stance: 'plantigrade', crouch: 0 }, H: 0.32, len: 2.0, depth: 0.72, rump: 1.15, neckLen: 0.22,
+  beaver: { label: 'Beaver', headRef: HEAD.beaver, earInner: 'body', fam: { ...RODENT, stance: 'plantigrade', crouch: 0 }, H: 0.32, rump: 1.15, neckLen: 0.22,
     // A big, blunt, rounded head with a short deep muzzle and broad orange incisors.
-    headAng: 15, headLen: 0.45, noseCap: 0.35, eye: 0.04, incisors: 0.1, incisorW: 0.42, webbed: 'hind', toes: 5,
-    ear: { style: 'round', len: 0.12, w: 1.0, s: 0.22, a: 0.95 }, tail: { style: 'flat', len: 0.95, thk: 0.15, set: -12, flat: 3.4 }, countershade: 0.2,
+    headAng: 15, headLen: 0.45, eye: 0.04, incisors: 0.1, incisorW: 0.42, webbed: 'hind', toes: 5,
+    ear: { style: 'round', len: 0.12, w: 0.6, s: 0.22, a: 0.95 }, tail: { style: 'flat', len: 0.95, thk: 0.15, set: -12, flat: 3.4 }, countershade: 0.2,
     palette: pal({ body: '#6a4426', belly: '#7a5232', marking: '#2c2420', web: '#2c2420', nose: '#151110', teeth: '#d8862a' }),
     ref: REF.beaver, },
-  capybara: { label: 'Capybara', headRef: HEAD.capybara, earInner: 'body', fam: { ...RODENT, crouch: 0.2, eye: 0.04 }, H: 0.52, len: 1.6, depth: 0.6, rump: 1.06, neckLen: 0.2,
+  capybara: { label: 'Capybara', headRef: HEAD.capybara, earInner: 'body', fam: { ...RODENT, crouch: 0.2, eye: 0.04 }, H: 0.52, rump: 1.06, neckLen: 0.2,
     headAng: 30, headLen: 0.48, eyeEl: 30, nose: 'muzzle', nostril: 0.18,
-    ear: { style: 'round', len: 0.12, w: 1.0, s: 0.12, a: 0.75 }, tail: { style: 'none', len: 0 }, countershade: 0.1,
+    ear: { style: 'round', len: 0.12, w: 0.6, s: 0.12, a: 0.75 }, tail: { style: 'none', len: 0 }, countershade: 0.1,
     palette: pal({ body: '#8a6440', belly: '#9a744e', nose: '#2a1d16', skin: '#5a4030' }),
     ref: REF.capybara, },
-  sheep: { label: 'Sheep', headRef: HEAD.sheep, earInner: 'marking', fam: UNGULATE, H: 0.8, len: 1.15, depth: 0.62, rump: 1.0, neckLen: 0.26,
+  sheep: { label: 'Sheep', headRef: HEAD.sheep, earInner: 'marking', fam: UNGULATE, H: 0.8, rump: 1.0, neckLen: 0.26,
     // A Roman nose and a wool cap on the forehead.
     headAng: 55, headLen: 0.34, eye: 0.05, wool: 0.06, woolCap: 1,
     ear: { style: 'pointed', len: 0.32, w: 0.42, s: 0.12, a: 1.2, spread: 80, tilt: -15, turn: 40 }, tail: { style: 'thin', len: 0.2, thk: 0.05, set: -80 },
     faceZone: 'marking', legZone: 'marking', countershade: 0, earZone: 'marking',
     palette: pal({ body: '#ece2cc', belly: '#e6dbc2', marking: '#2c2623', nose: '#1d1917', skin: '#2c2623' }),
     ref: REF.caprine, withers: 0, refDepth: 1.08, refW: 1.12, refLen: 0.95, },
-  bighorn: { label: 'Bighorn Sheep', headRef: HEAD.ram, fam: UNGULATE, H: 1.0, len: 1.1, depth: 0.52, rump: 1.0, neckLen: 0.3,
+  bighorn: { label: 'Bighorn Sheep', headRef: HEAD.ram, fam: UNGULATE, H: 1.0, rump: 1.0, neckLen: 0.3,
     headAng: 50, headLen: 0.3, eye: 0.05,
     ear: { style: 'pointed', len: 0.3, w: 0.45, s: 0.14, a: 1.05, spread: 60, tilt: 0 }, horns: { style: 'ram', len: 1.45, thk: 0.17, s: 0.1, a: 0.5, curl: 1.85 },
     tail: { style: 'thin', len: 0.12, thk: 0.035, set: -60 }, rumpPatch: true, muzzle: 'light', muzzleS: 0.85, countershade: 0.35,
     palette: pal({ body: '#7a5f45', belly: '#eee4d4', horn: '#bfa77e', nose: '#2b2320' }),
     ref: REF.caprine, withers: 0, },
-  goat: { label: 'Domestic Goat', headRef: HEAD.goat, fam: UNGULATE, marks: { hooks: 0.07, fossa: 0.05, ribs: 0.03, girth: 0.03, breast: 0.05, withers: 0.04, spine: 0.02 }, H: 0.95, len: 1.15, depth: 0.5, rump: 1.02, neckLen: 0.34,
-    headAng: 55, headLen: 0.32, eye: 0.055,
-    ear: { style: 'pointed', len: 0.42, w: 0.38, s: 0.12, a: 1.1, spread: 75, tilt: -10, turn: 40 }, horns: { style: 'goat', len: 0.8, thk: 0.07, s: 0.08, a: 0.35 },
-    tail: { style: 'flat', len: 0.16, thk: 0.03, set: 55 }, mane: { style: 'none', beard: 0.45 }, countershade: 0.1,
-    palette: pal({ body: '#e8e1d2', belly: '#efe9dc', marking: '#8a7a68', mane: '#d8d0bf', horn: '#a39478', nose: '#9a7d74', eye: '#c8a034' }),
-    ref: REF.caprine, withers: 0.07, refDepth: 1.05, refW: 1.05, foreBulkR: 1.08, hindBulkR: 1.05,
+  // A Rocky Mountain goat: a shaggy white coat over a high shoulder hump, short black dagger horns curving back, a beard,
+  // black hooves, nose and eyes.
+  goat: { label: 'Mountain Goat', headRef: HEAD.goat, fam: UNGULATE, marks: { hooks: 0.07, fossa: 0.05, ribs: 0.03, girth: 0.03, breast: 0.05, withers: 0.04, spine: 0.02 }, H: 1.05, rump: 1.02, neckLen: 0.34,
+    headAng: 55, headLen: 0.3, eye: 0.05, wool: 0.045,
+    ear: { style: 'pointed', len: 0.34, w: 0.42, s: 0.12, a: 0.85, spread: 40, tilt: 4, turn: 35 }, horns: { style: 'dagger', len: 0.6, thk: 0.06, s: 0.12, a: 0.32 },
+    tail: { style: 'flat', len: 0.14, thk: 0.03, set: -60 }, mane: { style: 'none', beard: 0.6 }, countershade: 0,
+    palette: pal({ body: '#f1eee6', belly: '#f4f1ea', marking: '#d8d2c4', mane: '#ece7dc', horn: '#161514', hoof: '#1d1b19', nose: '#1f1c1a', eye: '#2a2118' }),
+    ref: REF.caprine, withers: 0.16, refDepth: 1.05, refW: 1.08, foreBulkR: 1.08, hindBulkR: 1.05,
     // (a rounded hump over the shoulders)
     humpTop: 0.96, withersFront: 0.22, withersBack: 0.36, },
-  bison: { label: 'American Bison', headRef: HEAD.bison, earInner: 'body', fam: UNGULATE, marks: { hooks: 0.06, fossa: 0.03, breast: 0.04 }, H: 1.8, len: 1.15, depth: 0.6, rump: 0.8, withers: 0,
+  bison: { label: 'American Bison', headRef: HEAD.bison, earInner: 'body', fam: UNGULATE, marks: { hooks: 0.06, fossa: 0.03, breast: 0.04 }, H: 1.8, rump: 0.8, withers: 0,
     // A broad, rounded hump over the shoulders, falling steeply to the low-carried head and sloping gradually back to
     // the loin.
     withersFront: 0.15, withersBack: 0.36, humpTop: 1.0, humpN: 2.5, shag: 0.07, maneSlant: 0.9, maneRag: 0.08, maneLegs: 0.4,
-    neckLen: 0.2, headAng: 66, headLen: 0.34, eye: 0.035,
-    // (a massive head, its broad forehead matted with hair, and a short shaggy beard)
-    
+    neckLen: 0.2, headAng: 66, headLen: 0.36, headW: 1.08, eye: 0.035,
     ear: { style: 'pointed', len: 0.2, w: 0.5, s: 0.16, a: 1.25, spread: 85, tilt: -10, turn: 40 }, horns: { style: 'cattle', len: 0.22, thk: 0.07, s: 0.1, a: 1.15 },
     tail: { style: 'tuft', len: 0.3, thk: 0.02, set: -70, tuft: 2.5 }, mane: { style: 'none', beard: 0.42, beardW: 0.4 }, frontMane: 0.35, countershade: 0,
     palette: pal({ body: '#5a3d26', belly: '#4f3420', mane: '#2e1f14', horn: '#1e1a17', nose: '#151210' }),
     ref: REF.bison, },
-  gazelle: { label: "Thomson's Gazelle", headRef: HEAD.antelope, fam: UNGULATE, marks: { hooks: 0.06, fossa: 0.06, ribs: 0.03, girth: 0.04, breast: 0.05, withers: 0.03 }, hoofWall: 48, H: 0.65, len: 1.0, depth: 0.42, rump: 1.03, neckLen: 0.42,
+  gazelle: { label: "Thomson's Gazelle", headRef: HEAD.antelope, fam: UNGULATE, marks: { hooks: 0.06, fossa: 0.06, ribs: 0.03, girth: 0.04, breast: 0.05, withers: 0.03 }, hoofWall: 48, H: 0.65, rump: 1.03, neckLen: 0.42,
     headAng: 50, headLen: 0.32, eye: 0.07,
     ear: { style: 'pointed', len: 0.45, w: 0.45, s: 0.12, a: 0.85, spread: 45 }, horns: { style: 'lyre', len: 0.95, thk: 0.06, s: 0.13, a: 0.32 },
     tail: { style: 'thin', len: 0.2, thk: 0.02, set: -40 }, tailTip: 0.5, flankStripe: true, rumpPatch: true, countershade: 0.6,
     palette: pal({ body: '#c58c4f', belly: '#f3ece0', marking: '#231a14', horn: '#3b302a', nose: '#1d1715' }),
     ref: REF.cervid, withers: 0, refW: 0.88, refDepth: 0.96, foreBulkR: 0.86, hindBulkR: 0.86, },
-  moose: { label: 'Moose', headRef: HEAD.moose, earInner: 'body', fam: UNGULATE, H: 1.9, len: 0.98, depth: 0.45, rump: 0.92, withers: 0.12, neckLen: 0.28,
+  moose: { label: 'Moose', headRef: HEAD.moose, earInner: 'body', fam: UNGULATE, H: 1.9, rump: 0.92, withers: 0.12, neckLen: 0.28,
     headAng: 62, headLen: 0.36, eye: 0.03,
     ear: { style: 'pointed', len: 0.38, w: 0.48, s: 0.12, a: 1.0, spread: 60, tilt: 0 }, horns: { style: 'palmate', len: 0.95, thk: 0.07, s: 0.12, a: 0.65 },
-    tail: { style: 'thin', len: 0.06, thk: 0.03, set: -60 }, socks: 0.75, countershade: 0,
+    tail: { style: 'thin', len: 0.06, thk: 0.03, set: -60 }, socks: 0.75, bell: 0.45, countershade: 0,
     palette: pal({ body: '#3e2b1d', belly: '#a0896d', marking: '#2a1d14', horn: '#c7b086', nose: '#1d1612' }),
     ref: REF.moose,
     // (a rounded hump over the shoulders)
     humpTop: 0.95, withersFront: 0.18, withersBack: 0.42, },
-  reindeer: { label: 'Reindeer', headRef: HEAD.cervid, fam: UNGULATE, H: 1.1, len: 1.05, depth: 0.5, rump: 1.0, neckLen: 0.35,
+  reindeer: { label: 'Reindeer', headRef: HEAD.cervid, fam: UNGULATE, H: 1.1, rump: 1.0, neckLen: 0.35,
     headAng: 55, headLen: 0.33, eye: 0.045, pawW: 1.2,
     ear: { style: 'pointed', len: 0.3, w: 0.5, s: 0.12, a: 0.95, spread: 55 }, horns: { style: 'antlers', len: 1.3, thk: 0.05, s: 0.1, a: 0.42, tines: 5 },
     tail: { style: 'flat', len: 0.12, thk: 0.035, set: -40 }, frontMane: 0.7, maneTop: 0.25, maneHead: false, rumpPatch: true, countershade: 0.3, muzzle: 'dark', muzzleS: 0.6, grain: 1.6,
     palette: pal({ body: '#7a6a58', belly: '#e4dccb', mane: '#ece4d4', marking: '#3d3127', horn: '#d0bc96', nose: '#2b2320' }),
     ref: REF.cervid, withers: 0, refDepth: 1.12, refLen: 1.08, refW: 1.1, foreBulkR: 1.12, hindBulkR: 1.12, },
-  camel: { label: 'Dromedary Camel', headRef: HEAD.camel, fam: { ...UNGULATE, foot: 'pad', nose: 'muzzle', pupil: 'round' }, marks: { hooks: 0.06, fossa: 0.04, girth: 0.03, breast: 0.08 }, H: 1.85, len: 0.82, depth: 0.42, rump: 0.92, 
+  camel: { label: 'Dromedary Camel', headRef: HEAD.camel, fam: { ...UNGULATE, foot: 'pad', nose: 'muzzle', pupil: 'round' }, marks: { hooks: 0.06, fossa: 0.04, girth: 0.03, breast: 0.08 }, H: 1.85, rump: 0.92, 
     // (lean, narrow quarters under a croup that falls away behind the hump)
     rumpCap: 0.55, humps: [{ u: 0.55, h: 0.2, w: 0.42 }],
     // A long, slender head: a domed forehead, heavy brows over large eyes, slit nostrils, and a thick split upper lip
     // hanging over the lower one.
-    neckLen: 0.55, headAng: 22, headLen: 0.33, noseCap: 0.5, eye: 0.055, jawEnd: 0.86, lipOver: 0.32, cleft: 0.12, nostrilSlit: 28, nostril: 0.26, nostrilA: 0.5,
-    ear: { style: 'round', len: 0.14, w: 0.8, s: 0.12, a: 0.8, spread: 40, innerW: 0.4 }, tail: { style: 'tuft', len: 0.3, thk: 0.018, set: -80, tuft: 1.6 }, countershade: 0.1,
+    neckLen: 0.55, headAng: 22, headLen: 0.33, eye: 0.055, jawEnd: 0.86, lipOver: 0.32, cleft: 0.12, nostrilSlit: 28, nostril: 0.26, nostrilA: 0.5,
+    ear: { style: 'round', len: 0.14, w: 0.5, s: 0.12, a: 0.8, spread: 40, innerW: 0.4 }, tail: { style: 'tuft', len: 0.3, thk: 0.018, set: -80, tuft: 1.6 }, countershade: 0.1,
     palette: pal({ body: '#c9a06b', belly: '#d6b585', mane: '#8a6438', hoof: '#5a4a3a', nose: '#4a3a30', skin: '#a88458' }),
     ref: REF.camelid, withers: 0,
     // (a lean thigh hanging free of the body)
     hindBulkR: 0.8, },
-  llama: { label: 'Llama', headRef: HEAD.llama, fam: UNGULATE, H: 1.15, len: 0.95, depth: 0.5, rump: 1.0, neckLen: 0.62,
+  llama: { label: 'Llama', headRef: HEAD.llama, fam: UNGULATE, H: 1.15, rump: 1.0, neckLen: 0.62,
     headAng: 30, headLen: 0.3, eye: 0.06, wool: 0.05,
     ear: { style: 'long', len: 0.52, w: 0.38, s: 0.1, a: 0.5, spread: 18, tilt: 0, turn: 30, droop: 0.15 }, tail: { style: 'fluffy', len: 0.2, thk: 0.05, set: 30 },
     countershade: 0, palette: pal({ body: '#efe3cc', belly: '#efe3cc', marking: '#7a5a3a', nose: '#3a2b24' }),
     ref: REF.llama, withers: 0, },
-  rhino: { label: 'White Rhinoceros', headRef: HEAD.rhino, earInner: 'skin', fam: { stance: 'graviportal', nose: 'muzzle', pupil: 'round', nails: 3 }, H: 1.7, len: 1.45, depth: 0.62, rump: 0.96, withers: 0,
+  rhino: { label: 'White Rhinoceros', headRef: HEAD.rhino, earInner: 'skin', fam: { stance: 'graviportal', nose: 'muzzle', pupil: 'round', nails: 3 }, H: 1.7, rump: 0.96, withers: 0,
     neckLen: 0.18, headAng: 55, headLen: 0.48, eye: 0.02, eyeYaw: 80,
     ear: { style: 'pointed', len: 0.26, w: 0.42, s: 0.08, a: 0.55, spread: 30, tilt: 0, turn: 30, cup: 0.9 }, horns: { style: 'rhino', len: 0.75, thk: 0.09 },
     tail: { style: 'tuft', len: 0.3, thk: 0.03, set: -80, tuft: 1.6 }, countershade: 0,
     palette: pal({ body: '#8a847c', belly: '#827c74', horn: '#6a6058', hoof: '#57514b', skin: '#7a6e68', nose: '#4a4440' }),
     ref: REF.rhino, },
-  hippo: { label: 'Hippopotamus', headRef: HEAD.hippo, earInner: 'skin', fam: { stance: 'graviportal', nose: 'muzzle', pupil: 'round', nails: 4 }, marks: { breast: 0.03 }, H: 1.5, len: 1.55, depth: 0.72, rump: 1.0, 
-    neckLen: 0.12, headAng: 22, headLen: 0.5, noseCap: 0.3, jawW: 0.92, eye: 0.045, eyeYaw: 40, eyeEl: 58, turret: true, nostrilA: 1.1,
-    ear: { style: 'round', len: 0.1, w: 1.0, s: 0.1, a: 0.6 }, tail: { style: 'flat', len: 0.18, thk: 0.04, set: -70, flat: 2 }, countershade: 0.3,
+  hippo: { label: 'Hippopotamus', headRef: HEAD.hippo, earInner: 'skin', fam: { stance: 'graviportal', nose: 'muzzle', pupil: 'round', nails: 4 }, marks: { breast: 0.03 }, H: 1.5, rump: 1.0, 
+    neckLen: 0.12, headAng: 22, headLen: 0.5, jawW: 0.92, eye: 0.045, eyeYaw: 40, eyeEl: 58, turret: true, nostrilA: 1.1,
+    ear: { style: 'round', len: 0.1, w: 0.6, s: 0.1, a: 0.6 }, tail: { style: 'flat', len: 0.18, thk: 0.04, set: -70, flat: 2 }, countershade: 0.3,
     palette: pal({ body: '#6e605e', belly: '#c49088', skin: '#c49088', nose: '#4a3e3c', mouth: '#c47a78' }),
     ref: REF.hippo, withers: 0, },
-  boar: { label: 'Wild Boar', headRef: HEAD.boar, earInner: 'body', fam: UNGULATE, marks: { breast: 0.04 }, H: 0.85, len: 1.25, depth: 0.64, rump: 0.86, withers: 0.07,
+  boar: { label: 'Wild Boar', headRef: HEAD.boar, earInner: 'body', fam: UNGULATE, marks: { breast: 0.04 }, H: 0.85, rump: 0.86, withers: 0.07,
     // High, rounded shoulders under the bristle crest.
     withersFront: 0.2, withersBack: 0.4, humpTop: 0.95, humpN: 2.4, neckLen: 0.08,
     // a deep wedge of a head, slender legs a little stouter
@@ -3352,16 +3359,16 @@ const SPECIES_DEFS = {
     palette: pal({ body: '#4a3a2e', belly: '#3e3026', mane: '#241c16', nose: '#3a2e28', hoof: '#1d1814' }),
     ref: REF.boar,
     },
-  anteater: { label: 'Giant Anteater', headRef: HEAD.anteater, earInner: 'body', fam: { stance: 'plantigrade', nose: 'pad', claws: 2.2, toes: 4 }, H: 0.75, len: 1.5, depth: 0.55, rump: 1.02, neckLen: 0.38,
+  anteater: { label: 'Giant Anteater', headRef: HEAD.anteater, earInner: 'body', fam: { stance: 'plantigrade', nose: 'pad', claws: 2.2, toes: 4 }, H: 0.75, rump: 1.02, neckLen: 0.38,
     headAng: 25, headLen: 0.5, eye: 0.022,
-    ear: { style: 'round', len: 0.1, w: 1.0, s: 0.12, a: 0.9 }, tail: { style: 'hair', len: 0.8, thk: 0.07, set: -8, hair: 0.85, hairW: 5.5, hairBack: 1.1 }, pattern: 'anteater', countershade: 0, grain: 2,
+    ear: { style: 'round', len: 0.1, w: 0.55, s: 0.12, a: 0.9 }, tail: { style: 'hair', len: 0.8, thk: 0.07, set: -8, hair: 0.85, hairW: 5.5, hairBack: 1.1 }, pattern: 'anteater', countershade: 0, grain: 2,
     palette: pal({ body: '#5e4e3e', belly: '#d9cfbd', pattern: '#121010', mane: '#4a3c30', nose: '#121010' }),
     ref: REF.anteater,
     },
   // A low, rounded body on short legs.
-  mouse: { label: 'House Mouse', headRef: HEAD.mouse, earInner: 'skin', fam: RODENT, H: 0.024, len: 2.1, depth: 0.86, rump: 1.25, neckLen: 0.16,
+  mouse: { label: 'House Mouse', headRef: HEAD.mouse, earInner: 'skin', fam: RODENT, H: 0.024, rump: 1.25, neckLen: 0.16,
     headAng: 10, headLen: 1.0, eye: 0.1,
-    ear: { style: 'round', len: 0.6, w: 1.05, s: 0.22, a: 0.62, spread: 32, tilt: 8, cup: 0.35 }, tail: { style: 'thin', len: 2.0, thk: 0.012, set: -10, curl: 18 },
+    ear: { style: 'round', len: 0.6, w: 0.55, s: 0.22, a: 0.62, spread: 32, tilt: 8, cup: 0.35 }, tail: { style: 'thin', len: 2.0, thk: 0.012, set: -10, curl: 18 },
     countershade: 0.4, palette: pal({ body: '#8d8478', belly: '#c9c0b2', skin: '#e2a8a0', nose: '#e2a8a0', eye: '#0c0a09' }),
     // Laid out from its own measurements (REF.mouse): high, round haunches, forelegs short under the chest, long hind
     // feet flat on the ground.
