@@ -89,12 +89,8 @@ export function LibraryPanel({ compact, onAdded, onCollapse }: { compact?: boole
     <div className="flex h-full flex-col" data-tour="inventory">
       <div className={clsx('border-b border-black/5', compact ? 'space-y-1.5 px-2.5 pb-1.5 pt-1' : 'space-y-2 p-3 pb-2')}>
         {!compact && (
-          <div className="flex items-center gap-2">
-            <div className="font-display text-lg font-bold">Inventory</div>
-            <span className="rounded-full bg-black/5 px-2 text-xs font-bold text-ink/55">{CATALOG.length}</span>
-            <div className="flex-1" />
-            {onCollapse && <IconBtn label="Hide inventory" onClick={onCollapse} className="h-9 w-9 text-ink/50"><PanelLeftClose size={18} /></IconBtn>}
-          </div>
+          <SideHeader icon="🎒" accent="#7c5cff" title="Inventory" subtitle={`${CATALOG.length} plants, animals and more`}
+            action={onCollapse && <IconBtn label="Hide inventory" onClick={onCollapse} className="h-9 w-9 text-ink/50"><PanelLeftClose size={18} /></IconBtn>} />
         )}
         <div className="flex gap-1.5">
           <div className="relative min-w-0 flex-1">
@@ -465,6 +461,20 @@ export function ParamControls({ def, schema, values, onCommit }: { def: AssetDef
   );
 }
 
+/** a side panel's title: an icon on its colour, the title, a line of detail and a button to put the panel away */
+function SideHeader({ icon, accent, title, subtitle, action }: { icon: string; accent: string; title: string; subtitle: string; action?: React.ReactNode }) {
+  return (
+    <div className="flex items-center gap-2.5">
+      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl text-[21px] leading-none" style={{ background: `color-mix(in srgb, ${accent} 16%, white)`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${accent} 30%, transparent)` }}>{icon}</span>
+      <div className="min-w-0 flex-1">
+        <div className="font-display text-lg font-bold leading-tight">{title}</div>
+        <div className="truncate text-[12px] font-semibold text-ink/50">{subtitle}</div>
+      </div>
+      {action}
+    </div>
+  );
+}
+
 /* =============================== Diorama settings =============================== */
 const WEATHERS: { value: Weather; label: string }[] = [{ value: 'clear', label: '☀️' }, { value: 'cloudy', label: '⛅' }, { value: 'rain', label: '🌧️' }, { value: 'storm', label: '⛈️' }, { value: 'snow', label: '❄️' }, { value: 'fog', label: '🌫️' }];
 const SEASONS: { value: Season; label: string }[] = [{ value: 'spring', label: '🌱 Spring' }, { value: 'summer', label: '☀️ Summer' }, { value: 'autumn', label: '🍂 Autumn' }, { value: 'winter', label: '❄️ Winter' }];
@@ -510,12 +520,9 @@ function DioramaPanel({ onCollapse, compact }: { onCollapse?: () => void; compac
           <div className="truncate text-[11.5px] text-ink/55">Tap an object or label to edit it</div>
         </div>
       ) : (
-        <div className="flex items-start gap-2 border-b border-black/5 p-3">
-          <div className="flex-1">
-            <div className="font-display text-lg font-bold">World & land</div>
-            <div className="text-xs text-ink/55">Tap an object or its label in the scene to edit it.</div>
-          </div>
-          {onCollapse && <IconBtn label="Hide panel" onClick={onCollapse} className="h-9 w-9 text-ink/50"><PanelRightClose size={18} /></IconBtn>}
+        <div className="border-b border-black/5 p-3">
+          <SideHeader icon="🌍" accent="#3f7d3a" title="World & land" subtitle="Tap an object to edit it"
+            action={onCollapse && <IconBtn label="Hide panel" onClick={onCollapse} className="h-9 w-9 text-ink/50"><PanelRightClose size={18} /></IconBtn>} />
         </div>
       )}
       {placed.length > 0 && (
@@ -555,16 +562,6 @@ function DioramaPanel({ onCollapse, compact }: { onCollapse?: () => void; compac
           <div><div className="mb-1 text-[13px] font-semibold text-ink/80">Frame</div><Segmented size="sm" value={env.frame === 'open' ? 'island' : env.frame} onChange={(f) => engine.setEnv({ frame: f })} options={FRAMES} /></div>
           <Toggle label="Labels on toothpicks" checked={env.labels} onChange={(v) => engine.setEnv({ labels: v })} />
           <Toggle label="True sizes (no magnifying)" checked={env.trueScale} onChange={(v) => engine.setEnv({ trueScale: v })} />
-        </Section>
-        <Section title={`In this diorama (${engine.actorList.filter((x) => !x.isClone).length})`} defaultOpen={false}>
-          <div className="space-y-1">
-            {engine.actorList.filter((x) => !x.isClone).map((x) => (
-              <button key={x.id} onClick={() => { engine.select(x.id); engine.focusActor(x.id); }} className="flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left text-sm hover:bg-black/5">
-                <span className="text-lg">{x.def.emoji}</span><span className="flex-1 truncate font-semibold">{x.name}</span>
-                {x.doc.scripts ? <Blocks size={13} className="text-ink/40" /> : null}
-              </button>
-            ))}
-          </div>
         </Section>
       </div>
     </div>

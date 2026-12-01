@@ -9,7 +9,7 @@ import { BIOMES } from '../../biomes/templates';
 import { audio, speak, stopSpeech } from '../../code/sound';
 import { AssetThumb } from '../AssetThumb';
 import { useBackLayer } from '../backStack';
-import { Chip, statusColor } from '../common';
+import { Chip, Fact, statusColor } from '../common';
 import { uiSound } from '../feedback';
 import { registerOpenPanel, usePanelHost } from '../Modal';
 import { useSheetDrag } from '../sheetDrag';
@@ -31,15 +31,15 @@ function wildLinks(d: AssetDef) {
 }
 
 /**
- * Docked bottom panel for inspecting a species from the Field Journal across mobile, tablet, and desktop.
- * Never opens a centered modal: slides up from the bottom edge and shrinks the species name into a
- * slim frosted single line at the top while scrolling and reading.
+ * Docked bottom panel for inspecting a species from the Field Journal, on every screen: it slides up
+ * over the journal (leaving the journal's title bar in view) and shrinks the species name into a
+ * slim frosted line at the top while scrolling and reading.
  */
 export function SpeciesSheet({ def, onClose }: { def: AssetDef | null; onClose: () => void }) {
   const open = !!def;
   const { wide, landscape } = useLayout();
   const host = usePanelHost();
-  const inPanelHost = !wide && !!host;
+  const inPanelHost = !!host;
   const isTop = useBackLayer(open, onClose);
   const titleId = useId();
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -150,7 +150,7 @@ export function SpeciesSheet({ def, onClose }: { def: AssetDef | null; onClose: 
           'dd-tray relative mx-auto flex w-full flex-col overflow-hidden rounded-t-[26px] outline-none',
           !drag.dragging && 'dd-tray-anim',
           inPanelHost
-            ? 'max-h-[calc(100%-14px)] max-w-[760px]'
+            ? wide ? 'max-h-[min(76%,760px)] max-w-[760px]' : 'max-h-[calc(100%-14px)] max-w-[760px]'
             : 'max-h-[86dvh] max-w-[720px]',
         )}
         style={{
@@ -240,7 +240,7 @@ export function SpeciesSheet({ def, onClose }: { def: AssetDef | null; onClose: 
           onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
           className={clsx(
             'min-h-0 flex-1 overflow-y-auto overscroll-contain',
-            inPanelHost && !landscape ? 'pb-4' : 'pb-[max(env(safe-area-inset-bottom),16px)]',
+            inPanelHost && !landscape && !wide ? 'pb-4' : 'pb-[max(env(safe-area-inset-bottom),16px)]',
           )}
         >
           <SpeciesBody
@@ -351,12 +351,7 @@ function SpeciesBody({
 
         {facts.length > 0 && (
           <div className="grid grid-cols-2 gap-2 text-[12px] sm:grid-cols-4">
-            {facts.map(([k, v]) => (
-              <div key={k} className="rounded-xl bg-black/[0.035] px-2.5 py-1.5">
-                <div className="text-[10px] font-bold uppercase tracking-wide text-ink/65">{k}</div>
-                <div className="font-semibold text-ink/90 first-letter:uppercase">{v}</div>
-              </div>
-            ))}
+            {facts.map(([k, v]) => <Fact key={k} k={k} v={v} />)}
           </div>
         )}
 

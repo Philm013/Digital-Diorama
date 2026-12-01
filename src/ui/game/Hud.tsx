@@ -61,10 +61,10 @@ export function XpChip({ profile, onClick, compact }: { profile: Profile; onClic
 
 /* ---------------- ecosystem health ---------------- */
 /**
- * The heart in the top bar. Tapping it explains the score: in a popover under it on wide screens,
- * and in a panel on phones and tablets (where a popover would hang off the edge), pulled out over
- * the diorama above the tab bar. The studio can own whether it is open (`open` / `onOpen`), so it
- * takes turns with the other panels.
+ * The heart in the top bar. Tapping it explains the score, in the HUD's dark glass: in a popover
+ * under it on wide screens, and in a panel on phones and tablets (where a popover would hang off
+ * the edge), pulled out over the diorama above the tab bar. The studio can own whether it is open
+ * (`open` / `onOpen`), so it takes turns with the other panels.
  */
 export function HealthChip({ game, compact, sheet, open: shown, onOpen }: {
   game: GameState; compact?: boolean;
@@ -91,18 +91,18 @@ export function HealthChip({ game, compact, sheet, open: shown, onOpen }: {
         </span>
       </button>
       {sheet ? (
-        <Modal open={open} onClose={close} closeOnCoach label="Ecosystem health" title="Ecosystem health" subtitle={`${h.score}/100 · ${h.label}`} accent={h.color}
+        <Modal open={open} onClose={close} closeOnCoach tone="dark" label="Ecosystem health" title="Ecosystem health" subtitle={`${h.score}/100 · ${h.label}`} accent={h.color}
           icon={<Heart size={22} fill={h.color} stroke={h.color} />}>
-          <div className="space-y-3" data-tour="health-pop">
-            <div className="dd-card-dark rounded-3xl p-4 text-white"><HealthScore h={h} caption="How well your habitat can keep its plants and animals alive, out of 100." /></div>
-            <HealthParts h={h} />
+          <div data-tour="health-pop">
+            <div className="rounded-2xl bg-white/[0.06] p-3 ring-1 ring-white/10"><HealthScore h={h} caption="How well your habitat can keep its plants and animals alive, out of 100." /></div>
+            <HealthParts h={h} roomy />
           </div>
         </Modal>
       ) : (
         <Popover open={open} onClose={close} className="w-[min(92vw,340px)]">
           <div className="dd-card-dark rounded-3xl p-4 text-white" data-tour="health-pop">
             <HealthScore h={h} />
-            <HealthParts h={h} dark />
+            <HealthParts h={h} />
           </div>
         </Popover>
       )}
@@ -124,26 +124,27 @@ function HealthScore({ h, caption }: { h: Health; caption?: string }) {
   );
 }
 
-/** each part of the score as a bar, and what to add next */
-function HealthParts({ h, dark }: { h: Health; dark?: boolean }) {
+/** each part of the score as a bar, and what to add next (`roomy`: the phone panel, with every tip) */
+function HealthParts({ h, roomy }: { h: Health; roomy?: boolean }) {
   return (
     <>
-      <div className={clsx('space-y-2', dark ? 'mt-3' : 'rounded-3xl bg-black/[0.03] p-3.5 ring-1 ring-black/5')}>
-        {!dark && <div className="font-display text-[12px] font-bold uppercase tracking-wider text-ink/50">What makes it healthy</div>}
+      <div className={clsx('mt-3 space-y-2', roomy && 'rounded-2xl bg-white/[0.04] p-3 ring-1 ring-white/[0.08]')}>
+        {roomy && <div className="font-display text-[11.5px] font-bold uppercase tracking-wider text-white/50">What makes it healthy</div>}
         {h.parts.map((p) => (
           <div key={p.name}>
-            <div className={clsx('flex justify-between font-semibold', dark ? 'text-[12px] text-white/80' : 'text-[13px] text-ink/80')}><span>{p.name}</span><span className={clsx('tabular-nums', dark ? 'text-white/60' : 'text-ink/50')}>{p.got}/{p.max}</span></div>
-            <div className={clsx('mt-0.5 h-2 overflow-hidden rounded-full', dark ? 'bg-white/10' : 'bg-black/10')}><div className="h-full rounded-full transition-all duration-700" style={{ width: `${(p.got / p.max) * 100}%`, background: p.got >= p.max ? '#28c76f' : p.got > 0 ? '#f0b429' : '#e5484d' }} /></div>
+            <div className={clsx('flex justify-between font-semibold text-white/80', roomy ? 'text-[13px]' : 'text-[12px]')}><span>{p.name}</span><span className="tabular-nums text-white/60">{p.got}/{p.max}</span></div>
+            <div className="mt-0.5 h-2 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full transition-all duration-700" style={{ width: `${(p.got / p.max) * 100}%`, background: p.got >= p.max ? '#28c76f' : p.got > 0 ? '#f0b429' : '#e5484d' }} /></div>
           </div>
         ))}
       </div>
-      {h.tips.length > 0 && (
-        <div className={clsx('space-y-1.5 rounded-2xl p-3', dark ? 'mt-3 bg-white/[0.06]' : 'bg-amber-50 ring-1 ring-amber-200')}>
-          <div className={clsx('flex items-center gap-1.5 font-display text-xs font-bold uppercase tracking-wider', dark ? 'text-amber-300' : 'text-amber-700')}><Lightbulb size={14} /> How to help it thrive</div>
-          {h.tips.slice(0, dark ? 3 : 5).map((t) => <div key={t} className={clsx('leading-snug', dark ? 'text-[13px] text-white/85' : 'text-[14px] text-ink/85')}>• {t}</div>)}
+      {h.tips.length > 0 ? (
+        <div className="mt-3 space-y-1.5 rounded-2xl bg-amber-300/[0.08] p-3 ring-1 ring-amber-300/20">
+          <div className="flex items-center gap-1.5 font-display text-xs font-bold uppercase tracking-wider text-amber-300"><Lightbulb size={14} /> How to help it thrive</div>
+          {h.tips.slice(0, roomy ? 5 : 3).map((t) => <div key={t} className={clsx('leading-snug text-white/85', roomy ? 'text-[13.5px]' : 'text-[13px]')}>• {t}</div>)}
         </div>
+      ) : (
+        <div className="mt-3 rounded-2xl bg-[#3ccf6e]/15 p-3 text-[13.5px] font-semibold text-[#9df0b8] ring-1 ring-[#3ccf6e]/30">🌟 A thriving habitat — every part is in balance.</div>
       )}
-      {h.tips.length === 0 && !dark && <div className="rounded-2xl bg-[#3ccf6e]/15 p-3 text-[14px] font-semibold text-[#1f7a3d] ring-1 ring-[#3ccf6e]/30">🌟 A thriving habitat — every part is in balance.</div>}
     </>
   );
 }
@@ -302,10 +303,88 @@ export function MobileQuestBar({
   );
 }
 
+type QuestFilter = 'all' | 'todo' | 'done';
+
+/** quests to go until the next star (null once all three are earned) */
+function toNextStar(game: GameState) {
+  const goal = game.stars >= 3 ? null : game.stars === 2 ? game.quests.length : game.stars === 1 ? 10 : 5;
+  return goal === null ? null : goal - game.done;
+}
+
+/** All · To do · Done, with how many each holds */
+function QuestFilterTabs({ game, filter, onFilter }: { game: GameState; filter: QuestFilter; onFilter: (f: QuestFilter) => void }) {
+  const done = game.quests.filter((q) => q.done).length;
+  const tabs: [QuestFilter, string][] = [['all', `All ${game.quests.length}`], ['todo', `To do ${game.quests.length - done}`], ['done', `Done ${done}`]];
+  return (
+    <div className="flex shrink-0 items-center rounded-lg bg-black/30 p-0.5" role="group" aria-label="Filter quests">
+      {tabs.map(([id, label]) => (
+        <button key={id} type="button" aria-pressed={filter === id} onClick={() => onFilter(id)}
+          className={clsx('dd-ff-focus h-6 rounded-md px-2 font-display text-[10.5px] font-bold tabular-nums transition [@media(pointer:coarse)]:h-7', filter === id ? 'bg-amber-300 text-ink shadow-sm' : 'text-white/85 hover:bg-white/10')}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** the quests as game cards, to-dos first (the drawer on phones, the quest panel on wide screens) */
+function QuestCards({ game, learnable, filter }: { game: GameState; learnable?: (questId: string) => QuestLearn; filter: QuestFilter }) {
+  const list = useMemo(() => (filter === 'todo' ? game.quests.filter((q) => !q.done) : filter === 'done' ? game.quests.filter((q) => q.done) : [...game.quests].sort((a, b) => Number(a.done) - Number(b.done))), [game.quests, filter]);
+  if (!list.length) {
+    return (
+      <p className="col-span-full py-5 text-center font-display text-xs font-bold text-white/80">
+        {filter === 'todo' ? '🎉 Every quest in this diorama is complete!' : 'No completed quests yet — add plants and animals to begin!'}
+      </p>
+    );
+  }
+  return (
+    <>
+      {list.map((q) => {
+        const onLearn = !q.done ? learnable?.(q.id) : undefined;
+        return (
+          <div key={q.id} style={{ ['--role' as string]: q.done ? '#22c55e' : '#eab308' }} className={clsx('dd-ff-hud-card flex min-w-0 flex-col justify-between gap-1.5 rounded-xl p-2 text-left', q.done && 'opacity-70')}>
+            <div className="flex items-start gap-2">
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#fffdf8] text-base shadow-inner" aria-hidden="true">{q.emoji}</span>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-start justify-between gap-1">
+                  <span className={clsx('font-display text-xs font-bold leading-tight text-white', q.done && 'line-through decoration-white/45')}>{q.title}</span>
+                  <span className="flex shrink-0 items-center gap-1">
+                    <span className="rounded bg-amber-300/20 px-1.5 py-0.5 font-display text-[9.5px] font-bold text-amber-200 tabular-nums">+{q.xp}</span>
+                    {q.done ? <CheckCircle2 size={15} className="shrink-0 text-[#4ade80]" aria-label="Completed" /> : <Circle size={15} className="shrink-0 text-white/30" aria-hidden="true" />}
+                  </span>
+                </div>
+                {!q.done && <p className="mt-0.5 text-[10.5px] font-semibold leading-snug text-white/85">{q.hint}</p>}
+              </div>
+            </div>
+            {!q.done && (q.need > 1 || onLearn) && (
+              <div className="flex items-center justify-between gap-2 pt-0.5">
+                {q.need > 1 ? (
+                  <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/15">
+                      <div className="h-full rounded-full bg-gradient-to-r from-[#ffe066] to-[#38bdf8] transition-all duration-500" style={{ width: `${Math.min(100, (q.cur / q.need) * 100)}%` }} />
+                    </div>
+                    <span className="font-display text-[10px] font-bold tabular-nums text-amber-200">{q.cur}/{q.need}</span>
+                  </div>
+                ) : <span />}
+                {onLearn && (
+                  <button type="button" onClick={() => onLearn(q.id)} data-tour={`quest-learn-${q.id}`}
+                    className="dd-ff-focus flex h-6.5 shrink-0 items-center gap-1 rounded-lg bg-amber-300 px-2 font-display text-[10px] font-bold text-ink shadow">
+                    <GraduationCap size={12} aria-hidden="true" /><span>Show me</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
 /**
- * Full-width translucent dark-glass quest drawer for mobile Build & Explore:
- * drops edge-to-edge under MobileQuestBar using Food Fight's `.dd-ff-hud` & 2-column `.dd-ff-hud-card` tiles.
- * Like every panel it closes with Back, its ✕, a tap outside or a tab; it is pulled back up by its grip.
+ * Full-width translucent dark-glass quest drawer for mobile Build & Explore: drops edge to edge under
+ * MobileQuestBar with the quests as game cards. Like every panel it closes with Back, its ✕, a tap
+ * outside or a tab; it is pulled back up by its grip.
  */
 export function MobileQuestDrawer({
   open,
@@ -318,7 +397,7 @@ export function MobileQuestDrawer({
   game: GameState;
   learnable?: (questId: string) => QuestLearn;
 }) {
-  const [filter, setFilter] = useState<'all' | 'todo' | 'done'>('all');
+  const [filter, setFilter] = useState<QuestFilter>('all');
   useBackLayer(open, onClose);
   const drag = useSheetDrag(onClose, open, -1);
 
@@ -338,30 +417,13 @@ export function MobileQuestDrawer({
     };
   }, [open, onClose]);
 
-  const counts = useMemo(() => {
-    const done = game.quests.filter((q) => q.done).length;
-    return { all: game.quests.length, todo: game.quests.length - done, done };
-  }, [game.quests]);
-
-  const filtered = useMemo(() => {
-    if (filter === 'todo') return game.quests.filter((q) => !q.done);
-    if (filter === 'done') return game.quests.filter((q) => q.done);
-    // Show active quests first, completed quests after so next actions are always at the top!
-    return [...game.quests].sort((a, b) => Number(a.done) - Number(b.done));
-  }, [game.quests, filter]);
-
   if (!open) return null;
-
-  const nextStar = game.stars >= 3 ? null : game.stars === 2 ? game.quests.length : game.stars === 1 ? 10 : 5;
+  const more = toNextStar(game);
 
   return (
     <div className="pointer-events-auto absolute inset-0 z-[44] flex flex-col">
       {/* Subtle tap-outside scrim over the 3D scene below */}
-      <div
-        aria-hidden="true"
-        onClick={onClose}
-        className="absolute inset-0 bg-black/35 backdrop-blur-[1px]"
-      />
+      <div aria-hidden="true" onClick={onClose} className="absolute inset-0 bg-black/35 backdrop-blur-[1px]" />
 
       <section
         data-sheet
@@ -374,143 +436,27 @@ export function MobileQuestDrawer({
         )}
         style={{ transform: drag.dy ? `translate3d(0, ${drag.dy}px, 0)` : undefined }}
       >
-        {/* Top Summary + Filter Rail */}
         <div className="space-y-1.5 border-b border-white/10 px-3 py-2">
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
               <Stars n={game.stars} size={15} />
               <span className="font-display text-xs font-bold text-white">
                 {game.done}/{game.quests.length} done
-                <span className="ml-1.5 font-semibold text-amber-200">
-                  {nextStar ? `· ${nextStar - game.done} more for next ⭐` : '· All ⭐ earned!'}
-                </span>
+                <span className="ml-1.5 font-semibold text-amber-200">{more !== null ? `· ${more} more for next ⭐` : '· All ⭐ earned!'}</span>
               </span>
             </div>
-
             <div className="flex shrink-0 items-center gap-1">
-              <div className="flex items-center rounded-lg bg-black/30 p-0.5" role="group" aria-label="Filter quests">
-                {([
-                  ['all', `All ${counts.all}`],
-                  ['todo', `To Do ${counts.todo}`],
-                  ['done', `Done ${counts.done}`],
-                ] as const).map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    aria-pressed={filter === id}
-                    onClick={() => setFilter(id)}
-                    className={clsx(
-                      'dd-ff-focus h-6 rounded-md px-2 font-display text-[10.5px] font-bold tabular-nums transition',
-                      filter === id ? 'bg-amber-300 text-ink shadow-sm' : 'text-white/85 hover:bg-white/10',
-                    )}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-
-              <button
-                type="button"
-                aria-label="Close"
-                onClick={onClose}
-                className="dd-ff-focus grid h-7 w-7 place-items-center rounded-lg bg-white/12 text-white hover:bg-white/20"
-              >
+              <QuestFilterTabs game={game} filter={filter} onFilter={setFilter} />
+              <button type="button" aria-label="Close" onClick={onClose} className="dd-ff-focus grid h-7 w-7 place-items-center rounded-lg bg-white/12 text-white hover:bg-white/20">
                 <X size={15} aria-hidden="true" />
               </button>
             </div>
           </div>
-
           <ExpeditionStrip game={game} />
         </div>
 
-        {/* High-Density 2-Column Mobile Tactical Quest Grid */}
         <div data-panel-body className="grid min-h-0 flex-1 grid-cols-1 gap-1.5 overflow-y-auto overscroll-contain p-2.5 min-[390px]:grid-cols-2">
-          {filtered.length === 0 ? (
-            <p className="col-span-full py-5 text-center font-display text-xs font-bold text-white/80">
-              {filter === 'todo' ? '🎉 Every quest in this diorama is complete!' : 'No completed quests yet — add plants and animals to begin!'}
-            </p>
-          ) : (
-            filtered.map((q) => {
-              const onLearn = !q.done ? learnable?.(q.id) : undefined;
-              return (
-                <div
-                  key={q.id}
-                  style={{ ['--role' as string]: q.done ? '#22c55e' : '#eab308' }}
-                  className={clsx(
-                    'dd-ff-hud-card flex min-w-0 flex-col justify-between gap-1.5 rounded-xl p-2 text-left',
-                    q.done && 'opacity-70',
-                  )}
-                >
-                  <div className="flex items-start gap-2">
-                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#fffdf8] text-base shadow-inner" aria-hidden="true">
-                      {q.emoji}
-                    </span>
-
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-start justify-between gap-1">
-                        <span
-                          className={clsx(
-                            'font-display text-xs font-bold leading-tight text-white',
-                            q.done && 'line-through decoration-white/45',
-                          )}
-                        >
-                          {q.title}
-                        </span>
-                        <span className="flex shrink-0 items-center gap-1">
-                          <span className="rounded bg-amber-300/20 px-1.5 py-0.5 font-display text-[9.5px] font-bold text-amber-200 tabular-nums">
-                            +{q.xp}
-                          </span>
-                          {q.done ? (
-                            <CheckCircle2 size={15} className="shrink-0 text-[#4ade80]" aria-label="Completed" />
-                          ) : (
-                            <Circle size={15} className="shrink-0 text-white/30" aria-hidden="true" />
-                          )}
-                        </span>
-                      </div>
-
-                      {!q.done && (
-                        <p className="mt-0.5 text-[10.5px] font-semibold leading-snug text-white/85">
-                          {q.hint}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  {(!q.done && (q.need > 1 || onLearn)) && (
-                    <div className="flex items-center justify-between gap-2 pt-0.5">
-                      {q.need > 1 ? (
-                        <div className="flex min-w-0 flex-1 items-center gap-1.5">
-                          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/15">
-                            <div
-                              className="h-full rounded-full bg-gradient-to-r from-[#ffe066] to-[#38bdf8] transition-all duration-500"
-                              style={{ width: `${Math.min(100, (q.cur / q.need) * 100)}%` }}
-                            />
-                          </div>
-                          <span className="font-display text-[10px] font-bold tabular-nums text-amber-200">
-                            {q.cur}/{q.need}
-                          </span>
-                        </div>
-                      ) : (
-                        <span />
-                      )}
-
-                      {onLearn && (
-                        <button
-                          type="button"
-                          onClick={() => onLearn(q.id)}
-                          data-tour={`quest-learn-${q.id}`}
-                          className="dd-ff-focus flex h-6.5 shrink-0 items-center gap-1 rounded-lg bg-amber-300 px-2 font-display text-[10px] font-bold text-ink shadow"
-                        >
-                          <GraduationCap size={12} aria-hidden="true" />
-                          <span>Show me</span>
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })
-          )}
+          <QuestCards game={game} learnable={learnable} filter={filter} />
         </div>
 
         {/* the grip: pull the drawer back up to put it away */}
@@ -522,22 +468,24 @@ export function MobileQuestDrawer({
   );
 }
 
+/** the quest panel on wide screens (a dark tray): the stars, the expedition and the quests as the drawer's cards */
 export function QuestLog({ game, learnable }: { game: GameState; learnable?: (questId: string) => QuestLearn }) {
-  const nextStar = game.stars >= 3 ? null : game.stars === 2 ? game.quests.length : game.stars === 1 ? 10 : 5;
+  const [filter, setFilter] = useState<QuestFilter>('all');
+  const more = toNextStar(game);
   return (
-    <div className="space-y-3" data-tour="quest-log">
-      <div className="dd-card-dark flex items-center gap-4 rounded-3xl p-4 text-white">
-        <div className="grid h-16 w-16 place-items-center rounded-2xl bg-amber-300/15 text-4xl">🏆</div>
-        <div className="flex-1">
-          <Stars n={game.stars} size={24} />
-          <div className="mt-1 text-sm text-white/75">{game.done} of {game.quests.length} quests done{nextStar ? ` · ${nextStar - game.done} more for the next star` : ' · all stars earned!'}</div>
-          <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-gradient-to-r from-[#ffe066] to-[#ffb020] transition-all" style={{ width: `${(game.done / Math.max(1, game.quests.length)) * 100}%` }} /></div>
+    <div className="space-y-2.5" data-tour="quest-log">
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-white/[0.06] p-3 ring-1 ring-white/10">
+        <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-amber-300/15 text-[32px]" aria-hidden="true">🏆</span>
+        <div className="min-w-[180px] flex-1">
+          <div className="flex items-center gap-2"><Stars n={game.stars} size={20} /><span className="font-display text-[14px] font-bold">{game.done} of {game.quests.length} done</span></div>
+          <div className="mt-0.5 text-[12.5px] font-semibold text-amber-200">{more !== null ? `${more} more for the next ⭐` : 'Every star earned!'}</div>
+          <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-gradient-to-r from-[#ffe066] to-[#ffb020] transition-all" style={{ width: `${(game.done / Math.max(1, game.quests.length)) * 100}%` }} /></div>
         </div>
+        <QuestFilterTabs game={game} filter={filter} onFilter={setFilter} />
       </div>
-      {/* (the strip is drawn for dark cards, like the tracker's) */}
-      {game.quests.length > 0 && <div className="dd-card-dark rounded-3xl p-2"><ExpeditionStrip game={game} big /></div>}
-      <div className="dd-card-dark grid gap-1.5 rounded-3xl p-2 sm:grid-cols-2">
-        {game.quests.map((q) => <QuestRow key={q.id} q={q} onLearn={learnable?.(q.id)} />)}
+      <ExpeditionStrip game={game} big />
+      <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+        <QuestCards game={game} learnable={learnable} filter={filter} />
       </div>
     </div>
   );

@@ -16,7 +16,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { CATALOG } from '../assets/catalog';
 import { BIOMES, BIOME_BY_ID } from '../biomes/templates';
 import type { DioramaDoc } from '../engine/types';
-import { AVATARS, BADGES, levelOf, updateProfile, type Profile } from '../game/progress';
+import { BADGES, updateProfile, type Profile } from '../game/progress';
 import { habitatUnlocked } from '../game/unlocks';
 import { LESSONS, LESSON_BY_ID, nextLesson } from '../learn/lessons';
 import { startLesson, useLearn } from '../learn/store';
@@ -29,10 +29,10 @@ import {
   type Settings,
 } from '../storage/projects';
 import { useBackLayer } from './backStack';
-import { Btn, IconBtn, Segmented, Toggle } from './common';
+import { Box, Btn, IconBtn, Segmented, Toggle } from './common';
 import { haptic, setUiSound, uiSound } from './feedback';
-import { LevelRing, Stars, XpChip } from './game/Hud';
-import { Journal } from './game/Journal';
+import { Stars, XpChip } from './game/Hud';
+import { Journal, RangerCard } from './game/Journal';
 import { LockedNotice } from './game/Locked';
 import { useProfile } from './game/useGame';
 import { ExpeditionPicker, KRAFT_EDGE, QUALITY_OPTIONS } from './home/Expeditions';
@@ -212,26 +212,18 @@ export function Welcome({
         error={error}
       />
     ),
-    journal: (
-      <div className="absolute inset-0 overflow-y-auto overscroll-contain px-3 pb-[var(--tray-pb)] pt-1 sm:px-5">
-        <Journal />
-      </div>
-    ),
+    journal: <Journal />,
     learn: (
-      <div className="absolute inset-0 overflow-y-auto overscroll-contain px-3 pb-[var(--tray-pb)] pt-1 sm:px-5">
-        <div className="mx-auto max-w-4xl">
-          <LearnHub
-            onStart={startFromHome}
-            tips={settings.tips}
-            onTips={(v) => updateSettings({ ...settings, tips: v })}
-            note={
-              projects?.length
-                ? `Lessons open in your latest diorama, “${projects[0].title}”.`
-                : 'Lessons happen inside a diorama: start an expedition and your lesson begins there.'
-            }
-          />
-        </div>
-      </div>
+      <LearnHub
+        onStart={startFromHome}
+        tips={settings.tips}
+        onTips={(v) => updateSettings({ ...settings, tips: v })}
+        note={
+          projects?.length
+            ? `Lessons open in your latest diorama, “${projects[0].title}”.`
+            : 'Lessons happen inside a diorama: start an expedition and your lesson begins there.'
+        }
+      />
     ),
   }[shownTray];
 
@@ -344,48 +336,36 @@ export function Welcome({
           title="Settings"
           subtitle="For everyone using this device"
         >
-          <div className="space-y-4">
-            <div>
-              <div className="mb-1 text-[13px] font-semibold text-ink/70">Graphics quality</div>
-              <Segmented value={settings.quality} onChange={(q) => updateSettings({ ...settings, quality: q })} options={QUALITY_OPTIONS} />
-              <p className="mt-1 text-[11.5px] text-ink/50">
-                Fast suits phones and Chromebooks; Detailed is for fast computers. Applies to dioramas you open next.
+          <div className="space-y-3 pb-1">
+            <Box title="📱 This device">
+              <div className="space-y-2">
+                <div>
+                  <div className="mb-1 text-[13px] font-semibold text-ink/80">Graphics quality</div>
+                  <Segmented value={settings.quality} onChange={(q) => updateSettings({ ...settings, quality: q })} options={QUALITY_OPTIONS} />
+                  <p className="mt-1 text-[11.5px] text-ink/50">Fast suits phones and Chromebooks; Detailed is for fast computers. Applies to dioramas you open next.</p>
+                </div>
+                <Toggle label="Sound effects" checked={settings.sound} onChange={(v) => updateSettings({ ...settings, sound: v })} />
+                <div>
+                  <Toggle label="Tips and the guided start" checked={settings.tips} onChange={(v) => updateSettings({ ...settings, tips: v })} />
+                  <p className="text-[11.5px] text-ink/50">A welcome with a guided start in new dioramas, and one-time tips in Build and Code. Every lesson stays under 🎓 Learn.</p>
+                </div>
+              </div>
+            </Box>
+            <Box title="🍎 For teachers">
+              <Toggle label="Unlock everything (teacher mode)" checked={!!profile.unlockAll} onChange={(v) => updateProfile({ unlockAll: v })} />
+              <p className="text-[11.5px] leading-snug text-ink/50">
+                Normally habitats and tools open one step at a time as students complete expeditions (⭐⭐ on a diorama of their own). Switch this on to open every
+                habitat, tool and example diorama on this device.
               </p>
-            </div>
-            <Toggle label="Sound effects" checked={settings.sound} onChange={(v) => updateSettings({ ...settings, sound: v })} />
-            <div>
-              <Toggle label="Tips and the guided start" checked={settings.tips} onChange={(v) => updateSettings({ ...settings, tips: v })} />
-              <p className="mt-1 text-[11.5px] text-ink/50">
-                A welcome with a guided start in new dioramas, and one-time tips in Build and Code. Every lesson stays under 🎓 Learn.
-              </p>
-            </div>
-            <div>
-              <Toggle
-                label="Unlock everything (teacher mode)"
-                checked={!!profile.unlockAll}
-                onChange={(v) => updateProfile({ unlockAll: v })}
-              />
-              <p className="mt-1 text-[11.5px] text-ink/50">
-                Normally habitats and tools open one step at a time as students complete expeditions (⭐⭐ on a diorama of their own). Switch
-                this on to open every habitat, tool and example diorama on this device.
-              </p>
-            </div>
-            <label className="block">
-              <span className="text-[13px] font-semibold text-ink/70">
-                Made by <span className="font-normal text-ink/45">(your name or team, shown on new dioramas)</span>
-              </span>
-              <input
-                className="dd-input mt-1"
-                value={settings.author || profile.name}
-                placeholder="Your name or team"
-                maxLength={40}
-                onChange={(e) => {
-                  updateSettings({ ...settings, author: e.target.value });
-                  if (!profile.name) updateProfile({ name: e.target.value.slice(0, 24) });
-                }}
-              />
-            </label>
-            <p className="rounded-2xl bg-black/[0.03] p-3 text-[12px] leading-snug text-ink/60">
+            </Box>
+            <Box title="✏️ Your name">
+              <label className="block">
+                <span className="text-[13px] font-semibold text-ink/80">Made by <span className="font-normal text-ink/45">(your name or team, shown on new dioramas)</span></span>
+                <input className="dd-input mt-1" value={settings.author || profile.name} placeholder="Your name or team" maxLength={40}
+                  onChange={(e) => { updateSettings({ ...settings, author: e.target.value }); if (!profile.name) updateProfile({ name: e.target.value.slice(0, 24) }); }} />
+              </label>
+            </Box>
+            <p className="px-1 text-[12px] leading-snug text-ink/50">
               Procedural three.js plants and animals · No accounts, no tracking — projects and progress stay on this device.
             </p>
           </div>
@@ -556,15 +536,13 @@ function HomeCore({
 
           {/* RIGHT / BOTTOM ZONE: Consolidated Ranger Station + Guided Lessons */}
           <div className={clsx('flex min-w-0 flex-col', gapCls)}>
-            <RangerStationCard
-              profile={profile}
-              openHabitats={openCount}
-              foundSpecies={foundCount}
-              compact={compact}
-              tight={tight}
-              mini={mini}
-              onOpenExpeditions={() => onTab('expeditions')}
-              onOpenJournal={() => onTab('journal')}
+            <RangerCard
+              size={mini ? 'mini' : tight ? 'tight' : compact ? 'compact' : 'full'}
+              stats={[
+                { value: openCount, of: BIOMES.length, label: 'Habitats', onClick: () => onTab('expeditions') },
+                { value: foundCount, of: LIVING.length, label: 'Species', onClick: () => onTab('journal') },
+                { value: profile.badges.length, of: BADGES.length, label: 'Badges', onClick: () => onTab('journal') },
+              ]}
             />
             <TrainingCard compact={compact} tight={tight} onOpen={() => onTab('learn')} />
           </div>
@@ -773,133 +751,6 @@ function ModeCard({
         </span>
       </span>
     </button>
-  );
-}
-
-function RangerStationCard({
-  profile,
-  openHabitats,
-  foundSpecies,
-  compact,
-  tight,
-  mini,
-  onOpenExpeditions,
-  onOpenJournal,
-}: {
-  profile: Readonly<Profile>;
-  openHabitats: number;
-  foundSpecies: number;
-  compact: boolean;
-  tight: boolean;
-  mini: boolean;
-  onOpenExpeditions: () => void;
-  onOpenJournal: () => void;
-}) {
-  const L = levelOf(profile.xp);
-  const [pick, setPick] = useState(false);
-
-  return (
-    <div className={clsx('dd-card-dark rounded-[22px] text-white', tight ? 'p-2.5' : compact ? 'p-3' : 'p-3.5')}>
-      <div className="flex items-center gap-2.5">
-        <button
-          type="button"
-          aria-expanded={pick}
-          aria-label="Choose your ranger avatar"
-          onClick={() => setPick((v) => !v)}
-          className={clsx(
-            'grid shrink-0 place-items-center bg-gradient-to-br from-amber-200 to-amber-400 shadow-[0_3px_0_#b77d12] transition active:translate-y-0.5',
-            tight ? 'h-10 w-10 rounded-[14px] text-2xl' : 'h-11 w-11 rounded-[16px] text-[26px]',
-          )}
-        >
-          {profile.avatar}
-        </button>
-
-        <div className="min-w-0 flex-1">
-          <input
-            value={profile.name}
-            onChange={(e) => updateProfile({ name: e.target.value.slice(0, 24) })}
-            placeholder="Your ranger name"
-            className={clsx(
-              'w-full rounded-lg bg-transparent font-display font-bold outline-none placeholder:opacity-50 focus:bg-white/10',
-              tight ? 'text-[15px] leading-tight' : 'text-base sm:text-lg',
-            )}
-            aria-label="Ranger name"
-          />
-          <div className="font-display text-xs font-bold text-amber-300">
-            Level {L.level} · {L.rank}
-          </div>
-          <div className={clsx('overflow-hidden rounded-full bg-white/12', tight ? 'mt-1 h-1.5' : 'mt-1.5 h-2')}>
-            <div
-              className="h-full rounded-full bg-gradient-to-r from-[#ffe066] to-[#ffb020] transition-all duration-700"
-              style={{ width: `${L.frac * 100}%` }}
-            />
-          </div>
-        </div>
-
-        <LevelRing xp={profile.xp} size={tight ? 36 : 42} stroke={4} />
-      </div>
-
-      {pick && (
-        <div className="mt-2.5 flex flex-wrap gap-1.5">
-          {AVATARS.map((a) => (
-            <button
-              key={a}
-              type="button"
-              onClick={() => {
-                updateProfile({ avatar: a });
-                setPick(false);
-              }}
-              className={clsx(
-                'grid h-9 w-9 place-items-center rounded-xl text-xl transition hover:scale-110',
-                a === profile.avatar ? 'bg-amber-300/40 ring-2 ring-amber-300' : 'bg-white/10',
-              )}
-            >
-              {a}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {!mini && (
-        <div className={clsx('grid grid-cols-3 gap-1.5 text-center', tight ? 'mt-2' : 'mt-2.5')}>
-          <button
-            type="button"
-            onClick={onOpenExpeditions}
-            className={clsx('rounded-xl bg-white/[0.08] px-1.5 transition hover:bg-white/[0.14]', tight ? 'py-1' : 'py-1.5')}
-          >
-            <div className={clsx('font-display font-bold tabular-nums', tight ? 'text-sm' : 'text-base')}>
-              {openHabitats}
-              <span className="text-xs opacity-60">/{BIOMES.length}</span>
-            </div>
-            <div className="text-[10px] font-bold uppercase tracking-wider text-amber-200">Habitats</div>
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenJournal}
-            className={clsx('rounded-xl bg-white/[0.08] px-1.5 transition hover:bg-white/[0.14]', tight ? 'py-1' : 'py-1.5')}
-          >
-            <div className={clsx('font-display font-bold tabular-nums', tight ? 'text-sm' : 'text-base')}>
-              {foundSpecies}
-              <span className="text-xs opacity-60">/{LIVING.length}</span>
-            </div>
-            <div className="text-[10px] font-bold uppercase tracking-wider text-amber-200">Species</div>
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenJournal}
-            className={clsx('rounded-xl bg-white/[0.08] px-1.5 transition hover:bg-white/[0.14]', tight ? 'py-1' : 'py-1.5')}
-          >
-            <div className={clsx('font-display font-bold tabular-nums', tight ? 'text-sm' : 'text-base')}>
-              {profile.badges.length}
-              <span className="text-xs opacity-60">/{BADGES.length}</span>
-            </div>
-            <div className="text-[10px] font-bold uppercase tracking-wider text-amber-200">Badges</div>
-          </button>
-        </div>
-      )}
-    </div>
   );
 }
 

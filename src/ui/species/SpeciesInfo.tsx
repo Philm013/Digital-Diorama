@@ -4,6 +4,7 @@ import { ExternalLink, Globe2, Camera, BookOpen } from 'lucide-react';
 import type { AssetDef } from '../../assets/types';
 import { ROLE_META, roleOf } from '../../assets/foodweb';
 import { AssetThumb } from '../AssetThumb';
+import { Box } from '../common';
 import { mediaUrl, type MediaCredit, type RedList, type SpeciesMedia } from './media';
 
 /* ---------------- the real photo ---------------- */
@@ -163,17 +164,5 @@ function RangeMap({ c, name }: { c: MediaCredit; name: string }) {
       </div>
       <Credit c={c} kind="Map" className="mt-1.5" />
     </Box>
-  );
-}
-
-function Box({ title, right, children }: { title: ReactNode; right?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="rounded-2xl bg-black/[0.03] p-3">
-      <div className="mb-1.5 flex items-center justify-between gap-2">
-        <h3 className="font-display text-[12px] font-bold uppercase tracking-wider text-ink/55">{title}</h3>
-        {right}
-      </div>
-      {children}
-    </section>
   );
 }

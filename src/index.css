@@ -11,6 +11,13 @@
   --color-sky: #3f86d8;
 }
 
+/* short screens (phones held sideways): panel title bars and HUD strips tighten up */
+@custom-variant short {
+  @media (max-height: 540px) {
+    @slot;
+  }
+}
+
 html, body, #root { height: 100%; margin: 0; overflow: hidden; }
 @supports (height: 100dvh) { html, body, #root { height: 100dvh; } }
 .dd-studio { -webkit-user-select: none; user-select: none; }
@@ -128,6 +135,10 @@ button.dd-card:hover { transform: translateY(-3px) rotate(-0.3deg); box-shadow: 
   box-shadow: 0 -18px 50px -16px rgba(0, 0, 0, 0.55), 0 -1px 0 rgba(255, 255, 255, 0.7) inset;
   will-change: transform;
 }
+.dd-tray-dark {
+  background: linear-gradient(180deg, #213229 0%, #17231d 38%, #131d18 100%);
+  box-shadow: 0 -18px 50px -16px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
 .dd-tray-anim { transition: transform 0.4s cubic-bezier(0.2, 0.9, 0.22, 1); }
 .dd-tray-scrim { background: rgba(12, 20, 15, 0.42); opacity: 0; transition: opacity 0.3s ease; }
 .dd-tray-scrim.is-on { opacity: 1; }
@@ -135,7 +146,6 @@ button.dd-card:hover { transform: translateY(-3px) rotate(-0.3deg); box-shadow: 
 @keyframes dd-swap { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 .dd-slide-in { animation: dd-slide-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
 @keyframes dd-slide-in { from { opacity: 0; transform: translateX(36px); } to { opacity: 1; transform: none; } }
-.dd-sheet-snap { transition: transform 0.26s cubic-bezier(0.2, 0.9, 0.25, 1); }
 /* habitat and diorama tiles in the trays */
 .dd-tile-card {
   background: #fffdf8;
@@ -146,9 +156,8 @@ button.dd-card:hover { transform: translateY(-3px) rotate(-0.3deg); box-shadow: 
 .dd-tile-card:hover { transform: translateY(-2px); box-shadow: 0 14px 24px -14px rgba(60, 40, 10, 0.55); }
 .dd-tile-card:active { transform: scale(0.97); }
 .dd-thumb-ph { background: linear-gradient(180deg, color-mix(in srgb, var(--accent, #4a8fdb) 30%, #9fd0f2) 0%, #dcebf0 58%, color-mix(in srgb, var(--accent, #6a9a3a) 55%, #c9b68c) 59%, color-mix(in srgb, var(--accent, #6a9a3a) 70%, #8a7a5a) 100%); }
-.dd-dock { background: rgba(255, 253, 246, 0.95); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(0, 0, 0, 0.06); }
-.dd-dock::-webkit-scrollbar, .dd-scroll-x::-webkit-scrollbar { display: none; }
-.dd-dock, .dd-scroll-x { scrollbar-width: none; }
+.dd-scroll-x::-webkit-scrollbar { display: none; }
+.dd-scroll-x { scrollbar-width: none; }
 .dd-input {
   width: 100%;
   border-radius: 0.8rem;
@@ -166,6 +175,10 @@ textarea.dd-input { resize: vertical; line-height: 1.4; }
 .dd-range::-moz-range-track { height: 6px; border-radius: 99px; background: linear-gradient(90deg, #d9c9a8, #c4a676); }
 .dd-range::-webkit-slider-thumb { -webkit-appearance: none; margin-top: -7px; height: 20px; width: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35), inset 0 0 0 5px var(--accent, #3f7d3a); }
 .dd-range::-moz-range-thumb { height: 20px; width: 20px; border-radius: 50%; border: 0; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35), inset 0 0 0 5px var(--accent, #3f7d3a); }
+.dd-range-dark::-webkit-slider-runnable-track { background: rgba(255, 255, 255, 0.18); }
+.dd-range-dark::-moz-range-track { background: rgba(255, 255, 255, 0.18); }
+.dd-range-dark::-webkit-slider-thumb { box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5), inset 0 0 0 5px #ffbf2e; }
+.dd-range-dark::-moz-range-thumb { box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5), inset 0 0 0 5px #ffbf2e; }
 /* bigger thumbs and a taller hit area for fingers */
 @media (pointer: coarse) {
   .dd-range { height: 32px; }
@@ -273,8 +286,7 @@ textarea.dd-input { resize: vertical; line-height: 1.4; }
 }
 .dd-inv-card .dd-inv-glow { background: radial-gradient(60% 55% at 50% 45%, color-mix(in srgb, var(--role) 26%, transparent), transparent 70%); }
 
-/* species "trading card" & docked selected-asset bottom panel */
-.dd-species-card { background: #fffdf8; box-shadow: 0 30px 60px -20px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(0, 0, 0, 0.05); }
+/* the docked species cards (Explore's info card, the journal's) and their photo heroes */
 .dd-asset-sheet {
   background: #fbf8f1;
   box-shadow: 0 -16px 46px -12px rgba(0, 0, 0, 0.55), 0 -1px 0 rgba(255, 255, 255, 0.78) inset, 0 0 0 1px rgba(0, 0, 0, 0.08);
@@ -400,7 +412,7 @@ button.dd-lesson-card:active { transform: scale(0.98); }
 
 @media (prefers-reduced-motion: reduce) {
   .dd-cloud, .dd-bob, .dd-beat, .dd-ribbon, .dd-medal, .dd-swap, .dd-slide-in, .dd-asset-sheet { animation: none !important; }
-  .dd-tray-anim, .dd-sheet-snap, .dd-sheet-anim, .dd-asset-sheet-snap { transition-duration: 0.01s !important; }
+  .dd-tray-anim, .dd-sheet-anim, .dd-asset-sheet-snap { transition-duration: 0.01s !important; }
   .dd-gdot, .dd-gdot::after, .dd-coach-ring::after, .dd-coach-wait i, .dd-coach-yay { animation: none !important; }
   .dd-coach-card.dd-coach-placed { transition: opacity 0.2s ease; }
 }
@@ -408,12 +420,8 @@ button.dd-lesson-card:active { transform: scale(0.98); }
 .pt-safe { padding-top: env(safe-area-inset-top); }
 .px-safe { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
 
-/* "backwards", not "both": once in, the sheet's transform is free to follow a drag */
+/* "backwards", not "both": once in, the card's transform is free to change */
 .dd-modal { animation: dd-modal-in 0.3s cubic-bezier(0.2, 1.1, 0.3, 1) backwards; }
-/* a dialog's height: 92% of the screen as it is now (dvh: without the toolbars a phone browser is
-   showing), falling back to vh. One rule, in this order — as two utility classes the stylesheet
-   put the vh one last, so it always won and tall sheets ran off the top of phone screens. */
-.dd-modal-h { max-height: 92vh; max-height: 92dvh; }
 .dd-modal-bg { animation: dd-fade 0.2s ease-out backwards; }
 @keyframes dd-modal-in { from { opacity: 0; transform: translateY(40px) scale(0.97); } to { opacity: 1; transform: none; } }
 @keyframes dd-fade { from { opacity: 0; } to { opacity: 1; } }

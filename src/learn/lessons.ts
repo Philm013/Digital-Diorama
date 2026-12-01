@@ -365,7 +365,7 @@ export const LESSONS: Lesson[] = [
     steps: [
       { id: 'start', title: 'Start the tour', body: 'Tap Tour in the Explore bar.', mode: 'explore', targets: [T('explore-tour')], done: (c) => c.shown('tour-panel') },
       { id: 'watch', title: 'Watch it to the end', body: 'It flies to each species in food-chain order and reads your notes. Tap Next to move on, or let it play.', targets: [T('tour-panel'), T('explore-tour', 'Start the tour again')], done: (c) => c.seen.has('tour-end') },
-      { id: 'end', title: 'End the tour', body: 'Tap End tour when you’re done. Tours are best with research notes on three or more species.', targets: [T('tour-end')], done: (c) => !c.shown('tour-panel') },
+      { id: 'end', title: 'End the tour', body: 'Tap ✕ to end the tour when you’re done. Tours are best with research notes on three or more species.', targets: [T('tour-end')], done: (c) => !c.shown('tour-panel') },
     ],
     recap: ['Tours visit producers, then plant-eaters, then predators', 'They read your research notes aloud', 'A finished tour earns the Tour Guide badge'],
   },
