@@ -123,6 +123,7 @@ export interface TurnEvent {
   speciesId?: string;
   preyId?: string;
   wildcardId?: string;
+  power?: 'adapt' | 'keystone';
   delta?: number;
   message: string;
   envPatch?: EnvPatch;
@@ -198,15 +199,12 @@ export interface TurnResolution {
   events: TurnEvent[];
 }
 
+/** What a move would do if every other seat passed: the mover's score change and every population change. */
 export interface ActionPreview {
   action: TurnAction;
-  headline: string;
-  detail: string;
   warning?: string;
   scoreDelta: number;
-  speciesDeltas: { id: string; name: string; emoji: string; from: number; to: number }[];
-  predatorIds: string[];
-  preyIds: string[];
+  speciesDeltas: SpeciesPopDelta[];
 }
 
 /** Pure functional 32-bit PRNG step returning [0..1 float, nextState]. */

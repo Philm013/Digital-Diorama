@@ -568,7 +568,7 @@ export class FoodFightStage3D {
     } else if (ev.kind === 'power' && ev.speciesId) {
       const lead = this.actorFor(ev.speciesId);
       if (lead) {
-        const isKeystone = ev.message.includes('Keystone');
+        const isKeystone = ev.power === 'keystone';
         this.animateBoostPulse(lead);
         lead.say(isKeystone ? '🌟 Keystone!' : '🛡️ Adapted!', 2.6);
         this.spawnGroundRing(lead.root.position, isKeystone ? '#fbbf24' : '#38bdf8', 2.6, 0.8);
