@@ -3,6 +3,7 @@ import { clsx } from 'clsx';
 import { starGoals, type Health } from '../../game/ecology';
 import { Modal } from '../Modal';
 import { useBackLayer } from '../backStack';
+import { useSheetDrag } from '../sheetDrag';
 import { FEATURES, needFor, nextStage, type Stage } from '../../game/unlocks';
 import { BIOME_BY_ID } from '../../biomes/templates';
 import { useProfile } from './useGame';
@@ -186,14 +187,15 @@ function QuestRow({ q, compact, onLearn }: { q: Quest; compact?: boolean; onLear
   );
 }
 
-/** compact floating quest tracker shown over the desktop viewport */
-export function QuestTracker({ game, onOpen, mobile, learnable }: { game: GameState; onOpen: () => void; mobile?: boolean; learnable?: (questId: string) => QuestLearn }) {
+/** compact floating quest tracker shown over the desktop viewport (`compact`: just the next quest, for Build mode,
+ *  where the selection's toolbar floats over the view) */
+export function QuestTracker({ game, onOpen, compact, learnable }: { game: GameState; onOpen: () => void; compact?: boolean; learnable?: (questId: string) => QuestLearn }) {
   const [open, setOpen] = useState(() => { try { return localStorage.getItem('dd-quests-open') !== '0'; } catch { return true; } });
   useEffect(() => { try { localStorage.setItem('dd-quests-open', open ? '1' : '0'); } catch { /* ignore */ } }, [open]);
-  const next = game.quests.filter((q) => !q.done).slice(0, mobile ? 1 : 3);
+  const next = game.quests.filter((q) => !q.done).slice(0, compact ? 1 : 3);
   if (!game.quests.length) return null;
   return (
-    <div className={clsx('dd-glass pointer-events-auto rounded-3xl text-white', mobile ? 'w-[min(78vw,320px)]' : 'w-[300px]')} data-tour="quest-tracker">
+    <div className={clsx('dd-glass pointer-events-auto rounded-3xl text-white', compact ? 'w-[min(78vw,320px)]' : 'w-[300px]')} data-tour="quest-tracker">
       <button className="flex w-full items-center gap-2 px-3.5 py-2.5" onClick={() => setOpen((v) => !v)}>
         <Trophy size={16} className="text-amber-300" />
         <span className="font-display text-[13px] font-bold uppercase tracking-wider">Quests</span>
@@ -205,7 +207,7 @@ export function QuestTracker({ game, onOpen, mobile, learnable }: { game: GameSt
       {open && (
         <div className="space-y-1.5 px-2 pb-2">
           <ExpeditionStrip game={game} />
-          {next.length === 0 ? <div className="px-2 pb-1 text-sm text-white/75">🎉 Every quest complete — superstar habitat!</div> : next.map((q, i) => <QuestRow key={q.id} q={q} compact={mobile} onLearn={i === 0 ? learnable?.(q.id) : undefined} />)}
+          {next.length === 0 ? <div className="px-2 pb-1 text-sm text-white/75">🎉 Every quest complete — superstar habitat!</div> : next.map((q, i) => <QuestRow key={q.id} q={q} compact={compact} onLearn={i === 0 ? learnable?.(q.id) : undefined} />)}
           <button onClick={onOpen} className="w-full rounded-2xl py-1.5 text-center font-display text-[12px] font-bold uppercase tracking-wider text-white/60 hover:bg-white/5 hover:text-white">All quests →</button>
         </div>
       )}
@@ -215,7 +217,7 @@ export function QuestTracker({ game, onOpen, mobile, learnable }: { game: GameSt
 
 /**
  * Slim full-width Top-HUD Quest Bar for mobile Build & Explore modes (matching Food Fight's HUD):
- * Sits edge-to-edge directly under AppBar — eliminating the partial-width floating dropdown over the 3D scene
+ * Sits edge-to-edge directly under the AppBar, off the 3D scene,
  * while keeping stars, quest count, and the live next quest visible while actively building.
  */
 export function MobileQuestBar({
@@ -256,7 +258,7 @@ export function MobileQuestBar({
             <span className="shrink-0 text-sm leading-none" aria-hidden="true">{nextQuest.emoji}</span>
             <span className="truncate font-display text-[11.5px] font-bold text-white">{nextQuest.title}</span>
             {nextQuest.need > 1 && (
-              <span className="shrink-0 rounded bg-white/12 px-1 py-0.2 font-display text-[10px] font-bold text-sky-200 tabular-nums">
+              <span className="shrink-0 rounded bg-white/12 px-1 py-px font-display text-[10px] font-bold text-sky-200 tabular-nums">
                 {nextQuest.cur}/{nextQuest.need}
               </span>
             )}
@@ -301,8 +303,9 @@ export function MobileQuestBar({
 }
 
 /**
- * Full-width translucent Dark-Glass Tactical Quest HUD Drawer for mobile Build & Explore:
- * Drops edge-to-edge under MobileQuestBar using Food Fight's `.dd-ff-hud` & 2-column `.dd-ff-hud-card` tiles.
+ * Full-width translucent dark-glass quest drawer for mobile Build & Explore:
+ * drops edge-to-edge under MobileQuestBar using Food Fight's `.dd-ff-hud` & 2-column `.dd-ff-hud-card` tiles.
+ * Like every panel it closes with Back, its ✕, a tap outside or a tab; it is pulled back up by its grip.
  */
 export function MobileQuestDrawer({
   open,
@@ -317,6 +320,7 @@ export function MobileQuestDrawer({
 }) {
   const [filter, setFilter] = useState<'all' | 'todo' | 'done'>('all');
   useBackLayer(open, onClose);
+  const drag = useSheetDrag(onClose, open, -1);
 
   useEffect(() => {
     if (!open) return;
@@ -360,10 +364,15 @@ export function MobileQuestDrawer({
       />
 
       <section
-        role="region"
-        aria-label="Diorama quests HUD"
+        data-sheet
+        role="dialog"
+        aria-label="Quests"
         data-tour="quest-log"
-        className="dd-ff-hud relative z-10 flex max-h-[min(66dvh,calc(100%-10px))] w-full flex-col overflow-hidden rounded-b-[24px] text-white shadow-2xl"
+        className={clsx(
+          'dd-ff-hud relative z-10 flex max-h-[min(66dvh,calc(100%-10px))] w-full flex-col overflow-hidden rounded-b-[24px] text-white shadow-2xl',
+          !drag.dragging && 'dd-tray-anim',
+        )}
+        style={{ transform: drag.dy ? `translate3d(0, ${drag.dy}px, 0)` : undefined }}
       >
         {/* Top Summary + Filter Rail */}
         <div className="space-y-1.5 border-b border-white/10 px-3 py-2">
@@ -402,7 +411,7 @@ export function MobileQuestDrawer({
 
               <button
                 type="button"
-                aria-label="Close quests"
+                aria-label="Close"
                 onClick={onClose}
                 className="dd-ff-focus grid h-7 w-7 place-items-center rounded-lg bg-white/12 text-white hover:bg-white/20"
               >
@@ -415,7 +424,7 @@ export function MobileQuestDrawer({
         </div>
 
         {/* High-Density 2-Column Mobile Tactical Quest Grid */}
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-1.5 overflow-y-auto overscroll-contain p-2.5 min-[390px]:grid-cols-2">
+        <div data-panel-body className="grid min-h-0 flex-1 grid-cols-1 gap-1.5 overflow-y-auto overscroll-contain p-2.5 min-[390px]:grid-cols-2">
           {filtered.length === 0 ? (
             <p className="col-span-full py-5 text-center font-display text-xs font-bold text-white/80">
               {filter === 'todo' ? '🎉 Every quest in this diorama is complete!' : 'No completed quests yet — add plants and animals to begin!'}
@@ -502,6 +511,11 @@ export function MobileQuestDrawer({
               );
             })
           )}
+        </div>
+
+        {/* the grip: pull the drawer back up to put it away */}
+        <div data-sheet-head className="flex shrink-0 cursor-grab touch-none select-none justify-center pb-2 pt-1.5 active:cursor-grabbing" {...drag.handlers}>
+          <span className="h-1.5 w-10 rounded-full bg-white/35" aria-hidden="true" />
         </div>
       </section>
     </div>

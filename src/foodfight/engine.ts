@@ -321,11 +321,19 @@ function capFor(state: FoodFightState, speciesId: string, role: BoardSpecies['ro
   return slot?.carryingCap ?? ROLE_TUNING[role].carryingCap;
 }
 
+/** A shield or keystone timer after a tick that is `share` of a round (exactly zero once spent). */
+function countDown(rounds: number, share: number): number {
+  const left = rounds - share;
+  return left > 1e-6 ? left : 0;
+}
+
 /**
  * Bottom-up Lotka-Volterra ecological tick.
  * `paceScale` normalizes alternating multi-seat sub-ticks so 2P, 3P, 4P, and Simultaneous feel equally paced.
+ * `roundShare` is how much of a round the tick is (one seat's turn, or a whole simultaneous round): shields and
+ * keystones last a number of rounds, whatever the turn mode and the number of seats.
  */
-function stepEcosystem(state: FoodFightState, paceScale: number): TurnEvent[] {
+function stepEcosystem(state: FoodFightState, paceScale: number, roundShare: number): TurnEvent[] {
   const events: TurnEvent[] = [];
 
   const web = buildBoardWeb(state.board);
@@ -530,9 +538,9 @@ function stepEcosystem(state: FoodFightState, paceScale: number): TurnEvent[] {
     const sp = state.board[id];
     if (!sp) continue;
     sp.pop = nextPop;
-    if (sp.shieldTurns > 0) sp.shieldTurns = Math.max(0, sp.shieldTurns - paceScale);
+    if (sp.shieldTurns > 0) sp.shieldTurns = countDown(sp.shieldTurns, roundShare);
     if (sp.keystoneTurns > 0) {
-      sp.keystoneTurns = Math.max(0, sp.keystoneTurns - paceScale);
+      sp.keystoneTurns = countDown(sp.keystoneTurns, roundShare);
       if (sp.keystoneTurns <= 0) sp.keystoneOwner = undefined;
     }
   }
@@ -650,7 +658,7 @@ export function resolveTurn(
     actionEvents.push(...applySinglePlayerAction(state, seat, act, opts.deterministicPreview));
 
     const pace = clamp(2 / Math.max(2, state.seats.length), 0.5, 1);
-    chainEvents.push(...stepEcosystem(state, pace));
+    chainEvents.push(...stepEcosystem(state, pace, 1 / Math.max(1, state.seats.length)));
     events.push(...actionEvents, ...chainEvents);
 
     state.turnIndex += 1;
@@ -687,7 +695,7 @@ export function resolveTurn(
       s.lockedAction = null;
     }
 
-    chainEvents.push(...stepEcosystem(state, 1));
+    chainEvents.push(...stepEcosystem(state, 1, 1));
     events.push(...actionEvents, ...chainEvents);
     state.turnIndex += 1;
     recordHistorySnapshot(state, state.round);

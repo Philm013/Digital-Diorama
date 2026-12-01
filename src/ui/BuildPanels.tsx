@@ -190,6 +190,12 @@ function ActorInspector({ id, onCollapse, compact }: { id: string; onCollapse?: 
   const [tab, setTab] = useState<'place' | 'label' | 'look' | 'about'>('place');
   const [slimName, setSlimName] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const heroRef = useRef<HTMLDivElement>(null);
+  // phones: a tab's content comes up under the pinned tabs (the name scrolls away), so it gets the room
+  const revealTab = () => requestAnimationFrame(() => {
+    const sc = scrollRef.current, h = heroRef.current?.offsetHeight ?? 0;
+    if (sc && sc.scrollTop < h) sc.scrollTo({ top: h, behavior: 'smooth' });
+  });
   const [, bump] = useState(0);
   useEffect(() => { let live = true; void getSchema(def).then((s) => { if (live) setSchema(s); }); return () => { live = false; }; }, [def]);
   useEngineEvent((e) => { if (e.type === 'actors') bump((x) => x + 1); });
@@ -211,43 +217,57 @@ function ActorInspector({ id, onCollapse, compact }: { id: string; onCollapse?: 
     engine.focusActor(next.id, 0.65);
   };
 
+  const stepButtons = placedActors.length > 1 && (
+    <>
+      <IconBtn label="Select previous object in diorama" onClick={() => stepActor(-1)} className="h-8 w-8 rounded-xl bg-black/[0.05] text-ink/70 hover:bg-black/10"><ChevronLeft size={17} /></IconBtn>
+      <IconBtn label="Select next object in diorama" onClick={() => stepActor(1)} className="h-8 w-8 rounded-xl bg-black/[0.05] text-ink/70 hover:bg-black/10"><ChevronRight size={17} /></IconBtn>
+    </>
+  );
+  const closeButtons = (
+    <>
+      <IconBtn label="Deselect object (World & land)" onClick={() => { uiSound('tick'); engine.select(null); }} className="h-8 w-8 rounded-xl bg-black/[0.05] text-ink/70 hover:bg-black/10"><X size={16} /></IconBtn>
+      {onCollapse && <IconBtn label="Hide panel" onClick={onCollapse} className="h-9 w-9 text-ink/50"><PanelRightClose size={18} /></IconBtn>}
+    </>
+  );
+  // the side panel gives the name its full width, with the buttons on a row of their own above it
   const nameRow = (
-    <div className={clsx('flex gap-2.5', compact ? 'items-center' : 'items-start')}>
-      <div className={clsx('grid shrink-0 place-items-center bg-white shadow-sm ring-1 ring-black/5', compact ? 'h-11 w-11 rounded-xl' : 'h-16 w-16 rounded-2xl')}><AssetThumb id={def.id} emoji={def.emoji} size={compact ? 40 : 58} /></div>
-      <div className="min-w-0 flex-1">
-        <input className={clsx('w-full rounded-lg bg-transparent px-1 font-display font-bold outline-none hover:bg-black/5 focus:bg-white', compact ? 'text-base leading-tight' : 'text-lg')} value={a.doc.name}
-          onChange={(e) => { a.doc.name = e.target.value; engine.syncActorLabel(a); engine.changed(); bump((x) => x + 1); }} />
-        {compact ? (
-          <div className="flex min-w-0 items-center gap-1.5 px-1 text-[11.5px]">
-            <span className="truncate italic text-ink/60">{def.info.scientific ?? def.name}</span>
-            <span className="shrink-0 font-semibold" style={{ color: rm.color }}>· {rm.emoji} {rm.label}</span>
-          </div>
-        ) : (
-          <>
-            <div className="truncate px-1 text-xs italic text-ink/60">{def.info.scientific ?? def.name}</div>
-            <div className="mt-1 flex flex-wrap gap-1 px-1">
-              <Chip color={rm.color}>{rm.emoji} {rm.label}</Chip>
-              {def.info.status && <Chip color={statusColor(def.info.status)}>{def.info.status}</Chip>}
+    <>
+      {!compact && (
+        <div className="-mt-1 mb-2 flex items-center gap-1">
+          {stepButtons}
+          {placedActors.length > 1 && <span className="px-1 text-[11.5px] font-semibold tabular-nums text-ink/45">{curActorIdx + 1} of {placedActors.length}</span>}
+          <span className="flex-1" />
+          {closeButtons}
+        </div>
+      )}
+      <div className={clsx('flex gap-2.5', compact ? 'items-center' : 'items-start')}>
+        <div className={clsx('grid shrink-0 place-items-center bg-white shadow-sm ring-1 ring-black/5', compact ? 'h-11 w-11 rounded-xl' : 'h-16 w-16 rounded-2xl')}><AssetThumb id={def.id} emoji={def.emoji} size={compact ? 40 : 58} /></div>
+        <div className="min-w-0 flex-1">
+          <input className={clsx('w-full rounded-lg bg-transparent px-1 font-display font-bold outline-none hover:bg-black/5 focus:bg-white', compact ? 'text-base leading-tight' : 'text-lg')} value={a.doc.name}
+            onChange={(e) => { a.doc.name = e.target.value; engine.syncActorLabel(a); engine.changed(); bump((x) => x + 1); }} />
+          {compact ? (
+            <div className="flex min-w-0 items-center gap-1.5 px-1 text-[11.5px]">
+              <span className="truncate italic text-ink/60">{def.info.scientific ?? def.name}</span>
+              <span className="shrink-0 font-semibold" style={{ color: rm.color }}>· {rm.emoji} {rm.label}</span>
             </div>
-          </>
-        )}
+          ) : (
+            <>
+              <div className="truncate px-1 text-xs italic text-ink/60">{def.info.scientific ?? def.name}</div>
+              <div className="mt-1 flex flex-wrap gap-1 px-1">
+                <Chip color={rm.color}>{rm.emoji} {rm.label}</Chip>
+                {def.info.status && <Chip color={statusColor(def.info.status)}>{def.info.status}</Chip>}
+              </div>
+            </>
+          )}
+        </div>
+        {compact && <div className="flex shrink-0 items-center gap-1">{stepButtons}{closeButtons}</div>}
       </div>
-      <div className="flex shrink-0 items-center gap-1">
-        {placedActors.length > 1 && (
-          <>
-            <IconBtn label="Select previous object in diorama" onClick={() => stepActor(-1)} className="h-8 w-8 rounded-xl bg-black/[0.05] text-ink/70 hover:bg-black/10"><ChevronLeft size={17} /></IconBtn>
-            <IconBtn label="Select next object in diorama" onClick={() => stepActor(1)} className="h-8 w-8 rounded-xl bg-black/[0.05] text-ink/70 hover:bg-black/10"><ChevronRight size={17} /></IconBtn>
-          </>
-        )}
-        <IconBtn label="Deselect object (World & land)" onClick={() => { uiSound('tick'); engine.select(null); }} className="h-8 w-8 rounded-xl bg-black/[0.05] text-ink/70 hover:bg-black/10"><X size={16} /></IconBtn>
-        {onCollapse && <IconBtn label="Hide panel" onClick={onCollapse} className="h-9 w-9 text-ink/50"><PanelRightClose size={18} /></IconBtn>}
-      </div>
-    </div>
+    </>
   );
   const tabRow = (
     <div className="flex gap-1 rounded-2xl bg-black/[0.05] p-1">
       {([['place', '📍 Place'], ['label', '🏷️ Label'], ['look', '🎨 Look'], ['about', 'ℹ️ Info']] as const).map(([t, l]) => (
-        <button key={t} data-tour={`insp-${t}`} onClick={() => { setTab(t); uiSound('tick'); }} className={clsx('flex-1 rounded-xl font-display text-[12.5px] font-semibold transition', compact ? 'h-8' : 'h-9', tab === t ? 'bg-white text-ink shadow-sm' : 'text-ink/60 hover:text-ink')}>{l}</button>
+        <button key={t} data-tour={`insp-${t}`} onClick={() => { setTab(t); uiSound('tick'); if (compact) revealTab(); }} className={clsx('flex-1 rounded-xl font-display text-[12.5px] font-semibold transition', compact ? 'h-8' : 'h-9', tab === t ? 'bg-white text-ink shadow-sm' : 'text-ink/60 hover:text-ink')}>{l}</button>
       ))}
     </div>
   );
@@ -263,7 +283,7 @@ function ActorInspector({ id, onCollapse, compact }: { id: string; onCollapse?: 
         }}
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-3"
       >
-        <div className={clsx(compact ? 'px-2.5 pb-1.5 pt-2' : 'px-3 pb-2 pt-3')} style={heroBg}>{nameRow}</div>
+        <div ref={heroRef} className={clsx(compact ? 'px-2.5 pb-1.5 pt-2' : 'px-3 pb-2 pt-3')} style={heroBg}>{nameRow}</div>
         <div className={clsx('sticky top-0 z-10 border-b border-black/8 bg-[#fbf8f1]/96 backdrop-blur-md', compact ? 'px-2.5 py-1.5' : 'px-3 py-1.5')}>
           <div
             className={clsx(

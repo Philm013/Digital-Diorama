@@ -24,7 +24,7 @@ export interface FoodFightResultsProps {
 
 /**
  * High-Density Victory Scoreboard HUD over the Living 3D Ecosystem:
- * - Slim Single-Row Top Champion Banner (zero duplicate Exit buttons, zero multi-row bloat).
+ * - A one-row champion banner at the top.
  * - Compact Aligned Standings Table + Inline Sparkline + Proportional 3-Button Footer in Bottom/Landscape Dock.
  */
 export function FoodFightResults({
@@ -40,12 +40,14 @@ export function FoodFightResults({
   const { landscape } = useLayout();
   const ranked = rankSeats(state);
   const winner = ranked[0];
-  const recordedTurnRef = useRef<number>(-1);
+  // each match starts with a fresh seed, so seed and turn name the match whose end was recorded
+  const recordedRef = useRef('');
   const dockRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    if (!open || state.phase !== 'finished' || recordedTurnRef.current === state.turnIndex) return;
-    recordedTurnRef.current = state.turnIndex;
+    const matchKey = `${state.config.seed}:${state.turnIndex}`;
+    if (!open || state.phase !== 'finished' || recordedRef.current === matchKey) return;
+    recordedRef.current = matchKey;
 
     confetti(window.innerWidth / 2, window.innerHeight * 0.28, 160);
     audio();
@@ -63,7 +65,7 @@ export function FoodFightResults({
         cameBackFromExtinction: mySeat.wentExtinctOnce && mySeat.population > 0,
       });
     }
-  }, [open, state.phase, state.turnIndex, state.seats, state.config.biomeId, controllableSeatIds, winner]);
+  }, [open, state.phase, state.turnIndex, state.seats, state.config.biomeId, state.config.seed, controllableSeatIds, winner]);
 
   useEffect(() => {
     const el = dockRef.current;
@@ -127,7 +129,7 @@ export function FoodFightResults({
             : 'mx-auto w-full max-w-[760px] rounded-t-[22px] pb-[max(env(safe-area-inset-bottom),8px)] sm:mb-2 sm:w-[min(96vw,720px)] sm:rounded-[22px]',
         )}
       >
-        {/* Aligned Semantic Standings Table (Zero Horizontal Scroll, Zero Wasted Multi-Row Cards!) */}
+        {/* the standings, one table row per player */}
         <div className="max-h-[38dvh] overflow-y-auto overscroll-contain rounded-xl bg-black/25 ring-1 ring-white/10">
           <table className="w-full border-collapse text-left text-xs">
             <caption className="sr-only">Final player standings and score breakdown</caption>

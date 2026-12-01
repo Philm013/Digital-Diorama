@@ -68,6 +68,8 @@ export function Studio({ doc, settings, setSettings, initialFoodFight, onExit }:
   foodFightRef.current = foodFight;
   const arenaOnly = isFoodFightArenaDoc(doc.id);
   const [loading, setLoading] = useState<{ done: number; total: number; label: string } | null>({ done: 0, total: 1, label: 'Opening the box…' });
+  // the studio's own diorama has loaded once: later loads (a Food Fight arena, a diorama put back) keep the match's UI
+  const [booted, setBooted] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
   /** the open panel (Learn & help is Ranger training's lessons and the reference) */
   const [panel, setPanel] = useState<PanelId | null>(null);
@@ -107,7 +109,7 @@ export function Studio({ doc, settings, setSettings, initialFoodFight, onExit }:
     (window as unknown as { __runtime: ScriptRuntime }).__runtime = runtime;
     const off = engine.on((e) => {
       if (e.type === 'loading') setLoading({ done: e.done, total: e.total, label: e.label });
-      if (e.type === 'loaded') { setLoading(null); (window as unknown as { __loaded: boolean }).__loaded = true; }
+      if (e.type === 'loaded') { setLoading(null); setBooted(true); (window as unknown as { __loaded: boolean }).__loaded = true; }
       if (e.type === 'toast') toast(e.text, e.kind);
       if (e.type === 'thunder' && settingsRef.current.sound) playSound('thunder');
     });
@@ -302,6 +304,7 @@ export function Studio({ doc, settings, setSettings, initialFoodFight, onExit }:
   }, [engine, runtime]);
   const goCode = useCallback(() => { if (engine && selected) { engine.select(selected.id); setMode('code'); } }, [engine, selected, setMode]);
   const learn = useLearn();
+  const lessonOn = !!learn.active && !loading;
   /** a quest's "Show me how": the lesson that teaches it, when it is open on the ranger path */
   const learnable = useCallback((questId: string): QuestLearn => {
     const l = LESSON_BY_ID[QUEST_LESSON[questId] ?? ''];
@@ -344,7 +347,7 @@ export function Studio({ doc, settings, setSettings, initialFoodFight, onExit }:
               data-tour="title"
             />
             <button onClick={() => togglePanel('quests')} aria-expanded={panel === 'quests'} className="flex max-w-full items-center gap-1 overflow-hidden whitespace-nowrap px-1.5 text-[11px] font-bold text-white/55 hover:text-white/85" title="Quests (Q)" data-tour="quests-link">
-              <Stars n={game.stars} size={10} /> <span className="tabular-nums">{game.done}/{game.quests.length || 16} quests</span>
+              <Stars n={game.stars} size={10} /> <span className="min-w-0 truncate tabular-nums">{game.done}/{game.quests.length || 16} quests</span>
             </button>
           </div>
         </div>
@@ -369,8 +372,8 @@ export function Studio({ doc, settings, setSettings, initialFoodFight, onExit }:
         </div>
       </AppBar>
 
-      {/* Mobile integrated Top-HUD Quest Bar (matches Food Fight HUD; active in both Build & Explore) */}
-      {!wide && !immersive && !loading && !foodFight && mode !== 'code' && !engine?.walk?.active && (
+      {/* phones: the quest bar under the top bar, in Build and Explore (it makes way for the lesson card while a lesson runs) */}
+      {!wide && !immersive && !loading && !foodFight && mode !== 'code' && !engine?.walk?.active && !lessonOn && (
         <MobileQuestBar
           game={game}
           open={panel === 'quests'}
@@ -398,7 +401,7 @@ export function Studio({ doc, settings, setSettings, initialFoodFight, onExit }:
             <StudioContext.Provider value={ctx}>
               <Viewport mode={foodFight ? 'explore' : mode} playing={playing} toast={toast} />
               {!foodFight && mode === 'explore' && <ExploreLayer wide={wide} landscape={landscape} playing={playing} panel={panel} webAt={webAt} onPanel={openPanel} onClosePanel={closePanel} onFoodFight={startFoodFightInStudio} />}
-              {foodFight && !loading && engine && (
+              {foodFight && booted && engine && (
                 <FoodFightHost
                   engine={engine}
                   settings={settings}
@@ -417,7 +420,7 @@ export function Studio({ doc, settings, setSettings, initialFoodFight, onExit }:
               )}
               {wide && !loading && !foodFight && mode !== 'code' && !engine?.walk?.active && (
                 <div className="pointer-events-none absolute left-3 top-3 z-20">
-                  <QuestTracker game={game} onOpen={() => openPanel('quests')} learnable={learnable} />
+                  <QuestTracker game={game} compact={mode === 'build'} onOpen={() => openPanel('quests')} learnable={learnable} />
                 </div>
               )}
               {wide && !foodFight && mode === 'build' && !libOpen && (
@@ -469,7 +472,7 @@ export function Studio({ doc, settings, setSettings, initialFoodFight, onExit }:
         }} />
       )}
 
-      <Celebrations sound={settings.sound} onLearn={(id) => startLesson(id)} />
+      <Celebrations sound={settings.sound} quietDiscoveries={!!foodFight} onLearn={(id) => startLesson(id)} />
       <LockedNotice />
       {ctx && !foodFight && !arenaOnly && (
         <StudioContext.Provider value={ctx}>

@@ -63,7 +63,13 @@ function ConfettiCanvas() {
 type Banner = { key: number; kind: 'discover' | 'quest' | 'badge' | 'level' | 'stars'; title: string; sub: string; emoji: string; color: string };
 type Floater = { key: number; text: string };
 
-export function Celebrations({ sound, onLearn }: { sound: boolean; /** start a lesson (a newly unlocked tool's "Learn how") */ onLearn?: (lessonId: string) => void }) {
+export function Celebrations({ sound, quietDiscoveries, onLearn }: {
+  sound: boolean;
+  /** a Food Fight is on: its turn recap names new species where a banner would cover it */
+  quietDiscoveries?: boolean;
+  /** start a lesson (a newly unlocked tool's "Learn how") */
+  onLearn?: (lessonId: string) => void;
+}) {
   const [queue, setQueue] = useState<Banner[]>([]);
   const [current, setCurrent] = useState<Banner | null>(null);
   const [floaters, setFloaters] = useState<Floater[]>([]);
@@ -71,6 +77,8 @@ export function Celebrations({ sound, onLearn }: { sound: boolean; /** start a l
   const [opened, setOpened] = useState<Stage | null>(null);
   const soundRef = useRef(sound);
   soundRef.current = sound;
+  const quietRef = useRef(quietDiscoveries);
+  quietRef.current = quietDiscoveries;
   // phones and tablets: an open panel's title bar (with its ✕) sits just under the top bar, so
   // banners and XP pop up over the top bar instead, smaller, and never in the way of closing it
   const { wide } = useLayout();
@@ -85,7 +93,7 @@ export function Celebrations({ sound, onLearn }: { sound: boolean; /** start a l
     if (e.type === 'discover') {
       // the species card already shows a "new discovery" ribbon; on phones a banner would also
       // sit right on top of the organism the camera just brought into view
-      if (innerWidth < 1024) { if (soundRef.current) { audio(); playSound('chime'); } return; }
+      if (innerWidth < 1024 || quietRef.current) { if (soundRef.current) { audio(); playSound('chime'); } return; }
       b = { key, kind: 'discover', title: 'New species discovered!', sub: e.name, emoji: e.emoji, color: '#3d85c6' };
     }
     if (e.type === 'quest') b = { key, kind: 'quest', title: 'Quest complete!', sub: `${e.title}  ·  +${e.xp} XP`, emoji: '✅', color: '#7c5cff' };

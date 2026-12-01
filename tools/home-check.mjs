@@ -72,9 +72,10 @@ async function run() {
   }, OPEN);
   const cdp = await ctx.newCDPSession(pg);
   const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
-  // drag by its grip: a tray of the home screen, or the top-most open panel ('panel')
+  // drag by its grip: a tray of the home screen, or the top-most open panel ('panel'); a drag up (dy < 0) is for a
+  // drawer that drops from the top, whose grip is along its bottom edge
   const drag = async (sel, dy, steps = 10) => {
-    const r = await pg.evaluate(([s, OPEN]) => { const el = s === 'panel' ? eval(OPEN).pop() : document.querySelector(s); const b = el.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + 8 }; }, [sel, OPEN]);
+    const r = await pg.evaluate(([s, OPEN, up]) => { const el = s === 'panel' ? eval(OPEN).pop() : document.querySelector(s); const b = el.getBoundingClientRect(); return { x: b.left + b.width / 2, y: up ? b.bottom - 10 : b.top + 8 }; }, [sel, OPEN, dy < 0]);
     await touch('touchStart', r.x, r.y);
     for (let k = 1; k <= steps; k++) { await touch('touchMove', r.x, r.y + (dy * k) / steps); await wait(16); }
     await touch('touchEnd', r.x, r.y + dy);
@@ -134,12 +135,14 @@ async function run() {
   await shot('4a-quests');
   s = await state(); check('a panel can hand over to another panel', s.sheets.length === 1 && s.sheets[0].includes('Quests'), JSON.stringify(s));
   check('the quests panel keeps the tab bar usable', s.tabbarHit && s.topbarHit, JSON.stringify(s));
-  await drag('panel', 300); await wait(300);
-  s = await state(); check('dragging a panel down closes it', s.studio && !s.sheets.length, JSON.stringify(s));
+  // (on phones the quests drop from the quest bar, so they are pulled back up)
+  await drag('panel', -300); await wait(300);
+  s = await state(); check('dragging a panel away closes it', s.studio && !s.sheets.length, JSON.stringify(s));
   await back(); await wait(300);
   s = await state(); check('the handed-over panel left no dead history entry', s.home && !s.studio, JSON.stringify(s));
   if (!s.studio) {
-    await pg.evaluate(() => document.querySelector('[aria-label^="Continue "]')?.click());
+    // (window.__loaded is still set from the studio's first load: clear it, so the wait is for this one)
+    await pg.evaluate(() => { window.__loaded = false; document.querySelector('[aria-label^="Continue "]')?.click(); });
     await pg.waitForFunction('window.__loaded === true', null, { timeout: 240000 }); await wait(1500);
   }
 
@@ -208,7 +211,7 @@ async function run() {
   await back(); await wait(1500);
   s = await state(); check('Back leaves the studio for the home screen', s.home && s.url === '/', JSON.stringify(s));
 
-  await pg.evaluate(() => document.querySelector('[aria-label^="Continue "]')?.click());
+  await pg.evaluate(() => { window.__loaded = false; document.querySelector('[aria-label^="Continue "]')?.click(); });
   await pg.waitForFunction('window.__loaded === true', null, { timeout: 240000 }); await wait(1000);
   await pg.click('[aria-label="Back to all dioramas"]'); await wait(2000);
   s = await state(); check('the back arrow returns home with a clean address', s.home && s.url === '/', JSON.stringify(s));

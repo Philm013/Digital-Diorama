@@ -1,5 +1,5 @@
 import { clsx } from 'clsx';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { LinkKind, WebEdge, WebNode } from '../../assets/foodweb';
 import { isVirtualSpecies } from '../../foodfight/deck';
 import { buildBoardWeb } from '../../foodfight/engine';
@@ -17,12 +17,30 @@ interface NodePos {
 export interface BoardLayout {
   W: number;
   H: number;
+  /** the centre of each species' ring */
   pos: Map<string, NodePos>;
-  rows: { level: number; y: number; label: string; shortLabel: string; nodes: WebNode[] }[];
+  /** trophic rows, top predators first; `y` is the baseline of the row's name, `lines` the centres of its lines */
+  rows: { level: number; y: number; lines: number[]; label: string; shortLabel: string; nodes: WebNode[] }[];
   edges: WebEdge[];
 }
 
-export function computeBoardLayout(state: FoodFightState, compact: boolean): BoardLayout {
+/**
+ * Token metrics in CSS pixels (see SpeciesRingNode): the board is drawn at its displayed size, so the SVG links and
+ * the HTML tokens laid over them share one coordinate system and tokens never overlap, however narrow the screen.
+ * `slot` is the width a token with its label needs, `ring` how far its ring's centre is below its top, `line` the
+ * height of a line of tokens (a token is at most 113 px tall compact and 128 px wide, with two-line labels, and its
+ * count badge stands 8 px above it), `head` the room for a band's name and `edgeR` where links meet the rings.
+ */
+const TOKEN = {
+  compact: { slot: 112, ring: 31, line: 127, head: 16, edgeR: 27 },
+  wide: { slot: 138, ring: 43, line: 142, head: 20, edgeR: 38 },
+};
+
+/**
+ * Lays out the board's web for a board `width` px wide: one band per trophic level, a band wrapping onto more
+ * lines when its species do not fit side by side.
+ */
+export function computeBoardLayout(state: FoodFightState, compact: boolean, width = compact ? 360 : 860): BoardLayout {
   const web = buildBoardWeb(state.board);
   const speciesNodes = web.nodes.filter((n) => !n.source && state.board[n.id]);
 
@@ -37,16 +55,6 @@ export function computeBoardLayout(state: FoodFightState, compact: boolean): Boa
 
   const positiveRows = [...byRow.keys()].filter((l) => l >= 1).sort((a, b) => b - a);
   const allRows = byRow.has(0) ? [...positiveRows, 0] : positiveRows;
-
-  const widest = Math.max(2, ...[...byRow.values()].map((l) => l.length));
-  const nodeSpacing = compact ? 118 : 140;
-  const W = Math.max(compact ? 380 : 640, widest * nodeSpacing + (compact ? 68 : 116));
-  const ROW_GAP = compact ? 108 : 122;
-  const topPad = compact ? 52 : 64;
-  const H = Math.max(compact ? 228 : 284, topPad + Math.max(0, allRows.length - 1) * ROW_GAP + (compact ? 76 : 86));
-
-  const rowY = new Map<number, number>();
-  allRows.forEach((lvl, idx) => rowY.set(lvl, topPad + idx * ROW_GAP));
 
   const visibleEdges = web.edges.filter(
     (e) => (FEEDING_EDGES.includes(e.kind) || e.kind === 'recycles') && state.board[e.from] && state.board[e.to],
@@ -86,35 +94,48 @@ export function computeBoardLayout(state: FoodFightState, compact: boolean): Boa
     }
   }
 
+  const m = compact ? TOKEN.compact : TOKEN.wide;
+  const W = Math.max(m.slot, Math.round(width));
+  const perLine = Math.max(1, Math.floor(W / m.slot));
   const pos = new Map<string, NodePos>();
-  for (const [lvl, list] of order.entries()) {
-    const sidePad = compact ? 48 : 110;
-    const gap = Math.min(nodeSpacing + 8, (W - sidePad) / Math.max(1, list.length));
-    const y = rowY.get(lvl)!;
-    list.forEach((n, i) => {
-      pos.set(n.id, { x: W / 2 + (i - (list.length - 1) / 2) * gap, y });
-    });
-  }
-
   const topLvl = positiveRows[0] ?? 4;
-  const rows = allRows.map((lvl) => ({
-    level: lvl,
-    y: rowY.get(lvl)!,
-    nodes: order.get(lvl) ?? [],
-    shortLabel: lvl === 0 ? '🍄 Fungi' : lvl === 1 ? '🌱 Plants' : lvl === 2 ? '🐇 Grazers' : lvl === topLvl && lvl >= 3 ? '🦁 Top' : '🦊 Hunters',
-    label:
-      lvl === 0
-        ? 'Decomposers (Nutrient Recyclers)'
-        : lvl === 1
-          ? 'Producers (Sunlight & Plankton)'
-          : lvl === 2
-            ? 'Primary Consumers'
-            : lvl === topLvl && lvl >= 3
-              ? 'Top Predators'
-              : 'Secondary Consumers',
-  }));
+  let y = 0;
+  const rows = allRows.map((lvl) => {
+    const list = order.get(lvl) ?? [];
+    const labelY = y + m.head - 5;
+    y += m.head;
+    // as many lines as needed, filled evenly (5 species on lines of 3 go 3 + 2, not 3 + 2 squeezed to one side)
+    const lineCount = Math.max(1, Math.ceil(list.length / perLine));
+    const lines: number[] = [];
+    for (let k = 0, start = 0; k < lineCount; k++) {
+      const count = Math.ceil((list.length - start) / (lineCount - k));
+      const cy = y + 8 + m.ring;
+      const gap = Math.min(m.slot * 1.25, W / Math.max(1, count));
+      list.slice(start, start + count).forEach((n, i) => pos.set(n.id, { x: W / 2 + (i - (count - 1) / 2) * gap, y: cy }));
+      lines.push(cy);
+      start += count;
+      y += m.line;
+    }
+    return {
+      level: lvl,
+      y: labelY,
+      lines,
+      nodes: list,
+      shortLabel: lvl === 0 ? '🍄 Fungi' : lvl === 1 ? '🌱 Plants' : lvl === 2 ? '🐇 Grazers' : lvl === topLvl && lvl >= 3 ? '🦁 Top' : '🦊 Hunters',
+      label:
+        lvl === 0
+          ? 'Decomposers (Nutrient Recyclers)'
+          : lvl === 1
+            ? 'Producers'
+            : lvl === 2
+              ? 'Primary Consumers'
+              : lvl === topLvl && lvl >= 3
+                ? 'Top Predators'
+                : 'Secondary Consumers',
+    };
+  });
 
-  return { W, H, pos, rows, edges: visibleEdges };
+  return { W, H: y, pos, rows, edges: visibleEdges };
 }
 
 function connectorPath(a: NodePos, b: NodePos, r: number): { d: string; endX: number; endY: number } {
@@ -185,6 +206,8 @@ export interface TrophicArenaBoardProps {
   state: FoodFightState;
   wide: boolean;
   viewMode: ViewMode;
+  /** room the HUD takes at the top, bottom and right of the stage, in px */
+  insets: { top: number; bottom: number; right: number };
   focusSpeciesId: string | null;
   highlightPredatorIds: string[];
   highlightPreyIds: string[];
@@ -194,13 +217,14 @@ export interface TrophicArenaBoardProps {
 }
 
 /**
- * Full interactive SVG Trophic Web rendered inside the center Viewport when `viewMode === 'board2d'`
- * or on wide screens in `hybrid` mode. Uses 100% of the Viewport's own flex box!
+ * The trophic web over the stage, in the room the HUD leaves: on its own panel (`board2d`) or, on wide screens,
+ * see-through over the habitat (`hybrid`).
  */
 export function TrophicArenaBoard({
   state,
   wide,
   viewMode,
+  insets,
   focusSpeciesId,
   highlightPredatorIds,
   highlightPreyIds,
@@ -209,7 +233,29 @@ export function TrophicArenaBoard({
   onSelectNode,
 }: TrophicArenaBoardProps) {
   const compactGraph = !wide;
-  const layout = useMemo(() => computeBoardLayout(state, compactGraph), [state, compactGraph]);
+  const shown = viewMode === 'board2d' || (wide && viewMode === 'hybrid');
+  // the room the board has: the width it is laid out for (its scroll box, less the box's padding), and the height
+  // left between the HUD's bars
+  const [room, setRoom] = useState(() => ({ w: typeof window === 'undefined' ? 360 : Math.min(896, window.innerWidth) - 32, h: 600 }));
+  const outerRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const outer = outerRef.current, box = scrollRef.current;
+    if (!outer || !box) return;
+    const sync = () => {
+      const o = getComputedStyle(outer), b = getComputedStyle(box);
+      setRoom({
+        w: Math.max(120, box.clientWidth - parseFloat(b.paddingLeft) - parseFloat(b.paddingRight)),
+        h: Math.max(120, outer.clientHeight - parseFloat(o.paddingTop) - parseFloat(o.paddingBottom) - parseFloat(b.paddingTop) - parseFloat(b.paddingBottom)),
+      });
+    };
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(outer);
+    ro.observe(box);
+    return () => ro.disconnect();
+  }, [shown]);
+  const layout = useMemo(() => computeBoardLayout(state, compactGraph, room.w), [state, compactGraph, room.w]);
   const speciesList = Object.values(state.board).filter((s) => s.pop > 0);
 
   const totemOwnersBySpecies = useMemo(() => {
@@ -226,22 +272,27 @@ export function TrophicArenaBoard({
   const predSet = useMemo(() => new Set(highlightPredatorIds), [highlightPredatorIds]);
   const preySet = useMemo(() => new Set(highlightPreyIds), [highlightPreyIds]);
 
-  // Only render the full node-link visor when explicitly toggled (`board2d` or wide `hybrid`).
-  if (viewMode === 'cinema3d' || (!wide && viewMode === 'hybrid')) return null;
+  if (!shown) return null;
 
-  const nodeR = compactGraph ? 31 : 39;
+  const m = compactGraph ? TOKEN.compact : TOKEN.wide;
+  // A wide screen shrinks a tall web to the room between the HUD's bars (in Hybrid the board cannot scroll, so the 3D
+  // stays in reach), SVG and tokens together so they stay aligned; phones scroll it instead, keeping it readable.
+  const scale = compactGraph ? 1 : Math.max(0.6, Math.min(1, (room.h - (targetingPower ? 44 : 0)) / layout.H));
 
   return (
     <div
+      ref={outerRef}
       className={clsx(
-        'absolute inset-0 z-10 flex flex-col items-center justify-center overflow-hidden px-2 pb-[218px] pt-[92px]',
+        'absolute inset-0 z-10 flex flex-col items-center justify-center overflow-hidden px-1 pb-2 sm:px-2',
         viewMode === 'board2d' ? 'dd-ff-board-visor pointer-events-auto' : 'pointer-events-none',
       )}
+      style={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 8, paddingRight: insets.right + 4 }}
     >
       <div
+        ref={scrollRef}
         tabIndex={0}
         className={clsx(
-          'dd-ff-focus relative max-h-full w-full max-w-4xl overflow-auto overscroll-contain rounded-3xl p-2 sm:p-3',
+          'dd-ff-focus relative max-h-full w-full max-w-4xl overflow-auto overscroll-contain rounded-3xl p-1.5 sm:p-3',
           viewMode === 'hybrid' ? 'dd-ff-board-hybrid pointer-events-none' : 'bg-[#121e17]/75 shadow-2xl ring-1 ring-white/15 pointer-events-auto',
         )}
       >
@@ -259,109 +310,101 @@ export function TrophicArenaBoard({
             <p className="mt-1 text-xs text-white/85">Play a Producer card from the deck to spark new life.</p>
           </div>
         ) : (
-          <div className="relative mx-auto" style={{ width: '100%', minWidth: compactGraph ? 320 : Math.min(540, layout.W * 0.76) }}>
-            <svg
-              viewBox={`0 0 ${layout.W} ${layout.H}`}
-              className="block h-auto w-full select-none"
-              role="img"
-              aria-label={`Active habitat food web with ${speciesList.length} species and ${layout.edges.length} feeding links`}
-            >
-              <title>Active Food Fight Trophic Web</title>
-              {layout.rows.map((r) => (
-                <g key={r.level}>
-                  <line
-                    x1={18}
-                    x2={layout.W - 18}
-                    y1={r.y}
-                    y2={r.y}
-                    stroke="rgba(255,255,255,0.16)"
-                    strokeDasharray="4 6"
-                  />
-                  <text
-                    x={18}
-                    y={r.y - (compactGraph ? 32 : 42)}
-                    fontSize={compactGraph ? '10' : '11'}
-                    fontWeight="700"
-                    fill="#f3f7f4"
-                  >
-                    {compactGraph ? r.shortLabel : r.label}
-                  </text>
-                </g>
-              ))}
+          <div className="relative mx-auto" style={{ width: layout.W * scale, height: layout.H * scale }}>
+            <div className="absolute left-0 top-0 origin-top-left" style={{ width: layout.W, height: layout.H, transform: scale < 1 ? `scale(${scale})` : undefined }}>
+              <svg
+                width={layout.W}
+                height={layout.H}
+                viewBox={`0 0 ${layout.W} ${layout.H}`}
+                className="block select-none"
+                role="img"
+                aria-label={`Active habitat food web with ${speciesList.length} species and ${layout.edges.length} feeding links`}
+              >
+                <title>Active Food Fight Trophic Web</title>
+                {layout.rows.map((r) => (
+                  <g key={r.level}>
+                    {r.lines.map((ly) => (
+                      <line key={ly} x1={8} x2={layout.W - 8} y1={ly} y2={ly} stroke="rgba(255,255,255,0.16)" strokeDasharray="4 6" />
+                    ))}
+                    <text x={8} y={r.y} fontSize={compactGraph ? '10' : '11'} fontWeight="700" fill="#f3f7f4">
+                      {compactGraph ? r.shortLabel : r.label}
+                    </text>
+                  </g>
+                ))}
 
-              {layout.edges.map((e, idx) => {
-                const a = layout.pos.get(e.from);
-                const b = layout.pos.get(e.to);
-                if (!a || !b) return null;
-                const { d, endX, endY } = connectorPath(a, b, nodeR);
-                const isPreyLink = focusSpeciesId === e.to && preySet.has(e.from);
-                const isPredLink = focusSpeciesId === e.from && predSet.has(e.to);
-                const isEatingThisTurn = turnFx.activeEatingPairs.has(`${e.from}->${e.to}`);
-                const highlighted = isPreyLink || isPredLink || isEatingThisTurn;
-                const strokeColor = isPreyLink
-                  ? '#4ade80'
-                  : isPredLink
-                    ? '#f87171'
-                    : isEatingThisTurn
-                      ? '#fde047'
-                      : '#fffdf8';
+                {layout.edges.map((e, idx) => {
+                  const a = layout.pos.get(e.from);
+                  const b = layout.pos.get(e.to);
+                  if (!a || !b) return null;
+                  const { d, endX, endY } = connectorPath(a, b, m.edgeR);
+                  const isPreyLink = focusSpeciesId === e.to && preySet.has(e.from);
+                  const isPredLink = focusSpeciesId === e.from && predSet.has(e.to);
+                  const isEatingThisTurn = turnFx.activeEatingPairs.has(`${e.from}->${e.to}`);
+                  const highlighted = isPreyLink || isPredLink || isEatingThisTurn;
+                  const strokeColor = isPreyLink
+                    ? '#4ade80'
+                    : isPredLink
+                      ? '#f87171'
+                      : isEatingThisTurn
+                        ? '#fde047'
+                        : '#fffdf8';
 
-                return (
-                  <g key={`${e.from}->${e.to}-${idx}`} opacity={focusSpeciesId && !highlighted ? 0.35 : 0.96}>
-                    <path d={d} fill="none" stroke="rgba(15,23,18,0.62)" strokeWidth={highlighted ? 6 : 4.2} strokeLinecap="round" />
-                    <path
-                      d={d}
-                      fill="none"
-                      stroke={strokeColor}
-                      strokeWidth={highlighted ? 3.2 : 2.1}
-                      strokeDasharray={e.kind === 'recycles' ? '5 4' : undefined}
-                      strokeLinecap="round"
-                    />
-                    {(highlighted || e.kind === 'eats') && (
+                  return (
+                    <g key={`${e.from}->${e.to}-${idx}`} opacity={focusSpeciesId && !highlighted ? 0.35 : 0.96}>
+                      <path d={d} fill="none" stroke="rgba(15,23,18,0.62)" strokeWidth={highlighted ? 6 : 4.2} strokeLinecap="round" />
                       <path
                         d={d}
                         fill="none"
-                        stroke={isEatingThisTurn ? '#fbbf24' : '#86efac'}
-                        strokeWidth={isEatingThisTurn ? 3.5 : 2}
-                        strokeOpacity={highlighted ? 0.95 : 0.45}
-                        className="dd-ff-energy-pulse"
+                        stroke={strokeColor}
+                        strokeWidth={highlighted ? 3.2 : 2.1}
+                        strokeDasharray={e.kind === 'recycles' ? '5 4' : undefined}
+                        strokeLinecap="round"
                       />
-                    )}
-                    <circle cx={endX} cy={endY} r={highlighted ? 4.6 : 3.4} fill={strokeColor} stroke="#142019" strokeWidth="1.4" />
-                  </g>
+                      {(highlighted || e.kind === 'eats') && (
+                        <path
+                          d={d}
+                          fill="none"
+                          stroke={isEatingThisTurn ? '#fbbf24' : '#86efac'}
+                          strokeWidth={isEatingThisTurn ? 3.5 : 2}
+                          strokeOpacity={highlighted ? 0.95 : 0.45}
+                          className="dd-ff-energy-pulse"
+                        />
+                      )}
+                      <circle cx={endX} cy={endY} r={highlighted ? 4.6 : 3.4} fill={strokeColor} stroke="#142019" strokeWidth="1.4" />
+                    </g>
+                  );
+                })}
+              </svg>
+
+              {speciesList.map((sp) => {
+                const p = layout.pos.get(sp.id);
+                if (!p) return null;
+                const owners = totemOwnersBySpecies.get(sp.id) ?? [];
+
+                return (
+                  <div
+                    key={sp.id}
+                    // a slot-wide box, so a token by the right edge keeps its width; its ring sits m.ring px below its
+                    // top, so the ring is centred on the layout point
+                    style={{ left: p.x - m.slot / 2, top: p.y - m.ring, width: m.slot }}
+                    className="pointer-events-none absolute flex justify-center"
+                  >
+                    <SpeciesRingNode
+                      key={`${sp.id}-${state.turnIndex}`}
+                      species={sp}
+                      compact={compactGraph}
+                      owners={owners}
+                      animState={turnFx.boonIds.has(sp.id) ? 'boon' : turnFx.hitIds.has(sp.id) ? 'hit' : null}
+                      isFocused={focusSpeciesId === sp.id}
+                      relationHighlight={predSet.has(sp.id) ? 'predator' : preySet.has(sp.id) ? 'prey' : null}
+                      targetingPower={targetingPower}
+                      onHover={onHoverSpecies}
+                      onSelect={onSelectNode}
+                    />
+                  </div>
                 );
               })}
-            </svg>
-
-            {speciesList.map((sp) => {
-              const p = layout.pos.get(sp.id);
-              if (!p) return null;
-              const owners = totemOwnersBySpecies.get(sp.id) ?? [];
-
-              return (
-                <div
-                  key={sp.id}
-                  style={{
-                    left: `${(p.x / layout.W) * 100}%`,
-                    top: `${(p.y / layout.H) * 100}%`,
-                  }}
-                  className="pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2"
-                >
-                  <SpeciesRingNode
-                    key={`${sp.id}-${state.turnIndex}`}
-                    species={sp}
-                    compact={compactGraph}
-                    owners={owners}
-                    animState={turnFx.boonIds.has(sp.id) ? 'boon' : turnFx.hitIds.has(sp.id) ? 'hit' : null}
-                    isFocused={focusSpeciesId === sp.id}
-                    relationHighlight={predSet.has(sp.id) ? 'predator' : preySet.has(sp.id) ? 'prey' : null}
-                    targetingPower={targetingPower}
-                    onHover={onHoverSpecies}
-                    onSelect={onSelectNode}
-                  />
-                </div>
-              );
-            })}
+            </div>
           </div>
         )}
       </div>
@@ -501,12 +544,12 @@ export function SpeciesRingNode({
 
       {!hideLabel && (
         <span className="pointer-events-none -mt-1 flex flex-col items-center rounded-xl bg-[#18241d]/95 px-2 py-0.5 text-center shadow ring-1 ring-white/20">
-          <span className={clsx('font-display font-bold leading-tight text-white', compact ? 'max-w-[96px] text-[10px]' : 'max-w-[114px] text-[11px]')}>
+          <span className={clsx('font-display font-bold leading-tight text-white', compact ? 'max-w-[92px] text-[10px]' : 'max-w-[114px] text-[11px]')}>
             {species.name}
           </span>
-          <span className="mt-0.5 flex items-center gap-1 text-[9.5px] font-bold leading-tight">
+          <span className={clsx('mt-0.5 flex items-center gap-x-1 text-[9.5px] font-bold leading-tight', compact && 'max-w-[92px] flex-wrap justify-center')}>
             <span className={!species.hasPredators ? 'text-amber-200' : 'text-rose-300'}>{topLabel}</span>
-            <span className="text-white/50">·</span>
+            {!compact && <span className="text-white/50">·</span>}
             <span className="text-emerald-300">{bottomLabel}</span>
           </span>
         </span>
@@ -543,7 +586,7 @@ export function SpeciesRingNode({
         onSelect(species.id);
       }}
       className={clsx(
-        'dd-ff-focus group relative flex shrink-0 flex-col items-center rounded-2xl p-0.5 transition-transform active:scale-95',
+        'dd-ff-focus group pointer-events-auto relative flex shrink-0 flex-col items-center rounded-2xl p-0.5 transition-transform active:scale-95',
         animState === 'boon' && 'dd-ff-node-boon',
         animState === 'hit' && 'dd-ff-node-hit',
         isFocused && 'scale-105',

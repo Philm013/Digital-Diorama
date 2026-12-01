@@ -1,6 +1,7 @@
 import { clsx } from 'clsx';
 import { ChevronDown, ChevronRight, Pause, Play, RotateCcw, SkipForward } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { getFoodFightDef, isVirtualSpecies } from '../../foodfight/deck';
 import { beatDurationMs, buildRecapBeats, PACE_LABELS, pickChainEvents, type RecapBeat } from '../../foodfight/pacing';
 import { SEAT_THEMES, type FoodFightState, type TurnEvent, type TurnLogEntry, type TurnPace } from '../../foodfight/types';
@@ -88,6 +89,8 @@ export interface TurnRecapProps {
   recapPending: boolean;
   replaySignal?: number;
   waitingText: string | null;
+  /** where a Wild Card's glow plays: over the habitat and under the HUD (the HUD's blur would trap it) */
+  fxHost: HTMLElement | null;
   onPaceChange: (p: TurnPace) => void;
   onBeat: (beat: RecapBeat) => void;
   onFocusSpecies: (id: string | null) => void;
@@ -99,7 +102,7 @@ export interface TurnRecapProps {
  * Live Round Action Spotlight & Persistent Last-Turn Digest:
  * - During `recapPending` (or manual Replay), displays a prominent translucent HUD Spotlight Banner
  *   at the top of the 3D arena showing visual species portraits, Predator -> Prey equations,
- *   exact before -> after population shifts, and score deltas with zero text truncation while
+ *   exact before -> after population shifts, and score deltas in full while
  *   the 3D animals animate unobstructed below.
  * - Between turns, keeps the latest turn's action & reaction pills clearly visible in the Top HUD
  *   with a 1-tap `Details` breakdown drawer and `Replay` trigger.
@@ -110,6 +113,7 @@ export function TurnRecap({
   recapPending,
   replaySignal,
   waitingText,
+  fxHost,
   onPaceChange,
   onBeat,
   onFocusSpecies,
@@ -250,13 +254,14 @@ export function TurnRecap({
 
     return (
       <>
-        {vignette && (
+        {vignette && fxHost && createPortal(
           <div
             key={`vig-${run.nonce}-${beatIdx}`}
             aria-hidden="true"
-            className="dd-ff-vignette pointer-events-none fixed inset-0 z-10"
+            className="dd-ff-vignette pointer-events-none absolute inset-0"
             style={{ boxShadow: vignette }}
-          />
+          />,
+          fxHost,
         )}
 
         <div className="pointer-events-none border-t border-white/10 bg-black/25 px-2 py-1.5 sm:px-3">
@@ -292,7 +297,7 @@ export function TurnRecap({
               ))}
             </div>
 
-            {/* Single-Row Header: Compact Step/Stage on Left + Playback Keys on Right (Never Wraps!) */}
+            {/* one row: the step and its kind on the left, the playback keys on the right */}
             <div className="flex items-center justify-between gap-1.5 border-b border-white/10 px-2.5 py-1">
               <div className="flex min-w-0 items-center gap-1">
                 <span className="shrink-0 rounded bg-white/12 px-1.5 py-0.5 font-display text-[10px] font-bold text-amber-200 tabular-nums">
@@ -367,7 +372,7 @@ export function TurnRecap({
               </div>
             </div>
 
-            {/* Body Row: Tight, Zero-Duplication Visual Beat */}
+            {/* the beat itself */}
             <div key={`${run.nonce}-${beatIdx}`} className="dd-ff-beat-in px-2.5 py-1.5">
               {beat.kind === 'score' ? (
                 <div className="space-y-1">
@@ -462,7 +467,7 @@ export function TurnRecap({
                     <div className="flex flex-wrap items-center gap-1">
                       {actor.seat && beat.kind === 'action' && (
                         <span
-                          className="rounded px-1.5 py-0.2 font-display text-[10px] font-bold text-white"
+                          className="rounded px-1.5 py-px font-display text-[10px] font-bold text-white"
                           style={{ backgroundColor: actor.seat.color }}
                         >
                           {actor.badge} {actor.seat.name}
@@ -472,7 +477,7 @@ export function TurnRecap({
                       {ev?.delta !== undefined && ev.delta !== 0 && (
                         <span
                           className={clsx(
-                            'rounded px-1.5 py-0.2 font-display text-[10.5px] font-bold tabular-nums',
+                            'rounded px-1.5 py-px font-display text-[10.5px] font-bold tabular-nums',
                             ev.delta > 0 ? 'bg-emerald-800 text-white' : 'bg-rose-800 text-white',
                           )}
                         >
@@ -481,7 +486,7 @@ export function TurnRecap({
                       )}
 
                       {targetPopDelta && (
-                        <span className="rounded bg-white/12 px-1.5 py-0.2 font-display text-[10px] font-bold text-white tabular-nums">
+                        <span className="rounded bg-white/12 px-1.5 py-px font-display text-[10px] font-bold text-white tabular-nums">
                           {targetPopDelta.from}→{targetPopDelta.to}
                         </span>
                       )}
@@ -524,7 +529,7 @@ export function TurnRecap({
           </span>
         )}
 
-        {/* Visible Event Chips for the Most Recent Turn (No Hidden Marquee Delay!) */}
+        {/* the latest turn's events as chips */}
         <div className="dd-scroll-x flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5">
           {!latest ? (
             <span className="text-[11.5px] font-semibold text-white/85">
@@ -543,7 +548,7 @@ export function TurnRecap({
                   >
                     {seat && (
                       <span
-                        className="rounded px-1 py-0.2 font-display text-[9.5px] font-bold text-white"
+                        className="rounded px-1 py-px font-display text-[9.5px] font-bold text-white"
                         style={{ backgroundColor: seat.color }}
                       >
                         {badge} {seat.name}
@@ -619,7 +624,7 @@ export function TurnRecap({
         )}
       </div>
 
-      {/* Expandable Full Last-Turn Breakdown Drawer (Zero Truncation!) */}
+      {/* the latest turn in full, on demand */}
       {digestExpanded && latest && (
         <div className="max-h-[42dvh] overflow-y-auto overscroll-contain border-t border-white/10 bg-[#101b15]/96 px-3 py-2.5 text-xs">
           <div className="mx-auto max-w-3xl space-y-2">

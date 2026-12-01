@@ -1,6 +1,7 @@
 import { getFoodFightDef } from './deck';
-import type { EnvPatch, FoodFightState, Ruleset, TurnEvent } from './types';
+import { ROLE_TUNING, type FoodFightState, type Ruleset, type TurnEvent } from './types';
 
+/** A habitat shock; the weather it brings to the diorama travels on the event `apply` returns (`envPatch`). */
 export interface WildcardDef {
   id: string;
   name: string;
@@ -8,7 +9,6 @@ export interface WildcardDef {
   classic: boolean;
   biomes?: string[];
   summary: string;
-  envPatch?: EnvPatch;
   apply: (state: FoodFightState, seatId: string) => TurnEvent[];
 }
 
@@ -27,7 +27,7 @@ function adjustPop(state: FoodFightState, id: string, rawDelta: number): number 
     delta = Math.ceil(delta * 0.5);
   }
   const slot = state.tray.find((c) => c.speciesId === id);
-  const cap = slot?.carryingCap ?? (sp.role === 'producer' ? 20 : sp.role === 'primary' ? 12 : sp.role === 'secondary' ? 9 : 6);
+  const cap = slot?.carryingCap ?? ROLE_TUNING[sp.role].carryingCap;
   const next = Math.max(0, Math.min(cap, sp.pop + delta));
   const actual = next - sp.pop;
   sp.pop = next;
@@ -41,7 +41,6 @@ export const WILDCARDS: readonly WildcardDef[] = [
     emoji: '🌧️',
     classic: true,
     summary: 'Heavy rains (or nutrient upwelling) boost all active Producers by +35%.',
-    envPatch: { weather: 'rain', wind: 0.45 },
     apply: (state, seatId) => {
       const marine = isMarine(state.config.biomeId);
       const title = marine ? 'Deep Nutrient Upwelling' : 'Heavy Rains';
@@ -70,7 +69,6 @@ export const WILDCARDS: readonly WildcardDef[] = [
     emoji: '☀️',
     classic: true,
     summary: 'Scorching drought (or marine heatwave) reduces Producers by 30% and stresses thirsty wildlife.',
-    envPatch: { weather: 'clear', time: 14.5, fog: 0.05 },
     apply: (state, seatId) => {
       const marine = isMarine(state.config.biomeId);
       const title = marine ? 'Marine Heatwave' : 'Severe Drought';
@@ -98,7 +96,6 @@ export const WILDCARDS: readonly WildcardDef[] = [
     emoji: '🔥',
     classic: true,
     summary: 'Brushfire (or harmful algal bloom) cuts Producers by 40%, leaving mineral ash that enriches soil nutrients.',
-    envPatch: { weather: 'fog', fog: 0.4, wind: 0.6 },
     apply: (state, seatId) => {
       const marine = isMarine(state.config.biomeId);
       const title = marine ? 'Harmful Red Tide' : 'Brushfire';
@@ -125,7 +122,6 @@ export const WILDCARDS: readonly WildcardDef[] = [
     emoji: '🦗',
     classic: true,
     summary: 'A sudden swarm strips -4 population from every active Producer.',
-    envPatch: { wind: 0.7 },
     apply: (state, seatId) => {
       const marine = isMarine(state.config.biomeId);
       const title = marine ? 'Urchin Grazing Surge' : 'Locust Swarm';
@@ -212,7 +208,6 @@ export const WILDCARDS: readonly WildcardDef[] = [
     classic: false,
     biomes: ['forest', 'rainforest', 'garden', 'taiga', 'wetland', 'blank'],
     summary: 'Fungal networks supercharge soil nutrients (+45) and boost Decomposers & Producers.',
-    envPatch: { weather: 'cloudy', fog: 0.18 },
     apply: (state, seatId) => {
       state.nutrientPool = Math.min(100, state.nutrientPool + 45);
       let gained = 0;
@@ -237,7 +232,6 @@ export const WILDCARDS: readonly WildcardDef[] = [
     classic: false,
     biomes: ['forest', 'rainforest', 'grassland', 'savanna', 'wetland', 'garden', 'blank'],
     summary: 'Lightning storm waters Producers (+3) while grounding aerial predators (-1).',
-    envPatch: { weather: 'storm', wind: 0.85 },
     apply: (state, seatId) => {
       let gained = 0;
       for (const sp of Object.values(state.board)) {
@@ -262,7 +256,6 @@ export const WILDCARDS: readonly WildcardDef[] = [
     classic: false,
     biomes: ['taiga', 'tundra', 'mountain', 'forest', 'blank'],
     summary: 'Heavy snow slows plants and cold-blooded animals while hardy mammals & birds hold strong.',
-    envPatch: { weather: 'snow', wind: 0.65 },
     apply: (state, seatId) => {
       let deltaSum = 0;
       for (const sp of Object.values(state.board)) {
@@ -293,7 +286,6 @@ export const WILDCARDS: readonly WildcardDef[] = [
     classic: false,
     biomes: ['savanna', 'desert', 'forest', 'rainforest', 'grassland', 'garden', 'mountain', 'blank'],
     summary: 'Dusk falls across the diorama — active Secondary & Top Predators gain +2 population.',
-    envPatch: { time: 22.0, weather: 'clear' },
     apply: (state, seatId) => {
       let gained = 0;
       for (const sp of Object.values(state.board)) {
@@ -318,7 +310,6 @@ export const WILDCARDS: readonly WildcardDef[] = [
     classic: false,
     biomes: ['desert', 'savanna', 'grassland', 'mountain'],
     summary: 'Rare flash rains trigger an explosive superbloom (+5 to every active Producer)!',
-    envPatch: { weather: 'rain', time: 10.5 },
     apply: (state, seatId) => {
       let gained = 0;
       for (const sp of Object.values(state.board)) {
@@ -342,7 +333,6 @@ export const WILDCARDS: readonly WildcardDef[] = [
     emoji: '🛡️',
     classic: false,
     summary: 'Rangers establish a protected reserve: all active species gain a 2-round shield and +1 population!',
-    envPatch: { weather: 'clear', time: 11.0 },
     apply: (state, seatId) => {
       let gained = 0;
       for (const sp of Object.values(state.board)) {

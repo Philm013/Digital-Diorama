@@ -122,6 +122,12 @@ export function FoodFightOverlay({
   const [handoffAckSeat, setHandoffAckSeat] = useState<string | null>(null);
 
   const dockRef = useRef<HTMLElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  // the room the HUD takes, so the board and the side rail fit around it
+  const [header, setHeader] = useState({ h: 82, bottom: 82 });
+  const [dockSize, setDockSize] = useState({ w: 0, h: 0 });
+  // under the HUD, over the habitat: where the Wild Card's glow plays
+  const [fxHost, setFxHost] = useState<HTMLDivElement | null>(null);
 
   const activeSeat: PlayerSeat | undefined = useMemo(() => {
     if (state.config.turnMode === 'alternating') {
@@ -147,7 +153,7 @@ export function FoodFightOverlay({
   const localHumanCount = state.seats.filter((s) => s.control === 'local').length;
   const needsSecretHandoff =
     !recapPending &&
-    role === 'local' &&
+    role !== 'client' &&
     state.config.turnMode === 'simultaneous' &&
     localHumanCount >= 2 &&
     isMyTurn &&
@@ -160,6 +166,7 @@ export function FoodFightOverlay({
     if (!el) return;
     const sync = () => {
       const r = el.getBoundingClientRect();
+      setDockSize({ w: Math.round(r.width), h: Math.round(r.height) });
       if (landscape) {
         onHudInsetChange(0, Math.round(r.width));
       } else {
@@ -171,6 +178,19 @@ export function FoodFightOverlay({
     ro.observe(el);
     return () => ro.disconnect();
   }, [landscape, onHudInsetChange]);
+
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el) return;
+    const sync = () => {
+      const r = el.getBoundingClientRect();
+      setHeader({ h: Math.round(r.height), bottom: Math.round(r.bottom) });
+    };
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   useEffect(() => {
     setSelectedAction(null);
@@ -306,16 +326,79 @@ export function FoodFightOverlay({
     return `${turnOwner} ${eventText} Scores: ${scoreText}.`;
   }, [state.phase, state.round, state.config.turnMode, state.lastEvents, state.seats, activeSeat?.name]);
 
+  // the selected move's preview, with Cancel and Play pinned to the right: under the cards on the side rail, so
+  // the cards stay put and a second tap on the selected card plays it
+  const previewBar = preview && (selectedAction || (wide && hoverSpeciesId)) && canActNow && !inspectedSpecies && dockMode === 'hand' && (
+    <div className={clsx('border-white/10 bg-black/40 px-2.5 py-1.5 text-xs', landscape ? 'border-t' : 'border-b')}>
+      <div className="mx-auto grid max-w-[1320px] grid-cols-[1fr_auto] items-center gap-2">
+        <div className="min-w-0 space-y-0.5">
+          <div className="text-[11.5px] leading-snug">
+            <span className="font-display font-bold text-amber-300">{preview.headline}</span>
+            <span className="ml-1.5 font-semibold text-white/90">{preview.detail}</span>
+          </div>
+
+          {(preview.warning || preview.speciesDeltas.length > 0) && (
+            <div className="flex flex-wrap items-center gap-1 text-[10px] font-bold leading-tight">
+              {preview.warning && (
+                <span className="rounded bg-amber-950/90 px-1.5 py-0.5 text-amber-200 ring-1 ring-amber-400/40">
+                  ⚠️ {preview.warning}
+                </span>
+              )}
+              {preview.speciesDeltas.map((sd) => {
+                const diff = sd.to - sd.from;
+                return (
+                  <span
+                    key={sd.id}
+                    className={clsx(
+                      'rounded px-1.5 py-0.5 tabular-nums',
+                      diff > 0 ? 'bg-emerald-900 text-emerald-100' : 'bg-rose-900 text-rose-100',
+                    )}
+                  >
+                    {sd.emoji} {sd.name} {sd.from}→{sd.to}
+                  </span>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {selectedAction ? (
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              aria-label="Cancel selected move"
+              onClick={() => setSelectedAction(null)}
+              className="dd-ff-focus grid h-8 w-8 place-items-center rounded-xl bg-white/12 text-white hover:bg-white/20"
+            >
+              <X size={15} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => commitTurnAction(selectedAction)}
+              className="dd-ff-focus dd-3d flex h-8 items-center gap-1 rounded-xl bg-[#15803d] px-3 font-display text-xs font-bold text-white [--edge:#0f582a]"
+            >
+              <span>Play</span>
+              <ArrowRight size={14} aria-hidden="true" />
+            </button>
+          </div>
+        ) : (
+          <span />
+        )}
+      </div>
+    </div>
+  );
+
   if (state.phase === 'finished' && !recapPending) return null;
 
   return (
     <div className="pointer-events-none absolute inset-0 z-30 flex flex-col justify-between overflow-hidden">
+      <div ref={setFxHost} aria-hidden="true" className="pointer-events-none absolute inset-0" />
       <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
         {liveAnnouncement}
       </div>
 
       {/* ================ ZONE 1: UNIFIED TOP HUD CONSOLE ================ */}
-      <header className="dd-ff-hud pointer-events-auto relative z-30 shrink-0 pt-[max(env(safe-area-inset-top),4px)] text-white">
+      <header ref={headerRef} className="dd-ff-hud pointer-events-auto relative z-30 shrink-0 pt-[max(env(safe-area-inset-top),4px)] text-white">
         {/* Tier A: Scoreboard + Visor + Settings Key */}
         <div className="flex min-h-[44px] items-center gap-1.5 px-2 py-1 sm:px-3">
           <button
@@ -361,14 +444,17 @@ export function FoodFightOverlay({
                     ) : (
                       <span aria-hidden="true">{def?.emoji ?? th.badgeEmoji}</span>
                     )}
-                    <span className="whitespace-nowrap">{seat.name}</span>
+                    {/* (phones name only the seat whose turn it is, so every score stays in view) */}
+                    {(wide || isActiveTurn) && <span className="max-w-[72px] truncate whitespace-nowrap sm:max-w-[160px]">{seat.name}</span>}
                     {seat.control === 'ai' && wide && <Bot size={11} aria-hidden="true" className="opacity-70" />}
                     {lockedIn && <span className="rounded bg-emerald-700 px-1 text-[9px] text-white">✓</span>}
-                    <span className={clsx('text-[11px] tabular-nums', isActiveTurn ? 'text-[#4a4035]' : 'text-white/80')}>
-                      ×{seat.population}
-                    </span>
+                    {wide && (
+                      <span className={clsx('text-[11px] tabular-nums', isActiveTurn ? 'text-[#4a4035]' : 'text-white/80')}>
+                        ×{seat.population}
+                      </span>
+                    )}
                     <span
-                      className="rounded-md px-1.5 py-0.2 text-[11px] font-bold text-white tabular-nums"
+                      className="rounded-md px-1.5 py-px text-[11px] font-bold text-white tabular-nums"
                       style={{ backgroundColor: seat.color }}
                     >
                       {seat.score}
@@ -421,7 +507,7 @@ export function FoodFightOverlay({
             )}
           >
             {viewMode === 'cinema3d' ? <Network size={14} aria-hidden="true" /> : <Box size={14} aria-hidden="true" />}
-            <span>{viewMode === 'cinema3d' ? 'Visor' : viewMode === 'hybrid' ? 'Hybrid' : '3D'}</span>
+            <span className="hidden sm:inline">{viewMode === 'cinema3d' ? 'Visor' : viewMode === 'hybrid' ? 'Hybrid' : '3D'}</span>
           </button>
 
           {/* Inline HUD Gear Toggle */}
@@ -511,6 +597,7 @@ export function FoodFightOverlay({
           recapPending={recapPending}
           replaySignal={replaySignal}
           waitingText={waitingText}
+          fxHost={fxHost}
           onPaceChange={onPaceChange}
           onBeat={onPlayBeat}
           onFocusSpecies={setRecapFocusId}
@@ -527,6 +614,7 @@ export function FoodFightOverlay({
         state={state}
         wide={wide}
         viewMode={viewMode}
+        insets={{ top: header.h, bottom: landscape ? 0 : dockSize.h, right: landscape ? dockSize.w : 0 }}
         focusSpeciesId={focusSpeciesId}
         highlightPredatorIds={trophicLinks.predatorIds}
         highlightPreyIds={trophicLinks.preyIds}
@@ -570,13 +658,15 @@ export function FoodFightOverlay({
         ref={dockRef}
         aria-label="Tactical command HUD"
         className={clsx(
-          'dd-ff-hud pointer-events-auto relative z-30 flex flex-col text-white',
+          'dd-ff-hud pointer-events-auto z-30 flex flex-col text-white',
           landscape
-            ? 'fixed bottom-0 right-0 top-[82px] w-[316px] rounded-tl-3xl pb-[max(env(safe-area-inset-bottom),6px)] pr-[env(safe-area-inset-right)]'
-            : 'mx-auto w-full max-w-[1360px] rounded-t-[24px] pb-[max(env(safe-area-inset-bottom),6px)] sm:mb-2 sm:w-[min(98vw,1280px)] sm:rounded-[24px]',
+            ? 'fixed bottom-0 right-0 w-[316px] rounded-tl-3xl pb-[max(env(safe-area-inset-bottom),6px)] pr-[env(safe-area-inset-right)]'
+            : 'relative mx-auto w-full max-w-[1360px] rounded-t-[24px] pb-[max(env(safe-area-inset-bottom),6px)] sm:mb-2 sm:w-[min(98vw,1280px)] sm:rounded-[24px]',
         )}
+        // the side rail starts below the top HUD, however tall the recap makes it
+        style={landscape ? { top: header.bottom } : undefined}
       >
-        {/* DOCK NAVIGATION & FILTER RAIL (Fits 100% on one 36px row on 360px+ phones!) */}
+        {/* dock tabs and the hand's filters, on one 36px row (it fits phones from 360px wide) */}
         <div className="flex h-9 shrink-0 items-center justify-between gap-1 border-b border-white/10 px-2">
           <div className="flex shrink-0 items-center gap-1">
             {([
@@ -693,66 +783,7 @@ export function FoodFightOverlay({
           </div>
         </div>
 
-        {/* TIGHT 2-COLUMN ACTION PREVIEW BAR (Buttons Pinned Right — Never Wraps to an Orphan Row!) */}
-        {preview && (selectedAction || (wide && hoverSpeciesId)) && canActNow && !inspectedSpecies && dockMode === 'hand' && (
-          <div className="border-b border-white/10 bg-black/40 px-2.5 py-1.5 text-xs">
-            <div className="mx-auto grid max-w-[1320px] grid-cols-[1fr_auto] items-center gap-2">
-              <div className="min-w-0 space-y-0.5">
-                <div className="text-[11.5px] leading-snug">
-                  <span className="font-display font-bold text-amber-300">{preview.headline}</span>
-                  <span className="ml-1.5 font-semibold text-white/90">{preview.detail}</span>
-                </div>
-
-                {(preview.warning || preview.speciesDeltas.length > 0) && (
-                  <div className="flex flex-wrap items-center gap-1 text-[10px] font-bold leading-tight">
-                    {preview.warning && (
-                      <span className="rounded bg-amber-950/90 px-1.5 py-0.5 text-amber-200 ring-1 ring-amber-400/40">
-                        ⚠️ {preview.warning}
-                      </span>
-                    )}
-                    {preview.speciesDeltas.map((sd) => {
-                      const diff = sd.to - sd.from;
-                      return (
-                        <span
-                          key={sd.id}
-                          className={clsx(
-                            'rounded px-1.5 py-0.5 tabular-nums',
-                            diff > 0 ? 'bg-emerald-900 text-emerald-100' : 'bg-rose-900 text-rose-100',
-                          )}
-                        >
-                          {sd.emoji} {sd.name} {sd.from}→{sd.to}
-                        </span>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {selectedAction ? (
-                <div className="flex shrink-0 items-center gap-1">
-                  <button
-                    type="button"
-                    aria-label="Cancel selected move"
-                    onClick={() => setSelectedAction(null)}
-                    className="dd-ff-focus grid h-8 w-8 place-items-center rounded-xl bg-white/12 text-white hover:bg-white/20"
-                  >
-                    <X size={15} aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => commitTurnAction(selectedAction)}
-                    className="dd-ff-focus dd-3d flex h-8 items-center gap-1 rounded-xl bg-[#15803d] px-3 font-display text-xs font-bold text-white [--edge:#0f582a]"
-                  >
-                    <span>Play</span>
-                    <ArrowRight size={14} aria-hidden="true" />
-                  </button>
-                </div>
-              ) : (
-                <span />
-              )}
-            </div>
-          </div>
-        )}
+        {!landscape && previewBar}
 
         {/* DOCK MAIN CONSOLE */}
         <div className={clsx(landscape ? 'min-h-0 flex-1' : 'min-h-[124px]')}>
@@ -822,6 +853,8 @@ export function FoodFightOverlay({
             />
           )}
         </div>
+
+        {landscape && previewBar}
       </section>
 
       {/* Secret Simultaneous Pass-and-Play Privacy Shield */}

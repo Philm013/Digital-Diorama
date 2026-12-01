@@ -2,12 +2,12 @@ import { useRef, useState } from 'react';
 import { haptic } from './feedback';
 
 /**
- * Drag a sheet down by its header to put it away. Returns the offset to apply while dragging
- * and the pointer handlers for the header. A press on a button in the header stays a tap unless
- * it moves (phones retarget touches near a thin grip to the nearest button, so drags often start
+ * Drag a sheet down by its header to put it away (`dir` -1: up, for a sheet that drops from the top). Returns the
+ * offset to apply while dragging and the pointer handlers for the header. A press on a button in the header stays
+ * a tap unless it moves (phones retarget touches near a thin grip to the nearest button, so drags often start
  * there); once it moves, the header captures the pointer so the release doesn't click the button.
  */
-export function useSheetDrag(onDismiss: () => void, enabled = true) {
+export function useSheetDrag(onDismiss: () => void, enabled = true, dir: 1 | -1 = 1) {
   const [dy, setDy] = useState(0);
   const [dragging, setDragging] = useState(false);
   const dismiss = useRef(onDismiss);
@@ -25,7 +25,7 @@ export function useSheetDrag(onDismiss: () => void, enabled = true) {
   const onPointerMove = (e: React.PointerEvent<HTMLElement>) => {
     const s = st.current;
     if (!s) return;
-    const d = e.clientY - s.y0;
+    const d = (e.clientY - s.y0) * dir;
     if (!s.moved) {
       if (Math.abs(d) < (s.onButton ? 10 : 4)) return;
       s.moved = true;
@@ -33,11 +33,11 @@ export function useSheetDrag(onDismiss: () => void, enabled = true) {
       if (s.onButton) try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
     }
     const now = performance.now();
-    s.v = (e.clientY - s.lastY) / Math.max(1, now - s.lastT); // px/ms, + = down
+    s.v = ((e.clientY - s.lastY) * dir) / Math.max(1, now - s.lastT); // px/ms, + = towards putting it away
     s.lastY = e.clientY;
     s.lastT = now;
-    // down follows the finger; up only gives a little, like a rubber band
-    setDy(d >= 0 ? d : -Math.min(16, Math.sqrt(-d) * 2));
+    // away follows the finger; the other way only gives a little, like a rubber band
+    setDy(dir * (d >= 0 ? d : -Math.min(16, Math.sqrt(-d) * 2)));
   };
   const end = () => {
     const s = st.current;
@@ -45,7 +45,7 @@ export function useSheetDrag(onDismiss: () => void, enabled = true) {
     if (!s?.moved) return;
     setDragging(false);
     setDy(0);
-    const d = s.lastY - s.y0;
+    const d = (s.lastY - s.y0) * dir;
     if (d > Math.min(150, s.h * 0.25) || (s.v > 0.5 && d > 24)) { haptic(8); dismiss.current(); }
   };
   return { dy, dragging, handlers: { onPointerDown, onPointerMove, onPointerUp: end, onPointerCancel: end } };

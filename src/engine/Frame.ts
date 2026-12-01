@@ -763,8 +763,10 @@ export class Frame {
         const m = o as THREE.Mesh;
         if (m.isMesh) {
           m.geometry.dispose();
+          // (the backdrop's paintings are textures in the shared uniforms, not a map: they outlive its material)
           const mat = m.material as THREE.Material & { map?: THREE.Texture };
-          if (mat !== this.backdrop?.material) { mat.map?.dispose(); mat.dispose(); }
+          mat.map?.dispose();
+          mat.dispose();
         }
       });
     }
