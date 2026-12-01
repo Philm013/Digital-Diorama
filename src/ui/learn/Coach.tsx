@@ -60,7 +60,7 @@ function inside(a: Box, b: DOMRect): Box | null {
   const left = Math.max(a.left, b.left), top = Math.max(a.top, b.top), right = Math.min(a.right, b.right), bottom = Math.min(a.bottom, b.bottom);
   return right > left && bottom > top ? { left, top, right, bottom, width: right - left, height: bottom - top } : null;
 }
-/** the title bar of the panel on top, when one is open (phones and tablets) */
+/** the title bar of the panel on top, when one is open */
 function openPanelHead(): HTMLElement | null {
   const open = [...document.querySelectorAll<HTMLElement>('[data-sheet]')].filter((d) => d.getAttribute('aria-hidden') !== 'true' && d.offsetHeight > 0 && !d.closest('[data-coach]'));
   return open.pop()?.querySelector<HTMLElement>('[data-sheet-head]') ?? null;
@@ -131,9 +131,9 @@ function Spotlight({ engine, aims, ctx, gesture, gestureAt, dim, success, wide, 
       let top = barRect && barRect.height > 0 && barRect.bottom > 0 ? barRect.bottom : 0;
       let bottom = innerHeight;
       let near = r;
-      // phones and tablets: an open panel keeps its title bar (with its ✕) and the tab bar clear of
-      // the card, which fits in between — just under the title bar when the control is above the panel
-      const head = p.wide ? null : openPanelHead();
+      // an open panel keeps its title bar (with its ✕) and the tab bar clear of the card, which fits
+      // in between — just under the title bar when the control is above the panel
+      const head = openPanelHead();
       if (head) {
         const hb = head.getBoundingClientRect();
         top = Math.max(top, hb.bottom);

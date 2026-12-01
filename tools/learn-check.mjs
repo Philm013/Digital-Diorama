@@ -238,9 +238,9 @@ async function run(layout, ctxOpts, phone, suite) {
         open: () => clickTour('explore-web'),
         // an organism (not sunlight or dead matter): one whose details offer "What if…?"
         pick: async () => {
-          const n = await pg.evaluate(() => document.querySelectorAll('[data-tour="foodweb-diagram"] g.cursor-pointer').length);
+          const n = await pg.evaluate(() => document.querySelectorAll('[data-tour="foodweb-diagram"] [data-node]').length);
           for (let i = 0; i < n; i++) {
-            await pg.evaluate((k) => document.querySelectorAll('[data-tour="foodweb-diagram"] g.cursor-pointer')[k]?.dispatchEvent(new MouseEvent('click', { bubbles: true })), i);
+            await pg.evaluate((k) => document.querySelectorAll('[data-tour="foodweb-diagram"] [data-node]')[k]?.dispatchEvent(new MouseEvent('click', { bubbles: true })), i);
             await wait(250);
             if (await shownT('web-whatif')) return;
           }

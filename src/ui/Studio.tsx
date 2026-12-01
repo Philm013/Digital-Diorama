@@ -7,7 +7,7 @@ import { ScriptRuntime } from '../code/runtime';
 import { Ambience, audio, playSound } from '../code/sound';
 import { exportProject, saveProject, makeThumb, downloadDataUrl, fileSafe, saveSettings, type Settings } from '../storage/projects';
 import { StudioContext, type StudioApi } from './store';
-import { IconBtn, Segmented, Toggle } from './common';
+import { Box, IconBtn, Kicker, Segmented, Toggle } from './common';
 import { Modal, PanelHost, closePanels } from './Modal';
 import { isTypingTarget } from './hooks';
 import { AppBar, TabBar, TopTabs, useLayout, type ShellTab } from './shell';
@@ -20,7 +20,7 @@ import { BIOME_BY_ID } from '../biomes/templates';
 import { BottomSheet } from './BottomSheet';
 import { ContextBar } from './ContextBar';
 import { Celebrations } from './game/Celebrate';
-import { HealthChip, XpChip, QuestTracker, QuestLog, MobileQuestBar, MobileQuestDrawer, Stars, type QuestLearn } from './game/Hud';
+import { HealthChip, XpChip, QuestTracker, QuestLog, MobileQuestBar, MobileQuestDrawer, Popover, Stars, type QuestLearn } from './game/Hud';
 import { Journal, journalSummary } from './game/Journal';
 import { useGame, useProfile } from './game/useGame';
 import { awardBadge } from '../game/progress';
@@ -39,16 +39,19 @@ import { learnSignal } from '../learn/signals';
 Engine.recipeFor = (b) => BIOME_BY_ID[b]?.terrain;
 
 export interface Toast { id: number; text: string; kind: 'info' | 'error' | 'success' }
-interface MenuAction { icon: LucideIcon; label: string; hint?: string; run: () => void }
+/** a command of the More menu (`color`: its icon's tile in the phone panel) */
+interface MenuAction { icon: LucideIcon; label: string; hint?: string; color: string; run: () => void }
 type MenuEntry = MenuAction | 'sep';
 /**
- * The studio's panels, one at a time: on phones and tablets each pulls out over the diorama
- * between the top bar and the tab bar (both stay usable), on wide screens it is a dialog (the
- * health score a popover, More a menu). Opening one puts away the one before.
+ * The studio's panels, one at a time: each pulls out over the diorama between the top bar and
+ * the tab bar (both stay usable); on wide screens the health score is a popover and More a menu.
+ * Opening one puts away the one before.
  */
 export type PanelId = 'more' | 'learn' | 'settings' | 'journal' | 'quests' | 'health' | 'web' | 'guide';
 
 const MODES = [['explore', 'Explore', Compass], ['build', 'Build', Hammer], ['code', 'Code', Blocks]] as const;
+/** the More menu's groups, in the order of its separators */
+const MENU_GROUPS = ['Play & learn', 'Save & share', 'View & sound'];
 const MODE_TABS: ShellTab<Mode>[] = MODES.map(([id, label, icon], k) => ({ id, label, icon, title: `${label} (${k + 1})` }));
 const PHONE_TABS: ShellTab<Mode | 'journal'>[] = [...MODE_TABS, { id: 'journal', label: 'Journal', icon: BookOpen, title: 'Field journal (J)' }];
 
@@ -79,6 +82,7 @@ export function Studio({ doc, settings, setSettings, initialFoodFight, onExit }:
   /** (only if it is still the open one: a panel handing over to another closes itself as the next opens) */
   const closePanel = useCallback((p: PanelId) => setPanel((cur) => (cur === p ? null : cur)), []);
   const togglePanel = useCallback((p: PanelId) => setPanel((cur) => (cur === p ? null : p)), []);
+  const closeMore = useCallback(() => setPanel((cur) => (cur === 'more' ? null : cur)), []);
   const [hostEl, setHostEl] = useState<HTMLElement | null>(null);
   const [title, setTitle] = useState(doc.title);
   const [, force] = useState(0);
@@ -313,19 +317,22 @@ export function Studio({ doc, settings, setSettings, initialFoodFight, onExit }:
   }, [profile, learn.active, closePanel]);
   const lessonsDone = LESSONS.filter((l) => learn.done.includes(l.id)).length;
   const menuItems: MenuEntry[] = !engine ? [] : [
-    { icon: Swords, label: 'Food Fight', run: startFoodFightInStudio },
-    { icon: GraduationCap, label: 'Learn & help', hint: 'H', run: () => openPanel('learn') },
-    { icon: BookOpen, label: 'Field journal', hint: 'J', run: () => openPanel('journal') },
-    { icon: Trophy, label: 'Quests', hint: 'Q', run: () => openPanel('quests') },
+    { icon: Swords, label: 'Food Fight', color: '#b45309', run: startFoodFightInStudio },
+    { icon: GraduationCap, label: 'Learn & help', hint: 'H', color: '#c98a00', run: () => openPanel('learn') },
+    { icon: BookOpen, label: 'Field journal', hint: 'J', color: '#3d85c6', run: () => openPanel('journal') },
+    { icon: Trophy, label: 'Quests', hint: 'Q', color: '#e0a800', run: () => openPanel('quests') },
     'sep',
-    { icon: Save, label: 'Save now', hint: 'Ctrl+S', run: () => void saveNow() },
-    { icon: Download, label: 'Download project file', run: () => exportProject(engine.serialize()) },
-    { icon: FileImage, label: 'Save a picture', run: () => downloadDataUrl(`${fileSafe(engine.doc.title)}.png`, engine.screenshot()) },
-    { icon: Camera, label: 'Reset camera', hint: 'O', run: () => { engine.frameCamera(); learnSignal('overview'); } },
-    ...(document.fullscreenEnabled ? [{ icon: Maximize, label: document.fullscreenElement ? 'Exit full screen' : 'Full screen', run: () => { if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen?.().catch(() => {}); } }] : []),
-    { icon: api?.ambience.enabled ? VolumeX : Volume2, label: api?.ambience.enabled ? 'Turn off nature sounds' : 'Play nature sounds', run: () => { audio(); if (api?.ambience.enabled) api.ambience.stop(); else api?.ambience.start(); force((x) => x + 1); } },
-    { icon: Settings2, label: 'Settings', run: () => openPanel('settings') },
+    { icon: Save, label: 'Save now', hint: 'Ctrl+S', color: '#2fae4b', run: () => void saveNow() },
+    { icon: Download, label: 'Download project file', color: '#2f8f83', run: () => exportProject(engine.serialize()) },
+    { icon: FileImage, label: 'Save a picture', color: '#7c5cff', run: () => downloadDataUrl(`${fileSafe(engine.doc.title)}.png`, engine.screenshot()) },
+    'sep',
+    { icon: Camera, label: 'Reset camera', hint: 'O', color: '#5a6b7d', run: () => { engine.frameCamera(); learnSignal('overview'); } },
+    ...(document.fullscreenEnabled ? [{ icon: Maximize, label: document.fullscreenElement ? 'Exit full screen' : 'Full screen', color: '#5a6b7d', run: () => { if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen?.().catch(() => {}); } }] : []),
+    { icon: api?.ambience.enabled ? VolumeX : Volume2, label: api?.ambience.enabled ? 'Turn off nature sounds' : 'Play nature sounds', color: '#3f7d3a', run: () => { audio(); if (api?.ambience.enabled) api.ambience.stop(); else api?.ambience.start(); force((x) => x + 1); } },
+    { icon: Settings2, label: 'Settings', color: '#5a6b7d', run: () => openPanel('settings') },
   ];
+  // the phone panel's groups: what comes between the separators
+  const menuGroups = menuItems.reduce<MenuAction[][]>((g, it) => { if (it === 'sep') g.push([]); else g[g.length - 1].push(it); return g; }, [[]]);
 
   return (
     // panels (and dialogs opened from them) pull out over the body, between the top bar and the tab bar
@@ -363,12 +370,13 @@ export function Studio({ doc, settings, setSettings, initialFoodFight, onExit }:
           <span className="hidden sm:inline">{playing ? 'Stop' : 'Play'}</span>
         </button>}
         <div className="relative">
-          <IconBtn label="More" onClick={() => togglePanel('more')} className="text-white hover:bg-white/10" aria-expanded={panel === 'more'} data-tour="more"><MoreHorizontal size={21} /></IconBtn>
-          {panel === 'more' && wide && engine && (
-            <div className="dd-glass dd-pop absolute right-0 top-12 z-50 w-64 rounded-3xl p-2 text-sm text-white" onMouseLeave={() => closePanel('more')}>
+          <IconBtn label="More" onClick={() => togglePanel('more')} className="text-white hover:bg-white/10" aria-expanded={panel === 'more'} data-tour="more" data-popover-anchor><MoreHorizontal size={21} /></IconBtn>
+          {/* wide screens: a menu under ⋯, put away by Escape or a click anywhere else */}
+          <Popover open={panel === 'more' && wide && !!engine} onClose={closeMore} className="w-64">
+            <div className="dd-glass rounded-3xl p-2 text-sm text-white">
               {menuItems.map((it, i) => it === 'sep' ? <div key={i} className="my-1 h-px bg-white/10" /> : <MenuItem key={it.label} icon={<it.icon size={16} />} label={it.label} hint={it.hint} onClick={() => { closePanel('more'); it.run(); }} />)}
             </div>
-          )}
+          </Popover>
         </div>
       </AppBar>
 
@@ -491,46 +499,61 @@ export function Studio({ doc, settings, setSettings, initialFoodFight, onExit }:
 
       {/* ---------------- panels ---------------- */}
       {/* phones and tablets: the More menu is a panel of big buttons (wide screens: a menu under ⋯) */}
-      <Modal open={panel === 'more' && !wide && !!engine} onClose={() => closePanel('more')} title="More">
-        <div className="grid grid-cols-3 gap-2 pb-1 sm:grid-cols-5">
-          {menuItems.filter((it): it is MenuAction => it !== 'sep').map((it) => (
-            <button key={it.label} onClick={() => { uiSound('tick'); closePanel('more'); it.run(); }}
-              className="flex min-h-[92px] flex-col items-center justify-center gap-1.5 rounded-2xl bg-black/[0.04] px-1.5 py-2.5 text-center font-display text-[12.5px] font-semibold leading-tight text-ink/80 transition active:scale-95 active:bg-black/10">
-              <span className="grid h-10 w-10 place-items-center rounded-2xl bg-white text-ink/75 shadow-sm ring-1 ring-black/5"><it.icon size={20} /></span>
-              {it.label}
-            </button>
+      <Modal open={panel === 'more' && !wide && !!engine} onClose={() => closePanel('more')} icon="🧰" accent="#5a6b7d" title="More" subtitle="Play, save and share, view">
+        <div className="space-y-3 pb-1">
+          {menuGroups.map((g, k) => (
+            <section key={k} aria-label={MENU_GROUPS[k]}>
+              <Kicker className="mb-1.5 px-0.5">{MENU_GROUPS[k]}</Kicker>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {g.map((it) => (
+                  <button key={it.label} type="button" onClick={() => { uiSound('tick'); closePanel('more'); it.run(); }}
+                    className="dd-3d flex min-h-[58px] min-w-0 items-center gap-2.5 rounded-2xl bg-white p-2 pr-2.5 text-left [--edge:rgba(0,0,0,.12)]">
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-[13px] text-white shadow-sm" style={{ background: it.color }}><it.icon size={19} /></span>
+                    <span className="min-w-0 font-display text-[13.5px] font-bold leading-tight text-ink">{it.label}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
           ))}
         </div>
       </Modal>
-      <Modal open={panel === 'learn'} onClose={() => closePanel('learn')} wide icon="🎓" accent="#c98a00" title="Learn & help" subtitle={`Ranger training · ${lessonsDone}/${LESSONS.length} lessons`}>
+      <Modal open={panel === 'learn'} onClose={() => closePanel('learn')} wide fill icon="🎓" accent="#c98a00" title="Learn & help" subtitle={`Ranger training · ${lessonsDone}/${LESSONS.length} lessons`}>
         <LearnHub onStart={(id, step) => { closePanel('learn'); startLesson(id, step); }} tips={settings.tips} onTips={(v) => { const s = { ...settings, tips: v }; setSettings(s); saveSettings(s); }} />
       </Modal>
       {/* phones: the Journal is a tab, so its panel keeps the Journal tab lit (tap Explore, Build or Code to go back) */}
-      <Modal open={panel === 'journal'} onClose={() => closePanel('journal')} wide titleId="dd-journal-title" icon="📖" accent="#c98a00" title="Field journal" subtitle={journalSummary(profile)}>
+      <Modal open={panel === 'journal'} onClose={() => closePanel('journal')} wide fill titleId="dd-journal-title" icon="📖" accent="#c98a00" title="Field journal" subtitle={journalSummary(profile)}>
         <Journal />
       </Modal>
-      <Modal open={panel === 'quests' && wide} onClose={() => closePanel('quests')} wide icon="🏆" accent="#e0a800" title="Quests" subtitle={`This diorama · ${game.done} of ${game.quests.length || 16} done`}>
+      <Modal open={panel === 'quests' && wide} onClose={() => closePanel('quests')} wide tone="dark" icon="🏆" accent="#e0a800" title="Quests" subtitle={`This diorama · ${game.done} of ${game.quests.length || 16} done`}>
         <QuestLog game={game} learnable={learnable} />
       </Modal>
       <Modal open={panel === 'settings'} onClose={() => closePanel('settings')} icon="⚙️" accent="#5a6b7d" title="Settings" subtitle="This device and this diorama">
         {engine && (
-          <div className="space-y-4">
-            <div>
-              <div className="mb-1 text-[13px] font-semibold text-ink/70">Graphics quality</div>
-              <Segmented value={settings.quality} onChange={(q) => { const s = { ...settings, quality: q }; setSettings(s); saveSettings(s); engine.setQuality(q); toast('Reopen the diorama to rebuild models at the new quality.'); }}
-                options={[{ value: 'low', label: 'Fast' }, { value: 'medium', label: 'Balanced' }, { value: 'high', label: 'Detailed' }]} />
-            </div>
-            <Toggle label="Show true sizes (no magnifying of small creatures)" checked={engine.env.trueScale} onChange={(v) => engine.setEnv({ trueScale: v })} />
-            <Toggle label="Sound effects" checked={settings.sound} onChange={(v) => { const s = { ...settings, sound: v }; setSettings(s); saveSettings(s); }} />
-            <Toggle label="Tips and the guided start" checked={settings.tips} onChange={(v) => { const s = { ...settings, tips: v }; setSettings(s); saveSettings(s); }} />
-            <label className="block">
-              <span className="text-[13px] font-semibold text-ink/70">Made by</span>
-              <input className="dd-input mt-1" defaultValue={engine.doc.author} onBlur={(e) => { engine.doc.author = e.target.value; engine.frame.setTitle(engine.doc.title, e.target.value ? `by ${e.target.value}` : ''); engine.changed(); }} />
-            </label>
-            <label className="block">
-              <span className="text-[13px] font-semibold text-ink/70">About this diorama</span>
-              <textarea className="dd-input mt-1 h-24" defaultValue={engine.doc.description} onBlur={(e) => { engine.doc.description = e.target.value; engine.changed(); }} />
-            </label>
+          <div className="space-y-3 pb-1">
+            <Box title="📱 This device">
+              <div className="space-y-2">
+                <div>
+                  <div className="mb-1 text-[13px] font-semibold text-ink/80">Graphics quality</div>
+                  <Segmented value={settings.quality} onChange={(q) => { const s = { ...settings, quality: q }; setSettings(s); saveSettings(s); engine.setQuality(q); toast('Reopen the diorama to rebuild models at the new quality.'); }}
+                    options={[{ value: 'low', label: 'Fast' }, { value: 'medium', label: 'Balanced' }, { value: 'high', label: 'Detailed' }]} />
+                </div>
+                <Toggle label="Sound effects" checked={settings.sound} onChange={(v) => { const s = { ...settings, sound: v }; setSettings(s); saveSettings(s); }} />
+                <Toggle label="Tips and the guided start" checked={settings.tips} onChange={(v) => { const s = { ...settings, tips: v }; setSettings(s); saveSettings(s); }} />
+              </div>
+            </Box>
+            <Box title={`${biome?.emoji ?? '📦'} This diorama`}>
+              <div className="space-y-2.5">
+                <Toggle label="Show true sizes (no magnifying of small creatures)" checked={engine.env.trueScale} onChange={(v) => engine.setEnv({ trueScale: v })} />
+                <label className="block">
+                  <span className="text-[13px] font-semibold text-ink/80">Made by</span>
+                  <input className="dd-input mt-1" defaultValue={engine.doc.author} onBlur={(e) => { engine.doc.author = e.target.value; engine.frame.setTitle(engine.doc.title, e.target.value ? `by ${e.target.value}` : ''); engine.changed(); }} />
+                </label>
+                <label className="block">
+                  <span className="text-[13px] font-semibold text-ink/80">About this diorama</span>
+                  <textarea className="dd-input mt-1 h-24" defaultValue={engine.doc.description} onBlur={(e) => { engine.doc.description = e.target.value; engine.changed(); }} />
+                </label>
+              </div>
+            </Box>
           </div>
         )}
       </Modal>

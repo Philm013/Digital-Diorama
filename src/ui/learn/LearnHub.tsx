@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { clsx } from 'clsx';
 import { Check, ChevronRight, GraduationCap, Lock, Play, RotateCcw, Search } from 'lucide-react';
 import { LESSONS, LESSON_BY_ID, UNITS, lessonOpen, nextLesson, type Lesson } from '../../learn/lessons';
@@ -7,17 +7,22 @@ import { useLearn } from '../../learn/store';
 import { STAGES, featureStage, showLocked } from '../../game/unlocks';
 import { updateProfile } from '../../game/progress';
 import { useProfile } from '../game/useGame';
-import { Toggle } from '../common';
+import { TabStrip, Toggle } from '../common';
 import { uiSound } from '../feedback';
 
 export type HubTab = 'lessons' | 'help' | 'keys' | 'teachers';
-const TABS: [HubTab, string][] = [['lessons', '🎓 Lessons'], ['help', '❓ How do I…?'], ['keys', '⌨️ Shortcuts'], ['teachers', '🍎 Teachers']];
+const TABS: { id: HubTab; label: string; short: string; icon: string }[] = [
+  { id: 'lessons', label: 'Lessons', short: 'Lessons', icon: '🎓' },
+  { id: 'help', label: 'How do I…?', short: 'Help', icon: '❓' },
+  { id: 'keys', label: 'Shortcuts', short: 'Keys', icon: '⌨️' },
+  { id: 'teachers', label: 'Teachers', short: 'Teachers', icon: '🍎' },
+];
 
 /**
  * Learn & help: Ranger training's lessons by unit (with what's done, what's next and what the
  * ranger path still has locked), answers to "How do I…?", shortcuts and gestures, and a guide for
  * teachers. Shown in the studio (lessons start right there) and on the home screen (they start in
- * a diorama).
+ * a diorama). It scrolls itself under its tabs, so it fills the panel or tray that holds it.
  */
 export function LearnHub({ onStart, tips, onTips, initialTab = 'lessons', note }: {
   onStart: (id: string, step?: number) => void;
@@ -29,18 +34,20 @@ export function LearnHub({ onStart, tips, onTips, initialTab = 'lessons', note }
   note?: string;
 }) {
   const [tab, setTab] = useState<HubTab>(initialTab);
+  const scroller = useRef<HTMLDivElement>(null);
   return (
-    <div className="space-y-3" data-tour="learn-hub">
-      <div className="dd-scroll-x -mx-1 flex gap-1 overflow-x-auto px-1" role="tablist" aria-label="Learn and help">
-        {TABS.map(([id, label]) => (
-          <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => { setTab(id); uiSound('tick'); }}
-            className={clsx('h-10 shrink-0 rounded-2xl px-3.5 font-display text-[14px] font-semibold transition', tab === id ? 'dd-3d bg-ink text-white [--edge:#000]' : 'bg-black/[0.05] text-ink/65 hover:bg-black/10')}>{label}</button>
-        ))}
+    <div ref={scroller} className="absolute inset-0 overflow-y-auto overscroll-contain" data-tour="learn-hub">
+      <div className="mx-auto max-w-[1000px] px-3 pb-[var(--tray-pb,16px)] sm:px-5">
+        <div className="sticky top-0 z-10 -mx-3 bg-[#fbf8f1]/95 px-3 pb-2 pt-2.5 backdrop-blur-md sm:-mx-5 sm:px-5">
+          <TabStrip label="Learn and help" value={tab} tabs={TABS} onChange={(t) => { setTab(t); uiSound('tick'); if (scroller.current) scroller.current.scrollTop = 0; }} />
+        </div>
+        <div className="pt-1.5">
+          {tab === 'lessons' && <Lessons onStart={onStart} note={note} />}
+          {tab === 'help' && <HowDoI onStart={onStart} />}
+          {tab === 'keys' && <Shortcuts />}
+          {tab === 'teachers' && <Teachers tips={tips} onTips={onTips} />}
+        </div>
       </div>
-      {tab === 'lessons' && <Lessons onStart={onStart} note={note} />}
-      {tab === 'help' && <HowDoI onStart={onStart} />}
-      {tab === 'keys' && <Shortcuts />}
-      {tab === 'teachers' && <Teachers tips={tips} onTips={onTips} />}
     </div>
   );
 }

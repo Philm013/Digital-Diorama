@@ -42,7 +42,7 @@ function Explain({ what, done, need: needOf, onClose }: { what: FeatureId | { ha
   const need = needOf(stage.n);
   return (
     <div className="space-y-3 text-center">
-      <div className="mx-auto grid h-20 w-20 place-items-center rounded-[26px] bg-amber-100 text-5xl">{b?.emoji ?? meta?.emoji}</div>
+      <div className="mx-auto grid h-20 w-20 place-items-center rounded-[26px] bg-amber-100 text-5xl short:h-12 short:w-12 short:rounded-2xl short:text-3xl">{b?.emoji ?? meta?.emoji}</div>
       <div>
         <div className="font-display text-xl font-bold">{b?.name ?? meta?.name}</div>
         <p className="text-[13.5px] text-ink/65">{b?.tagline ?? meta?.what}</p>

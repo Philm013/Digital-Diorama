@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { clsx } from 'clsx';
-import { X, Crosshair, Volume2, Footprints, Earth, Tag, Network, BookOpen, Presentation, Clock, CloudSun, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Pause, Play, Video, Maximize2, CheckCircle2, Circle, Glasses, Smartphone, Move, Library, Swords } from 'lucide-react';
+import { X, Crosshair, Volume2, Footprints, Earth, Tag, Network, BookOpen, Presentation, Clock, CloudSun, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Pause, Play, Video, Maximize2, Glasses, Smartphone, Move, Library, Swords } from 'lucide-react';
 import { XRMode } from '../engine/XRMode';
 import { useEngine, useEngineEvent, useEngineVersion } from './store';
-import { Btn, Chip, Segmented, Slider, statusColor } from './common';
+import { Btn, Chip, Fact, Segmented, Slider, ToneContext, statusColor } from './common';
 import { useBackLayer } from './backStack';
 import { Modal } from './Modal';
 import type { PanelId } from './Studio';
-import { ROLE_META, LINK_META, dietText, partnersOf } from '../assets/foodweb';
+import { ROLE_META, LINK_META, dietText, partnersOf, roleOf } from '../assets/foodweb';
 import { dioramaWeb } from '../game/ecology';
 import { FoodWebView } from './FoodWebView';
+import { Guide } from './Guide';
 import { getDef } from '../assets/catalog';
 import { BIOME_BY_ID } from '../biomes/templates';
 import { speak, stopSpeech, audio } from '../code/sound';
@@ -19,7 +20,7 @@ import type { Engine } from '../engine/Engine';
 import type { Weather } from '../engine/types';
 import { AssetThumb } from './AssetThumb';
 import { discover, isDiscovered, awardBadge } from '../game/progress';
-import { flag, quests, starsFor } from '../game/ecology';
+import { flag } from '../game/ecology';
 import { haptic, uiSound } from './feedback';
 import { isUnlocked, showLocked, type FeatureId } from '../game/unlocks';
 import { useProfile } from './game/useGame';
@@ -92,7 +93,7 @@ export function ExploreLayer({ wide, landscape, panel, webAt, onPanel, onClosePa
   const closeCard = useCallback(() => { setCard(null); engine.select(null); }, [engine]);
   useBackLayer(!!actor && !walking && !tour, closeCard);
   // (after every hook: React needs the same hooks on every render, tour or not)
-  if (tour) return <Tour onExit={() => setTour(false)} />;
+  if (tour) return <Tour landscape={!!landscape} onExit={() => setTour(false)} />;
   const tools: { key: string; icon: React.ReactNode; label: string; on?: boolean; fn: () => void; sep?: boolean; needs?: FeatureId }[] = [
     { key: 'labels', icon: <Tag size={20} />, label: 'Labels', on: engine.env.labels, fn: () => engine.setEnv({ labels: !engine.env.labels }, false) },
     { key: 'time', icon: <Clock size={20} />, label: timeLabel(engine.env.time), on: pop === 'time', fn: () => setPop(pop === 'time' ? null : 'time') },
@@ -144,18 +145,20 @@ export function ExploreLayer({ wide, landscape, panel, webAt, onPanel, onClosePa
             ))}
           </div>
           {pop && (
-            <div ref={popRef} className="dd-panel dd-pop pointer-events-auto absolute bottom-[calc(100%+10px)] w-[min(92vw,360px)] rounded-3xl p-3.5" onMouseLeave={() => setPop(null)}>
-              {pop === 'time' && <div data-tour="time-pop"><TimePop /></div>}
-              {pop === 'weather' && <div data-tour="weather-pop"><WeatherPop /></div>}
+            <div ref={popRef} className="dd-hotbar dd-pop pointer-events-auto absolute bottom-[calc(100%+10px)] w-[min(92vw,360px)] rounded-3xl p-3.5 text-white short:bottom-[calc(100%+6px)] short:p-2.5" onMouseLeave={() => setPop(null)}>
+              <ToneContext.Provider value="dark">
+                {pop === 'time' && <div data-tour="time-pop"><TimePop /></div>}
+                {pop === 'weather' && <div data-tour="weather-pop"><WeatherPop /></div>}
+              </ToneContext.Provider>
             </div>
           )}
         </div>
       )}
       {xrOverlay}
-      <Modal open={panel === 'web'} onClose={() => onClosePanel('web')} wide="xl" icon="🕸️" accent="#3d85c6" title="Food web" subtitle="Who eats whom in this diorama">
+      <Modal open={panel === 'web'} onClose={() => onClosePanel('web')} wide="xl" fill icon="🕸️" accent="#3d85c6" title="Food web" subtitle="Who eats whom in this diorama">
         <FoodWebView initial={webAt} onVisit={(id) => { onClosePanel('web'); engine.select(id); engine.focusActor(id); setCard(id); }} />
       </Modal>
-      <Modal open={panel === 'guide'} onClose={() => onClosePanel('guide')} wide icon={BIOME_BY_ID[engine.doc.biome]?.emoji ?? '📦'} accent={BIOME_BY_ID[engine.doc.biome]?.accent} title="Habitat guide" subtitle={BIOME_BY_ID[engine.doc.biome]?.name}><Guide /></Modal>
+      <Modal open={panel === 'guide'} onClose={() => onClosePanel('guide')} wide fill icon={BIOME_BY_ID[engine.doc.biome]?.emoji ?? '📦'} accent={BIOME_BY_ID[engine.doc.biome]?.accent} title="Habitat guide" subtitle={BIOME_BY_ID[engine.doc.biome]?.name}><Guide /></Modal>
     </>
   );
 }
@@ -165,10 +168,13 @@ function TimePop() {
   useEngineVersion();
   const env = engine.env;
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 short:space-y-1.5">
       <Slider label="Time of day" value={env.time} min={0} max={23.99} step={0.05} format={timeLabel} onChange={(v) => engine.setEnv({ time: v }, false)} />
       <div className="grid grid-cols-4 gap-1.5">
-        {[['🌅', 6.3], ['☀️', 12], ['🌇', 18.7], ['🌙', 22.5]].map(([e, h]) => <Btn key={String(e)} size="sm" onClick={() => engine.setEnv({ time: Number(h) }, false)}>{e}</Btn>)}
+        {([['🌅', 6.3, 'Sunrise'], ['☀️', 12, 'Midday'], ['🌇', 18.7, 'Sunset'], ['🌙', 22.5, 'Night']] as const).map(([e, h, name]) => (
+          <button key={name} type="button" title={name} aria-label={name} onClick={() => engine.setEnv({ time: h }, false)}
+            className="dd-hotkey grid h-9 place-items-center rounded-xl text-[17px] [@media(pointer:coarse)]:h-10">{e}</button>
+        ))}
       </div>
       <Slider label="Day–night cycle" value={env.daySpeed} min={0} max={12} step={0.5} format={(v) => (v === 0 ? 'paused' : `${v} h/min`)} onChange={(v) => engine.setEnv({ daySpeed: v }, false)} />
     </div>
@@ -179,11 +185,11 @@ function WeatherPop() {
   useEngineVersion();
   const W: { value: Weather; label: string }[] = [{ value: 'clear', label: '☀️' }, { value: 'cloudy', label: '⛅' }, { value: 'rain', label: '🌧️' }, { value: 'storm', label: '⛈️' }, { value: 'snow', label: '❄️' }, { value: 'fog', label: '🌫️' }];
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 short:space-y-1.5">
       <Segmented value={engine.env.weather} onChange={(w) => engine.setEnv({ weather: w }, false)} options={W} />
       {isUnlocked('seasons')
         ? <div data-tour="season-pick"><Segmented size="sm" value={engine.env.season} onChange={(s) => engine.setEnv({ season: s }, false)} options={[{ value: 'spring', label: '🌱' }, { value: 'summer', label: '☀️' }, { value: 'autumn', label: '🍂' }, { value: 'winter', label: '❄️' }]} /></div>
-        : <button type="button" onClick={() => showLocked('seasons')} className="flex h-10 w-full items-center justify-center gap-2 rounded-2xl bg-black/[0.05] font-display text-[13px] font-semibold text-ink/55"><LockBadge /> Seasons unlock later on your ranger path</button>}
+        : <button type="button" onClick={() => showLocked('seasons')} className="flex h-10 w-full items-center justify-center gap-2 rounded-2xl bg-white/[0.08] font-display text-[13px] font-semibold text-white/65"><LockBadge /> Seasons unlock later on your ranger path</button>}
       <Slider label="Wind" value={engine.env.wind} min={0} max={1} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => engine.setEnv({ wind: v }, false)} />
     </div>
   );
@@ -738,14 +744,6 @@ function CardBtn({ icon, label, onClick, on }: { icon: React.ReactNode; label: s
     </button>
   );
 }
-function Fact({ k, v }: { k: string; v: string }) {
-  return (
-    <div className="rounded-xl bg-black/[0.035] px-2.5 py-1.5">
-      <div className="text-[10px] font-bold uppercase tracking-wide text-ink/65">{k}</div>
-      <div className="font-semibold text-ink/90">{v}</div>
-    </div>
-  );
-}
 function FoodRow({ label, items }: { label: string; items: { n: { id: string; name: string; emoji: string; count: number }; kind: keyof typeof LINK_META }[] }) {
   return (
     <div className="flex flex-wrap items-center gap-1">
@@ -757,46 +755,6 @@ function FoodRow({ label, items }: { label: string; items: { n: { id: string; na
         </span>
       ))}
       {items.length > 8 && <span className="text-ink/50">+{items.length - 8} more</span>}
-    </div>
-  );
-}
-
-/* ---------------- guide + checklist ---------------- */
-function Guide() {
-  const engine = useEngine();
-  useEngineVersion();
-  const b = BIOME_BY_ID[engine.doc.biome] ?? BIOME_BY_ID.blank;
-  const g = b.guide;
-  const list = quests(engine);
-  const done = list.filter((x) => x.done).length;
-  return (
-    <div className="grid gap-5 md:grid-cols-[1.2fr_1fr]" data-tour="guide">
-      <div className="space-y-4 text-sm">
-        <p className="text-base leading-relaxed">{g.summary}</p>
-        <div className="grid gap-2 sm:grid-cols-2">
-          <div className="rounded-2xl bg-sky-50 p-3 ring-1 ring-sky-100"><div className="text-xs font-bold uppercase text-sky-700">🌡️ Climate</div><div className="mt-1">{g.climate}</div></div>
-          <div className="rounded-2xl bg-emerald-50 p-3 ring-1 ring-emerald-100"><div className="text-xs font-bold uppercase text-emerald-700">🗺️ Where in the world</div><div className="mt-1">{g.where}</div></div>
-        </div>
-        <div><div className="mb-1 font-display font-semibold">🧬 Adaptations</div><ul className="list-disc space-y-1 pl-5">{g.adaptations.map((x) => <li key={x}>{x}</li>)}</ul></div>
-        <div><div className="mb-1 font-display font-semibold">⚠️ Threats</div><ul className="list-disc space-y-1 pl-5">{g.threats.map((x) => <li key={x}>{x}</li>)}</ul></div>
-        <div><div className="mb-1 font-display font-semibold">📖 Vocabulary</div><dl className="space-y-1">{g.vocab.map(([w, d]) => <div key={w}><dt className="inline font-bold">{w}:</dt> <dd className="inline text-ink/75">{d}</dd></div>)}</dl></div>
-        <div><div className="mb-1 font-display font-semibold">❓ Think about it</div><ul className="list-disc space-y-1 pl-5">{g.questions.map((x) => <li key={x}>{x}</li>)}</ul></div>
-      </div>
-      <div>
-        <div className="rounded-3xl bg-[#fff8e6] p-4 ring-1 ring-amber-200">
-          <div className="flex items-center justify-between"><div className="font-display text-lg font-semibold">✅ Diorama checklist</div><div className="font-display text-sm font-semibold text-amber-700">{done}/{list.length} · {'★'.repeat(starsFor(list))}{'☆'.repeat(3 - starsFor(list))}</div></div>
-          <div className="mt-2 h-2 overflow-hidden rounded-full bg-amber-100"><div className="h-full rounded-full bg-amber-400 transition-all" style={{ width: `${(done / list.length) * 100}%` }} /></div>
-          <p className="mt-2 text-xs text-ink/60">The same quests as the trophy in the top bar — a ready-made rubric.</p>
-          <ul className="mt-3 space-y-2">
-            {list.map((x) => (
-              <li key={x.id} className="flex gap-2 text-sm">
-                {x.done ? <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-leaf" /> : <Circle size={18} className="mt-0.5 shrink-0 text-ink/30" />}
-                <div><div className={clsx('font-semibold', x.done && 'text-ink/60 line-through decoration-leaf/50')}>{x.emoji} {x.title}{x.need > 1 && !x.done ? ` (${x.cur}/${x.need})` : ''}</div>{!x.done && <div className="text-xs text-ink/55">{x.hint}</div>}</div>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
     </div>
   );
 }
@@ -815,16 +773,32 @@ function tourStops(engine: Engine) {
   const seen = new Set<string>();
   return pool.sort((a, b) => order(a) - order(b)).filter((a) => { if (seen.has(a.def.id)) return false; seen.add(a.def.id); return true; }).slice(0, 24);
 }
-function Tour({ onExit }: { onExit: () => void }) {
+/**
+ * The guided tour, docked along the bottom in the HUD's dark glass (like a Food Fight dock): who is at this stop,
+ * its fact or the student's notes, read aloud, and the controls. The view keeps each stop centred above the dock.
+ */
+function Tour({ onExit, landscape }: { onExit: () => void; landscape: boolean }) {
   const engine = useEngine();
   const stops = useMemo(() => tourStops(engine), [engine]);
   const [i, setI] = useState(-1);
   const [auto, setAuto] = useState(true);
   const [narrate, setNarrate] = useState(true);
   const timer = useRef(0);
+  const dock = useRef<HTMLDivElement>(null);
   const b = BIOME_BY_ID[engine.doc.biome];
   const stop = i >= 0 ? stops[i] : null;
   const text = stop ? `${stop.name}. ${factText(stop)}` : `${engine.doc.title}${engine.doc.author ? ', by ' + engine.doc.author : ''}. ${engine.doc.description || b?.guide.summary || ''}`;
+  const role = stop ? ROLE_META[roleOf(stop.def)] : null;
+  // frame the view in the room above the dock
+  useEffect(() => {
+    const el = dock.current;
+    if (!el) return;
+    const apply = () => engine.setViewInset(el.offsetHeight + 12, 0);
+    apply();
+    const ro = new ResizeObserver(apply);
+    ro.observe(el);
+    return () => { ro.disconnect(); engine.setViewInset(0, 0); };
+  }, [engine]);
   useEffect(() => {
     if (i < 0) { engine.select(null); engine.frameCamera(); }
     else if (stop) { engine.select(stop.id); engine.focusActor(stop.id, 1.4); }
@@ -845,25 +819,35 @@ function Tour({ onExit }: { onExit: () => void }) {
       learnSignal('tour-end');
     }
   }, [i, stops.length, engine]);
+  const btn = 'dd-ff-focus flex h-10 shrink-0 items-center gap-1.5 rounded-xl font-display text-[13px] font-bold transition disabled:opacity-35';
+  const pad = 'px-2.5 sm:px-3';
   return (
-    <div className="pointer-events-none absolute inset-0 z-30 flex flex-col justify-end p-3 sm:p-5">
-      <div className="dd-pop pointer-events-auto mx-auto w-full max-w-2xl rounded-[28px] bg-[#fffdf8] p-4 shadow-[0_24px_60px_-20px_rgba(0,0,0,.6)] ring-1 ring-black/5 sm:p-5" data-tour="tour-panel">
-        <div className="mb-3 h-1.5 overflow-hidden rounded-full bg-black/5"><div className="h-full rounded-full bg-gradient-to-r from-[#8f7bff] to-[#5ad1ff] transition-all duration-500" style={{ width: `${((i + 1) / (stops.length + 1)) * 100}%` }} /></div>
-        <div className="flex items-start gap-3">
-          <div className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-white text-4xl shadow-sm">{stop ? stop.def.emoji : b?.emoji ?? '📦'}</div>
-          <div className="min-w-0 flex-1">
-            <div className="text-[11px] font-bold uppercase tracking-wide text-ink/45">{i < 0 ? 'Welcome to' : `Stop ${i + 1} of ${stops.length}`}</div>
-            <div className="font-display text-2xl font-semibold leading-tight">{stop ? stop.name : engine.doc.title}</div>
-            <p className="mt-1 text-sm leading-relaxed text-ink/80">{stop ? factText(stop) : (engine.doc.description || b?.guide.summary)}</p>
-          </div>
+    <div className="pointer-events-none absolute inset-0 z-30 flex flex-col justify-end sm:px-3 sm:pb-3">
+      <div ref={dock} data-tour="tour-panel"
+        className={clsx('dd-ff-hud dd-pop pointer-events-auto mx-auto w-full max-w-[760px] overflow-hidden rounded-t-[24px] text-white sm:rounded-[24px]', landscape ? 'pb-[max(env(safe-area-inset-bottom),8px)]' : 'pb-2.5')}>
+        {/* one segment per stop: how far the tour has come */}
+        <div className="flex gap-0.5 px-3 pt-2.5" aria-hidden>
+          {[-1, ...stops.map((_, k) => k)].map((k) => <span key={k} className={clsx('h-1 flex-1 rounded-full transition-colors duration-500', k <= i ? 'bg-amber-300' : 'bg-white/15')} />)}
         </div>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Btn size="sm" disabled={i < 0} onClick={() => setI(i - 1)}><ChevronLeft size={16} /> Back</Btn>
-          <Btn size="sm" variant="solid" disabled={i >= stops.length - 1} onClick={() => setI(i + 1)}>Next <ChevronRight size={16} /></Btn>
-          <Btn size="sm" active={auto} onClick={() => setAuto(!auto)}>{auto ? <Pause size={14} /> : <Play size={14} />} Auto</Btn>
-          <Btn size="sm" active={narrate} onClick={() => { setNarrate(!narrate); stopSpeech(); }}><Volume2 size={14} /> Narrate</Btn>
-          <div className="flex-1" />
-          <Btn size="sm" onClick={onExit} data-tour="tour-end"><X size={14} /> End tour</Btn>
+        <div className="flex items-start gap-3 px-3 pt-2.5">
+          <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-[#fffdf8] shadow-inner" style={role ? { boxShadow: `0 0 0 2.5px ${role.color}` } : undefined}>
+            {stop ? <AssetThumb id={stop.def.id} emoji={stop.def.emoji} size={50} /> : <span className="text-[32px] leading-none">{b?.emoji ?? '📦'}</span>}
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="truncate font-display text-[11px] font-bold uppercase tracking-[0.12em] text-amber-300">
+              {i < 0 ? 'Welcome to' : `Stop ${i + 1} of ${stops.length}`}{role ? <span className="text-white/55"> · {role.emoji} {role.label}</span> : null}
+            </div>
+            <div className="truncate font-display text-[20px] font-bold leading-tight sm:text-[22px]">{stop ? stop.name : engine.doc.title}</div>
+            <p className={clsx('mt-0.5 text-[13.5px] leading-snug text-white/85', landscape ? 'line-clamp-2' : 'line-clamp-3 sm:line-clamp-4')}>{stop ? factText(stop) : (engine.doc.description || b?.guide.summary)}</p>
+          </div>
+          <button type="button" onClick={onExit} data-tour="tour-end" aria-label="End tour" title="End tour"
+            className="dd-ff-focus grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white/10 text-white hover:bg-white/20"><X size={18} /></button>
+        </div>
+        <div className="dd-scroll-x mt-2.5 flex items-center gap-1.5 overflow-x-auto px-3">
+          <button type="button" className={clsx(btn, pad, 'bg-white/10 hover:bg-white/20')} disabled={i < 0} onClick={() => setI(i - 1)}><ChevronLeft size={16} /> Back</button>
+          <button type="button" className={clsx(btn, 'dd-3d bg-[#2fae4b] px-4 [--edge:#1f7f35]')} disabled={i >= stops.length - 1} onClick={() => setI(i + 1)}>Next <ChevronRight size={16} /></button>
+          <button type="button" aria-pressed={auto} className={clsx(btn, pad, auto ? 'bg-amber-300 text-ink' : 'bg-white/10 hover:bg-white/20')} onClick={() => setAuto(!auto)}>{auto ? <Pause size={14} /> : <Play size={14} />} Auto</button>
+          <button type="button" aria-pressed={narrate} className={clsx(btn, pad, narrate ? 'bg-amber-300 text-ink' : 'bg-white/10 hover:bg-white/20')} onClick={() => { setNarrate(!narrate); stopSpeech(); }}><Volume2 size={14} /> Narrate</button>
         </div>
       </div>
     </div>
