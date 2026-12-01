@@ -11,7 +11,7 @@ and the checks. Section 11 lists the work still open. The numbers are the code's
 | Where | What |
 |---|---|
 | `src/foodfight/` | the rules and the match. `types.ts`, `deck.ts`, `engine.ts`, `wildcards.ts`, `ai.ts` and `pacing.ts` are plain TypeScript (no DOM, no three.js) and run in Node; `session.ts` is the React hook behind a match, `net.ts` the PeerJS rooms and `stage3d.ts` the match acted out in the diorama |
-| `src/ui/foodfight/` | the screens: `FoodFightHost.tsx` (wires a match into the studio), `FoodFightLobby.tsx`, the match HUD `FoodFightOverlay.tsx` with `TurnRecap.tsx`, `TrophicArenaBoard.tsx`, `FoodFightPanels.tsx` and `HudTokens.tsx` (its species tiles and change tokens), and `FoodFightResults.tsx` |
+| `src/ui/foodfight/` | the screens: `FoodFightHost.tsx` (wires a match into the studio), `FoodFightLobby.tsx`, the match HUD `FoodFightOverlay.tsx` with `TurnRecap.tsx`, `TrophicArenaBoard.tsx`, `FoodFightPanels.tsx` and `HudTokens.tsx` (its species tiles and change tokens), `FoodFightResults.tsx`, and `hudZoom.ts` (how much a computer magnifies them) |
 | `tools/foodfight-check.mjs` | the check (`npm run check:foodfight`, section 10) |
 
 ```mermaid
@@ -322,10 +322,16 @@ sequenceDiagram
   - population changes look the same in the preview, the turn report, the recap's closing beat and the log: one line
     of tokens (`HudTokens.tsx`: the species' tile, name, new population and change) that scrolls sideways rather
     than wrapping, so a busy turn takes no more room than a quiet one;
-  - phones show the dock along the bottom, and phones held sideways a rail on the right under the top bar, with the
-    preview below the cards; the 3D view stays centred in the room the HUD leaves (`Engine.setViewInset`).
+  - an upright phone shows the dock along the bottom. A landscape screen (a phone held sideways, a tablet, a
+    computer) shows it as a rail on the right under the top bar, with the preview below the cards and every panel
+    filling the rail's height, and the overview frames the habitat in the room beside the rail
+    (`Engine.setViewInset`);
+  - a computer shows the lobby, the match HUD and the results magnified with CSS `zoom` (`hudZoom.ts`: 1.15 in a
+    650 px window to 1.4 in a 1080p one), so each panel keeps the width it has on a phone and reads at about the
+    size a phone does in the hand. A card is previewed when it is picked, as on a phone; hovering one only lights up
+    its links on the web.
 - **Results** (`FoodFightResults.tsx`): the champion, the standings (population, totem and web points, total), a score
-  trend, and Exit, Setup and Play Again (a client waits for the host).
+  trend, and Exit, Setup and Play Again (a client waits for the host), in the dock along the bottom or the rail.
 - **Keyboard**: arrows, Home and End move through the hand; `W` picks the Wild Card, `L` the log, `V` the views; `N`
   plays the next recap beat and `P` pauses; Escape backs out.
 - **Accessibility**: real buttons whose labels give the numbers, a live region for each turn, gauges that say in words
@@ -377,6 +383,6 @@ browsers.
   hunter is after it too (only hunting removes individuals), so its threat arc can be red at 0%.
 - **Decomposers under Classic rules** (from a diorama, or a hand short of species) do nothing: the nutrient cycle is
   Expanded only.
-- **Small text.** The match HUD's cards and chips use 9.5–11 px type, small for younger players, and the HUD has not
-  had a contrast audit.
+- **Small text.** On a phone the match HUD's cards and chips use 9.5–11 px type (a computer magnifies it), small for
+  younger players, and the HUD has not had a contrast audit.
 - **The web view by keyboard.** The hand moves with the arrow keys, but the web's species are reached with Tab only.

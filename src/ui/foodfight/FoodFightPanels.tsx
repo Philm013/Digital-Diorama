@@ -46,24 +46,22 @@ const ROLE_SHORT: Record<Role, string> = {
 };
 
 /**
- * The move preview, laid out like a card in play: the card's art with what it does to its own species (from → to)
- * and the seat's score, a warning when the species would starve, and every other species it changes as a line of
- * tokens (for the Wild Card, the events it could draw). Its rows never wrap, so tapping from card to card keeps it
- * the same height. In a narrow dock (phones, the side rail) the tokens take a second row; in a wide one they sit
- * between the card and the buttons. `armed` (a card is selected, not just hovered) adds Cancel and Play.
+ * The selected move's preview, laid out like a card in play: the card's art with what it does to its own species
+ * (from → to) and the seat's score, a warning when the species would starve, and every other species it changes as a
+ * line of tokens (for the Wild Card, the events it could draw), with Cancel and Play. Its rows never wrap, so tapping
+ * from card to card keeps it the same height. In a narrow dock (an upright phone, the rail) the tokens take a second
+ * row; in a wide one (a tablet held upright) they sit between the card and the buttons.
  */
 export function HudMovePreview({
   state,
   preview,
-  armed,
-  landscape,
+  rail,
   onCancel,
   onPlay,
 }: {
   state: FoodFightState;
   preview: ActionPreview;
-  armed: boolean;
-  landscape: boolean;
+  rail: boolean;
   onCancel: () => void;
   onPlay: () => void;
 }) {
@@ -82,7 +80,7 @@ export function HudMovePreview({
     <div
       role="region"
       aria-label="Move preview"
-      className={clsx('@container border-white/10 bg-black/40 px-2.5 py-1.5 text-white', landscape ? 'border-t' : 'border-b')}
+      className={clsx('@container border-white/10 bg-black/40 px-2.5 py-1.5 text-white', rail ? 'border-t' : 'border-b')}
     >
       <div className="mx-auto flex max-w-[1320px] flex-wrap items-center gap-x-2 gap-y-1.5">
         {/* the card's art with its verb on a ribbon, the way the hand's cards say New or +5 */}
@@ -176,26 +174,24 @@ export function HudMovePreview({
           <DeltaStrip deltas={ripples} label="Other species this move changes" empty="No other species changes" className={strip} />
         )}
 
-        {armed && (
-          <div className="flex shrink-0 items-center gap-1">
-            <button
-              type="button"
-              aria-label="Cancel selected move"
-              onClick={onCancel}
-              className="dd-ff-focus grid h-9 w-9 place-items-center rounded-xl bg-white/12 text-white hover:bg-white/20"
-            >
-              <X size={16} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              onClick={onPlay}
-              className="dd-ff-focus dd-3d flex h-9 items-center gap-1 rounded-xl bg-[#15803d] px-3.5 font-display text-[13px] font-bold text-white [--edge:#0f582a]"
-            >
-              <span>Play</span>
-              <ArrowRight size={15} aria-hidden="true" />
-            </button>
-          </div>
-        )}
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            aria-label="Cancel selected move"
+            onClick={onCancel}
+            className="dd-ff-focus grid h-9 w-9 place-items-center rounded-xl bg-white/12 text-white hover:bg-white/20"
+          >
+            <X size={16} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={onPlay}
+            className="dd-ff-focus dd-3d flex h-9 items-center gap-1 rounded-xl bg-[#15803d] px-3.5 font-display text-[13px] font-bold text-white [--edge:#0f582a]"
+          >
+            <span>Play</span>
+            <ArrowRight size={15} aria-hidden="true" />
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -525,7 +521,7 @@ export function HudHandStrip({
         isGridLayout
           ? verticalGrid
             ? 'grid h-full content-start grid-cols-1 gap-1.5 overflow-y-auto overscroll-contain p-2'
-            : 'grid max-h-[38dvh] grid-cols-2 gap-1.5 overflow-y-auto overscroll-contain p-2 sm:grid-cols-3 lg:grid-cols-4'
+            : 'grid max-h-[38dvh] grid-cols-2 gap-1.5 overflow-y-auto overscroll-contain p-2 sm:grid-cols-3'
           : 'dd-scroll-x dd-ff-snap-x mx-auto flex max-w-[1340px] items-stretch gap-1.5 overflow-x-auto px-2.5 pb-2 pt-2',
       )}
     >
@@ -949,8 +945,8 @@ export function HudPowersStrip({
 }
 
 /**
- * 2-Column Mobile Trophic Web Inspector (`🕸️ Web` mode):
- * Places 2 species side-by-side per row on phones (`grid-cols-2`) so rows never sit 55% empty!
+ * The board's species by trophic level (`🕸️ Web` mode): two to a row in a narrow panel (a phone, the rail) and three
+ * in a wide one (a tablet held upright), by the panel's own width, so rows never sit half empty.
  */
 export function HudWebStrip({
   state,
@@ -991,7 +987,7 @@ export function HudWebStrip({
   }
 
   return (
-    <div className="max-h-[38dvh] space-y-1.5 overflow-y-auto overscroll-contain px-2.5 py-2 text-white">
+    <div className="@container max-h-[38dvh] space-y-1.5 overflow-y-auto overscroll-contain px-2.5 py-2 text-white">
       {state.config.ruleset === 'expanded' && (
         <div className="flex items-center justify-between rounded-xl bg-emerald-950/60 px-2.5 py-1 text-[11px] ring-1 ring-emerald-400/25">
           <span className="font-display font-bold text-emerald-200">♻️ Habitat Nutrients</span>
@@ -1004,7 +1000,7 @@ export function HudWebStrip({
           <div className="mb-1 px-0.5 font-display text-[10px] font-bold uppercase tracking-wider text-amber-200">
             {r.shortLabel}
           </div>
-          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-1.5 @lg:grid-cols-3">
             {r.nodes.map((n) => {
               const sp = state.board[n.id];
               if (!sp) return null;

@@ -44,10 +44,14 @@ import {
   HudWebStrip,
   type TrayFilter,
 } from './FoodFightPanels';
+import { useHudZoom, zoomStyle } from './hudZoom';
 import { TrophicArenaBoard } from './TrophicArenaBoard';
 import { TurnRecap } from './TurnRecap';
 
 type DockMode = 'hand' | 'web' | 'log';
+
+/** the side rail's width at a phone's scale (a computer's zoom widens it) */
+const RAIL_W = 316;
 
 export interface FoodFightOverlayProps {
   state: FoodFightState;
@@ -75,11 +79,14 @@ export interface FoodFightOverlayProps {
 }
 
 /**
- * Integrated Full-Bleed Tactical Game HUD for Food Fight:
- * - Top HUD Console: Scoreboard + Visor/Settings + Live Round Spotlight & Persistent Turn Digest.
- * - Center Stage: Live 3D Habitat optically centered via `engine.setViewInset`.
- * - Bottom/Side Tactical HUD Dock: Full-information Ecological Strategy Cards (Strip or Grid),
- *   Full-Width What-If Preview Banner, Complete Target Inspector, Trophic Web List, & Round Log.
+ * Food Fight's match HUD over the living habitat:
+ * - the top bar: the scores, the round, the view key and quick settings, and the turn recap (the live spotlight while
+ *   a turn plays, then the last turn's ticker and its report);
+ * - the habitat, framed in the room the HUD leaves (`engine.setViewInset`), with the web view over it on demand;
+ * - the dock: the hand, the selected move's preview, the powers, the board's species, the turn log and a species'
+ *   panel. An upright phone shows it along the bottom; a landscape screen (a phone held sideways, a tablet, a
+ *   computer) as a rail on the right. A computer shows the whole HUD magnified (`useHudZoom`), so it reads like the
+ *   phone's from a desk away.
  */
 export function FoodFightOverlay({
   state,
@@ -106,6 +113,10 @@ export function FoodFightOverlay({
   onExit,
 }: FoodFightOverlayProps) {
   const { wide, landscape } = useLayout();
+  const { zoom, height: viewH } = useHudZoom();
+  // A landscape screen (a phone held sideways, a tablet, a computer) keeps the dock as a rail on the right, under the
+  // top bar, so the habitat has the screen's full height; an upright phone keeps it along the bottom.
+  const rail = landscape || wide;
   const [viewMode, setViewMode] = useState<ViewMode>('cinema3d');
   const [dockMode, setDockMode] = useState<DockMode>('hand');
   const [gridView, setGridView] = useState(false);
@@ -168,7 +179,7 @@ export function FoodFightOverlay({
     const sync = () => {
       const r = el.getBoundingClientRect();
       setDockSize({ w: Math.round(r.width), h: Math.round(r.height) });
-      if (landscape) {
+      if (rail) {
         onHudInsetChange(0, Math.round(r.width));
       } else {
         onHudInsetChange(Math.round(r.height), 0);
@@ -178,7 +189,7 @@ export function FoodFightOverlay({
     const ro = new ResizeObserver(sync);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [landscape, onHudInsetChange]);
+  }, [rail, onHudInsetChange]);
 
   useEffect(() => {
     const el = headerRef.current;
@@ -244,18 +255,12 @@ export function FoodFightOverlay({
     return () => window.removeEventListener('keydown', onKey);
   }, [targetingPower, selectedAction, inspectedSpeciesId, powersView, gearOpen, tipsOpen, reportOpen, onInspectSpecies, canActNow, wide]);
 
-  const previewTargetAction: TurnAction | null = useMemo(() => {
-    if (selectedAction) return selectedAction;
-    if (hoverSpeciesId && state.tray.some((c) => c.speciesId === hoverSpeciesId)) {
-      return { kind: 'card', speciesId: hoverSpeciesId, surge: surgeArmed };
-    }
-    return null;
-  }, [selectedAction, hoverSpeciesId, state.tray, surgeArmed]);
-
+  // a move is previewed once it is picked (a tap, a click or the keyboard), on every screen alike; hovering a card
+  // only lights up its links on the web
   const preview: ActionPreview | null = useMemo(() => {
-    if (!previewTargetAction || !activeSeat) return null;
-    return onComputePreview(activeSeat.id, previewTargetAction);
-  }, [previewTargetAction, activeSeat, onComputePreview]);
+    if (!selectedAction || !activeSeat) return null;
+    return onComputePreview(activeSeat.id, selectedAction);
+  }, [selectedAction, activeSeat, onComputePreview]);
 
   const focusSpeciesId =
     inspectedSpeciesId ??
@@ -328,23 +333,23 @@ export function FoodFightOverlay({
     return `${turnOwner} ${eventText} Scores: ${scoreText}.`;
   }, [state.phase, state.round, state.config.turnMode, state.lastEvents, state.seats, activeSeat?.name]);
 
-  // the selected move's preview: above the cards in the dock, under them on the side rail, so the cards stay put and
-  // a second tap on the selected card plays it
-  const previewBar = preview && (selectedAction || (wide && hoverSpeciesId)) && canActNow && !inspectedSpecies && dockMode === 'hand' && (
+  // the selected move's preview: above the cards in the bottom dock, under them in the rail, so the cards stay put
+  // and a second tap on the selected card plays it
+  const previewBar = preview && selectedAction && canActNow && !inspectedSpecies && dockMode === 'hand' && (
     <HudMovePreview
       state={state}
       preview={preview}
-      armed={!!selectedAction}
-      landscape={landscape}
+      rail={rail}
       onCancel={() => setSelectedAction(null)}
-      onPlay={() => selectedAction && commitTurnAction(selectedAction)}
+      onPlay={() => commitTurnAction(selectedAction)}
     />
   );
 
-  // the turn report floats under the top bar, clear of the side rail and the dock (it scrolls its feed to fit)
+  // The turn report floats under the top bar, clear of the rail and the dock, and scrolls its feed to fit. It sits in
+  // the zoomed header, so its lengths are in the header's magnified pixels.
   const reportStyle: CSSProperties = {
-    right: 8 + (landscape ? dockSize.w : 0),
-    maxHeight: `max(150px, calc(100dvh - ${header.bottom + (landscape ? 0 : dockSize.h) + 14}px))`,
+    right: (8 + (rail ? dockSize.w : 0)) / zoom,
+    maxHeight: Math.max(150, viewH - header.bottom - (rail ? 0 : dockSize.h) - 14) / zoom,
   };
 
   if (state.phase === 'finished' && !recapPending) return null;
@@ -358,217 +363,219 @@ export function FoodFightOverlay({
 
       {/* ================ ZONE 1: UNIFIED TOP HUD CONSOLE ================ */}
       <header ref={headerRef} className="dd-ff-hud pointer-events-auto relative z-30 shrink-0 pt-[max(env(safe-area-inset-top),4px)] text-white">
-        {/* Tier A: Scoreboard + Visor + Settings Key */}
-        <div className="flex min-h-[44px] items-center gap-1.5 px-2 py-1 sm:px-3">
-          <button
-            type="button"
-            aria-label="Exit Food Fight"
-            onClick={onExit}
-            className="dd-ff-focus grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-white/10 text-white hover:bg-white/20"
-          >
-            <ArrowLeft size={17} aria-hidden="true" />
-          </button>
+        <div style={zoomStyle(zoom)}>
+          {/* Tier A: Scoreboard + Visor + Settings Key */}
+          <div className="flex min-h-[44px] items-center gap-1.5 px-2 py-1 sm:px-3">
+            <button
+              type="button"
+              aria-label="Exit Food Fight"
+              onClick={onExit}
+              className="dd-ff-focus grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-white/10 text-white hover:bg-white/20"
+            >
+              <ArrowLeft size={17} aria-hidden="true" />
+            </button>
 
-          {/* Player Score Capsules */}
-          <div className="dd-scroll-x flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
-            {state.seats.map((seat, idx) => {
-              const def = getFoodFightDef(seat.totemId);
-              const th = SEAT_THEMES[idx] ?? SEAT_THEMES[0];
-              const isActiveTurn =
-                state.phase === 'playing' &&
-                (state.config.turnMode === 'alternating'
-                  ? state.activeSeatIndex === idx
-                  : !seat.lockedAction && !lockedSeatIds.includes(seat.id));
-              const lockedIn =
-                state.config.turnMode === 'simultaneous' && (!!seat.lockedAction || lockedSeatIds.includes(seat.id));
+            {/* Player Score Capsules */}
+            <div className="dd-scroll-x flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+              {state.seats.map((seat, idx) => {
+                const def = getFoodFightDef(seat.totemId);
+                const th = SEAT_THEMES[idx] ?? SEAT_THEMES[0];
+                const isActiveTurn =
+                  state.phase === 'playing' &&
+                  (state.config.turnMode === 'alternating'
+                    ? state.activeSeatIndex === idx
+                    : !seat.lockedAction && !lockedSeatIds.includes(seat.id));
+                const lockedIn =
+                  state.config.turnMode === 'simultaneous' && (!!seat.lockedAction || lockedSeatIds.includes(seat.id));
 
-              return (
-                <div key={seat.id} className="flex shrink-0 items-center gap-0.5">
-                  <button
-                    type="button"
-                    aria-label={`${seat.name}: ${def?.name ?? ''} population ${seat.population}, score ${seat.score}`}
-                    onClick={() => {
-                      if (state.board[seat.totemId]) {
-                        onInspectSpecies(seat.totemId);
-                        onFocusSpecies3D(seat.totemId);
-                      }
-                    }}
-                    className={clsx(
-                      'dd-ff-focus flex h-8 shrink-0 items-center gap-1 rounded-xl px-2 font-display text-xs font-bold transition',
-                      isActiveTurn ? 'bg-white text-ink shadow ring-2 ring-amber-300' : 'bg-white/10 text-white hover:bg-white/15',
-                    )}
-                  >
-                    {wide ? (
-                      <AssetThumb id={seat.totemId} emoji={def?.emoji ?? '🐾'} size={22} />
-                    ) : (
-                      <span aria-hidden="true">{def?.emoji ?? th.badgeEmoji}</span>
-                    )}
-                    {/* (phones name only the seat whose turn it is, so every score stays in view) */}
-                    {(wide || isActiveTurn) && <span className="max-w-[72px] truncate whitespace-nowrap sm:max-w-[160px]">{seat.name}</span>}
-                    {seat.control === 'ai' && wide && <Bot size={11} aria-hidden="true" className="opacity-70" />}
-                    {lockedIn && <span className="rounded bg-emerald-700 px-1 text-[9px] text-white">✓</span>}
-                    {wide && (
-                      <span className={clsx('text-[11px] tabular-nums', isActiveTurn ? 'text-[#4a4035]' : 'text-white/80')}>
-                        ×{seat.population}
-                      </span>
-                    )}
-                    <span
-                      className="rounded-md px-1.5 py-px text-[11px] font-bold text-white tabular-nums"
-                      style={{ backgroundColor: seat.color }}
-                    >
-                      {seat.score}
-                    </span>
-                  </button>
-                  {role === 'host' && seat.control === 'remote' && !seat.connected && (
+                return (
+                  <div key={seat.id} className="flex shrink-0 items-center gap-0.5">
                     <button
                       type="button"
-                      aria-label={`Assign bot to disconnected player ${seat.name}`}
-                      onClick={() => onTakeoverDisconnected(seat.id)}
-                      className="dd-ff-focus h-7 rounded-lg bg-amber-300 px-1.5 font-display text-[10px] font-bold text-ink"
+                      aria-label={`${seat.name}: ${def?.name ?? ''} population ${seat.population}, score ${seat.score}`}
+                      onClick={() => {
+                        if (state.board[seat.totemId]) {
+                          onInspectSpecies(seat.totemId);
+                          onFocusSpecies3D(seat.totemId);
+                        }
+                      }}
+                      className={clsx(
+                        'dd-ff-focus flex h-8 shrink-0 items-center gap-1 rounded-xl px-2 font-display text-xs font-bold transition',
+                        isActiveTurn ? 'bg-white text-ink shadow ring-2 ring-amber-300' : 'bg-white/10 text-white hover:bg-white/15',
+                      )}
                     >
-                      Bot
+                      {wide ? (
+                        <AssetThumb id={seat.totemId} emoji={def?.emoji ?? '🐾'} size={22} />
+                      ) : (
+                        <span aria-hidden="true">{def?.emoji ?? th.badgeEmoji}</span>
+                      )}
+                      {/* (phones name only the seat whose turn it is, so every score stays in view) */}
+                      {(wide || isActiveTurn) && <span className="max-w-[72px] truncate whitespace-nowrap sm:max-w-[160px]">{seat.name}</span>}
+                      {seat.control === 'ai' && wide && <Bot size={11} aria-hidden="true" className="opacity-70" />}
+                      {lockedIn && <span className="rounded bg-emerald-700 px-1 text-[9px] text-white">✓</span>}
+                      {wide && (
+                        <span className={clsx('text-[11px] tabular-nums', isActiveTurn ? 'text-[#4a4035]' : 'text-white/80')}>
+                          ×{seat.population}
+                        </span>
+                      )}
+                      <span
+                        className="rounded-md px-1.5 py-px text-[11px] font-bold text-white tabular-nums"
+                        style={{ backgroundColor: seat.color }}
+                      >
+                        {seat.score}
+                      </span>
                     </button>
-                  )}
-                </div>
-              );
-            })}
+                    {role === 'host' && seat.control === 'remote' && !seat.connected && (
+                      <button
+                        type="button"
+                        aria-label={`Assign bot to disconnected player ${seat.name}`}
+                        onClick={() => onTakeoverDisconnected(seat.id)}
+                        className="dd-ff-focus h-7 rounded-lg bg-amber-300 px-1.5 font-display text-[10px] font-bold text-ink"
+                      >
+                        Bot
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Round + Clock + Room Pill */}
+            <span className="shrink-0 rounded-xl bg-white/10 px-2 py-1 font-display text-[11px] font-bold tabular-nums text-amber-200 ring-1 ring-white/10">
+              R{state.round}/{state.config.maxRounds}
+              {secondsLeft !== null ? ` · ${secondsLeft}s` : ''}
+              {roomCode && wide ? ` · ${roomCode}` : ''}
+            </span>
+
+            {/* 3D / 2D Web Visor Key */}
+            <button
+              type="button"
+              aria-pressed={viewMode !== 'cinema3d'}
+              aria-label="Toggle 2D food web visor over 3D habitat (V)"
+              onClick={() => {
+                setViewMode((cur) =>
+                  wide
+                    ? cur === 'cinema3d'
+                      ? 'hybrid'
+                      : cur === 'hybrid'
+                        ? 'board2d'
+                        : 'cinema3d'
+                    : cur === 'cinema3d'
+                      ? 'board2d'
+                      : 'cinema3d',
+                );
+                uiSound('tab');
+              }}
+              className={clsx(
+                'dd-ff-focus flex h-8 shrink-0 items-center gap-1 rounded-xl px-2 font-display text-[11px] font-bold transition',
+                viewMode !== 'cinema3d' ? 'bg-amber-300 text-ink shadow' : 'bg-white/10 text-white hover:bg-white/20',
+              )}
+            >
+              {viewMode === 'cinema3d' ? <Network size={14} aria-hidden="true" /> : <Box size={14} aria-hidden="true" />}
+              <span className="hidden sm:inline">{viewMode === 'cinema3d' ? 'Visor' : viewMode === 'hybrid' ? 'Hybrid' : '3D'}</span>
+            </button>
+
+            {/* Inline HUD Gear Toggle */}
+            <button
+              type="button"
+              aria-expanded={gearOpen}
+              aria-label="Toggle HUD quick settings"
+              onClick={() => {
+                uiSound('tick');
+                setGearOpen((v) => !v);
+              }}
+              className={clsx(
+                'dd-ff-focus grid h-8 w-8 shrink-0 place-items-center rounded-xl transition',
+                gearOpen ? 'bg-amber-300 text-ink shadow' : 'bg-white/10 text-white hover:bg-white/20',
+              )}
+            >
+              <Settings2 size={16} aria-hidden="true" />
+            </button>
           </div>
 
-          {/* Round + Clock + Room Pill */}
-          <span className="shrink-0 rounded-xl bg-white/10 px-2 py-1 font-display text-[11px] font-bold tabular-nums text-amber-200 ring-1 ring-white/10">
-            R{state.round}/{state.config.maxRounds}
-            {secondsLeft !== null ? ` · ${secondsLeft}s` : ''}
-            {roomCode && wide ? ` · ${roomCode}` : ''}
-          </span>
+          {/* Inline 1-Row Gear Utility Strip */}
+          {gearOpen && (
+            <div className="dd-scroll-x flex items-center justify-between gap-1.5 overflow-x-auto border-t border-white/10 bg-black/35 px-2.5 py-1.5">
+              <div role="group" aria-label="Recap speed" className="flex shrink-0 rounded-xl bg-white/10 p-0.5 font-display text-[11px] font-bold">
+                {(['step', 'normal', 'fast'] as const).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    aria-pressed={pace === p}
+                    onClick={() => onPaceChange(p)}
+                    className={clsx(
+                      'dd-ff-focus h-7 rounded-lg px-2 transition',
+                      pace === p ? 'bg-amber-300 text-ink' : 'text-white/90 hover:bg-white/10',
+                    )}
+                  >
+                    {PACE_LABELS[p].emoji} {PACE_LABELS[p].label}
+                  </button>
+                ))}
+              </div>
 
-          {/* 3D / 2D Web Visor Key */}
-          <button
-            type="button"
-            aria-pressed={viewMode !== 'cinema3d'}
-            aria-label="Toggle 2D food web visor over 3D habitat (V)"
-            onClick={() => {
-              setViewMode((cur) =>
-                wide
-                  ? cur === 'cinema3d'
-                    ? 'hybrid'
-                    : cur === 'hybrid'
-                      ? 'board2d'
-                      : 'cinema3d'
-                  : cur === 'cinema3d'
-                    ? 'board2d'
-                    : 'cinema3d',
-              );
-              uiSound('tab');
-            }}
-            className={clsx(
-              'dd-ff-focus flex h-8 shrink-0 items-center gap-1 rounded-xl px-2 font-display text-[11px] font-bold transition',
-              viewMode !== 'cinema3d' ? 'bg-amber-300 text-ink shadow' : 'bg-white/10 text-white hover:bg-white/20',
-            )}
-          >
-            {viewMode === 'cinema3d' ? <Network size={14} aria-hidden="true" /> : <Box size={14} aria-hidden="true" />}
-            <span className="hidden sm:inline">{viewMode === 'cinema3d' ? 'Visor' : viewMode === 'hybrid' ? 'Hybrid' : '3D'}</span>
-          </button>
-
-          {/* Inline HUD Gear Toggle */}
-          <button
-            type="button"
-            aria-expanded={gearOpen}
-            aria-label="Toggle HUD quick settings"
-            onClick={() => {
-              uiSound('tick');
-              setGearOpen((v) => !v);
-            }}
-            className={clsx(
-              'dd-ff-focus grid h-8 w-8 shrink-0 place-items-center rounded-xl transition',
-              gearOpen ? 'bg-amber-300 text-ink shadow' : 'bg-white/10 text-white hover:bg-white/20',
-            )}
-          >
-            <Settings2 size={16} aria-hidden="true" />
-          </button>
-        </div>
-
-        {/* Inline 1-Row Gear Utility Strip */}
-        {gearOpen && (
-          <div className="dd-scroll-x flex items-center justify-between gap-1.5 overflow-x-auto border-t border-white/10 bg-black/35 px-2.5 py-1.5">
-            <div role="group" aria-label="Recap speed" className="flex shrink-0 rounded-xl bg-white/10 p-0.5 font-display text-[11px] font-bold">
-              {(['step', 'normal', 'fast'] as const).map((p) => (
+              <div className="flex shrink-0 items-center gap-1">
+                {roomCode && (
+                  <span className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2 py-1 font-display text-[11px] font-bold text-amber-200">
+                    <Wifi size={12} aria-hidden="true" /> {roomCode}
+                  </span>
+                )}
                 <button
-                  key={p}
                   type="button"
-                  aria-pressed={pace === p}
-                  onClick={() => onPaceChange(p)}
+                  onClick={onToggleSound}
+                  className="dd-ff-focus flex h-7 items-center gap-1 rounded-lg bg-white/10 px-2 font-display text-[11px] font-bold text-white hover:bg-white/20"
+                >
+                  {soundOn ? <Volume2 size={13} aria-hidden="true" /> : <VolumeX size={13} aria-hidden="true" />}
+                  <span>{soundOn ? 'SFX' : 'Muted'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onOverview3D();
+                    setGearOpen(false);
+                  }}
+                  className="dd-ff-focus flex h-7 items-center gap-1 rounded-lg bg-white/10 px-2 font-display text-[11px] font-bold text-white hover:bg-white/20"
+                >
+                  <Maximize2 size={13} aria-hidden="true" /> Cam
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={tipsOpen}
+                  onClick={() => {
+                    setTipsOpen((v) => !v);
+                    setGearOpen(false);
+                  }}
                   className={clsx(
-                    'dd-ff-focus h-7 rounded-lg px-2 transition',
-                    pace === p ? 'bg-amber-300 text-ink' : 'text-white/90 hover:bg-white/10',
+                    'dd-ff-focus flex h-7 items-center gap-1 rounded-lg px-2 font-display text-[11px] font-bold',
+                    tipsOpen ? 'bg-amber-300 text-ink' : 'bg-white/10 text-white hover:bg-white/20',
                   )}
                 >
-                  {PACE_LABELS[p].emoji} {PACE_LABELS[p].label}
+                  <HelpCircle size={13} aria-hidden="true" /> Guide
                 </button>
-              ))}
+              </div>
             </div>
+          )}
 
-            <div className="flex shrink-0 items-center gap-1">
-              {roomCode && (
-                <span className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2 py-1 font-display text-[11px] font-bold text-amber-200">
-                  <Wifi size={12} aria-hidden="true" /> {roomCode}
-                </span>
-              )}
-              <button
-                type="button"
-                onClick={onToggleSound}
-                className="dd-ff-focus flex h-7 items-center gap-1 rounded-lg bg-white/10 px-2 font-display text-[11px] font-bold text-white hover:bg-white/20"
-              >
-                {soundOn ? <Volume2 size={13} aria-hidden="true" /> : <VolumeX size={13} aria-hidden="true" />}
-                <span>{soundOn ? 'SFX' : 'Muted'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onOverview3D();
-                  setGearOpen(false);
-                }}
-                className="dd-ff-focus flex h-7 items-center gap-1 rounded-lg bg-white/10 px-2 font-display text-[11px] font-bold text-white hover:bg-white/20"
-              >
-                <Maximize2 size={13} aria-hidden="true" /> Cam
-              </button>
-              <button
-                type="button"
-                aria-pressed={tipsOpen}
-                onClick={() => {
-                  setTipsOpen((v) => !v);
-                  setGearOpen(false);
-                }}
-                className={clsx(
-                  'dd-ff-focus flex h-7 items-center gap-1 rounded-lg px-2 font-display text-[11px] font-bold',
-                  tipsOpen ? 'bg-amber-300 text-ink' : 'bg-white/10 text-white hover:bg-white/20',
-                )}
-              >
-                <HelpCircle size={13} aria-hidden="true" /> Guide
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Tier B: Live Round Spotlight & Persistent Last-Turn Digest */}
-        <TurnRecap
-          state={state}
-          pace={pace}
-          recapPending={recapPending}
-          replaySignal={replaySignal}
-          waitingText={waitingText}
-          fxHost={fxHost}
-          reportOpen={reportOpen}
-          reportStyle={reportStyle}
-          onReportOpenChange={setReportOpen}
-          onPaceChange={onPaceChange}
-          onBeat={onPlayBeat}
-          onFocusSpecies={setRecapFocusId}
-          onDone={onRecapDone}
-          onOpenLog={() => {
-            onInspectSpecies(null);
-            setDockMode('log');
-          }}
-        />
+          {/* Tier B: Live Round Spotlight & Persistent Last-Turn Digest */}
+          <TurnRecap
+            state={state}
+            pace={pace}
+            recapPending={recapPending}
+            replaySignal={replaySignal}
+            waitingText={waitingText}
+            fxHost={fxHost}
+            reportOpen={reportOpen}
+            reportStyle={reportStyle}
+            onReportOpenChange={setReportOpen}
+            onPaceChange={onPaceChange}
+            onBeat={onPlayBeat}
+            onFocusSpecies={setRecapFocusId}
+            onDone={onRecapDone}
+            onOpenLog={() => {
+              onInspectSpecies(null);
+              setDockMode('log');
+            }}
+          />
+        </div>
       </header>
 
       {/* ================ ZONE 2: TRANSLUCENT 2D VISOR & INLINE HUD GUIDE ================ */}
@@ -576,7 +583,7 @@ export function FoodFightOverlay({
         state={state}
         wide={wide}
         viewMode={viewMode}
-        insets={{ top: header.h, bottom: landscape ? 0 : dockSize.h, right: landscape ? dockSize.w : 0 }}
+        insets={{ top: header.h, bottom: rail ? 0 : dockSize.h, right: rail ? dockSize.w : 0 }}
         focusSpeciesId={focusSpeciesId}
         highlightPredatorIds={trophicLinks.predatorIds}
         highlightPreyIds={trophicLinks.preyIds}
@@ -593,24 +600,27 @@ export function FoodFightOverlay({
       />
 
       {tipsOpen && (
-        <div className="pointer-events-auto mx-auto my-auto max-w-md px-3">
-          <div className="dd-ff-hud rounded-3xl p-4 text-xs text-white">
-            <div className="flex items-center justify-between">
-              <span className="font-display text-sm font-bold text-amber-300">📖 How Food Fight Works</span>
-              <button
-                type="button"
-                aria-label="Close guide"
-                onClick={() => setTipsOpen(false)}
-                className="dd-ff-focus grid h-7 w-7 place-items-center rounded-lg bg-white/10 text-white"
-              >
-                <X size={14} aria-hidden="true" />
-              </button>
+        // the guide sits in the room the HUD leaves, left of the rail
+        <div className="pointer-events-none my-auto flex justify-center px-3" style={rail ? { paddingRight: dockSize.w + 12 } : undefined}>
+          <div className="pointer-events-auto w-full max-w-md" style={zoomStyle(zoom)}>
+            <div className="dd-ff-hud rounded-3xl p-4 text-xs text-white">
+              <div className="flex items-center justify-between">
+                <span className="font-display text-sm font-bold text-amber-300">📖 How Food Fight Works</span>
+                <button
+                  type="button"
+                  aria-label="Close guide"
+                  onClick={() => setTipsOpen(false)}
+                  className="dd-ff-focus grid h-7 w-7 place-items-center rounded-lg bg-white/10 text-white"
+                >
+                  <X size={14} aria-hidden="true" />
+                </button>
+              </div>
+              <ul className="mt-2 space-y-1.5 leading-relaxed text-white/95">
+                <li>🌱 <strong>Feed First:</strong> Totem animals start off-board. Play Plants &amp; Grazers first so your Totem has food when introduced!</li>
+                <li>🃏 <strong>Tap Twice to Play:</strong> First tap previews every population &amp; score change; tap <strong>Play</strong> (or tap the card again) to commit.</li>
+                <li>👆 <strong>Direct 3D Inspect:</strong> Tap any 3D plant or animal in the habitat to inspect its full food supply, predators, and boost/shield options.</li>
+              </ul>
             </div>
-            <ul className="mt-2 space-y-1.5 leading-relaxed text-white/95">
-              <li>🌱 <strong>Feed First:</strong> Totem animals start off-board. Play Plants &amp; Grazers first so your Totem has food when introduced!</li>
-              <li>🃏 <strong>Tap Twice to Play:</strong> First tap previews every population &amp; score change; tap <strong>Play</strong> (or tap the card again) to commit.</li>
-              <li>👆 <strong>Direct 3D Inspect:</strong> Tap any 3D plant or animal in the habitat to inspect its full food supply, predators, and boost/shield options.</li>
-            </ul>
           </div>
         </div>
       )}
@@ -621,202 +631,204 @@ export function FoodFightOverlay({
         aria-label="Tactical command HUD"
         className={clsx(
           'dd-ff-hud pointer-events-auto z-30 flex flex-col text-white',
-          landscape
-            ? 'fixed bottom-0 right-0 w-[316px] rounded-tl-3xl pb-[max(env(safe-area-inset-bottom),6px)] pr-[env(safe-area-inset-right)]'
+          rail
+            ? 'fixed bottom-0 right-0 rounded-tl-3xl pb-[max(env(safe-area-inset-bottom),6px)] pr-[env(safe-area-inset-right)]'
             : 'relative mx-auto w-full max-w-[1360px] rounded-t-[24px] pb-[max(env(safe-area-inset-bottom),6px)] sm:mb-2 sm:w-[min(98vw,1280px)] sm:rounded-[24px]',
         )}
-        // the side rail starts below the top HUD, however tall the recap makes it
-        style={landscape ? { top: header.bottom } : undefined}
+        // the rail starts below the top HUD, however tall the recap makes it, and widens with the zoom
+        style={rail ? { top: header.bottom, width: RAIL_W * zoom } : undefined}
       >
-        {/* dock tabs and the hand's filters, on one 36px row (it fits phones from 360px wide) */}
-        <div className="flex h-9 shrink-0 items-center justify-between gap-1 border-b border-white/10 px-2">
-          <div className="flex shrink-0 items-center gap-1">
-            {([
-              ['hand', '🃏', 'Cards'],
-              ['web', '🕸️', String(activeSpeciesCount)],
-              ['log', '📜', String(state.turnLog.length)],
-            ] as const).map(([id, icon, countOrText]) => {
-              const active = !inspectedSpecies && dockMode === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  aria-pressed={active}
-                  aria-label={id === 'hand' ? 'Cards hand' : id === 'web' ? `Active food web (${activeSpeciesCount})` : `Round history (${state.turnLog.length})`}
-                  onClick={() => {
-                    onInspectSpecies(null);
-                    setPowersView(false);
-                    setDockMode(id);
-                    uiSound('tab');
-                  }}
-                  className={clsx(
-                    'dd-ff-focus flex h-7 shrink-0 items-center gap-1 rounded-lg px-2 font-display text-[11px] font-bold transition',
-                    active ? 'bg-amber-300 text-ink shadow' : 'bg-white/10 text-white/90 hover:bg-white/20',
-                  )}
-                >
-                  <span aria-hidden="true">{icon}</span>
-                  <span>{id === 'hand' ? countOrText : <span className="tabular-nums">{countOrText}</span>}</span>
-                </button>
-              );
-            })}
-          </div>
+        <div className="flex min-h-0 flex-1 flex-col" style={zoomStyle(zoom)}>
+          {/* dock tabs and the hand's filters, on one 36px row (it fits phones from 360px wide) */}
+          <div className="flex h-9 shrink-0 items-center justify-between gap-1 border-b border-white/10 px-2">
+            <div className="flex shrink-0 items-center gap-1">
+              {([
+                ['hand', '🃏', 'Cards'],
+                ['web', '🕸️', String(activeSpeciesCount)],
+                ['log', '📜', String(state.turnLog.length)],
+              ] as const).map(([id, icon, countOrText]) => {
+                const active = !inspectedSpecies && dockMode === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={active}
+                    aria-label={id === 'hand' ? 'Cards hand' : id === 'web' ? `Active food web (${activeSpeciesCount})` : `Round history (${state.turnLog.length})`}
+                    onClick={() => {
+                      onInspectSpecies(null);
+                      setPowersView(false);
+                      setDockMode(id);
+                      uiSound('tab');
+                    }}
+                    className={clsx(
+                      'dd-ff-focus flex h-7 shrink-0 items-center gap-1 rounded-lg px-2 font-display text-[11px] font-bold transition',
+                      active ? 'bg-amber-300 text-ink shadow' : 'bg-white/10 text-white/90 hover:bg-white/20',
+                    )}
+                  >
+                    <span aria-hidden="true">{icon}</span>
+                    <span>{id === 'hand' ? countOrText : <span className="tabular-nums">{countOrText}</span>}</span>
+                  </button>
+                );
+              })}
+            </div>
 
-          <div className="flex min-w-0 items-center gap-1">
-            {!inspectedSpecies && dockMode === 'hand' && !powersView ? (
-              <>
-                <div className="flex items-center rounded-lg bg-black/25 p-0.5" role="group" aria-label="Filter cards by role">
-                  {([
-                    ['all', 'All', 'All cards'],
-                    ['plants', '🌱', 'Plants & decomposers'],
-                    ['prey', '🐇', 'Grazers'],
-                    ['hunters', '🦁', 'Predators'],
-                  ] as const).map(([id, shortText, fullName]) => (
+            <div className="flex min-w-0 items-center gap-1">
+              {!inspectedSpecies && dockMode === 'hand' && !powersView ? (
+                <>
+                  <div className="flex items-center rounded-lg bg-black/25 p-0.5" role="group" aria-label="Filter cards by role">
+                    {([
+                      ['all', 'All', 'All cards'],
+                      ['plants', '🌱', 'Plants & decomposers'],
+                      ['prey', '🐇', 'Grazers'],
+                      ['hunters', '🦁', 'Predators'],
+                    ] as const).map(([id, shortText, fullName]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        aria-pressed={trayFilter === id}
+                        aria-label={fullName}
+                        onClick={() => {
+                          setTrayFilter(id);
+                          uiSound('tick');
+                        }}
+                        className={clsx(
+                          'dd-ff-focus h-6 rounded-md px-1.5 font-display text-[10.5px] font-bold transition',
+                          trayFilter === id ? 'bg-white text-ink shadow-sm' : 'text-white/85 hover:bg-white/10',
+                        )}
+                      >
+                        {shortText}
+                      </button>
+                    ))}
+                  </div>
+
+                  {!rail && (
                     <button
-                      key={id}
                       type="button"
-                      aria-pressed={trayFilter === id}
-                      aria-label={fullName}
+                      aria-pressed={gridView}
+                      aria-label={gridView ? 'Switch to horizontal card strip' : 'Show all cards in 2-column grid'}
                       onClick={() => {
-                        setTrayFilter(id);
                         uiSound('tick');
+                        setGridView((v) => !v);
                       }}
                       className={clsx(
-                        'dd-ff-focus h-6 rounded-md px-1.5 font-display text-[10.5px] font-bold transition',
-                        trayFilter === id ? 'bg-white text-ink shadow-sm' : 'text-white/85 hover:bg-white/10',
+                        'dd-ff-focus grid h-7 w-7 shrink-0 place-items-center rounded-lg transition sm:w-auto sm:flex sm:gap-1 sm:px-2 sm:font-display sm:text-[10.5px] sm:font-bold',
+                        gridView ? 'bg-amber-300 text-ink' : 'bg-white/10 text-white/90 hover:bg-white/20',
                       )}
                     >
-                      {shortText}
+                      {gridView ? <Rows3 size={14} aria-hidden="true" /> : <LayoutGrid size={14} aria-hidden="true" />}
+                      <span className="hidden sm:inline">{gridView ? 'Strip' : 'Grid'}</span>
                     </button>
-                  ))}
-                </div>
+                  )}
 
-                {!landscape && (
-                  <button
-                    type="button"
-                    aria-pressed={gridView}
-                    aria-label={gridView ? 'Switch to horizontal card strip' : 'Show all cards in 2-column grid'}
-                    onClick={() => {
-                      uiSound('tick');
-                      setGridView((v) => !v);
-                    }}
-                    className={clsx(
-                      'dd-ff-focus grid h-7 w-7 shrink-0 place-items-center rounded-lg transition sm:w-auto sm:flex sm:gap-1 sm:px-2 sm:font-display sm:text-[10.5px] sm:font-bold',
-                      gridView ? 'bg-amber-300 text-ink' : 'bg-white/10 text-white/90 hover:bg-white/20',
-                    )}
+                  {state.config.ruleset === 'expanded' && activeSeat && remainingPowers > 0 && (
+                    <button
+                      type="button"
+                      disabled={!canActNow}
+                      aria-pressed={powersView || surgeArmed || !!targetingPower}
+                      aria-label={`Ranger powers (${remainingPowers} left)`}
+                      onClick={() => {
+                        uiSound('tick');
+                        setPowersView((v) => !v);
+                      }}
+                      className={clsx(
+                        'dd-ff-focus flex h-7 shrink-0 items-center gap-0.5 rounded-lg px-1.5 font-display text-[10.5px] font-bold tabular-nums disabled:opacity-40 sm:px-2',
+                        surgeArmed || targetingPower
+                          ? 'bg-amber-300 text-ink'
+                          : 'bg-sky-900/85 text-sky-100 ring-1 ring-sky-400/35',
+                      )}
+                    >
+                      <Zap size={12} aria-hidden="true" />
+                      <span>{remainingPowers}</span>
+                    </button>
+                  )}
+                </>
+              ) : (
+                activeSeat && (
+                  <span
+                    className="flex h-6.5 shrink-0 items-center gap-1 rounded-lg px-2 font-display text-[10.5px] font-bold text-white"
+                    style={{ backgroundColor: canActNow ? activeSeat.color : 'rgba(255,255,255,0.14)' }}
                   >
-                    {gridView ? <Rows3 size={14} aria-hidden="true" /> : <LayoutGrid size={14} aria-hidden="true" />}
-                    <span className="hidden sm:inline">{gridView ? 'Strip' : 'Grid'}</span>
-                  </button>
-                )}
+                    <span>{recapPending ? '🎬' : canActNow ? '👉' : '⏳'}</span>
+                    <span>{recapPending ? 'Resolving' : activeSeat.name}</span>
+                  </span>
+                )
+              )}
+            </div>
+          </div>
 
-                {state.config.ruleset === 'expanded' && activeSeat && remainingPowers > 0 && (
-                  <button
-                    type="button"
-                    disabled={!canActNow}
-                    aria-pressed={powersView || surgeArmed || !!targetingPower}
-                    aria-label={`Ranger powers (${remainingPowers} left)`}
-                    onClick={() => {
-                      uiSound('tick');
-                      setPowersView((v) => !v);
-                    }}
-                    className={clsx(
-                      'dd-ff-focus flex h-7 shrink-0 items-center gap-0.5 rounded-lg px-1.5 font-display text-[10.5px] font-bold tabular-nums disabled:opacity-40 sm:px-2',
-                      surgeArmed || targetingPower
-                        ? 'bg-amber-300 text-ink'
-                        : 'bg-sky-900/85 text-sky-100 ring-1 ring-sky-400/35',
-                    )}
-                  >
-                    <Zap size={12} aria-hidden="true" />
-                    <span>{remainingPowers}</span>
-                  </button>
-                )}
-              </>
+          {!rail && previewBar}
+
+          {/* DOCK MAIN CONSOLE: in the rail, whichever panel is open fills the rail's height and scrolls inside it */}
+          <div className={clsx(rail ? 'min-h-0 flex-1 *:h-full *:max-h-full' : 'min-h-[124px]')}>
+            {inspectedSpecies ? (
+              <HudTargetStrip
+                species={inspectedSpecies}
+                state={state}
+                canActNow={canActNow}
+                activeSeatPowers={activeSeat?.powersLeft ?? null}
+                surgeArmed={surgeArmed}
+                onBoost={commitTurnAction}
+                onPower={(power, targetId) => commitTurnAction({ kind: 'power', power, targetSpeciesId: targetId })}
+                onFocus3D={onFocusSpecies3D}
+                onClose={() => onInspectSpecies(null)}
+              />
+            ) : dockMode === 'hand' && powersView && activeSeat ? (
+              <HudPowersStrip
+                state={state}
+                activeSeat={activeSeat}
+                surgeArmed={surgeArmed}
+                targetingPower={targetingPower}
+                onToggleSurge={() => {
+                  setTargetingPower(null);
+                  setSurgeArmed((v) => !v);
+                }}
+                onTogglePowerTarget={(p) => {
+                  setSurgeArmed(false);
+                  setTargetingPower(p);
+                }}
+                onCommitPower={(power, targetId) => commitTurnAction({ kind: 'power', power, targetSpeciesId: targetId })}
+                onBack={() => setPowersView(false)}
+              />
+            ) : dockMode === 'hand' ? (
+              <HudHandStrip
+                state={state}
+                canActNow={canActNow}
+                verticalGrid={rail}
+                gridView={gridView}
+                trayFilter={trayFilter}
+                selectedAction={selectedAction}
+                onSelectAction={setSelectedAction}
+                surgeArmed={surgeArmed}
+                preyRelIds={trophicLinks.preyIds}
+                predRelIds={trophicLinks.predatorIds}
+                justPlayed={justPlayed}
+                onHoverSpecies={setHoverSpeciesId}
+                onCommitAction={commitTurnAction}
+              />
+            ) : dockMode === 'web' ? (
+              <HudWebStrip
+                state={state}
+                focusSpeciesId={focusSpeciesId}
+                preyRelIds={trophicLinks.preyIds}
+                predRelIds={trophicLinks.predatorIds}
+                onHoverSpecies={setHoverSpeciesId}
+                onSelectSpecies={(id) => {
+                  onInspectSpecies(id);
+                  onFocusSpecies3D(id);
+                }}
+              />
             ) : (
-              activeSeat && (
-                <span
-                  className="flex h-6.5 shrink-0 items-center gap-1 rounded-lg px-2 font-display text-[10.5px] font-bold text-white"
-                  style={{ backgroundColor: canActNow ? activeSeat.color : 'rgba(255,255,255,0.14)' }}
-                >
-                  <span>{recapPending ? '🎬' : canActNow ? '👉' : '⏳'}</span>
-                  <span>{recapPending ? 'Resolving' : activeSeat.name}</span>
-                </span>
-              )
+              <HudLogStrip
+                state={state}
+                pace={pace}
+                onPaceChange={onPaceChange}
+                onReplayLast={() => setReplaySignal((n) => n + 1)}
+              />
             )}
           </div>
+
+          {rail && previewBar}
         </div>
-
-        {!landscape && previewBar}
-
-        {/* DOCK MAIN CONSOLE */}
-        <div className={clsx(landscape ? 'min-h-0 flex-1' : 'min-h-[124px]')}>
-          {inspectedSpecies ? (
-            <HudTargetStrip
-              species={inspectedSpecies}
-              state={state}
-              canActNow={canActNow}
-              activeSeatPowers={activeSeat?.powersLeft ?? null}
-              surgeArmed={surgeArmed}
-              onBoost={commitTurnAction}
-              onPower={(power, targetId) => commitTurnAction({ kind: 'power', power, targetSpeciesId: targetId })}
-              onFocus3D={onFocusSpecies3D}
-              onClose={() => onInspectSpecies(null)}
-            />
-          ) : dockMode === 'hand' && powersView && activeSeat ? (
-            <HudPowersStrip
-              state={state}
-              activeSeat={activeSeat}
-              surgeArmed={surgeArmed}
-              targetingPower={targetingPower}
-              onToggleSurge={() => {
-                setTargetingPower(null);
-                setSurgeArmed((v) => !v);
-              }}
-              onTogglePowerTarget={(p) => {
-                setSurgeArmed(false);
-                setTargetingPower(p);
-              }}
-              onCommitPower={(power, targetId) => commitTurnAction({ kind: 'power', power, targetSpeciesId: targetId })}
-              onBack={() => setPowersView(false)}
-            />
-          ) : dockMode === 'hand' ? (
-            <HudHandStrip
-              state={state}
-              canActNow={canActNow}
-              verticalGrid={landscape}
-              gridView={gridView}
-              trayFilter={trayFilter}
-              selectedAction={selectedAction}
-              onSelectAction={setSelectedAction}
-              surgeArmed={surgeArmed}
-              preyRelIds={trophicLinks.preyIds}
-              predRelIds={trophicLinks.predatorIds}
-              justPlayed={justPlayed}
-              onHoverSpecies={setHoverSpeciesId}
-              onCommitAction={commitTurnAction}
-            />
-          ) : dockMode === 'web' ? (
-            <HudWebStrip
-              state={state}
-              focusSpeciesId={focusSpeciesId}
-              preyRelIds={trophicLinks.preyIds}
-              predRelIds={trophicLinks.predatorIds}
-              onHoverSpecies={setHoverSpeciesId}
-              onSelectSpecies={(id) => {
-                onInspectSpecies(id);
-                onFocusSpecies3D(id);
-              }}
-            />
-          ) : (
-            <HudLogStrip
-              state={state}
-              pace={pace}
-              onPaceChange={onPaceChange}
-              onReplayLast={() => setReplaySignal((n) => n + 1)}
-            />
-          )}
-        </div>
-
-        {landscape && previewBar}
       </section>
 
       {/* Secret Simultaneous Pass-and-Play Privacy Shield */}
@@ -827,7 +839,7 @@ export function FoodFightOverlay({
           aria-labelledby="ff-handoff-title"
           className="pointer-events-auto fixed inset-0 z-50 grid place-items-center bg-[#121c16]/95 p-4 text-center text-white"
         >
-          <div className="dd-ff-hud max-w-xs space-y-3 rounded-3xl p-5">
+          <div className="dd-ff-hud max-w-xs space-y-3 rounded-3xl p-5" style={zoomStyle(zoom)}>
             <div className="font-display text-xs font-bold uppercase tracking-widest text-amber-300">
               Secret Simultaneous Pick
             </div>
