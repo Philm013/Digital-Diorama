@@ -28,7 +28,6 @@ import { replaceModule, type ParamSpec } from '../assets/modules';
 import { BUILTINS } from '../assets/models/builtin';
 import * as marineNs from '../assets/models/builtin/marine';
 import * as fungiNs from '../assets/models/builtin/fungi';
-import * as fishNs from '../assets/models/builtin/fish';
 import { ANIMALS as WILDFORM } from '../assets/models/wildform/species';
 import type { AssetDef } from '../assets/types';
 import type { Quality } from '../engine/types';
@@ -603,7 +602,7 @@ async function revertFile() {
 }
 
 /* hot swap: re-import a saved asset module and rebuild */
-const builtinNs: Record<string, Record<string, unknown>> = { 'src/assets/models/builtin/marine.ts': { ...marineNs }, 'src/assets/models/builtin/fungi.ts': { ...fungiNs }, 'src/assets/models/builtin/fish.ts': { ...fishNs } };
+const builtinNs: Record<string, Record<string, unknown>> = { 'src/assets/models/builtin/marine.ts': { ...marineNs }, 'src/assets/models/builtin/fungi.ts': { ...fungiNs } };
 async function hotSwap(path: string) {
   const url = '/' + path.split('/').map(encodeURIComponent).join('/') + '?t=' + Date.now();
   try {

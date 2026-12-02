@@ -344,7 +344,10 @@ export class Actor {
     const m = this.model;
     if (!m) return;
     // ambient life (only when nothing else steers us)
-    if (live && this.ambientEnabled && !this.scripted && this.doc.ambient !== false && this.moves) this.runAmbient(dt, world);
+    if (live && this.ambientEnabled && !this.scripted && this.doc.ambient !== false) {
+      if (this.moves) this.runAmbient(dt, world);
+      else this.runSessile(dt);
+    }
     // ground following
     this.followGround(world);
     // velocity estimate → automatic gait
@@ -571,6 +574,24 @@ export class Actor {
       }
     }
     return false;
+  }
+
+  /**
+   * An animal fixed in place (an anemone, a fan worm, a clam) now and then plays its other clips — feeding, or drawing
+   * in as if something passed overhead — once through, then settles back into its idle.
+   */
+  private runSessile(dt: number) {
+    if (!this.mixer) return;
+    this.ambientTimer -= dt;
+    if (this.ambientTimer > 0) return;
+    const idle = this.idleClip();
+    if (this.currentName !== idle) { this.play(idle, 0.6); this.ambientTimer = 6 + this.R() * 10; return; }
+    const extra = ['peck', 'alert'].filter((n) => this.actions.has(n));
+    if (extra.length && this.R() < 0.5) {
+      const name = extra[Math.floor(this.R() * extra.length)];
+      this.play(name, 0.4);
+      this.ambientTimer = this.actions.get(name)!.getClip().duration + 0.3;
+    } else this.ambientTimer = 5 + this.R() * 8;
   }
 
   private runAmbient(dt: number, world: WorldQuery) {

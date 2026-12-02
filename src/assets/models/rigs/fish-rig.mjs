@@ -1124,9 +1124,9 @@ export function createAsset(input = {}) {
   return root;
 }
 
+const SAMPLERS = { fish: fishSample, ray: raySample, seahorse: horseSample };
 function sampleFor(info, name, u) {
-  const f = info.plan === 'ray' ? raySample : info.plan === 'seahorse' ? horseSample : fishSample;
-  return f(info, name, u);
+  return SAMPLERS[info.plan](info, name, u);
 }
 
 export function createClips(asset) {

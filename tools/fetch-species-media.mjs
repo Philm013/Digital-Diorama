@@ -55,9 +55,9 @@ fs.mkdirSync(path.join(CACHE, 'http'), { recursive: true });
  */
 const PIN = {
   'aqua/soft-coral': { titles: ['Xenia (coral)', 'Alcyonacea'] },
-  'aqua/anemone': { titles: ['Sea anemone'] },
-  'aqua/stony-coral': { titles: ['Scleractinia'] },
-  'aqua/plate-coral': { titles: ['Acropora cytherea', 'Acropora'] },
+  'aqua/anemone': { titles: ['Heteractis magnifica'] },
+  'aqua/stony-coral': { titles: ['Diploria labyrinthiformis', 'Diploria'] },
+  'aqua/plate-coral': { titles: ['Acropora hyacinthus', 'Acropora'] },
   'aqua/cleaner-shrimp': { titles: ['Lysmata amboinensis'] },
   'aqua/hermit-crab': { titles: ['Hermit crab'] },
   'aqua/neon-school': { titles: ['Neon tetra'] },

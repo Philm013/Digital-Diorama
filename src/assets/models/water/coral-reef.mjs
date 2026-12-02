@@ -49,7 +49,7 @@
  *   bleach              colour (default #f4f1ea) — Bleach Colour
  *   soil                colour (default #b39d74) — Soil Colour
  *
- * SPECS  26,151 triangles at defaults, 5 materials, 10 draw calls when merged,
+ * SPECS  104,451 triangles at defaults (four fifths of them the 62 instanced fish), 8 materials, 10 draw calls when merged,
  *        30.0 x 11.0 x 30.0 m (W x H x D, real-world scale).
  * PARTS animate: water shader, particles
  *        detach: corals, fish-a, fish-b, clownfish, bubbles, surface, caustics

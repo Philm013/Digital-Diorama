@@ -46,7 +46,7 @@
 import * as THREE from 'three';
 import {
   TAU, DEG, clamp, lerp, sstep, fract, V3, prof, fbm, worley, hexStr, Part, makePath, knotUs, loft, emit, ellipsoid, tube,
-  sheet, Rig, mixW, bakeClip, applySample, COAT_RES, finish, measure, COLORWAY_KEYS, DETAIL, smooth01, twoBone, frameRot,
+  sheet, Rig, bakeClip, applySample, COAT_RES, finish, measure, COLORWAY_KEYS, DETAIL, smooth01, twoBone, frameRot,
   setWorld, setPos, SIDES, bindModule, fkOf, addRot
 } from './kit.mjs';
 
