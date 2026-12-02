@@ -3,10 +3,8 @@ import type { ParamSpec } from '../../modules';
 import { Geo, V, blob, fbm3, lerp, loftZ, meshOf, mixc, rgb, sheet, sstep, sweep, vcMaterial, type RGB } from '../proc/kit';
 
 /*
- * Marine animals the generic Wildform body plans could not represent:
- * a true seal (no dorsal fin, paired hind flippers), toothed and baleen whales
- * with horizontal flukes, the Portuguese man o' war's gas float and sail, and
- * the soft, "eared" sea hare. All face +Z, sit on y = 0 and carry named pivots
+ * Marine mammals the generic Wildform body plans could not represent: a true seal (no dorsal fin, paired hind
+ * flippers) and toothed and baleen whales with horizontal flukes. All face +Z, sit on y = 0 and carry named pivots
  * for the procedural idle / swim animation.
  */
 
@@ -236,101 +234,3 @@ export const CETACEAN_RIG = {
   flipperL: { axis: 'z', range: [-6, 6], speed: 0.6 },
   flipperR: { axis: 'z', range: [6, -6], speed: 0.6 },
 };
-
-/* =============================== Portuguese man o' war =============================== */
-export const MANOWAR_PARAMS: Record<string, ParamSpec> = {
-  floatLength: { type: 'range', default: 0.26, min: 0.1, max: 0.3, step: 0.01, unit: 'm', label: 'Float length' },
-  tentacleLength: { type: 'range', default: 0.6, min: 0.3, max: 2, step: 0.05, unit: 'm', label: 'Tentacle length (shown)', describe: 'Real tentacles can trail 10 m or more.' },
-  tentacles: { type: 'range', default: 12, min: 4, max: 24, step: 1, label: 'Fishing tentacles' },
-  seed: { type: 'range', default: 7, min: 1, max: 999, step: 1, label: 'Seed' },
-};
-export function createManOWar(params: Record<string, unknown> = {}) {
-  const P = p0(MANOWAR_PARAMS, params);
-  const F = Number(P.floatLength), T = Number(P.tentacleLength);
-  let s = Number(P.seed) * 9301 + 49297;
-  const R = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
-  const root = new THREE.Group();
-  root.name = 'man-o-war';
-  // gas float: a lopsided translucent balloon, blue below shading to violet-pink at the crest
-  const fl = new Geo();
-  blob(fl, V(0, F * 0.22, 0), F * 0.27, F * 0.25, F * 0.5, (n) => mixc(rgb('#7fb4e6'), rgb('#c79ae0'), sstep(-0.3, 0.8, n.y)), {
-    w: 18, h: 12, bump: (n) => 0.1 * Math.max(0, n.z) * (1 - Math.abs(n.y)) - 0.12 * Math.max(0, -n.z) * Math.max(0, n.y),
-  });
-  const floatMat = vcMaterial({ roughness: 0.15, transparent: true, opacity: 0.72, emissive: '#6c58c8', emissiveIntensity: 0.12, side: THREE.DoubleSide });
-  root.add(meshOf(fl, floatMat, 'float', false));
-  // the crest ("sail"), ruffled, with a magenta edge
-  const sail = new Geo();
-  sheet(sail, 16, 3, (u, v) => {
-    const z = lerp(-F * 0.42, F * 0.36, u), hh = Math.sin(Math.PI * u) ** 0.7 * F * 0.3;
-    return V(Math.sin(u * 22) * F * 0.025 * v, F * 0.42 + v * hh, z);
-  }, (_u, v) => mixc(rgb('#a8c8f0'), rgb('#e46fb1'), v * v), 0.002);
-  root.add(meshOf(sail, floatMat, 'sail', false));
-  // polyps hanging under the float, then long beaded fishing tentacles
-  const t = new Geo();
-  const blue = rgb('#3c4fb8'), violet = rgb('#7a4cc0'), pink = rgb('#e08cc0');
-  for (let k = 0; k < 46; k++) {
-    const z = (R() - 0.5) * F * 0.7, x = (R() - 0.5) * F * 0.3;
-    const len = F * (0.12 + R() * 0.3);
-    const a = V(x, F * 0.06, z);
-    sweep(t, [a, a.clone().add(V((R() - 0.5) * F * 0.08, -len * 0.6, (R() - 0.5) * F * 0.08)), a.clone().add(V((R() - 0.5) * F * 0.12, -len, (R() - 0.5) * F * 0.1))],
-      (u) => F * 0.02 * (1 - u * 0.6), { sides: 5, color: (u) => mixc(R() > 0.6 ? pink : violet, blue, u) });
-  }
-  const n = Math.round(Number(P.tentacles));
-  for (let k = 0; k < n; k++) {
-    const z = (R() - 0.3) * F * 0.5, x = (R() - 0.5) * F * 0.2;
-    const len = T * (0.55 + R() * 0.45);
-    const pts: THREE.Vector3[] = [];
-    const ph = R() * 6;
-    for (let i = 0; i <= 24; i++) {
-      const u = i / 24;
-      pts.push(V(x + Math.sin(u * 7 + ph) * 0.03 * u, -u * len * 0.85, z + Math.cos(u * 5 + ph) * 0.04 * u - u * u * 0.45 * len));
-    }
-    sweep(t, pts, (u) => 0.004 * (1 - u * 0.5) * (1 + 0.6 * Math.max(0, Math.sin(u * 60))), { sides: 4, color: (u) => mixc(blue, rgb('#6fa8e8'), Math.max(0, Math.sin(u * 60))) });
-  }
-  const tg = pivot('tentacles', V(0, 0, 0));
-  tg.add(meshOf(t, vcMaterial({ roughness: 0.4, emissive: '#2b2a8a', emissiveIntensity: 0.15 }), 'tentacles', false));
-  root.add(tg);
-  // the float rides on the surface (y = 0); polyps and tentacles hang below
-  return root;
-}
-export const MANOWAR_RIG = { tentacles: { axis: 'z', range: [-4, 4], speed: 0.5 } };
-
-/* =============================== sea hare =============================== */
-export const SEAHARE_PARAMS: Record<string, ParamSpec> = {
-  length: { type: 'range', default: 0.3, min: 0.1, max: 0.45, step: 0.01, unit: 'm', label: 'Length' },
-  skin: { type: 'color', default: '#7b4c3a', label: 'Skin' },
-  mottling: { type: 'color', default: '#bd9478', label: 'Mottling' },
-  seed: { type: 'range', default: 11, min: 1, max: 999, step: 1, label: 'Seed' },
-};
-export function createSeaHare(params: Record<string, unknown> = {}) {
-  const P = p0(SEAHARE_PARAMS, params);
-  const L = Number(P.length), seed = Number(P.seed);
-  const skin = rgb(P.skin), mott = rgb(P.mottling), dark = shadeOf(skin, 0.55);
-  const paint = (_t: number, _a: number, p: THREE.Vector3): RGB => {
-    const n = fbm3(p.x / L * 9, p.y / L * 9, p.z / L * 9, 4, seed);
-    let c = mixc(skin, mott, sstep(0.55, 0.72, n));
-    if (Math.abs(n - 0.48) < 0.015) c = dark; // fine dark network
-    return c;
-  };
-  const g = new Geo();
-  const S = (t: number, y: number, w: number, h: number) => ({ t, y: y * L, w: w * L, h: h * L, flat: 1 });
-  loftZ(g, [S(0, 0.02, 0.012, 0.012), S(0.14, 0.04, 0.06, 0.045), S(0.38, 0.09, 0.13, 0.1), S(0.6, 0.1, 0.13, 0.11), S(0.78, 0.075, 0.08, 0.07), S(0.9, 0.055, 0.06, 0.05), S(1, 0.04, 0.035, 0.03)], -L / 2, L / 2, 26, 16, paint);
-  // parapodia: two wavy flaps folded up over the back, leaving a slit on top
-  for (const sx of [-1, 1]) sheet(g, 14, 4, (u, v) => {
-    const z = lerp(-0.25, 0.2, u) * L, rise = Math.sin(Math.PI * u) ** 0.8;
-    const wave = Math.sin(u * 20) * 0.012 * L * v;
-    return V(sx * (0.125 * L * (0.35 + 0.65 * rise) * (1 - v * 0.72) + wave), 0.15 * L + v * 0.11 * L * rise, z);
-  }, (u, v) => paint(u, v, V(u * L, v * L, 0.3 * L)), 0.005 * L);
-  // rhinophores ("ears") and oral tentacles
-  for (const sx of [-1, 1]) {
-    const a = V(sx * 0.03 * L, 0.085 * L, 0.36 * L);
-    sweep(g, [a, a.clone().add(V(sx * 0.02 * L, 0.06 * L, -0.01 * L)), a.clone().add(V(sx * 0.03 * L, 0.1 * L, -0.03 * L))], (u) => 0.016 * L * (1 - u * 0.55), { sides: 7, color: (u) => mixc(skin, mott, u * 0.6), radial: (_u, aa) => (Math.cos(aa) > 0.6 ? 0.55 : 1) });
-    sheet(g, 5, 2, (u, v) => V(sx * (0.02 + u * 0.07) * L, 0.035 * L - u * 0.02 * L, (0.47 + u * 0.03) * L - v * 0.04 * L), () => mixc(skin, mott, 0.3), 0.003 * L);
-  }
-  for (const sx of [-1, 1]) blob(g, V(sx * 0.032 * L, 0.07 * L, 0.4 * L), 0.006 * L, 0.006 * L, 0.006 * L, () => rgb('#120c0a'));
-  const root = new THREE.Group();
-  root.name = 'sea-hare';
-  root.add(meshOf(g, vcMaterial({ roughness: 0.5 }), 'body'));
-  return root;
-}
-function shadeOf(c: RGB, k: number): RGB { return [c[0] * k, c[1] * k, c[2] * k]; }

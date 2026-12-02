@@ -32,7 +32,7 @@ const rel = (p: string) => p.replace(/^\//, '');
 const isHot = (p: string) => /^src\/assets\/models\/(.+\.mjs|builtin\/[^/]+\.ts)$/.test(p) && !p.endsWith('/kit.mjs');
 const RIG_KIT = 'src/assets/models/rigs/kit.mjs';
 const WATER_KIT = 'src/assets/models/water/kit.mjs';
-/** the sweep engine the mammal, bird and herp rigs are built on */
+/** the sweep engine the rigs (mammal, bird, herp, fish, bug, sea) are built on */
 const rigKit = (extra: Region[] = []): [string, string, Region[]] => [RIG_KIT, 'rigs/kit.mjs', [
   ...extra,
   region('Loft (sections along a path)', declaration('loft')),
@@ -171,11 +171,7 @@ function branch(cond: string): Region['find'] {
 const region = (label: string, find: Region['find']): Region => ({ label, find });
 
 const FAMILY_CONSTS = ['UNGULATE', 'CANID', 'FELID', 'URSID', 'RODENT'];
-const WILD_PLAN_FN: Record<string, string> = {
-  beetle: 'arthropod', spider: 'arthropod', crab: 'arthropod', scorpion: 'arthropod', octopus: 'mollusk', snail: 'mollusk', slug: 'mollusk',
-  jellyfish: 'radialAnimal', combJelly: 'radialAnimal', anemone: 'radialAnimal', starfish: 'radialAnimal', urchin: 'radialAnimal',
-  waterBear: 'lobopod', velvetWorm: 'lobopod', centipede: 'lobopod', coral: 'colony',
-};
+const WILD_PLAN_FN: Record<string, string> = { snail: 'mollusk', waterBear: 'lobopod', velvetWorm: 'lobopod' };
 const WILD_CATALOG = 'src/assets/models/wildform/species.ts';
 const WILD_ENGINE = 'src/assets/models/wildform/wildform.mjs';
 
@@ -325,6 +321,26 @@ export function sourcesFor(def: AssetDef, extra: { wildPlan?: string } = {}): So
       if (!wildId) add('src/assets/data-reptiles.ts', 'data-reptiles.ts', [region(`Row · ${def.id.slice(8)}`, row(def.id.slice(8)))]);
       break;
     }
+    case 'fish': case 'bug': case 'sea': {
+      // (fishes, arthropods and the other sea life on their rigs: the preset, its body plan and its clip poses, which
+      // the rig's PLANS and SAMPLERS maps name for the preset's plan)
+      const preset = objectEntry('const SPECIES = {', species);
+      const viaMap = (map: string): Region['find'] => (text) => {
+        const at = preset(text), plan = at && /\bplan:\s*'(\w+)'/.exec(text.slice(at[0], at[1]))?.[1];
+        const fn = plan && new RegExp(`const ${map} = \\{[^}]*\\b${esc(plan)}:\\s*(\\w+)`).exec(text)?.[1];
+        return fn ? declaration(fn)(text) : null;
+      };
+      add(def.path, def.path.split('/').pop()!, [
+        region(`Species preset · ${species}`, preset),
+        region('Body plan', viaMap('PLANS')),
+        region('Clip poses', viaMap('SAMPLERS')),
+        region('Clips', declaration('clipsFor')),
+        region('Parameters', declaration('params')),
+        region('Build (createAsset)', declaration('createAsset')),
+      ]);
+      add(...rigKit());
+      break;
+    }
     case 'wildform': {
       const plan = extra.wildPlan;
       add(WILD_CATALOG, 'wildform/species.ts', [region(`Species · ${wildId}`, call(`animal('${wildId}'`))]);
@@ -339,7 +355,7 @@ export function sourcesFor(def: AssetDef, extra: { wildPlan?: string } = {}): So
     case 'builtin': {
       const key = def.path.slice(8);
       const fn = BUILTINS[key]?.createAsset?.name;
-      const file = key === 'fish' ? 'src/assets/models/builtin/fish.ts' : ['seal', 'cetacean', 'man-o-war', 'sea-hare'].includes(key) ? 'src/assets/models/builtin/marine.ts' : 'src/assets/models/builtin/fungi.ts';
+      const file = ['seal', 'cetacean'].includes(key) ? 'src/assets/models/builtin/marine.ts' : 'src/assets/models/builtin/fungi.ts';
       add(file, file.split('/').pop()!, fn ? [region(`Model · ${fn}`, declaration(fn))] : []);
       add('src/assets/models/builtin/index.ts', 'builtin/index.ts', [region('Registry', declaration('BUILTINS'))]);
       break;

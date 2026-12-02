@@ -114,6 +114,8 @@ export function consolidate(root: THREE.Object3D) {
 function qualityParams(def: AssetDef, q: Quality): Record<string, unknown> {
   switch (def.family) {
     case 'mammal': case 'bird': return { detail: q === 'high' ? 'standard' : 'draft' };
+    // (small animals are shown magnified, so they keep their standard detail on the medium tier)
+    case 'fish': case 'bug': case 'sea': return { detail: q === 'low' ? 'draft' : 'standard' };
     case 'wildform': return { detailLevel: q === 'high' ? 'Studio' : 'Draft', mergeForProduction: false };
     case 'deciduous': return { leafDetailLevel: 'low', foliageDensity: q === 'low' ? 0.3 : undefined };
     case 'flora': return { detail: q };
@@ -128,6 +130,8 @@ function qualityParams(def: AssetDef, q: Quality): Record<string, unknown> {
 
 interface Proto { raw: THREE.Object3D; clips: THREE.AnimationClip[]; schema: Record<string, import('./modules').ParamSpec>; rigSpec: Record<string, { axis: string; range: [number, number]; type?: string; speed?: number; phase?: number }>; }
 const protoCache = new Map<string, Promise<Proto>>();
+/** families built on the rig kit: skinned, with clips */
+const RIGGED = new Set(['mammal', 'bird', 'reptile', 'fish', 'bug', 'sea']);
 /** families whose objects carry their own update closures — never cloned */
 const UNIQUE = new Set(['water', 'aquarium', 'builtin']);
 
@@ -152,7 +156,7 @@ async function buildRaw(def: AssetDef, params: Record<string, unknown>): Promise
     if (fix && fix !== 1) { raw.scale.multiplyScalar(fix); raw.position.multiplyScalar(fix); }
   }
   let clips: THREE.AnimationClip[] = [];
-  if ((def.family === 'mammal' || def.family === 'bird' || def.family === 'reptile') && mod.createClips) clips = mod.createClips(raw);
+  if (RIGGED.has(def.family) && mod.createClips) clips = mod.createClips(raw);
   else if (raw.animations?.length) clips = raw.animations;
   let rigSpec = (mod.rig ?? {}) as Proto['rigSpec'];
   if (def.family === 'wildform') rigSpec = (raw.userData.rig ?? {}) as Proto['rigSpec'];

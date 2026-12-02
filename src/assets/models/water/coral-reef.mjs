@@ -43,17 +43,13 @@
  *   mantle              colour (default #2d7fd0) — Mantle Colour
  *   anemone             colour (default #e9a6c2) — Anemone Colour
  *   seagrass            colour (default #4f8f45) — Seagrass Colour
- *   fishA               colour (default #2f6fe0) — Fish A Colour
- *   fishB               colour (default #f2c12e) — Fish B Colour
- *   fin                 colour (default #1d2a4a) — Fin Colour
- *   clown               colour (default #f26b1d) — Clown Colour
  *   water               colour (default #2bb0c4) — Water Colour
  *   deep                colour (default #0f6f8f) — Deep Colour
  *   foam                colour (default #f2ffff) — Foam Colour
  *   bleach              colour (default #f4f1ea) — Bleach Colour
  *   soil                colour (default #b39d74) — Soil Colour
  *
- * SPECS  26,151 triangles at defaults, 5 materials, 10 draw calls when merged,
+ * SPECS  104,451 triangles at defaults (four fifths of them the 62 instanced fish), 8 materials, 10 draw calls when merged,
  *        30.0 x 11.0 x 30.0 m (W x H x D, real-world scale).
  * PARTS animate: water shader, particles
  *        detach: corals, fish-a, fish-b, clownfish, bubbles, surface, caustics
@@ -68,19 +64,19 @@ import {
   addCylinder, addWire, sweep, rng, noise2, fbm2, mixC, faceTint, heightField, makeWaterMaterial, waterify,
   waterGrid, makeSwayMaterial, swayify, tileEdge, partsBag, makeEmitter, addLathe, makeFishSchool, bindModule
 } from './kit.mjs';
+import { schoolBody, swimWave } from '../rigs/fish-rig.mjs';
 
 const BASE = {
   sand: '#e8dbb4', sandDark: '#cbb98d', reefRock: '#9c8c78', brain: '#d8a04a', brainGroove: '#9c6a2a',
   staghorn: '#c9806b', tip: '#f2c3a8', table: '#6fa8a0', lettuce: '#a3b55a', fan: '#a8326e', sponge: '#7a3fa0',
-  clam: '#5c6e7a', mantle: '#2d7fd0', anemone: '#e9a6c2', seagrass: '#4f8f45', fishA: '#2f6fe0', fishB: '#f2c12e',
-  fin: '#1d2a4a', clown: '#f26b1d', water: '#2bb0c4', deep: '#0f6f8f', foam: '#f2ffff', bleach: '#f4f1ea', soil: '#b39d74',
+  clam: '#5c6e7a', mantle: '#2d7fd0', anemone: '#e9a6c2', seagrass: '#4f8f45', water: '#2bb0c4', deep: '#0f6f8f', foam: '#f2ffff', bleach: '#f4f1ea', soil: '#b39d74',
 };
 export const COLORWAYS = {
   'default': { ...BASE },
   pastel: { ...BASE, brain: '#f0c08a', staghorn: '#f0a8b0', table: '#9ccfc8', lettuce: '#c8d890', fan: '#d888b8', sponge: '#b89ad8' },
   deep: { ...BASE, water: '#1b6f9a', deep: '#0a3f66', sand: '#c9c4ad', brain: '#b07a3a', staghorn: '#a85a4a', fan: '#7a2050' },
-  sunset: { ...BASE, water: '#3b8fb0', brain: '#e08a3a', staghorn: '#e0604a', fan: '#c23a5a', sponge: '#d0603a', fishA: '#e05a8a' },
-  caribbean: { ...BASE, water: '#38d0d0', deep: '#0f9ab0', sand: '#f7f0d8', fishB: '#ffe04a' },
+  sunset: { ...BASE, water: '#3b8fb0', brain: '#e08a3a', staghorn: '#e0604a', fan: '#c23a5a', sponge: '#d0603a' },
+  caribbean: { ...BASE, water: '#38d0d0', deep: '#0f9ab0', sand: '#f7f0d8' },
 };
 // the kit's colour, parameter and assembly helpers, bound to this module's own tables
 const { zonesFor, colorOverrides, baseParams, zoneParams, resolveParams, finalize } =
@@ -107,6 +103,12 @@ export const detach = ['corals', 'fish-a', 'fish-b', 'clownfish', 'bubbles', 'su
 export const night = {
   plankton: { color: '#7af2ff', intensity: 0.3, describe: 'Faint glow of plankton in the swell at night.' },
 };
+
+/** a school's fish from the fish rig, `len` metres long, its tail beating to suit the school's speed */
+function reefFish(species, len, speed) {
+  const f = schoolBody(species, len);
+  return { geometry: f.geometry, material: f.material, wave: swimWave(f.material, f.length, { amp: 0.07, freq: 2 * Math.PI * Math.min(4, Math.max(0.8, speed / (0.6 * f.length))) }) };
+}
 
 export function createAsset(userParams = {}) {
   const p = resolveParams(userParams);
@@ -207,11 +209,12 @@ export function createAsset(userParams = {}) {
 
   const emitters = [], fish = [];
   if (p.fish > 0) {
-    const a = makeFishSchool('fish-a', { count: Math.round(p.fish * 0.65), center: [0, Dp * 0.45, 0], radius: [S * 0.3, S * 0.22], wander: Dp * 0.12, speed: 1.6, size: 0.26, colors: [C.fishA, C.fishB, C.fin], spread: 1.4, seed: p.seed });
-    const b = makeFishSchool('fish-b', { count: Math.max(1, Math.round(p.fish * 0.35)), center: [S * 0.1, Dp * 0.3, -S * 0.08], radius: [S * 0.16, S * 0.2], wander: Dp * 0.08, speed: 1.1, size: 0.2, colors: [C.fishB, C.bleach, C.fin], spread: 0.9, seed: p.seed + 4 });
+    // a shoal of blue-green chromis over the reef and a loose band of yellow tangs, the fish rig's own fish
+    const a = makeFishSchool('fish-a', { count: Math.round(p.fish * 0.65), center: [0, Dp * 0.45, 0], radius: [S * 0.3, S * 0.22], wander: Dp * 0.12, speed: 1.6, size: 0.26, spread: 1.4, seed: p.seed, body: reefFish('chromis', 0.26, 1.6) });
+    const b = makeFishSchool('fish-b', { count: Math.max(1, Math.round(p.fish * 0.35)), center: [S * 0.1, Dp * 0.3, -S * 0.08], radius: [S * 0.16, S * 0.2], wander: Dp * 0.08, speed: 1.1, size: 0.2, spread: 0.9, seed: p.seed + 4, body: reefFish('yellow-tang', 0.2, 1.1) });
     fish.push(a, b);
   }
-  const clown = makeFishSchool('clownfish', { count: 2, center: [an[0], an[1] + 0.45, an[2]], radius: [0.35, 0.3], wander: 0.08, speed: 0.5, size: 0.12, colors: [C.clown, C.bleach, C.fin], spread: 0.1, seed: p.seed + 8 });
+  const clown = makeFishSchool('clownfish', { count: 2, center: [an[0], an[1] + 0.45, an[2]], radius: [0.35, 0.3], wander: 0.08, speed: 0.5, size: 0.12, spread: 0.1, seed: p.seed + 8, body: reefFish('clownfish', 0.12, 0.5) });
   fish.push(clown);
   if (p.bubbles) {
     const vents = [site(), site(), site()];

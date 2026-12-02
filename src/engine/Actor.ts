@@ -344,7 +344,10 @@ export class Actor {
     const m = this.model;
     if (!m) return;
     // ambient life (only when nothing else steers us)
-    if (live && this.ambientEnabled && !this.scripted && this.doc.ambient !== false && this.moves) this.runAmbient(dt, world);
+    if (live && this.ambientEnabled && !this.scripted && this.doc.ambient !== false) {
+      if (this.moves) this.runAmbient(dt, world);
+      else this.runSessile(dt);
+    }
     // ground following
     this.followGround(world);
     // velocity estimate → automatic gait
@@ -403,7 +406,8 @@ export class Actor {
 
   private autoClip(rel: number) {
     const has = (n: string) => this.actions.has(n);
-    if (this.def.family === 'bird') {
+    // (birds, and flying insects with a wingbeat clip: flap or glide in the air, walk on the ground)
+    if (this.def.family === 'bird' || (this.isFlyer && has('flap'))) {
       if (this.airborne) {
         if (has('glide') && rel > 3 && Math.sin(performance.now() / 2300 + this.circlePhase) > 0.35) this.play('glide', 0.4);
         else this.play('flap', 0.25, clamp(0.8 + rel * 0.05, 0.8, 1.6));
@@ -572,6 +576,24 @@ export class Actor {
     return false;
   }
 
+  /**
+   * An animal fixed in place (an anemone, a fan worm, a clam) now and then plays its other clips — feeding, or drawing
+   * in as if something passed overhead — once through, then settles back into its idle.
+   */
+  private runSessile(dt: number) {
+    if (!this.mixer) return;
+    this.ambientTimer -= dt;
+    if (this.ambientTimer > 0) return;
+    const idle = this.idleClip();
+    if (this.currentName !== idle) { this.play(idle, 0.6); this.ambientTimer = 6 + this.R() * 10; return; }
+    const extra = ['peck', 'alert'].filter((n) => this.actions.has(n));
+    if (extra.length && this.R() < 0.5) {
+      const name = extra[Math.floor(this.R() * extra.length)];
+      this.play(name, 0.4);
+      this.ambientTimer = this.actions.get(name)!.getClip().duration + 0.3;
+    } else this.ambientTimer = 5 + this.R() * 8;
+  }
+
   private runAmbient(dt: number, world: WorldQuery) {
     const p = this.root.position;
     const loco = this.def.loco;
@@ -627,9 +649,9 @@ export class Actor {
     const dx = this.ambientTarget.x - p.x, dz = this.ambientTarget.z - p.z;
     const d = Math.hypot(dx, dz);
     let spd = (this.def.speed ?? 1) * Math.max(0.5, Math.sqrt(sc)) * 0.55;
-    // A bird on the ground walks no faster than its legs carry it (1.3 times its walk's own pace), however fast it
-    // flies, so its feet don't slide.
-    if (this.def.family === 'bird') { const w = this.gaitMeta('walk'); if (w?.speed) spd = Math.min(spd, w.speed * sc * 1.3); }
+    // A bird or a flying insect on the ground walks no faster than its legs carry it (1.3 times its walk's own pace),
+    // however fast it flies, so its feet don't slide.
+    if (this.def.family === 'bird' || this.isFlyer) { const w = this.gaitMeta('walk'); if (w?.speed) spd = Math.min(spd, w.speed * sc * 1.3); }
     if (d < 0.08 || this.ambientTimer <= 0) {
       this.ambient = 'idle';
       this.ambientTimer = 3 + this.R() * 6;

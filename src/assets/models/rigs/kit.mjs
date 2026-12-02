@@ -132,6 +132,9 @@ const NO_W = [[0, 1]];
 export class Part {
   constructor(name, opt = {}) {
     this.name = name; this.glass = !!opt.glass; this.group = opt.group || name;
+    // a film part (fins, wings) is painted into the coat atlas like the rest but drawn translucent: its texels' alpha is
+    // their opacity (cfg.alphaOf(zone)); `gloss` sets one part's shine (see paintAtlas)
+    this.film = !!opt.film; this.gloss = opt.gloss;
     this.p = []; this.z = []; this.si = []; this.sw = [];
     // coat atlas: per-vertex (s, t) inside each face's patch, and the patch per face (null = flat colour);
     // coatK > 1 paints this part's patches coarser (parts only seen briefly, such as spread wings)
@@ -610,8 +613,14 @@ function sheetPatch(G, zf, face) {
 /** Paints every patch used by `parts` into one atlas; returns the texture and each patch's tile. */
 function paintAtlas(parts, cfg, hexOf) {
   const patches = [], seen = new Set();
-  // (herp rig: `cfg.gloss` makes wet amphibian skin shinier; eyes are always glossy)
-  for (const part of parts) for (const pt of part.pt) if (pt && !seen.has(pt)) { seen.add(pt); pt.k = part.coatK || 1; pt.gloss = part.name === 'eyes' ? 0.2 : (cfg.gloss ?? 1); patches.push(pt); }
+  // (herp rig: `cfg.gloss` makes wet amphibian skin shinier; eyes are always glossy. A part's own `gloss` wins, and
+  // `cfg.glossOf(zone)` scales it per zone: a beetle's glossy wing cases on matt legs. A film part's alpha is its opacity.)
+  for (const part of parts) for (const pt of part.pt) if (pt && !seen.has(pt)) {
+    seen.add(pt); pt.k = part.coatK || 1; pt.gloss = part.gloss ?? (part.name === 'eyes' ? 0.2 : (cfg.gloss ?? 1));
+    const g = pt.gloss;
+    pt.alphaOf = part.film ? (cfg.alphaOf ?? (() => 0.85)) : cfg.glossOf && part.name !== 'eyes' ? (z) => g * cfg.glossOf(z) : null;
+    patches.push(pt);
+  }
   if (!patches.length) return null;
   const mn = V3(Infinity, Infinity, Infinity), mx = V3(-Infinity, -Infinity, -Infinity), q = V3();
   for (const part of parts) for (let i = 0; i < part.p.length; i += 3) { q.set(part.p[i], part.p[i + 1], part.p[i + 2]); mn.min(q); mx.max(q); }
@@ -642,6 +651,8 @@ function paintAtlas(parts, cfg, hexOf) {
     tau *= 1.3;
   }
   const data = new Uint8Array(AW * AH * 4).fill(255);
+  // (zones that glow, cfg.emissiveOf(zone) > 0, are also painted into an emissive map: a firefly's lantern)
+  const emData = cfg.emissiveOf ? new Uint8Array(AW * AH * 4) : null;
   const f1 = 1 / (tau * 2.4), f2 = 1 / (D * 0.045), grain = cfg.grain ?? 0.06;
   const cache = new Map();
   const shade = (z, P, out, o) => {
@@ -651,7 +662,7 @@ function paintAtlas(parts, cfg, hexOf) {
     if (c[3] && grain > 0) m = 1 + grain * ((0.6 * vnoise(P.x * f1, P.y * f1, P.z * f1 * 0.4, 17) + 0.4 * vnoise(P.x * f2, P.y * f2, P.z * f2, 29)) - 0.5) * 2;
     out[o] = c[0] * m; out[o + 1] = c[1] * m; out[o + 2] = c[2] * m;
   };
-  for (const pt of patches) paintPatch(pt, place.get(pt), data, AW, shade, cfg.soft !== false, cfg.crease, cfg.fur ? { amp: cfg.fur, of: cfg.grainOf } : null);
+  for (const pt of patches) paintPatch(pt, place.get(pt), data, AW, shade, cfg.soft !== false, cfg.crease, cfg.fur ? { amp: cfg.fur, of: cfg.grainOf } : null, emData ? { of: cfg.emissiveOf, data: emData } : null);
   let white = null;
   for (const [it, pl] of place) if (it.white) white = [(pl.x + 2) / AW, (pl.y + 2) / AH];
   const tex = new THREE.DataTexture(data, AW, AH, THREE.RGBAFormat, THREE.UnsignedByteType);
@@ -665,7 +676,13 @@ function paintAtlas(parts, cfg, hexOf) {
   tex.needsUpdate = true;
   const tiles = new Map();
   for (const pt of patches) tiles.set(pt, place.get(pt));
-  return { tex, tiles, AW, AH, white, texels: AW * AH };
+  let emTex = null;
+  if (emData) {
+    emTex = new THREE.DataTexture(emData, AW, AH, THREE.RGBAFormat, THREE.UnsignedByteType);
+    emTex.colorSpace = THREE.SRGBColorSpace; emTex.flipY = false; emTex.generateMipmaps = true; emTex.minFilter = THREE.LinearMipmapLinearFilter; emTex.magFilter = THREE.LinearFilter;
+    emTex.name = 'glow-map'; emTex.needsUpdate = true;
+  }
+  return { tex, tiles, AW, AH, white, texels: AW * AH, emTex };
 }
 
 /** Rasterises one patch's painter into its tile (lattice-sampled; uniform blocks skip the painter). */
@@ -745,7 +762,7 @@ function scaleTile(kind) {
   return F;
 }
 
-function paintPatch(pt, tile, data, AW, shade, soft, crease = null, fur = null) {
+function paintPatch(pt, tile, data, AW, shade, soft, crease = null, fur = null, glow = null) {
   const { grid, K, J, t, at, zoneAt, wrap } = pt, { x: X0, y: Y0, w, h } = tile, A = Math.round(255 * (pt.gloss ?? 1));
   const rowK = new Int32Array(h), rowF = new Float32Array(h), colJ = new Int32Array(w), colF = new Float32Array(w);
   let k = 0;
@@ -766,7 +783,7 @@ function paintPatch(pt, tile, data, AW, shade, soft, crease = null, fur = null) 
   const B = COAT_BLOCK, cw = Math.ceil(w / B), ch = Math.ceil(h / B), lw = cw + 1;
   const lat = new Array(lw * (ch + 1));
   for (let cy = 0; cy <= ch; cy++) for (let cx = 0; cx <= cw; cx++) lat[cy * lw + cx] = zoneOf(Math.min(cx * B, w - 1), Math.min(cy * B, h - 1));
-  const rgb = new Float32Array(w * h * 3);
+  const rgb = new Float32Array(w * h * 3), al = pt.alphaOf ? new Float32Array(w * h) : null;
   // creases (see creaseTile): cells about `crease.cell` texels across; round a loft a whole number of tiles, so the net
   // closes on itself; offset per patch
   let ct = null, sx = 1, sy = 1, ox = 0, oy = 0, cwid = 0, cdark = 1;
@@ -789,6 +806,8 @@ function paintPatch(pt, tile, data, AW, shade, soft, crease = null, fur = null) 
       let zz = z;
       if (uni) pos(x, y); else zz = zoneOf(x, y);
       shade(zz, P, rgb, (y * w + x) * 3);
+      if (al) al[y * w + x] = pt.alphaOf(zz);
+      if (glow) { const gk = glow.of(zz); if (gk > 0) { const di = ((Y0 + y) * AW + (X0 + x)) * 4; glow.data[di] = glow.data[di + 1] = glow.data[di + 2] = Math.round(255 * gk); glow.data[di + 3] = 255; } }
       if (ct && crease.zones.includes(zz) && ct[((Math.floor(y * sy) + oy) % CREASE_TILE) * CREASE_TILE + ((Math.floor(x * sx) + ox) % CREASE_TILE)] < cwid) {
         const o = (y * w + x) * 3; rgb[o] *= cdark; rgb[o + 1] *= cdark; rgb[o + 2] *= cdark;
       }
@@ -818,11 +837,17 @@ function paintPatch(pt, tile, data, AW, shade, soft, crease = null, fur = null) 
       const yu = Math.max(0, y - 1), yd = Math.min(h - 1, y + 1);
       for (let c = 0; c < 3; c++) rgb[(y * w + x) * 3 + c] = 0.25 * tmp[(yu * w + x) * 3 + c] + 0.5 * tmp[(y * w + x) * 3 + c] + 0.25 * tmp[(yd * w + x) * 3 + c];
     }
+    if (al) {
+      const ta = new Float32Array(al.length);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const xl = x > 0 ? x - 1 : wrap ? w - 1 : 0, xr = x < w - 1 ? x + 1 : wrap ? 0 : w - 1; ta[y * w + x] = 0.25 * al[y * w + xl] + 0.5 * al[y * w + x] + 0.25 * al[y * w + xr]; }
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) al[y * w + x] = 0.25 * ta[Math.max(0, y - 1) * w + x] + 0.5 * ta[y * w + x] + 0.25 * ta[Math.min(h - 1, y + 1) * w + x];
+    }
   }
   for (let y = -COAT_PAD; y < h + COAT_PAD; y++) for (let x = -COAT_PAD; x < w + COAT_PAD; x++) {
     const sx = wrap ? ((x % w) + w) % w : clamp(x, 0, w - 1), sy = clamp(y, 0, h - 1);
     const si = (sy * w + sx) * 3, di = ((Y0 + y) * AW + (X0 + x)) * 4;
-    data[di] = clamp(Math.round(rgb[si]), 0, 255); data[di + 1] = clamp(Math.round(rgb[si + 1]), 0, 255); data[di + 2] = clamp(Math.round(rgb[si + 2]), 0, 255); data[di + 3] = A;
+    data[di] = clamp(Math.round(rgb[si]), 0, 255); data[di + 1] = clamp(Math.round(rgb[si + 1]), 0, 255); data[di + 2] = clamp(Math.round(rgb[si + 2]), 0, 255);
+    data[di + 3] = al ? clamp(Math.round(255 * al[si / 3]), 0, 255) : A;
   }
 }
 
@@ -923,6 +948,13 @@ function blendSeamNormals(geoA, geoB, radius) {
 
 const MAT = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.82, metalness: 0.0, side: THREE.DoubleSide });
 const GLASS_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
+/** Film parts' material: the coat atlas with its alpha as opacity (painted per zone), or a plain translucent colour without one. */
+function filmMaterial(solid, coat) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: solid.flatShading, roughness: 0.45, metalness: 0, side: THREE.DoubleSide, transparent: true, depthWrite: false, alphaTest: 0.02 });
+  m.name = 'film';
+  if (coat) m.map = coat.tex; else m.opacity = 0.8;
+  return m;
+}
 
 /**
  * Converts accumulated parts into meshes.
@@ -1002,6 +1034,7 @@ export function finish(build, opt) {
   if (coat || smooth) {
     solid = MAT.clone(); solid.flatShading = !smooth; solid.name = 'coat';
     if (coat) { solid.map = coat.tex; coatGloss(solid); }
+    if (coat && coat.emTex) { solid.emissiveMap = coat.emTex; solid.emissive = new THREE.Color(0, 0, 0); }
   }
   // geometries per part, with normals blended across the body / limb seams (see blendSeamNormals)
   const geoOf = new Map(live.map(p => [p, toGeo(p)]));
@@ -1012,21 +1045,24 @@ export function finish(build, opt) {
     // the join behind the ears shades as one surface)
     for (const [a, b] of opt.seams || []) { const A = live.find(p => p.name === a && !p.glass), Bp = live.find(p => p.name === b && !p.glass); if (A && Bp) blendSeamNormals(geoOf.get(A), geoOf.get(Bp), opt.seamRadius * 0.5); }
   }
-  for (const glass of [false, true]) {
-    const list = live.filter(p => p.glass === glass);
+  // (film parts: translucent painted membranes, drawn after the solid ones; see Part)
+  const film = live.some(p => p.film && !p.glass) ? filmMaterial(solid, coat) : null;
+  if (film && coat && coat.emTex) { film.emissiveMap = coat.emTex; film.emissive = new THREE.Color(0, 0, 0); }
+  for (const kind of ['solid', 'film', 'glass']) {
+    const list = live.filter(p => (p.glass ? 'glass' : p.film ? 'film' : 'solid') === kind), glass = kind === 'glass';
     if (!list.length) continue;
-    const mat = glass ? GLASS_MAT : solid;
+    const mat = glass ? GLASS_MAT : kind === 'film' ? film : solid;
     if (merge) {
       const geos = list.map(p => geoOf.get(p)), merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
       if (geos.length > 1) geos.forEach(g => g.dispose());
       if (!merged) continue;
       merged.computeBoundingBox(); merged.computeBoundingSphere();
-      root.add(meshOf(merged, mat, glass ? 'glass' : 'solid', { merged: true, parts: list.map(p => p.name) }));
+      root.add(meshOf(merged, mat, kind, { merged: true, parts: list.map(p => p.name) }));
     } else {
       const used = new Map();
       for (const p of list) {
         const k = used.get(p.name) || 0; used.set(p.name, k + 1);
-        root.add(meshOf(geoOf.get(p), mat, k ? `${p.name}-${k + 1}` : p.name, { part: p.name, group: p.group, glass }));
+        root.add(meshOf(geoOf.get(p), mat, k ? `${p.name}-${k + 1}` : p.name, kind === 'film' ? { part: p.name, group: p.group, glass, film: true } : { part: p.name, group: p.group, glass }));
       }
     }
   }
@@ -1118,6 +1154,29 @@ export function setWorld(info, s, fk, bone, qW) {
   if (v && !Array.isArray(v)) v.r = r; else s[bone] = r;
 }
 export const setPos = (s, b, p) => { const v = s[b]; if (!v) s[b] = { r: [0, 0, 0], p }; else if (Array.isArray(v)) s[b] = { r: v, p }; else v.p = p; };
+/**
+ * Forward kinematics of a sample: world rotation and world head position of every bone (rest bones carry identity rotation,
+ * so a bone's world rotation is the product of its chain's local rotations). Memoised per bone.
+ */
+export function fkOf(info, s) {
+  const memo = new Map();
+  const get = (name) => {
+    if (memo.has(name)) return memo.get(name);
+    const par = info.parent[name], v = s[name], r = !v ? null : Array.isArray(v) ? v : v.r, p = v && !Array.isArray(v) ? v.p : null;
+    const qL = degQ(r), rest = info.rest[name];
+    let out;
+    if (!par) out = { q: qL, p: V3(rest[0] + (p ? p[0] : 0), rest[1] + (p ? p[1] : 0), rest[2] + (p ? p[2] : 0)) };
+    else {
+      const P = get(par), off = V3(rest[0] + (p ? p[0] : 0), rest[1] + (p ? p[1] : 0), rest[2] + (p ? p[2] : 0)).applyQuaternion(P.q);
+      out = { q: P.q.clone().multiply(qL), p: P.p.clone().add(off) };
+    }
+    memo.set(name, out);
+    return out;
+  };
+  return get;
+}
+/** Adds rotation r (degrees) to bone b's rotation in sample s. */
+export const addRot = (s, b, r) => { const v = s[b]; if (!v) s[b] = r.slice(); else if (Array.isArray(v)) { v[0] += r[0]; v[1] += r[1]; v[2] += r[2]; } else { v.r = v.r || [0, 0, 0]; v.r[0] += r[0]; v.r[1] += r[1]; v.r[2] += r[2]; } };
 
 /* ════════════════════════════════════════════════════════════════════════════
  *  BIRD BODY PLAN

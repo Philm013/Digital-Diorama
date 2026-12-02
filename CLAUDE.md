@@ -28,7 +28,7 @@ src/assets/            what the library holds and how it is built (TypeScript)
   builder.ts           quality tiers, prototype cache and cloning, exhibit scale, consolidation, rig discovery
   tuning.json          per-asset param overrides written by the workbench
 src/assets/models/     the procedural generators, grouped by the engine they are built on
-  rigs/                mammal-rig, bird-rig, herp-rig + kit.mjs (the shared sweep engine)
+  rigs/                mammal-rig, bird-rig, herp-rig, fish-rig, bug-rig, sea-rig + kit.mjs (the shared sweep engine)
   wildform/            wildform.mjs (body-plan engine) + species.ts (its species plans)
   water/               water-world tiles, props, flocks, weather + kit.mjs (the shared library)
   beach/ aquarium/ plants/ rocks/   self-contained modules
@@ -102,6 +102,7 @@ Chromium installed on the machine.
 | mammal rig | `node tools/gait-check.mjs --save /tmp/gait.json` before, `--compare` after (≈4 min; `--only horse,lion` for a few) |
 | herp rig | `node tools/herp-gait-check.mjs` (same flags) |
 | bird rig | `node tools/bird-check.mjs` |
+| fish, bug or sea rig | the fingerprint compare, then look at the species and its clips: `node tools/review-assets.mjs --query "ids=<id>&clip=swim&t=0.4" --out shots/check` (clips: idle, swim or walk, alert, peck, and flap / glide for flyers) |
 | catalog diets, food tags, foodweb.ts | `node tools/foodweb-check.mjs`, then `node tools/foodfight-check.mjs` (Food Fight deals its hands from the food web) |
 | Food Fight rules, deck, Wild Cards, bots (`src/foodfight/`) | `node tools/foodfight-check.mjs` (≈30 s: every habitat's hands, 140 bot matches with replays, the bots' ladder); then play a match in the app (`#fight=savanna`) on a phone, a phone held sideways and a desktop; `FOOD_FIGHT_PLAN.md` gives the rules with their numbers, so change it with them |
 | backdrop painter or presets (`src/engine/backdrops.ts`, `backdropPainter.ts`) | `node tools/backdrop-preview.mjs --out shots/backdrops` (seconds; `--ids`, `--season`, `--snow`, `--side`), then look in the app at a few times of day: the shader in `Frame.ts` adds the sky, the light and everything that moves |
@@ -126,6 +127,9 @@ legless snakes read 0; the saved JSON has every measure, including lift.
   `refDepth`, `refW`, `refNeck`, `foreBulkR`, `hindBulkR`, a leg's `seg`, or add a measured `REF` table) and
   `headRef: HEAD.<head>` (scale it with `headLen`, `headW`, `headD`, `snoutW`, `snoutD`, `snoutLen`, or add a measured
   head); a row in `data-mammals.ts`.
+- **A fish, an arthropod or another sea animal:** a preset in the `SPECIES` table of `fish-rig.mjs`, `bug-rig.mjs` or
+  `sea-rig.mjs` on one of the rig's body plans (its sizes as fractions of its length `V`, a palette and a painter that
+  names each texel's colour zone), then a remap in `data-remap.ts` (Wildform ids) or an `add({...})` in `catalog.ts`.
 - **A model module:** put it in the folder of the engine it is built on, import what it needs from that family's
   `kit.mjs` (or keep it self-contained in beach/, aquarium/, plants/, rocks/), and add a catalog entry with its path.
 - **A biome:** a template in `src/biomes/templates.ts` (terrain recipe or habitat tile, environment, placements, guide).
@@ -143,6 +147,13 @@ tree. The last commit that has them is `f73ad3b`, under `References/`:
   decor, filtration and substrate modules
 - parametric-conifer.mjs and the Terra Former tree (superseded by `models/flora`), the Terra Former and Landscape
   generator terrain engines, the 20 per-species reptile models (superseded by the herp rig)
+
+The models the fish, bug and sea-life rigs replaced were removed after `23ff767`, the last commit that has them: the
+app's own fish (`builtin/fish.ts`), man o' war and sea hare (in `builtin/marine.ts`); the aquarium's coral-soft,
+coral-sps, fauna-hero-fish, fauna-schooling-fish and fauna-bottom-dwellers modules; and the Wildform body plans for
+fishes, butterflies, arthropods, cephalopods and sea slugs, the nautilus, jellies, anemones, sea stars and urchins,
+sponges, bivalves, the staghorn coral, the arrow worm, the centipede, the fan worm, horseshoe worm and moss animal, and
+the sea worms and sea cucumber.
 
 A removed water-world module is self-contained (it carries its own copy of the library), so it works as it is:
 

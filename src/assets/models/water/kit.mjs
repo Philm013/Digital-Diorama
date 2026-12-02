@@ -1096,22 +1096,29 @@ export function waterPatch(P, g, o) {
 
 /**
  * A school of fish as ONE InstancedMesh swimming a closed loop (ellipse + vertical wander) in formation.
- * o: { count, center:[x,y,z], radius:[rx, rz], wander, speed m/s, size m, colors:[body, belly, fin], spread m, seed }.
+ * o: { count, center:[x,y,z], radius:[rx, rz], wander, speed m/s, size m, colors:[body, belly, fin], spread m, seed,
+ * body? }: `body` ({ geometry, material, wave }) is a ready fish whose material bends it in a swimming wave (the fish
+ * rig's schoolBody and swimWave); without it each fish is a simple faceted body in `colors`.
  * Call mesh.userData.swim(t) each frame (do it from the asset's tick).
  */
 export function makeFishSchool(name, o) {
   const r = rng(o.seed ?? 3), Lf = o.size ?? 0.3, n = Math.max(1, Math.floor(o.count)), sh = o.shape || {};
-  const bw = sh.width ?? 0.16, bh = sh.height ?? 0.2, tl = sh.tail ?? 1;
-  let body = new THREE.OctahedronGeometry(1, 1).scale(Lf * bw, Lf * bh, Lf * 0.5);
-  if (o.stripes) { const s = o.stripes; body = faceTint(body, (x, y, z) => (s.at.some((a) => Math.abs(z / (Lf * 0.5) - a) < s.width) ? s.color : o.colors[0])); }
-  const belly = new THREE.OctahedronGeometry(1, 0).scale(Lf * bw * 0.75, Lf * bh * 0.5, Lf * 0.36).translate(0, -Lf * bh * 0.4, Lf * 0.02);
-  const tail = new THREE.BufferGeometry();
-  tail.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -Lf * 0.42, 0, Lf * 0.2 * tl, -Lf * (0.42 + 0.32 * tl), 0, -Lf * 0.2 * tl, -Lf * (0.42 + 0.32 * tl)], 3));
-  const fin = new THREE.BufferGeometry();
-  fin.setAttribute('position', new THREE.Float32BufferAttribute([0, Lf * bh * 0.85, Lf * 0.12, 0, Lf * (bh * 0.85 + 0.13 * tl), -Lf * 0.1, 0, Lf * bh * 0.75, -Lf * 0.22], 3));
-  const geo = mergeGeometries([prep(body, o.stripes ? null : o.colors[0]), prep(belly, o.colors[1]), prep(tail, o.colors[2]), prep(fin, o.colors[2])]);
-  geo.computeVertexNormals();
-  const mesh = new THREE.InstancedMesh(geo, MAT, n);
+  // a ready fish (o.body: geometry, material and its swim-wave uniforms, from the fish rig), or a simple faceted one
+  let geo = o.body && o.body.geometry;
+  const mat = o.body ? o.body.material : MAT;
+  if (!geo) {
+    const bw = sh.width ?? 0.16, bh = sh.height ?? 0.2, tl = sh.tail ?? 1;
+    let body = new THREE.OctahedronGeometry(1, 1).scale(Lf * bw, Lf * bh, Lf * 0.5);
+    if (o.stripes) { const s = o.stripes; body = faceTint(body, (x, y, z) => (s.at.some((a) => Math.abs(z / (Lf * 0.5) - a) < s.width) ? s.color : o.colors[0])); }
+    const belly = new THREE.OctahedronGeometry(1, 0).scale(Lf * bw * 0.75, Lf * bh * 0.5, Lf * 0.36).translate(0, -Lf * bh * 0.4, Lf * 0.02);
+    const tail = new THREE.BufferGeometry();
+    tail.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -Lf * 0.42, 0, Lf * 0.2 * tl, -Lf * (0.42 + 0.32 * tl), 0, -Lf * 0.2 * tl, -Lf * (0.42 + 0.32 * tl)], 3));
+    const fin = new THREE.BufferGeometry();
+    fin.setAttribute('position', new THREE.Float32BufferAttribute([0, Lf * bh * 0.85, Lf * 0.12, 0, Lf * (bh * 0.85 + 0.13 * tl), -Lf * 0.1, 0, Lf * bh * 0.75, -Lf * 0.22], 3));
+    geo = mergeGeometries([prep(body, o.stripes ? null : o.colors[0]), prep(belly, o.colors[1]), prep(tail, o.colors[2]), prep(fin, o.colors[2])]);
+    geo.computeVertexNormals();
+  }
+  const mesh = new THREE.InstancedMesh(geo, mat, n);
   mesh.name = name;
   mesh.frustumCulled = false;
   mesh.castShadow = true;
@@ -1134,12 +1141,14 @@ export function makeFishSchool(name, o) {
       const side = new THREE.Vector3().crossVectors(dir, Y).normalize();
       if (!ball) p0.addScaledVector(side, f.dx).addScaledVector(Y, f.dy + Math.sin(t * 1.3 + f.ph) * 0.08);
       q.setFromUnitVectors(Z, dir);
-      qw.setFromAxisAngle(Y, Math.sin(t * 9 + f.ph) * 0.18);
+      // (a fish whose body bends in the shader only turns its head a little; a rigid one wags as a whole)
+      qw.setFromAxisAngle(Y, Math.sin(t * 9 + f.ph) * (o.body ? 0.04 : 0.18));
       q.multiply(qw);
       m4.compose(p0, q, one);
       mesh.setMatrixAt(i, m4);
     }
     mesh.instanceMatrix.needsUpdate = true;
+    if (o.body && o.body.wave) o.body.wave.uTime.value = t;
   };
   mesh.userData.swim(0);
   return mesh;

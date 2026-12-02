@@ -52,8 +52,8 @@ import * as THREE from 'three';
 import {
   TAU, DEG, clamp, lerp, sstep, bell, fract, V3, prof, vnoise, fbm, worley, hexStr, Part, makePath, knotUs, loft,
   emit, ellipsoid, tube, sheet, basisFrom, surfaceToward, spike, Rig, normW, mixW, bakeClip, applySample,
-  COAT_RES, finish, measure, COLORWAY_KEYS, DETAIL, smooth01, twoBone, frameRot, qDeg, degQ, posed, setWorld,
-  setPos, SIDES, bindModule
+  COAT_RES, finish, measure, COLORWAY_KEYS, DETAIL, smooth01, twoBone, frameRot, qDeg, posed, setWorld,
+  setPos, SIDES, bindModule, fkOf, addRot
 } from './kit.mjs';
 
 /* ════════════════════════════════════════════════════════════════════════════
@@ -80,28 +80,6 @@ const ZONE_LABELS = {
 };
 const pal = (o) => ({ ...BASE, ...o });
 
-/**
- * Forward kinematics of a sample: world rotation and world head position of every bone (rest bones carry identity rotation,
- * so a bone's world rotation is the product of its chain's local rotations). Memoised per bone.
- */
-function fkOf(info, s) {
-  const memo = new Map();
-  const get = (name) => {
-    if (memo.has(name)) return memo.get(name);
-    const par = info.parent[name], v = s[name], r = !v ? null : Array.isArray(v) ? v : v.r, p = v && !Array.isArray(v) ? v.p : null;
-    const qL = degQ(r), rest = info.rest[name];
-    let out;
-    if (!par) out = { q: qL, p: V3(rest[0] + (p ? p[0] : 0), rest[1] + (p ? p[1] : 0), rest[2] + (p ? p[2] : 0)) };
-    else {
-      const P = get(par), off = V3(rest[0] + (p ? p[0] : 0), rest[1] + (p ? p[1] : 0), rest[2] + (p ? p[2] : 0)).applyQuaternion(P.q);
-      out = { q: P.q.clone().multiply(qL), p: P.p.clone().add(off) };
-    }
-    memo.set(name, out);
-    return out;
-  };
-  return get;
-}
-const addRot = (s, b, r) => { const v = s[b]; if (!v) s[b] = r.slice(); else if (Array.isArray(v)) { v[0] += r[0]; v[1] += r[1]; v[2] += r[2]; } else { v.r = v.r || [0, 0, 0]; v.r[0] += r[0]; v.r[1] += r[1]; v.r[2] += r[2]; } };
 
 /* ════════════════════════════════════════════════════════════════════════════
  *  SHARED PARTS
