@@ -74,8 +74,8 @@ export const WILDFORM_AUG: Record<string, Aug> = {
   'sea-hare': ['🐌', 'Gastropoda', 'herbivore', 'kelp shore', 'crawl', 'algae', 'snail'],
   // cnidarians, echinoderms, sponges, comb jellies
   'moon-jellyfish': ['🪼', 'Scyphozoa', 'carnivore', 'reef kelp shore', 'swim', 'plankton', 'jellyfish'],
-  'rose-anemone': ['🌺', 'Anthozoa', 'carnivore', 'shore reef', 'sessile', 'plankton fish', 'coral'],
-  'staghorn-coral': ['🪸', 'Anthozoa', 'filter feeder', 'reef', 'sessile', 'plankton', 'coral'],
+  'rose-anemone': ['🌺', 'Anthozoa', 'carnivore', 'shore reef', 'sessile', 'plankton fish', 'coral', 'Corals & anemones'],
+  'staghorn-coral': ['🪸', 'Anthozoa', 'filter feeder', 'reef', 'sessile', 'plankton', 'coral', 'Corals & anemones'],
   'portuguese-man-o-war': ['🪼', 'Hydrozoa', 'carnivore', 'reef shore', 'swim', 'fish plankton', 'jellyfish'],
   'ochre-sea-star': ['⭐', 'Asteroidea', 'carnivore', 'shore kelp', 'crawl', 'shellfish', 'urchin'],
   'purple-sea-urchin': ['🟣', 'Echinoidea', 'herbivore', 'kelp shore', 'crawl', 'algae', 'urchin'],
@@ -125,7 +125,7 @@ export function wildformGroup(category: string, phylum: string, override?: strin
   if (category === 'Mammals' || category === 'Birds' || category === 'Reptiles' || category === 'Amphibians' || category === 'Fish') return category;
   if (phylum === 'Arthropoda') return 'Insects & arthropods';
   if (category === 'Marine') return 'Sea invertebrates';
-  return 'Invertebrates';
+  return 'Worms & snails';
 }
 
 /** Real facts for species whose Wildform description talks about the 3D model rather than the animal. */

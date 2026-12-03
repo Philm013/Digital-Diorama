@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { clsx } from 'clsx';
-import { Search, Copy, Trash2, Crosshair, Blocks, Mountain, ArrowDown, Wand2, Sun, Moon, RotateCcw, RotateCw, PanelLeftClose, PanelRightClose, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { Search, Copy, Trash2, Crosshair, Blocks, ArrowDown, Wand2, Sun, Moon, RotateCcw, RotateCw, PanelLeftClose, PanelRightClose, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { CATALOG, CATEGORY_META, getDef } from '../assets/catalog';
 import type { AssetDef } from '../assets/types';
 import { getSchema } from '../assets/builder';
 import type { ParamSpec } from '../assets/modules';
 import { roleOf, ROLE_META } from '../assets/foodweb';
 import { BackdropControls } from './BackdropPanel';
-import { LandTools, SizeSection } from './LandPanel';
+import { FeaturePicker, HabitatTilesSection, LandTools, SizeSection } from './LandPanel';
 import type { FrameStyle, Season, Weather } from '../engine/types';
 import { BIOME_BY_ID } from '../biomes/templates';
+import { STAMPS } from '../engine/landforms';
 import { useEngine, useEngineVersion, useEngineEvent } from './store';
 import { Btn, Chip, IconBtn, Section, Segmented, Slider, Toggle, statusColor } from './common';
 import { AssetThumb } from './AssetThumb';
@@ -20,11 +21,12 @@ import { haptic, uiSound } from './feedback';
 import { habitatUnlocked, isUnlocked, showLocked, type FeatureId } from '../game/unlocks';
 import { LockBadge } from './game/Locked';
 
-const CATS = ['animals', 'plants', 'fungi', 'land', 'water', 'sky', 'finds', 'human', 'habitats'] as const;
+// (the land itself is shaped in World & land: its landforms, rocks, water features and habitat tiles are there)
+const CATS: readonly string[] = ['animals', 'plants', 'fungi', 'sky', 'finds', 'human'];
 
 /* =============================== Library (inventory) =============================== */
-const CAT_ICON: Record<string, string> = { animals: '🦊', plants: '🌿', fungi: '🍄', land: '🪨', water: '💧', sky: '🌦️', finds: '🐚', human: '🏠', habitats: '🗺️' };
-export function LibraryPanel({ compact, onAdded, onCollapse }: { compact?: boolean; onAdded?: () => void; onCollapse?: () => void }) {
+const CAT_ICON: Record<string, string> = { animals: '🦊', plants: '🌿', fungi: '🍄', sky: '🌦️', finds: '🐚', human: '🏠' };
+export function LibraryPanel({ compact, onAdded, onCollapse, onOpenLand }: { compact?: boolean; onAdded?: () => void; onCollapse?: () => void; onOpenLand?: () => void }) {
   const engine = useEngine();
   useEngineVersion();
   const profile = useProfile();
@@ -32,19 +34,20 @@ export function LibraryPanel({ compact, onAdded, onCollapse }: { compact?: boole
   const [cat, setCat] = useState<string>(() => {
     let c = 'animals';
     try { c = localStorage.getItem('dd-lib-cat') || 'animals'; } catch { /* ignore */ }
-    return c === 'habitats' && !isUnlocked('tiles') ? 'animals' : c;
+    return CATS.includes(c) ? c : 'animals';
   });
   const [fits, setFits] = useState(true);
   useEffect(() => { try { localStorage.setItem('dd-lib-cat', cat); } catch { /* ignore */ } }, [cat]);
   const biome = engine.doc?.biome ?? 'blank';
   const inScene = useMemo(() => new Set(engine.actorList.map((a) => a.def.id)), [engine, engine.version]); // eslint-disable-line react-hooks/exhaustive-deps
   // species of habitats further along the ranger path stay hidden until they are unlocked
-  const everywhere = isUnlocked('lib-all', profile), tiles = isUnlocked('tiles', profile);
+  const everywhere = isUnlocked('lib-all', profile);
+  // (habitat tiles replace the land, so they are offered in World & land; a search still finds rocks and water features)
   const allowed = useMemo(() => {
-    const ok = (d: AssetDef) => (d.category === 'habitats' ? tiles : everywhere || !d.biomes.length || d.biomes.includes(biome) || d.biomes.some((b) => habitatUnlocked(b, profile)));
+    const ok = (d: AssetDef) => !d.base && (everywhere || !d.biomes.length || d.biomes.includes(biome) || d.biomes.some((b) => habitatUnlocked(b, profile)));
     return ok;
-  }, [everywhere, tiles, biome, profile]);
-  const hidden = useMemo(() => CATALOG.filter((d) => d.category !== 'habitats' && !allowed(d)).length, [allowed]);
+  }, [everywhere, biome, profile]);
+  const hidden = useMemo(() => CATALOG.filter((d) => !d.base && !allowed(d)).length, [allowed]);
   const items = useMemo(() => {
     const s = q.trim().toLowerCase();
     return CATALOG.filter((d) => {
@@ -61,16 +64,15 @@ export function LibraryPanel({ compact, onAdded, onCollapse }: { compact?: boole
     return [...m.entries()];
   }, [items]);
   const counts = useMemo(() => Object.fromEntries(CATS.map((c) => [c, CATALOG.filter((d) => d.category === c && allowed(d) && (!fits || biome === 'blank' || !d.biomes.length || d.biomes.includes(biome))).length])), [fits, biome, allowed]);
+  // landforms and habitat tiles are part of the land, not the inventory, so searching for one shows the way to it
+  const landHits = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    if (s.length < 3) return { forms: [], tiles: [] };
+    const hit = (n: string) => n.toLowerCase().includes(s);
+    return { forms: STAMPS.filter((d) => hit(d.name)).map((d) => `${d.emoji} ${d.name}`), tiles: CATALOG.filter((d) => d.base && hit(d.name)).map((d) => `${d.emoji} ${d.name}`) };
+  }, [q]);
 
   const add = async (d: AssetDef, e?: React.MouseEvent) => {
-    if (d.base) {
-      if (!confirm(`Replace the whole base of this diorama with the “${d.name}” habitat tile? Your plants and animals stay.`)) return;
-      engine.pushUndo();
-      engine.doc.base = { kind: 'asset', asset: d.id, params: { ...d.params } };
-      if (d.id.includes('reef') || d.id.includes('kelp')) { engine.doc.env.underwater = true; engine.doc.env.backdrop = d.id.includes('kelp') ? 'kelp' : 'underwater'; }
-      await engine.load(engine.serialize());
-      return;
-    }
     uiSound('place');
     haptic(12);
     if (e) confetti(e.clientX, e.clientY, 18);
@@ -106,9 +108,9 @@ export function LibraryPanel({ compact, onAdded, onCollapse }: { compact?: boole
         {!q && (
           <div className="dd-scroll-x -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
             {CATS.map((c) => (
-              <button key={c} data-tour={`inv-cat-${c}`} aria-pressed={cat === c} onClick={() => { if (c === 'habitats' && !tiles) { showLocked('tiles'); return; } setCat(c); uiSound('tick'); }} className={clsx('relative flex shrink-0 items-center gap-1.5 rounded-2xl px-3 font-display text-[13.5px] font-semibold transition', compact ? 'h-9' : 'h-10', cat === c ? 'dd-3d bg-ink text-white [--edge:#000]' : 'bg-white text-ink/75 ring-1 ring-black/10 hover:bg-black/5', c === 'habitats' && !tiles && 'opacity-55')}>
+              <button key={c} data-tour={`inv-cat-${c}`} aria-pressed={cat === c} onClick={() => { setCat(c); uiSound('tick'); }} className={clsx('relative flex shrink-0 items-center gap-1.5 rounded-2xl px-3 font-display text-[13.5px] font-semibold transition', compact ? 'h-9' : 'h-10', cat === c ? 'dd-3d bg-ink text-white [--edge:#000]' : 'bg-white text-ink/75 ring-1 ring-black/10 hover:bg-black/5')}>
                 <span className="text-base">{CAT_ICON[c]}</span>{CATEGORY_META[c].label}
-                {c === 'habitats' && !tiles ? <LockBadge /> : <span className={clsx('rounded-full px-1.5 text-[10.5px] tabular-nums', cat === c ? 'bg-white/20' : 'bg-black/5 text-ink/45')}>{counts[c]}</span>}
+                <span className={clsx('rounded-full px-1.5 text-[10.5px] tabular-nums', cat === c ? 'bg-white/20' : 'bg-black/5 text-ink/45')}>{counts[c]}</span>
               </button>
             ))}
           </div>
@@ -119,20 +121,16 @@ export function LibraryPanel({ compact, onAdded, onCollapse }: { compact?: boole
             Only species that live in the {BIOME_BY_ID[biome]?.name ?? biome}
           </button>
         )}
-        {engine.doc?.base.kind === 'asset' && cat === 'habitats' && !q && (
-          <Btn size="sm" className="w-full" onClick={async () => {
-            if (!confirm('Switch back to sculptable land?')) return;
-            const { generateTerrain } = await import('../engine/terrainGen');
-            const t = generateTerrain({ seed: 2, relief: 0.4, paint: 'meadow' });
-            engine.doc.base = { kind: 'terrain', terrain: t.toDoc() };
-            t.dispose();
-            engine.doc.env.underwater = false;
-            await engine.load(engine.serialize());
-          }}><Mountain size={14} /> Use sculptable land instead</Btn>
-        )}
       </div>
       <div className={clsx('min-h-0 flex-1 overflow-y-auto overscroll-contain', compact ? 'px-2.5 pb-3 pt-2' : 'p-3')} data-tour={q ? 'inv-grid-search' : `inv-grid-${cat}`}>
-        {groups.length === 0 && <div className="py-10 text-center text-sm text-ink/55">Nothing here — try turning off the habitat filter or searching.</div>}
+        {(landHits.forms.length > 0 || landHits.tiles.length > 0) && (
+          <div className="mb-3 space-y-1 rounded-2xl bg-sky-50 px-3 py-2 text-[12px] font-semibold text-sky-900 ring-1 ring-sky-200" data-tour="inv-land-hint">
+            {landHits.forms.length > 0 && <p>{landHits.forms.join(', ')}: {engine.terrain ? 'a landform, stamped right onto the land from 🌍 World & land → Landforms.' : 'a landform, which needs sculptable land (this diorama is a habitat tile).'}</p>}
+            {landHits.tiles.length > 0 && <p>{landHits.tiles.join(', ')}: a habitat tile that replaces the land, in 🌍 World & land → Habitat tiles.</p>}
+            {onOpenLand && <button type="button" onClick={() => { uiSound('tick'); onOpenLand(); }} className="mt-0.5 rounded-xl bg-sky-600 px-3 py-1 font-display text-[12.5px] font-bold text-white active:scale-95">Go to World & land</button>}
+          </div>
+        )}
+        {groups.length === 0 && !landHits.forms.length && !landHits.tiles.length && <div className="py-10 text-center text-sm text-ink/55">Nothing here — try turning off the habitat filter or searching.</div>}
         {hidden > 0 && (!fits || biome === 'blank' || !!q) && ['animals', 'plants', 'fungi'].includes(cat) && (
           <button type="button" onClick={() => showLocked('lib-all')} className="mb-3 flex w-full items-center gap-2 rounded-2xl bg-amber-50 px-3 py-2 text-left text-[12px] font-semibold text-amber-900 ring-1 ring-amber-200">
             <LockBadge /> {hidden} more species live in habitats you haven’t unlocked yet.
@@ -556,6 +554,7 @@ function DioramaPanel({ onCollapse, compact }: { onCollapse?: () => void; compac
         {t && <Section title="Land tools" tour="land-section"><LandTools /></Section>}
         {t && <SizeSection />}
         {engine.base && <BaseTileSection />}
+        <HabitatTilesSection />
         <Section title="Sky & weather"><EnvironmentControls /></Section>
         <Section title="Backdrop" tour="backdrop-section"><BackdropControls /></Section>
         <Section title="Display">
@@ -578,6 +577,7 @@ function BaseTileSection() {
     <Section title={<span>{base.def.emoji} Habitat tile</span>}>
       <p className="text-[12px] text-ink/60">{base.def.info.blurb}</p>
       {!schema ? <div className="text-sm text-ink/50">Loading…</div> : <ParamControls def={base.def} schema={schema} values={params} onCommit={(patch) => void engine.rebuildBase(patch)} />}
+      <FeaturePicker />
     </Section>
   );
 }

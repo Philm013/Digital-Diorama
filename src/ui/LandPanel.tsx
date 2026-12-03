@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { clsx } from 'clsx';
 import { Mountain, ArrowDown, Waves, Eraser, Sparkles, Map as MapIcon, Box, Dices, X, Wand2, Ruler, Paintbrush } from 'lucide-react';
 import { GROUND_TYPES } from '../engine/ground';
@@ -15,6 +15,10 @@ import { learnSignal } from '../learn/signals';
 import { areaKindUnlocked, isUnlocked, showLocked, sizeUnlocked, stampFeature, stampUnlocked, type FeatureId } from '../game/unlocks';
 import { useProfile } from './game/useGame';
 import { LockBadge } from './game/Locked';
+import { CATALOG } from '../assets/catalog';
+import type { AssetDef } from '../assets/types';
+import { AssetThumb } from './AssetThumb';
+import { confetti } from './game/Celebrate';
 
 type Tab = 'sculpt' | 'landforms' | 'area' | 'paint';
 const TABS: { id: Tab; label: string; emoji: string; needs?: FeatureId }[] = [
@@ -124,7 +128,101 @@ function StampTools() {
           <Toggle label="Paint the ground to match" checked={st.paint} onChange={(v) => { st.paint = v; engine.changed(false); }} hint="Rocky cliffs, snowy peaks, sandy shores…" />
         </>
       )}
+      <FeaturePicker />
     </>
+  );
+}
+
+/**
+ * Rocks and outcrops, and the water features of the land (a geyser, hot-spring terraces, an iceberg), are placed from
+ * the land's tools (a search in the inventory finds them too). Each is an object like a plant or an animal: tap it in
+ * the diorama to move, turn or size it.
+ */
+export function FeaturePicker() {
+  const engine = useEngine();
+  const sets = useMemo(() => [
+    { title: '🪨 Rocks & outcrops', defs: CATALOG.filter((d) => d.category === 'land') },
+    { title: '💧 Water features', defs: CATALOG.filter((d) => d.category === 'water') },
+  ], []);
+  const place = async (d: AssetDef, e: React.MouseEvent) => {
+    uiSound('place');
+    haptic(12);
+    confetti(e.clientX, e.clientY, 14);
+    await engine.addActor(d.id, engine.findSpot(d, engine.controls.target.clone()));
+  };
+  return (
+    <div data-tour="feature-picker" className="space-y-2">
+      {sets.map(({ title, defs }) => (
+        <div key={title}>
+          <div className="mb-1 text-[13px] font-semibold text-ink/80">{title}</div>
+          <div className="grid grid-cols-5 gap-1.5">
+            {defs.map((d) => (
+              <button key={d.id} data-feature={d.id} onClick={(e) => void place(d, e)} title={d.name} draggable
+                onDragStart={(e) => { e.dataTransfer.setData('text/x-dd-asset', d.id); e.dataTransfer.effectAllowed = 'copy'; }}
+                className="flex flex-col items-center rounded-xl bg-white px-0.5 pb-1 pt-0.5 text-center ring-1 ring-black/10 transition hover:bg-black/[0.03] active:scale-95">
+                <AssetThumb id={d.id} emoji={d.emoji} size={44} />
+                <span className="line-clamp-2 text-[10px] font-bold leading-tight text-ink/80">{d.name}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+      <p className="text-[11px] text-ink/55">Tap to add one near the middle of your view, or drag it onto the land. Tap it in the diorama to move or size it.</p>
+    </div>
+  );
+}
+
+/**
+ * The habitat tiles: ready-made bases (a coral reef, a tide pool, a frozen lake…) that take the place of the
+ * sculptable land, and the way back to it. They open on the ranger path.
+ */
+export function HabitatTilesSection() {
+  const engine = useEngine();
+  useEngineVersion();
+  const profile = useProfile();
+  const tiles = useMemo(() => CATALOG.filter((d) => d.base), []);
+  const open = isUnlocked('tiles', profile);
+  const current = engine.doc?.base.kind === 'asset' ? engine.doc.base.asset : null;
+  const swap = async (d: AssetDef) => {
+    if (d.id === current) return;
+    if (!confirm(`Replace the whole base of this diorama with the “${d.name}” habitat tile? Your plants and animals stay.`)) return;
+    engine.pushUndo();
+    engine.doc.base = { kind: 'asset', asset: d.id, params: { ...d.params } };
+    if (d.id.includes('reef') || d.id.includes('kelp')) { engine.doc.env.underwater = true; engine.doc.env.backdrop = d.id.includes('kelp') ? 'kelp' : 'underwater'; }
+    await engine.load(engine.serialize());
+  };
+  const sculptable = async () => {
+    if (!confirm('Switch back to sculptable land? The habitat tile goes; your plants and animals stay.')) return;
+    engine.pushUndo();
+    const { generateTerrain } = await import('../engine/terrainGen');
+    const t = generateTerrain({ seed: 2, relief: 0.4, paint: 'meadow' });
+    engine.doc.base = { kind: 'terrain', terrain: t.toDoc() };
+    t.dispose();
+    engine.doc.env.underwater = false;
+    await engine.load(engine.serialize());
+  };
+  return (
+    <Section title={<span className="flex items-center gap-1.5">🗺️ Habitat tiles {!open && <LockBadge />}</span>} tour="tiles-section" defaultOpen={!!current}>
+      {!open ? (
+        <button type="button" onClick={() => showLocked('tiles')} className="flex w-full items-center gap-2 rounded-xl bg-black/[0.04] px-3 py-2 text-left text-[12px] font-semibold text-ink/55">
+          <LockBadge /> Swap the land for a reef, a kelp forest, a cave and more — opens later on your ranger path
+        </button>
+      ) : (
+        <div className="space-y-2">
+          <p className="text-[12px] text-ink/60">Swap the whole land for a ready-made habitat. Your plants and animals stay.</p>
+          {current && <Btn size="sm" className="w-full" onClick={() => void sculptable()}><Mountain size={14} /> Use sculptable land instead</Btn>}
+          <div className="grid grid-cols-3 gap-1.5">
+            {tiles.map((d) => (
+              <button key={d.id} data-tile={d.id} onClick={() => void swap(d)} aria-pressed={d.id === current} title={d.info.blurb ?? d.name}
+                className={clsx('flex flex-col items-center rounded-xl px-0.5 pb-1.5 pt-0.5 text-center ring-1 transition active:scale-95', d.id === current ? 'bg-amber-100 ring-amber-400' : 'bg-white ring-black/10 hover:bg-black/[0.03]')}>
+                <AssetThumb id={d.id} emoji={d.emoji} size={52} />
+                <span className="line-clamp-2 text-[10.5px] font-bold leading-tight text-ink/80">{d.name}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </Section>
   );
 }
 
