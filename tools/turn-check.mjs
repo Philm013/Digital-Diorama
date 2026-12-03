@@ -94,7 +94,7 @@ function run(sp) {
 const all = {};
 const t0 = Date.now();
 for (const sp of ids) {
-  try { all[sp] = run(sp); } catch (e) { all[sp] = { error: String(e.stack || e).slice(0, 300) }; }
+  try { all[sp] = run(sp); } catch (e) { all[sp] = { error: String(e.stack || e).slice(0, 300) }; process.exitCode = 1; }
   const r = all[sp];
   if (!r) continue;
   if (r.error) { console.log(sp.padEnd(10), 'ERROR', r.error); continue; }

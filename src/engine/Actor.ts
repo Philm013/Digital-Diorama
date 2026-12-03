@@ -448,12 +448,12 @@ export class Actor {
         if (b) this.restQuats.set(name, b.quaternion.clone());
       }
       for (const [name, q] of this.restQuats) { const b = m.raw.getObjectByName(name); if (b && this.holds.has(name)) b.quaternion.copy(q); }
-      if (this.turnSet) this.stepTurnLayers(scale);
+      if (this.turnSet) this.stepTurnLayers(scale, this.forcedClip === 'walk' && rel <= 0.02);
       // (a bone no clip keys keeps whatever it was last given, so the turn's bend starts from the bind pose each frame)
       for (const b of this.turnBones) b.bone.quaternion.copy(b.rest);
       if (this.leanBone) this.leanBone.bone.quaternion.copy(this.leanBone.rest);
       this.mixer.update(dt);
-      if (this.turnSet) { const w = this.actions.get('walk')!; this.walkFade = w.isRunning() && w.weight > 0 ? w.getEffectiveWeight() / w.weight : 0; }
+      if (this.turnSet) { const w = this.actions.get('walk')!; this.walkFade = w.isScheduled() && w.weight > 0 ? w.getEffectiveWeight() / w.weight : 0; }
       for (const [name, deg] of this.holds) {
         const b = m.raw.getObjectByName(name);
         if (b) b.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(this.boneAxis(name), deg * DEG));
@@ -483,12 +483,13 @@ export class Actor {
    * pace and the rate of turn (both measured, the quick estimates) set the cycle rate and the shares. The layers take
    * the walk's own weight as it fades in or out, so they come and go with it.
    */
-  private stepTurnLayers(scale: number) {
+  private stepTurnLayers(scale: number, stationaryForcedWalk: boolean) {
     const ts = this.turnSet!, walk = this.actions.get('walk')!, meta = this.gaitMeta('walk');
     const fade = this.walkFade;
     if (this.currentName === 'walk' && meta) {
-      const W = turnWeights(this.speedFast / Math.max(0.2, scale) / meta.stride, Math.abs(this.yawFast) / ts.angle);
-      walk.timeScale = clamp(W.rate * walk.getClip().duration, 0.1, 3) * this.clipSpeed;
+      const W = stationaryForcedWalk ? { rate: 0, walk: 1, arc: 0, curl: 0, turn: 0 }
+        : turnWeights(this.speedFast / Math.max(0.2, scale) / meta.stride, Math.abs(this.yawFast) / ts.angle);
+      walk.timeScale = (stationaryForcedWalk ? 1 : clamp(W.rate * walk.getClip().duration, 0.1, 3)) * this.clipSpeed;
       // (the weights are normalised, so a sliver of walk is as good as none, and leaves its fade to read)
       walk.weight = Math.max(1e-3, W.walk);
       for (const n of TURN_LAYERS) this.turnShare[n] = W[n];
