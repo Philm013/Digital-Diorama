@@ -7,7 +7,7 @@ import { eats } from '../assets/foodweb';
 import { compileScripts, type HatInstance, type ScriptFactory } from './compile';
 import { COLORS } from './context';
 import { animalCallFor, playSound, setVolume, speak, stopSpeech } from './sound';
-import { clamp, uid } from '../engine/util';
+import { clamp, uid, wrapAngle } from '../engine/util';
 
 const STOP = Symbol('stop');
 const DEG = Math.PI / 180;
@@ -368,21 +368,15 @@ class ThreadApi {
     p.x = clamp(p.x, b.minX + 0.3, b.maxX - 0.3);
     p.z = clamp(p.z, b.minZ + 0.3, b.maxZ - 0.3);
   }
-  private async travel(tx: number, tz: number, speed: number, stopDist = 0, turnRate = 4, maxSec = 60) {
+  /** walks (or swims, or flies) to a point the way the animal turns on its own: curving round, stepping round when it must */
+  private async travel(tx: number, tz: number, speed: number, stopDist = 0, maxSec = 60) {
     const a = this.me;
     if (!a) return;
     const start = this.rt.time;
     while (this.rt.time - start < maxSec) {
       this.holdAmbient();
-      const p = a.root.position;
-      const d = Math.hypot(tx - p.x, tz - p.z);
-      if (d <= stopDist + 0.03) break;
-      const dt = this.rt.dt;
-      const off = this.faceTowards(tx, tz, turnRate * dt * 2);
-      const step = Math.min(d - stopDist, speed * dt * (off > 1.2 ? 0.25 : 1));
-      p.x += ((tx - p.x) / d) * step;
-      p.z += ((tz - p.z) / d) * step;
-      this.clampToBounds(p);
+      if (a.steerTo(tx, tz, speed, this.rt.dt, stopDist) <= 0.03) break;
+      this.clampToBounds(a.root.position);
       await this.frame();
     }
     a.setHome();
@@ -406,11 +400,29 @@ class ThreadApi {
     }
     a.setHome();
   }
-  async turn(deg: number) {
+  /**
+   * Turns on the spot at the animal's own pace, easing in and out, so its legs step round with the turn (a mouse whips
+   * round, an elephant takes its time); `brisk` turns faster (a spin).
+   */
+  async turn(deg: number, brisk = 1) {
     const a = this.me; if (!a) return;
     const total = -(Number(deg) || 0) * DEG;
-    const steps = Math.max(1, Math.round(Math.abs(total) / (8 * DEG)));
-    for (let i = 0; i < steps; i++) { a.root.rotation.y += total / steps; this.holdAmbient(); await this.frame(); }
+    if (!total) return;
+    const from = a.root.rotation.y, start = this.rt.time;
+    const dur = Math.max(0.15, (1.3 * Math.abs(total)) / (a.pivotRate * 1.6 * brisk));
+    while (true) {
+      const k = Math.min(1, (this.rt.time - start) / dur);
+      a.root.rotation.y = from + total * k * k * (3 - 2 * k);
+      this.holdAmbient();
+      if (k >= 1) break;
+      await this.frame();
+    }
+  }
+  /** turns on the spot, stepping round, until it faces (x, z) */
+  private async turnToward(x: number, z: number) {
+    const a = this.me; if (!a) return;
+    const d = wrapAngle(Math.atan2(x - a.root.position.x, z - a.root.position.z) - a.root.rotation.y);
+    if (Math.abs(d) > 0.05) await this.turn(-d / DEG);
   }
   pointDir(c: number) { const a = this.me; if (a) { a.root.rotation.y = Math.PI - (Number(c) || 0) * DEG; this.holdAmbient(); this.redraw(); } }
   pointTowards(ref: unknown) {
@@ -469,7 +481,7 @@ class ThreadApi {
       const goal = new THREE.Vector3(tx, 0, tz); this.clampToBounds(goal);
       const w = this.e.waterAt(goal.x, goal.z);
       if ((w !== null) !== (a.isSwimmer) && a.def.loco !== 'fly') { await this.frame(); continue; }
-      await this.travel(goal.x, goal.z, this.speed(), 0, 3, Math.max(0.5, end - this.rt.time));
+      await this.travel(goal.x, goal.z, this.speed(), 0, Math.max(0.5, end - this.rt.time));
       if (this.rt.time < end) await this.wait(Math.min(end - this.rt.time, 0.5 + Math.random() * 1.5));
     }
   }
@@ -483,13 +495,11 @@ class ThreadApi {
       const keep = a.radius * 2 + (tgt && typeof tgt === 'object' && !(tgt instanceof THREE.Vector3) ? tgt.radius * 1.5 : 1);
       const d = Math.hypot(p.x - a.root.position.x, p.z - a.root.position.z);
       this.holdAmbient();
+      // close enough, it stands and watches; otherwise it walks after it (runs when it falls far behind)
       if (d > keep) {
-        this.faceTowards(p.x, p.z, 0.15);
-        const step = Math.min(d - keep, this.speed(d > keep * 3 ? 'run' : 'walk') * this.rt.dt);
-        a.root.position.x += ((p.x - a.root.position.x) / d) * step;
-        a.root.position.z += ((p.z - a.root.position.z) / d) * step;
+        a.steerTo(p.x, p.z, this.speed(d > keep * 3 ? 'run' : 'walk'), this.rt.dt, keep);
         this.clampToBounds(a.root.position);
-      }
+      } else a.lookToward(p.x, p.z);
       await this.frame();
     }
     a.setHome();
@@ -501,15 +511,16 @@ class ThreadApi {
       const p = this.rt.posOf(this.rt.resolve(a, ref));
       if (!p) break;
       const away = new THREE.Vector3(a.root.position.x - p.x, 0, a.root.position.z - p.z);
-      if (away.lengthSq() < 1e-4) away.set(Math.random() - 0.5, 0, Math.random() - 0.5);
+      if (away.lengthSq() < 1e-4) away.set(Math.sin(a.root.rotation.y), 0, Math.cos(a.root.rotation.y));
       away.normalize();
-      const tx = a.root.position.x + away.x, tz = a.root.position.z + away.z;
-      this.faceTowards(tx, tz, 0.2);
-      const step = this.speed('run') * this.rt.dt;
-      a.root.position.x += away.x * step; a.root.position.z += away.z * step;
-      const before = a.root.position.clone();
+      // It runs for a point ahead, away from the threat, kept inside the diorama, so at an edge it runs along it; a
+      // startled animal whips round three times as fast as it turns when it wanders.
+      const goal = a.root.position.clone().addScaledVector(away, 2 + a.radius * 2);
+      this.clampToBounds(goal);
+      if (goal.distanceToSquared(a.root.position) < 0.25) goal.set(a.root.position.x - away.z * 2, 0, a.root.position.z + away.x * 2);
+      this.clampToBounds(goal);
+      a.steerTo(goal.x, goal.z, this.speed('run'), this.rt.dt, 0, 3);
       this.clampToBounds(a.root.position);
-      if (before.distanceToSquared(a.root.position) > 1e-6) a.root.rotation.y += 0.3; // slide along the walls
       this.holdAmbient();
       await this.frame();
     }
@@ -557,7 +568,7 @@ class ThreadApi {
     }
     a.lift = base;
   }
-  async spin(n: number) { await this.turn((Number(n) || 1) * 360); }
+  async spin(n: number) { await this.turn((Number(n) || 1) * 360, 2.5); }
   bounce() {
     const a = this.me; if (!a) return;
     const b = this.e.bounds, p = a.root.position, m = a.radius + 0.4;
@@ -733,19 +744,16 @@ class ThreadApi {
     while (this.rt.time - start < (hunting ? 12 : 30)) {
       this.holdAmbient();
       if (!o.root.visible) break;
-      const p = o.root.position, me = a.root.position;
-      const d = Math.hypot(p.x - me.x, p.z - me.z);
-      if (d <= (a.radius + o.radius) * 0.75 + 0.1) { caught = true; break; }
-      this.faceTowards(p.x, p.z, 0.25);
-      const step = Math.min(d, this.speed(hunting ? 'run' : 'walk') * this.rt.dt);
-      me.x += ((p.x - me.x) / d) * step;
-      me.z += ((p.z - me.z) / d) * step;
-      this.clampToBounds(me);
+      const p = o.root.position, reach = (a.radius + o.radius) * 0.75 + 0.1;
+      if (Math.hypot(p.x - a.root.position.x, p.z - a.root.position.z) <= reach) { caught = true; break; }
+      // (a hunter turns twice as sharply as a grazer strolling to a plant)
+      a.steerTo(p.x, p.z, this.speed(hunting ? 'run' : 'walk'), this.rt.dt, reach - 0.05, hunting ? 2 : 1);
+      this.clampToBounds(a.root.position);
       await this.frame();
     }
     a.setHome();
     if (!caught) { a.say('It got away!', 0, true); await this.wait(1.2); a.say(''); return; }
-    this.faceTowards(o.root.position.x, o.root.position.z);
+    await this.turnToward(o.root.position.x, o.root.position.z);
     this.playAnim(a.actions.has('graze') ? 'graze' : 'roar');
     playSound('munch');
     await this.wait(1.2);

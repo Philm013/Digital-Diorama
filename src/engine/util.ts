@@ -13,6 +13,8 @@ export function rng(seed: number) {
 }
 
 export const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
+/** an angle brought into [−π, π) */
+export const wrapAngle = (a: number) => a - Math.PI * 2 * Math.floor((a + Math.PI) / (Math.PI * 2));
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 export const smoothstep = (a: number, b: number, x: number) => {
   const t = clamp((x - a) / (b - a || 1e-9), 0, 1);
