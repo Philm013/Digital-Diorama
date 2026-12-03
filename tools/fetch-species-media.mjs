@@ -49,7 +49,8 @@ fs.mkdirSync(path.join(CACHE, 'http'), { recursive: true });
  * `titles`: English Wikipedia titles to find the Wikidata item by (tried before the names);
  * `also`: titles to look for a photo under when the species has none (its genus or phylum);
  * `skip`: Commons files not to use (old drawings, labelled diagrams, a market stall…);
- * `commons`: a Commons file to use as the photo; `inat`: an iNaturalist photo id; `noMap`: skip the range map;
+ * `commons`: a Commons file to use as the photo; `inat`: an iNaturalist observation whose first freely licensed photo
+ * to use; `noMap`: skip the range map;
  * `noInat`: no description or sightings (a general model, such as "Broadleaf tree");
  * `noPhoto`: no picture (only drawings exist of it: its card shows the 3D model instead).
  */
@@ -60,6 +61,8 @@ const PIN = {
   'aqua/plate-coral': { titles: ['Acropora hyacinthus', 'Acropora'] },
   'aqua/cleaner-shrimp': { titles: ['Lysmata amboinensis'] },
   'aqua/hermit-crab': { titles: ['Hermit crab'] },
+  // (Commons has only a faded museum specimen of it)
+  'bug/arctic-bumblebee': { inat: 301928894 },
   'aqua/neon-school': { titles: ['Neon tetra'] },
   'aqua/vallisneria': { titles: ['Vallisneria'] },
   'plant/nepenthes-pitcher-plant': { titles: ['Nepenthes'] },
@@ -350,9 +353,8 @@ async function species(def, prev) {
   if (!photo && !pin.noPhoto) {
     let c = null;
     if (pin.inat) {
-      const d = await getJson(`https://api.inaturalist.org/v1/photos/${pin.inat}`);
-      const p = d?.results?.[0] ?? d;
-      if (p?.id) c = inatCredit({ ...p, url: p.url ?? `https://inaturalist-open-data.s3.amazonaws.com/photos/${p.id}/square.jpg` });
+      const o = (await getJson(`https://api.inaturalist.org/v1/observations/${pin.inat}`))?.results?.[0];
+      for (const p of o?.photos ?? []) if ((c = inatCredit(p, o.user))) break;
     } else if (taxon) c = await inatPhoto(taxon);
     if (c) {
       const size = await saveImage(c.img, photoOut, PHOTO) ?? await saveImage(c.img.replace('/large.', '/medium.'), photoOut, PHOTO);

@@ -4,16 +4,16 @@ type Row = [string, string, string, string, string, SpeciesInfo['diet'], string,
 const R: Row[] = [
   ['sparrow', 'House sparrow', '🐦', 'Passeriformes', 'Passeridae', 'omnivore', 'Least Concern', 'garden grassland', 'House sparrows take dust baths to keep their feathers clean.', 'seeds insect', 'small-bird'],
   ['robin', 'European robin', '🐦', 'Passeriformes', 'Muscicapidae', 'insectivore', 'Least Concern', 'garden forest', 'Robins sometimes sing at night near bright street lights.', 'worm insect fruit', 'small-bird'],
-  ['crow', 'Carrion crow', '🐦‍⬛', 'Passeriformes', 'Corvidae', 'omnivore', 'Least Concern', 'forest grassland garden', 'Crows can recognise individual human faces — and remember them for years.', 'carrion insect seeds egg worm', 'bird'],
+  ['crow', 'Carrion crow', '🐦‍⬛', 'Passeriformes', 'Corvidae', 'omnivore', 'Least Concern', 'forest taiga grassland garden', 'Crows can recognise individual human faces — and remember them for years.', 'carrion insect seeds egg worm', 'bird'],
   ['cardinal', 'Northern cardinal', '🐦', 'Passeriformes', 'Cardinalidae', 'omnivore', 'Least Concern', 'garden forest', 'Both male and female cardinals sing.', 'seeds fruit insect', 'small-bird'],
-  ['pigeon', 'Rock pigeon', '🕊️', 'Columbiformes', 'Columbidae', 'herbivore', 'Least Concern', 'garden', 'Pigeons can find their way home from over 1,000 km away.', 'seeds', 'bird'],
+  ['pigeon', 'Rock pigeon', '🕊️', 'Columbiformes', 'Columbidae', 'herbivore', 'Least Concern', 'garden mountain', 'Pigeons can find their way home from over 1,000 km away.', 'seeds', 'bird'],
   ['woodpecker', 'Great spotted woodpecker', '🐦', 'Piciformes', 'Picidae', 'omnivore', 'Least Concern', 'forest taiga garden', 'A woodpecker can peck about 20 times a second without getting a headache.', 'insect seeds', 'small-bird'],
   ['kingfisher', 'Common kingfisher', '🐦', 'Coraciiformes', 'Alcedinidae', 'piscivore', 'Least Concern', 'wetland forest', 'Kingfishers dive into water at up to 40 km/h to snatch fish.', 'fish insect', 'small-bird'],
   ['macaw', 'Scarlet macaw', '🦜', 'Psittaciformes', 'Psittacidae', 'frugivore', 'Least Concern', 'rainforest', 'Macaws eat clay from riverbanks, which may help them digest tough seeds.', 'fruit seeds', 'bird'],
   ['owl', 'Great horned owl', '🦉', 'Strigiformes', 'Strigidae', 'carnivore', 'Least Concern', 'forest taiga desert grassland', 'Owls can turn their heads about 270 degrees.', 'small-mammal small-bird amphibian', 'predator'],
   ['eagle', 'Bald eagle', '🦅', 'Accipitriformes', 'Accipitridae', 'carnivore', 'Least Concern', 'forest wetland taiga mountain shore', 'A bald eagle nest can weigh more than a tonne.', 'fish small-mammal bird carrion', 'apex'],
   ['fish-eagle', 'African fish eagle', '🦅', 'Accipitriformes', 'Accipitridae', 'carnivore', 'Least Concern', 'savanna wetland', 'Its ringing call, thrown back with the head over the shoulders, is called “the voice of Africa”; it snatches fish from just under the surface.', 'fish bird carrion', 'apex'],
-  ['falcon', 'Peregrine falcon', '🦅', 'Falconiformes', 'Falconidae', 'carnivore', 'Least Concern', 'mountain shore grassland tundra', 'In a dive the peregrine is the fastest animal on Earth — over 300 km/h.', 'bird small-bird', 'apex'],
+  ['falcon', 'Peregrine falcon', '🦅', 'Falconiformes', 'Falconidae', 'carnivore', 'Least Concern', 'mountain shore grassland tundra desert', 'In a dive the peregrine is the fastest animal on Earth — over 300 km/h.', 'bird small-bird', 'apex'],
   ['flamingo', 'Greater flamingo', '🦩', 'Phoenicopteriformes', 'Phoenicopteridae', 'filter feeder', 'Least Concern', 'wetland shore', 'Flamingos are pink because of pigments in the shrimp and algae they eat.', 'algae shellfish', 'bird'],
   ['heron', 'Grey heron', '🪶', 'Pelecaniformes', 'Ardeidae', 'carnivore', 'Least Concern', 'wetland', 'Herons stand perfectly still for ages, then strike like lightning.', 'fish amphibian insect small-mammal', 'predator'],
   ['crane', 'Sandhill crane', '🪶', 'Gruiformes', 'Gruidae', 'omnivore', 'Least Concern', 'wetland grassland', 'Cranes perform leaping, wing-flapping dances.', 'seeds insect amphibian', 'bird'],
@@ -34,7 +34,7 @@ const R: Row[] = [
   ['cockatoo', 'Sulphur-crested cockatoo', '🦜', 'Psittaciformes', 'Cacatuidae', 'herbivore', 'Least Concern', 'forest rainforest', 'Cockatoos can live for more than 70 years.', 'seeds fruit', 'bird'],
   ['hornbill', 'Great hornbill', '🐦', 'Bucerotiformes', 'Bucerotidae', 'frugivore', 'Vulnerable', 'rainforest', 'A nesting female hornbill seals herself inside a tree hole while raising chicks.', 'fruit insect reptile', 'bird'],
   ['albatross', 'Wandering albatross', '🪶', 'Procellariiformes', 'Diomedeidae', 'piscivore', 'Vulnerable', 'shore', 'It has the longest wingspan of any bird — up to 3.5 m.', 'fish squid', 'bird'],
-  ['seagull', 'Herring gull', '🐦', 'Charadriiformes', 'Laridae', 'omnivore', 'Least Concern', 'shore', 'Gulls drop shellfish onto rocks to crack them open.', 'fish shellfish carrion insect', 'bird'],
+  ['seagull', 'Herring gull', '🐦', 'Charadriiformes', 'Laridae', 'omnivore', 'Least Concern', 'shore tundra', 'Gulls drop shellfish onto rocks to crack them open.', 'fish shellfish carrion insect', 'bird'],
 ];
 
 export const BIRD_SCI: Record<string, string> = {

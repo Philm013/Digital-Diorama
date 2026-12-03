@@ -364,7 +364,7 @@ sequenceDiagram
 3. **Bots**: over 56 games each (8 rounds, taking turns), Ranger must beat Sprout at least 55% of the time and Apex
    must beat Ranger at least 52%. The games come in pairs: each setup (habitat, totems, rules, seed) is played twice
    with the bots trading seats and totems, so a strong totem or the first move helps both alike and only the bots' play
-   decides a pair. They manage 71% and 54%; the matches' totem tiers win 39%, 34% and 34% of their seats.
+   decides a pair. They manage 70% and 54%; the matches' totem tiers win 39%, 35% and 33% of their seats.
 
 Food Fight deals its hands from the food web, so a change to diets, food tags or `foodweb.ts` needs this check after
 `tools/foodweb-check.mjs`. In the app (CLAUDE.md), play a match on a phone, a phone held sideways and a desktop

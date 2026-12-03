@@ -270,7 +270,7 @@ export const BIOMES: BiomeTemplate[] = [
       { asset: 'bird/puffin', count: 2, area: [-3, -4, 3], where: 'dry', spacing: 1 },
       { asset: 'bird/seagull', at: [6, -2], lift: 5 },
       { asset: 'water/fish-school', at: [10, 2], params: { species: 'trout', count: 25, radius: 2.5, depth: 1 }, name: 'Arctic char' },
-      { asset: 'wild/bumblebee', at: [-6, -2], lift: 0.6, name: 'Arctic bumblebee' },
+      { asset: 'bug/arctic-bumblebee', at: [-6, -2], lift: 0.6 },
       { asset: 'wild/roundworm', at: [-4, 6], name: 'Soil nematode', note: 'Tiny roundworms in the thawed soil break down dead plants and recycle nutrients.' },
     ],
     guide: {

@@ -45,7 +45,7 @@ export const MASS: Record<string, number> = {
   'wild/blue-crab': 0.4, 'wild/horseshoe-crab': 2, 'aqua/cleaner-shrimp': 0.01, 'aqua/hermit-crab': 0.05, 'feature/termite-mound': 0.001,
   // insects and spiders (wingspans make the length formula far too heavy)
   'wild/blue-morpho': 0.0005, 'wild/monarch-butterfly': 0.0005, 'wild/atlas-moth': 0.025, 'wild/dragonfly': 0.001, 'wild/honeybee': 0.0001,
-  'wild/bumblebee': 0.0003, 'wild/praying-mantis': 0.003, 'wild/stag-beetle': 0.006, 'wild/seven-spot-ladybird': 0.00004,
+  'wild/bumblebee': 0.0003, 'bug/arctic-bumblebee': 0.0003, 'wild/praying-mantis': 0.003, 'wild/stag-beetle': 0.006, 'wild/seven-spot-ladybird': 0.00004,
   'wild/field-cricket': 0.0008, 'wild/firefly': 0.00002, 'wild/jumping-spider': 0.00005, 'wild/garden-orbweaver': 0.0005,
   'wild/velvet-worm': 0.002, 'wild/garden-snail': 0.005, 'wild/earthworm': 0.005, 'wild/tarantula': 0.06, 'wild/emperor-scorpion': 0.03, 'wild/giant-centipede': 0.05, 'wild/pill-bug': 0.0001,
   'aqua/anemone': 0.3, 'wild/rose-anemone': 0.3, 'wild/portuguese-man-o-war': 1.5, 'wild/ochre-sea-star': 0.5,
