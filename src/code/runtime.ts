@@ -409,7 +409,8 @@ class ThreadApi {
     const total = -(Number(deg) || 0) * DEG;
     if (!total) return;
     const from = a.root.rotation.y, start = this.rt.time;
-    const dur = Math.max(0.15, (1.3 * Math.abs(total)) / (a.pivotRate * 1.6 * brisk));
+    // (eased in and out, it turns fastest half way, at 1.5 times its pivot rate, times `brisk`)
+    const dur = Math.max(0.15, Math.abs(total) / (a.pivotRate * brisk));
     while (true) {
       const k = Math.min(1, (this.rt.time - start) / dur);
       a.root.rotation.y = from + total * k * k * (3 - 2 * k);
@@ -568,7 +569,7 @@ class ThreadApi {
     }
     a.lift = base;
   }
-  async spin(n: number) { await this.turn((Number(n) || 1) * 360, 2.5); }
+  async spin(n: number) { await this.turn((Number(n) || 1) * 360, 1.6); }
   bounce() {
     const a = this.me; if (!a) return;
     const b = this.e.bounds, p = a.root.position, m = a.radius + 0.4;

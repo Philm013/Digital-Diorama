@@ -4,6 +4,7 @@ import type { AssetDef } from '../assets/types';
 import type { BuiltModel } from '../assets/builder';
 import type { ActorDoc } from './types';
 import { clamp, rng, wrapAngle } from './util';
+import { turnWeights } from './turnBlend';
 
 export interface WorldQuery {
   groundAt(x: number, z: number): number;
@@ -37,6 +38,10 @@ export type AmbientState = 'idle' | 'move' | 'circle' | 'swim';
 /** a bone a turn bends: its bind pose, the axis it turns about in its parent's frame, and its shares of the spine's
  * bend, the head's look and the tail's trailing curve */
 interface TurnBone { bone: THREE.Object3D; rest: THREE.Quaternion; axis: THREE.Vector3; bend: number; look: number; trail: number }
+
+/** a walk's turning clips (see turnBlend.ts): the angle they turn a cycle, and each side's clips */
+interface TurnSet { angle: number; L: Record<'turn' | 'curl' | 'arc', THREE.AnimationAction>; R: Record<'turn' | 'curl' | 'arc', THREE.AnimationAction> }
+const TURN_LAYERS = ['turn', 'curl', 'arc'] as const;
 
 export class Actor {
   doc: ActorDoc;
@@ -90,6 +95,13 @@ export class Actor {
   private leanNow = 0;
   private trailNow = 0;
   private turnBones: TurnBone[] = [];
+  /** the walk's turning clips, played in step with it (null: the model has none) */
+  private turnSet: TurnSet | null = null;
+  /** the turning clips' shares of the walk and which way they turn, set while it walks */
+  private turnShare = { turn: 0, curl: 0, arc: 0 };
+  private turnLeft = true;
+  /** how far the walk has faded in (1) or out (0), read after each mixer update (a fade started this frame reads 0) */
+  private walkFade = 0;
   private leanBone: TurnBone | null = null;
   /** lying or sitting down to rest: 1 while down, 2 while getting up */
   private resting = 0;
@@ -146,10 +158,15 @@ export class Actor {
   /** the model's length at its real size (model units: metres for the rigs), for the pace of its turns */
   private get realLength() { const m = this.model; return m ? Math.max(0.02, m.length / m.exhibitScale) : 1; }
   /**
-   * How fast the animal turns on the spot, stepping round (rad/s). Like a pendulum's, the tempo of a turn goes with
-   * √(g / length): a mouse whips round, a horse takes about 1.4 s over a quarter turn and an elephant 2 s.
+   * How fast the animal turns on the spot, stepping round (rad/s). With turning clips, it steps round a little quicker
+   * than its relaxed walk (a horse turns a quarter turn in about 2 s, its feet planted as it goes); otherwise, like a
+   * pendulum's, the tempo of a turn goes with √(g / length): a mouse whips round, an elephant takes its time.
    */
-  get pivotRate() { return clamp(0.6 * Math.sqrt(9.81 / this.realLength), 0.6, 6); }
+  get pivotRate() {
+    const ts = this.turnSet;
+    if (ts) return (1.3 * ts.angle) / ts.L.turn.getClip().duration;
+    return clamp(0.6 * Math.sqrt(9.81 / this.realLength), 0.6, 6);
+  }
   /** the tightest circle it walks round (world units): about half its body length */
   get turnRadius() { return Math.max(0.05, this.radius); }
 
@@ -180,12 +197,21 @@ export class Actor {
     this.tinted = false;
     this.restQuats.clear();
     this.resting = 0;
-    this.findTurnBones(m);
+    this.turnSet = null;
+    this.walkFade = 0;
     if (m.clips.length) {
       this.mixer = new THREE.AnimationMixer(m.raw);
-      for (const c of m.clips) this.actions.set(c.name, this.mixer.clipAction(c));
+      // (the walk's turning clips are layers of the walk, not clips of their own to choose)
+      const layers = new Map<string, THREE.AnimationAction>();
+      for (const c of m.clips) (c.userData?.turn ? layers : this.actions).set(c.name, this.mixer.clipAction(c));
+      const side = (d: 'L' | 'R') => Object.fromEntries(TURN_LAYERS.map((n) => [n, layers.get(n + d)])) as TurnSet['L'];
+      if (this.actions.has('walk') && TURN_LAYERS.every((n) => layers.has(n + 'L') && layers.has(n + 'R'))) {
+        this.turnSet = { angle: Math.abs(Number(layers.get('turnL')!.getClip().userData.turn)), L: side('L'), R: side('R') };
+        for (const a of layers.values()) { a.weight = 0; a.play(); }
+      }
       this.play(this.idleClip(), 0);
     } else this.mixer = undefined;
+    this.findTurnBones(m);
     m.object.traverse((o) => { o.userData.actorId = this.doc.id; });
     this.updateRing();
     this.syncLabel();
@@ -203,6 +229,9 @@ export class Actor {
     if (!a) return false;
     if (this.current === a) { a.timeScale = timeScale * this.clipSpeed; return true; }
     a.reset();
+    // (a gait sets off from the phase its rig gives, where its planted feet stand nearest their places at rest)
+    const start = Number(a.getClip().userData?.start ?? 0);
+    if (start && !this.gaitMeta(this.currentName)) a.time = start * a.getClip().duration;
     a.setEffectiveWeight(1);
     a.timeScale = timeScale * this.clipSpeed;
     const once = name === 'roar' || name === 'sit' || name === 'peck' || name === 'hop';
@@ -419,10 +448,12 @@ export class Actor {
         if (b) this.restQuats.set(name, b.quaternion.clone());
       }
       for (const [name, q] of this.restQuats) { const b = m.raw.getObjectByName(name); if (b && this.holds.has(name)) b.quaternion.copy(q); }
+      if (this.turnSet) this.stepTurnLayers(scale);
       // (a bone no clip keys keeps whatever it was last given, so the turn's bend starts from the bind pose each frame)
       for (const b of this.turnBones) b.bone.quaternion.copy(b.rest);
       if (this.leanBone) this.leanBone.bone.quaternion.copy(this.leanBone.rest);
       this.mixer.update(dt);
+      if (this.turnSet) { const w = this.actions.get('walk')!; this.walkFade = w.isRunning() && w.weight > 0 ? w.getEffectiveWeight() / w.weight : 0; }
       for (const [name, deg] of this.holds) {
         const b = m.raw.getObjectByName(name);
         if (b) b.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(this.boneAxis(name), deg * DEG));
@@ -444,6 +475,30 @@ export class Actor {
     if (this.bubble && this.bubbleTimer !== Infinity) {
       this.bubbleTimer -= dt;
       if (this.bubbleTimer <= 0) this.clearBubble();
+    }
+  }
+
+  /**
+   * Blends the walk with its turning clips (turnBlend.ts), in step, so its planted feet stay put however it moves: the
+   * pace and the rate of turn (both measured, the quick estimates) set the cycle rate and the shares. The layers take
+   * the walk's own weight as it fades in or out, so they come and go with it.
+   */
+  private stepTurnLayers(scale: number) {
+    const ts = this.turnSet!, walk = this.actions.get('walk')!, meta = this.gaitMeta('walk');
+    const fade = this.walkFade;
+    if (this.currentName === 'walk' && meta) {
+      const W = turnWeights(this.speedFast / Math.max(0.2, scale) / meta.stride, Math.abs(this.yawFast) / ts.angle);
+      walk.timeScale = clamp(W.rate * walk.getClip().duration, 0.1, 3) * this.clipSpeed;
+      // (the weights are normalised, so a sliver of walk is as good as none, and leaves its fade to read)
+      walk.weight = Math.max(1e-3, W.walk);
+      for (const n of TURN_LAYERS) this.turnShare[n] = W[n];
+      this.turnLeft = this.yawFast >= 0;
+    }
+    for (const side of ['L', 'R'] as const) for (const n of TURN_LAYERS) {
+      const a = ts[side][n];
+      a.time = walk.time;
+      a.timeScale = walk.timeScale;
+      a.weight = (side === 'L') === this.turnLeft ? this.turnShare[n] * fade : 0;
     }
   }
 
@@ -476,9 +531,12 @@ export class Actor {
       ? [['Neck1', 0.45, 0.3], ['Neck2', 0.35, 0.35], ['Head', 0.2, 0.35]]
       : [['Spine', 0.12, 0], ['Spine1', 0.1, 0], ['Spine2', 0.12, 0], ['Chest', 0.14, 0], ['Neck', 0.24, 0.55], ['Neck1', 0.14, 0.3],
         ['Neck2', 0.14, 0.35], ['Neck3', 0.1, 0.2], ['Head', 0.08, 0.35]];
-    const found = AXIAL.map(([n, b, l]) => [get(n), b, l] as const).filter(([o]) => o);
+    const found = AXIAL.map(([n, b, l]) => [get(n), b, l, n] as const).filter(([o]) => o);
     const sumB = found.reduce((a, [, b]) => a + b, 0) || 1, sumL = found.reduce((a, [, , l]) => a + l, 0) || 1;
-    for (const [o, b, l] of found) this.turnBones.push(make(o!, up, b / sumB, l / sumL));
+    // (a walk's turning clips curve the spine themselves, with the legs solved under it, so only the neck and head bend
+    // here: bending the spine on top would carry the planted forefeet sideways)
+    const clipSpine = !!this.turnSet;
+    for (const [o, b, l, n] of found) if (!(clipSpine && /^(Spine|Chest)/.test(n))) this.turnBones.push(make(o!, up, b / sumB, l / sumL));
     if (fam !== 'bird') {
       const tail: THREE.Object3D[] = [];
       for (let i = 1; i < 30; i++) { const o = get('Tail' + i); if (!o) break; tail.push(o); }
@@ -524,9 +582,10 @@ export class Actor {
    * briskly (about 2.5 times the angle left each second) but no tighter than it can walk round (`turnRadius`) at the
    * pace it is going, and it slows down the further it has to turn: lined up it walks at full pace, a quarter turn
    * off it nearly stops, and with the target behind it it steps round on the spot at up to its `pivotRate` (the gait
-   * plays at the pace the feet sweep round, so the legs step). So a U-turn is a step round and a tight curve, then a
-   * straight walk. The head looks toward the target first. `agility` speeds the turn up (a startled animal whips
-   * round). Moves the actor and returns the distance left to `stop` short of the target.
+   * plays at the pace the feet sweep round, so the legs step; a rigged mammal's walk blends with its turning clips, so its
+   * feet stay planted). So a U-turn is a step round and a tight curve, then a straight walk; at a run it swings wide. The
+   * head looks toward the target first. `agility` speeds the turn up (a startled animal whips round). Moves the actor
+   * and returns the distance left to `stop` short of the target.
    */
   steerTo(tx: number, tz: number, speed: number, dt: number, stop = 0, agility = 1) {
     const p = this.root.position;
@@ -538,8 +597,10 @@ export class Actor {
     const arrive = clamp(left / Math.max(1e-3, speed * 0.6), 0.25, 1);
     const wantV = speed * arrive * clamp(Math.cos(diff), 0.15, 1);
     this.moveV += (wantV - this.moveV) * Math.min(1, dt * 3);
-    // as tight as it can walk round at this pace, plus a step round on the spot that grows as it slows down
-    const cap = this.moveV / R + pivot * clamp(1 - this.moveV / speed, 0, 1);
+    // As tight as it can walk round at this pace, plus a step round on the spot that grows as it slows down; at a run no
+    // tighter than its feet can grip, about half a g sideways (ω = a / v at its real size), so it swings wide at speed.
+    const real = this.moveV / Math.max(1e-3, this.root.scale.x * (this.model?.exhibitScale ?? 1));
+    const cap = Math.min(this.moveV / R + pivot * clamp(1 - this.moveV / speed, 0, 1), (0.5 * 9.81) / Math.max(1e-3, real));
     const wantW = clamp(2.5 * agility * diff, -cap, cap);
     this.turnV += (wantW - this.turnV) * Math.min(1, dt * 6 * agility);
     const turn = this.turnV * dt;
