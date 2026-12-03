@@ -18,8 +18,8 @@
  *   const mixer = new THREE.AnimationMixer(owl);
  *   mixer.clipAction(createClips(owl).find(c => c.name === 'perch')).play();
  *
- * SPECIES  37: sparrow, robin, american-robin, blue-jay, crow, cardinal, pigeon, mourning-dove, woodpecker,
- *          downy-woodpecker, kingfisher, macaw, cockatoo, owl, barn-owl, eagle, falcon, flamingo, heron, crane, spoonbill,
+ * SPECIES  38: sparrow, robin, american-robin, blue-jay, crow, cardinal, pigeon, mourning-dove, woodpecker,
+ *          downy-woodpecker, kingfisher, macaw, cockatoo, owl, barn-owl, eagle, fish-eagle, falcon, flamingo, heron, crane, spoonbill,
  *          stilt, swan, duck, puffin, penguin, ostrich, kiwi, turkey, rooster, peacock, hummingbird, pelican, toucan,
  *          hornbill, albatross, seagull.
  * RIG      Root > Hips > Chest > Neck1 > Neck2 > Head > Jaw; Chest > WingL/R > Humerus > Forearm > Hand;
@@ -701,6 +701,13 @@ const SPECIES = {
     eye: E({ r: 0.13, u: 0.6, at: [0.86, 0.32], yaw: 70 }), bill: { style: 'hook', w: 0.68 }, wing: { tip: 'slotted', foldK: 0.86 }, tail: { shape: 'wedge', lift: -8, n: 12, w: 0.36 }, feet: 'raptor', talons: 2.4, feathered: true,
     palette: BP('#3a2a1c', '#3e2e20', '#3a2a1c', '#2a1e14', '#f4f2ec', '#f4f2ec', '#f4f2ec', '#f2c21a', '#f2c21a', '#f2d24a'),
     plume: { regions: { crown: 'head', nape: 'head', throat: 'head', foreneck: 'head', neckSide: 'head', cheek: 'head', uppertail: 'accent', undertail: 'accent' }, tail: 'accent' } },
+  // the bald eagle's African cousin: a little smaller, white from the head down over the breast, a chestnut belly and
+  // shoulders, black flight feathers, a short white tail, bare yellow skin before the eye, and a black bill with a
+  // yellow cere
+  'fish-eagle': { label: 'African fish eagle', sci: 'Haliaeetus vocifer', fam: 'raptor', M: [70, 190, 54, 24, 8.5, 5.0, 3.6, 6.4, 5.5], pitch: 60, neckAng: 74, headAng: 8,
+    eye: E({ r: 0.13, u: 0.6, at: [0.86, 0.32], yaw: 70 }), bill: { style: 'hook', w: 0.68, cereZone: 'leg' }, wing: { tip: 'slotted', foldK: 0.86 }, tail: { shape: 'round', lift: -8, n: 12, w: 0.36 }, feet: 'raptor', talons: 2.4, feathered: true,
+    palette: BP('#231b16', '#6e3a1c', '#5e321a', '#15110e', '#f4f2ec', '#e3b02e', '#f4f2ec', '#26211d', '#e9b62c', '#4a2c16'),
+    plume: { regions: { crown: 'head', nape: 'head', throat: 'head', foreneck: 'head', neckSide: 'head', cheek: 'head', lores: 'face', breast: 'head', uppertail: 'accent', undertail: 'accent' }, tail: 'accent' } },
   falcon: { label: 'Peregrine falcon', sci: 'Falco peregrinus', fam: 'raptor', M: [42, 105, 31, 15, 5.0, 2.3, 2.0, 4.8, 2.5], pitch: 60, neckAng: 76, headAng: 6,
     eye: E({ r: 0.15, u: 0.6, at: [0.86, 0.28], yaw: 70, ring: 0.35, ringZone: 'leg' }), bill: { style: 'hook', w: 0.72, cereZone: 'leg' }, wing: { tip: 'pointed' }, tail: { shape: 'square', lift: -8 }, feet: 'raptor', talons: 1.8,
     palette: BP('#5a6672', '#f0ebe0', '#4f5a66', '#2a3036', '#262b31', '#f0ebe0', '#4a5058', '#60636a', '#e3b52b', '#33251a'),

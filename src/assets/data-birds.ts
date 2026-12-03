@@ -12,6 +12,7 @@ const R: Row[] = [
   ['macaw', 'Scarlet macaw', '🦜', 'Psittaciformes', 'Psittacidae', 'frugivore', 'Least Concern', 'rainforest', 'Macaws eat clay from riverbanks, which may help them digest tough seeds.', 'fruit seeds', 'bird'],
   ['owl', 'Great horned owl', '🦉', 'Strigiformes', 'Strigidae', 'carnivore', 'Least Concern', 'forest taiga desert grassland', 'Owls can turn their heads about 270 degrees.', 'small-mammal small-bird amphibian', 'predator'],
   ['eagle', 'Bald eagle', '🦅', 'Accipitriformes', 'Accipitridae', 'carnivore', 'Least Concern', 'forest wetland taiga mountain shore', 'A bald eagle nest can weigh more than a tonne.', 'fish small-mammal bird carrion', 'apex'],
+  ['fish-eagle', 'African fish eagle', '🦅', 'Accipitriformes', 'Accipitridae', 'carnivore', 'Least Concern', 'savanna wetland', 'Its ringing call, thrown back with the head over the shoulders, is called “the voice of Africa”; it snatches fish from just under the surface.', 'fish bird carrion', 'apex'],
   ['falcon', 'Peregrine falcon', '🦅', 'Falconiformes', 'Falconidae', 'carnivore', 'Least Concern', 'mountain shore grassland tundra', 'In a dive the peregrine is the fastest animal on Earth — over 300 km/h.', 'bird small-bird', 'apex'],
   ['flamingo', 'Greater flamingo', '🦩', 'Phoenicopteriformes', 'Phoenicopteridae', 'filter feeder', 'Least Concern', 'wetland shore', 'Flamingos are pink because of pigments in the shrimp and algae they eat.', 'algae shellfish', 'bird'],
   ['heron', 'Grey heron', '🪶', 'Pelecaniformes', 'Ardeidae', 'carnivore', 'Least Concern', 'wetland', 'Herons stand perfectly still for ages, then strike like lightning.', 'fish amphibian insect small-mammal', 'predator'],
@@ -21,7 +22,7 @@ const R: Row[] = [
   ['swan', 'Mute swan', '🦢', 'Anseriformes', 'Anatidae', 'herbivore', 'Least Concern', 'wetland', 'Swan pairs often stay together for life.', 'aquatic-plants', 'bird'],
   ['duck', 'Mallard', '🦆', 'Anseriformes', 'Anatidae', 'omnivore', 'Least Concern', 'wetland garden', 'Ducks spread oil from a gland near their tail to waterproof their feathers.', 'aquatic-plants seeds insect', 'bird'],
   ['puffin', 'Atlantic puffin', '🐧', 'Charadriiformes', 'Alcidae', 'piscivore', 'Vulnerable', 'shore tundra', 'Puffins can carry more than ten fish crosswise in their beaks.', 'fish', 'bird'],
-  ['penguin', 'Emperor penguin', '🐧', 'Sphenisciformes', 'Spheniscidae', 'piscivore', 'Near Threatened', 'tundra', 'Emperor penguins huddle together to survive −60 °C winds in Antarctica.', 'fish shellfish', 'bird'],
+  ['penguin', 'Emperor penguin', '🐧', 'Sphenisciformes', 'Spheniscidae', 'piscivore', 'Near Threatened', 'shore', 'Emperor penguins huddle together to survive −60 °C winds in Antarctica.', 'fish shellfish', 'bird'],
   ['ostrich', 'Ostrich', '🪶', 'Struthioniformes', 'Struthionidae', 'omnivore', 'Least Concern', 'savanna desert', 'Ostriches lay the biggest eggs of any living bird.', 'seeds leaves insect', 'bird'],
   ['kiwi', 'North Island brown kiwi', '🥝', 'Apterygiformes', 'Apterygidae', 'omnivore', 'Vulnerable', 'forest', 'Kiwis have nostrils at the tip of their beak to sniff out worms.', 'worm insect fruit', 'bird'],
   ['turkey', 'Wild turkey', '🦃', 'Galliformes', 'Phasianidae', 'omnivore', 'Least Concern', 'forest grassland', 'Wild turkeys can fly in short bursts at around 90 km/h.', 'seeds insect fruit', 'bird'],
@@ -38,7 +39,7 @@ const R: Row[] = [
 
 export const BIRD_SCI: Record<string, string> = {
   sparrow: 'Passer domesticus', robin: 'Erithacus rubecula', crow: 'Corvus corone', cardinal: 'Cardinalis cardinalis', pigeon: 'Columba livia',
-  woodpecker: 'Dendrocopos major', kingfisher: 'Alcedo atthis', macaw: 'Ara macao', owl: 'Bubo virginianus', eagle: 'Haliaeetus leucocephalus',
+  woodpecker: 'Dendrocopos major', kingfisher: 'Alcedo atthis', macaw: 'Ara macao', owl: 'Bubo virginianus', eagle: 'Haliaeetus leucocephalus', 'fish-eagle': 'Haliaeetus vocifer',
   falcon: 'Falco peregrinus', flamingo: 'Phoenicopterus roseus', heron: 'Ardea cinerea', crane: 'Antigone canadensis', spoonbill: 'Platalea ajaja',
   stilt: 'Himantopus mexicanus', swan: 'Cygnus olor', duck: 'Anas platyrhynchos', puffin: 'Fratercula arctica', penguin: 'Aptenodytes forsteri',
   ostrich: 'Struthio camelus', kiwi: 'Apteryx mantelli', turkey: 'Meleagris gallopavo', rooster: 'Gallus gallus domesticus', peacock: 'Pavo cristatus',

@@ -12,7 +12,7 @@ export const MASS: Record<string, number> = {
   'mammal/horse': 500, 'mammal/zebra': 350, 'mammal/donkey': 250, 'mammal/cow': 600, 'mammal/deer': 70, 'mammal/wolf': 40,
   'mammal/cat': 4, 'mammal/lion': 190, 'mammal/tiger': 220, 'mammal/elephant': 5000, 'mammal/giraffe': 900, 'mammal/bear': 250,
   'mammal/pig': 100, 'mammal/rabbit': 1.8, 'mammal/dog': 25, 'mammal/fox': 6, 'mammal/hyena': 60, 'mammal/cheetah': 50,
-  'mammal/leopard': 60, 'mammal/lynx': 20, 'mammal/polarBear': 450, 'mammal/panda': 100, 'mammal/raccoon': 7, 'mammal/badger': 12,
+  'mammal/leopard': 60, 'mammal/jaguar': 80, 'mammal/lynx': 20, 'mammal/polarBear': 450, 'mammal/panda': 100, 'mammal/raccoon': 7, 'mammal/badger': 12,
   'mammal/otter': 9, 'mammal/hedgehog': 0.8, 'mammal/squirrel': 0.4, 'mammal/beaver': 20, 'mammal/capybara': 50, 'mammal/sheep': 70,
   'mammal/bighorn': 90, 'mammal/goat': 80, 'mammal/bison': 700, 'mammal/gazelle': 25, 'mammal/moose': 450, 'mammal/reindeer': 120,
   'mammal/camel': 500, 'mammal/llama': 140, 'mammal/rhino': 2000, 'mammal/hippo': 1500, 'mammal/boar': 90, 'mammal/anteater': 30,
@@ -23,7 +23,7 @@ export const MASS: Record<string, number> = {
   'water/whale': 30000,
   // birds
   'bird/sparrow': 0.03, 'bird/robin': 0.08, 'bird/crow': 0.45, 'bird/cardinal': 0.045, 'bird/pigeon': 0.35, 'bird/woodpecker': 0.07,
-  'bird/kingfisher': 0.04, 'bird/macaw': 1.1, 'bird/owl': 1.5, 'bird/eagle': 5, 'bird/falcon': 0.9, 'bird/flamingo': 3, 'bird/heron': 2,
+  'bird/kingfisher': 0.04, 'bird/macaw': 1.1, 'bird/owl': 1.5, 'bird/eagle': 5, 'bird/fish-eagle': 2.8, 'bird/falcon': 0.9, 'bird/flamingo': 3, 'bird/heron': 2,
   'bird/crane': 5, 'bird/spoonbill': 1.5, 'bird/stilt': 0.17, 'bird/swan': 10, 'bird/duck': 1.1, 'bird/puffin': 0.45, 'bird/penguin': 30,
   'bird/ostrich': 110, 'bird/kiwi': 2.5, 'bird/turkey': 8, 'bird/rooster': 3, 'bird/peacock': 5, 'bird/hummingbird': 0.004,
   'bird/pelican': 7, 'bird/toucan': 0.6, 'bird/cockatoo': 0.8, 'bird/hornbill': 3, 'bird/albatross': 9, 'bird/seagull': 1,
@@ -58,9 +58,9 @@ export const MASS: Record<string, number> = {
  * their weight with venom or webs.
  */
 export const REACH: Record<string, number> = {
-  'mammal/wolf': 15, 'mammal/lion': 6, 'mammal/hyena': 8, 'mammal/tiger': 4, 'mammal/leopard': 1.6, 'wild/snow-leopard': 2,
+  'mammal/wolf': 15, 'mammal/lion': 6, 'mammal/hyena': 8, 'mammal/tiger': 4, 'mammal/leopard': 1.6, 'mammal/jaguar': 3, 'wild/snow-leopard': 2,
   'mammal/lynx': 1.5, 'mammal/cheetah': 1.1, 'wild/coyote': 1.5, 'reptile/nile-crocodile': 2, 'wild/american-alligator': 2,
-  'reptile/komodo-dragon': 3, 'reptile/reticulated-python': 1.2, 'reptile/king-cobra': 1, 'bird/eagle': 1.5, 'bird/falcon': 1.4,
+  'reptile/komodo-dragon': 3, 'reptile/reticulated-python': 1.2, 'reptile/king-cobra': 1, 'bird/eagle': 1.5, 'bird/fish-eagle': 1.5, 'bird/falcon': 1.4,
   'wild/great-white-shark': 1.5, 'mammal/polarBear': 1.5,
   'aqua/anemone': 0.5, 'wild/rose-anemone': 0.5,
   // firefly larvae inject venom into snails and worms many times their size

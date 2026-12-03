@@ -12,8 +12,8 @@
  *   const mixer = new THREE.AnimationMixer(horse);
  *   mixer.clipAction(createClips(horse).find(c => c.name === 'gallop')).play();
  *
- * SPECIES  43 presets, each laid out from a measured reference animal: horse, zebra, donkey, cow, deer, wolf, cat,
- *          lion, tiger, elephant, giraffe, bear, pig, rabbit, dog, fox, hyena, cheetah, leopard, lynx, polarBear, panda,
+ * SPECIES  44 presets, each laid out from a measured reference animal: horse, zebra, donkey, cow, deer, wolf, cat,
+ *          lion, tiger, elephant, giraffe, bear, pig, rabbit, dog, fox, hyena, cheetah, leopard, jaguar, lynx, polarBear, panda,
  *          raccoon, badger, otter, hedgehog, squirrel, beaver, capybara, sheep, bighorn, goat, bison, gazelle, moose,
  *          reindeer, camel, llama, rhino, hippo, boar, anteater, mouse.
  * SPECS    ~12,800-26,700 triangles at standard detail (draft ~0.5x, high ~1.9x); one material carrying the painted
@@ -1990,6 +1990,7 @@ function makePainter(S, L) {
         if (torso && sa > -0.55) {
           const [f1] = worley(x * f, y * f, z * f, seed);
           if (f1 > 0.22 && f1 < 0.36 && n > 0.36) return 'pattern';
+          if (S.rosetteDot && f1 < S.rosetteDot) return 'pattern';
           if (f1 < 0.2) return 'marking';
           return zone;
         }
@@ -3237,6 +3238,14 @@ const SPECIES_DEFS = {
     palette: pal({ body: '#d6a54e', belly: '#f2e5c8', pattern: '#1f1611', marking: '#a86a26', eye: '#b8a03a', nose: '#b07a6a' }),
     ref: REF.felid, withers: 0, refLen: 1.1, refDepth: 1.05, foreBulkR: 1.05, hindBulkR: 1.05,
     },
+  // A 0.7 m jaguar: stockier than a leopard, with a broad, heavy head, a deep chest, short thick legs and a tail about
+  // 0.6 m long; big rosettes with a black spot in the middle.
+  jaguar: { label: 'Jaguar', headRef: HEAD.lion, fam: FELID, H: 0.7, rump: 1.0, neckLen: 0.27,
+    headAng: 14, headLen: 0.41, headW: 1.1, eye: 0.054, ear: { style: 'round', len: 0.18, w: 0.62, s: 0.24, a: 0.8 },
+    tail: { style: 'thin', len: 0.85, thk: 0.042, set: -40, curl: 25, tipCurl: 15 }, pattern: 'rosettes', spotFreq: 9, rosetteDot: 0.07, countershade: 0.55, cheeks: true,
+    palette: pal({ body: '#d39643', belly: '#f2e2c4', pattern: '#1a120d', marking: '#b06c26', eye: '#b8a03a', nose: '#b07a6a' }),
+    ref: REF.felid, withers: 0, refLen: 1.05, refDepth: 1.14, foreBulkR: 1.18, hindBulkR: 1.12,
+    },
   lynx: { label: 'Eurasian Lynx', fur: 0.1, headRef: HEAD.cat, fam: FELID, H: 0.62, rump: 1.06, neckLen: 0.28,
     headAng: 14, headLen: 0.3, eye: 0.068, pawW: 1.25,
     ear: { style: 'tufted', len: 0.34, w: 0.48, s: 0.26, a: 0.66, spread: 20 }, tail: { style: 'thin', len: 0.18, thk: 0.04, set: -30 }, tailTip: 0.35, earTip: 0.25,
@@ -3446,7 +3455,7 @@ export const species = Object.fromEntries(SPECIES_KEYS.map(k => [k, SPECIES[k].l
 export const POSES = ['stand', 'idle', 'walk', 'trot', 'gallop', 'graze', 'alert', 'roar', 'sit'];
 
 export const params = withZones({
-  species: { type: 'choice', default: 'horse', options: SPECIES_KEYS, label: 'Species', affects: 'geometry', describe: 'Species preset (43 mammals).' },
+  species: { type: 'choice', default: 'horse', options: SPECIES_KEYS, label: 'Species', affects: 'geometry', describe: `Species preset (${SPECIES_KEYS.length} mammals).` },
   colorway: { type: 'choice', default: 'natural', options: COLORWAY_KEYS, label: 'Colourway', affects: 'colors', describe: 'Role-aware transform of the species palette.' },
   detail: { type: 'choice', default: 'standard', options: Object.keys(DETAIL), label: 'Detail', affects: 'geometry', describe: 'Loft resolution (draft / standard / high).' },
   rigMode: { type: 'choice', default: 'skinned', options: ['skinned', 'static'], label: 'Rig mode', affects: 'geometry', describe: 'Skinned meshes with a skeleton, or pose baked into static geometry.' },
