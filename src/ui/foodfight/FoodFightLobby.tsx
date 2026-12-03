@@ -107,7 +107,7 @@ export function FoodFightLobby({
     () => getBiomeSpeciesPool(state.config.biomeId, { hasWater: state.hasWater }),
     [state.config.biomeId, state.hasWater],
   );
-  const totemCandidates = useMemo(() => getTotemCandidates(pool), [pool]);
+  const totemCandidates = useMemo(() => getTotemCandidates(pool, state.config.biomeId), [pool, state.config.biomeId]);
   const filteredCandidates = useMemo(() => {
     if (tierFilter === 'all') return totemCandidates;
     return totemCandidates.filter((c) => roleOf(c) === tierFilter);

@@ -32,7 +32,7 @@ try {
   console.log('=== 1. Checking 14-Biome Totem Pools & 14-Card Tray Food Chains ===');
   for (const bm of BIOMES) {
     const pool = getBiomeSpeciesPool(bm.id);
-    const totems = getTotemCandidates(pool);
+    const totems = getTotemCandidates(pool, bm.id);
     if (totems.length < 6) {
       fail(`${bm.id}: expected >= 6 totem candidates, got ${totems.length}`);
     }
@@ -104,7 +104,7 @@ try {
   for (let bIdx = 0; bIdx < BIOMES.length; bIdx++) {
     const bm = BIOMES[bIdx];
     const pool = getBiomeSpeciesPool(bm.id);
-    const totems = getTotemCandidates(pool);
+    const totems = getTotemCandidates(pool, bm.id);
     const rng = makeRng((bIdx + 1) * 48271);
 
     for (let m = 0; m < 10; m++) {
@@ -181,22 +181,24 @@ try {
     let winsA = 0;
     let winsB = 0;
     for (let g = 0; g < games; g++) {
-      const bm = BIOMES[g % BIOMES.length];
+      // Each setup (habitat, totems, rules, seed) is played twice, the bots trading seats and totems, so a strong totem
+      // or the first move counts for both bots alike and only their play decides the pair.
+      const k = Math.floor(g / 2);
+      const bm = BIOMES[k % BIOMES.length];
       const pool = getBiomeSpeciesPool(bm.id);
-      const totems = getTotemCandidates(pool);
-      const t1 = totems[g % totems.length].id;
-      const t2 = totems[(g + 3) % totems.length].id === t1 ? totems[(g + 1) % totems.length].id : totems[(g + 3) % totems.length].id;
-      // Swap seat order & totems halfway for fairness.
+      const totems = getTotemCandidates(pool, bm.id);
+      const t1 = totems[k % totems.length].id;
+      const t2 = totems[(k + 3) % totems.length].id === t1 ? totems[(k + 1) % totems.length].id : totems[(k + 3) % totems.length].id;
       const swap = g % 2 === 1;
       const state = createFoodFightState(
         {
           biomeId: bm.id,
-          ruleset: g % 3 === 0 ? 'classic' : 'expanded',
+          ruleset: k % 3 === 0 ? 'classic' : 'expanded',
           turnMode: 'alternating',
           maxRounds: 8,
           turnTimerSec: null,
           fromCustomDiorama: false,
-          seed: 90000 + g * 131,
+          seed: 90000 + k * 131,
         },
         swap
           ? [

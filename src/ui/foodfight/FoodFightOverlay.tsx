@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { getFoodFightDef, isVirtualSpecies } from '../../foodfight/deck';
-import { getRelatedTrophicIds } from '../../foodfight/engine';
+import { canTargetPower, getRelatedTrophicIds } from '../../foodfight/engine';
 import { PACE_LABELS, type RecapBeat } from '../../foodfight/pacing';
 import type { SessionRole } from '../../foodfight/session';
 import {
@@ -591,7 +591,8 @@ export function FoodFightOverlay({
         onHoverSpecies={setHoverSpeciesId}
         onSelectNode={(speciesId) => {
           if (targetingPower && canActNow) {
-            commitTurnAction({ kind: 'power', power: targetingPower, targetSpeciesId: speciesId });
+            // a species the power cannot go on is ignored, so a stray tap does not spend the turn
+            if (canTargetPower(state, targetingPower, speciesId)) commitTurnAction({ kind: 'power', power: targetingPower, targetSpeciesId: speciesId });
             return;
           }
           onInspectSpecies(inspectedSpeciesId === speciesId ? null : speciesId);

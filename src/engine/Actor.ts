@@ -3,7 +3,7 @@ import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import type { AssetDef } from '../assets/types';
 import type { BuiltModel } from '../assets/builder';
 import type { ActorDoc } from './types';
-import { clamp, rng } from './util';
+import { clamp, rng, wrapAngle } from './util';
 
 export interface WorldQuery {
   groundAt(x: number, z: number): number;
@@ -15,6 +15,7 @@ export interface WorldQuery {
 
 const DEG = Math.PI / 180;
 const _v = new THREE.Vector3();
+const _q = new THREE.Quaternion();
 let haloTex: THREE.Texture | null = null;
 function haloTexture() {
   if (haloTex) return haloTex;
@@ -32,6 +33,10 @@ function haloTexture() {
 }
 
 export type AmbientState = 'idle' | 'move' | 'circle' | 'swim';
+
+/** a bone a turn bends: its bind pose, the axis it turns about in its parent's frame, and its shares of the spine's
+ * bend, the head's look and the tail's trailing curve */
+interface TurnBone { bone: THREE.Object3D; rest: THREE.Quaternion; axis: THREE.Vector3; bend: number; look: number; trail: number }
 
 export class Actor {
   doc: ActorDoc;
@@ -69,6 +74,25 @@ export class Actor {
   private ambientTarget = new THREE.Vector3();
   /** ambient walking speed, eased in and out */
   private moveV = 0;
+  /** the rate the steering turns at (rad/s, positive to the left), eased in and out like moveV */
+  private turnV = 0;
+  /** heading change (rad/s, positive to the left), measured each frame like the speed; a quicker estimate for gait rates */
+  yawRate = 0;
+  private yawFast = 0;
+  private lastYaw = 0;
+  /** world heading the head turns toward: where it is walking, what a script watches, a glance aside (null: ahead) */
+  private lookHeading: number | null = null;
+  /** seconds left of a glance aside while idle */
+  private glance = 0;
+  /** the sideways bend of spine, neck and tail, the head's look and the lean into a turn, eased each frame (rad) */
+  private bendNow = 0;
+  private lookNow = 0;
+  private leanNow = 0;
+  private trailNow = 0;
+  private turnBones: TurnBone[] = [];
+  private leanBone: TurnBone | null = null;
+  /** lying or sitting down to rest: 1 while down, 2 while getting up */
+  private resting = 0;
   private home = new THREE.Vector3();
   private circlePhase = Math.random() * Math.PI * 2;
   private R = rng(Math.floor(Math.random() * 1e9));
@@ -119,11 +143,21 @@ export class Actor {
   /** in water deep enough to swim (swimmers only; set as the actor follows the ground) */
   wet = false;
   get moves() { return this.def.loco !== 'sessile' && this.def.loco !== 'scenery'; }
+  /** the model's length at its real size (model units: metres for the rigs), for the pace of its turns */
+  private get realLength() { const m = this.model; return m ? Math.max(0.02, m.length / m.exhibitScale) : 1; }
+  /**
+   * How fast the animal turns on the spot, stepping round (rad/s). Like a pendulum's, the tempo of a turn goes with
+   * √(g / length): a mouse whips round, a horse takes about 1.4 s over a quarter turn and an elephant 2 s.
+   */
+  get pivotRate() { return clamp(0.6 * Math.sqrt(9.81 / this.realLength), 0.6, 6); }
+  /** the tightest circle it walks round (world units): about half its body length */
+  get turnRadius() { return Math.max(0.05, this.radius); }
 
   applyDocTransform() {
     const d = this.doc;
     this.root.position.set(d.pos[0], d.pos[1], d.pos[2]);
     this.root.rotation.y = d.rotY;
+    this.lastYaw = d.rotY;
     this.root.scale.setScalar(d.scale);
     this.baseScale = d.scale;
     this.lift = d.lift ?? 0;
@@ -145,6 +179,8 @@ export class Actor {
     this.ownMaterials = false;
     this.tinted = false;
     this.restQuats.clear();
+    this.resting = 0;
+    this.findTurnBones(m);
     if (m.clips.length) {
       this.mixer = new THREE.AnimationMixer(m.raw);
       for (const c of m.clips) this.actions.set(c.name, this.mixer.clipAction(c));
@@ -348,6 +384,7 @@ export class Actor {
       if (this.moves) this.runAmbient(dt, world);
       else this.runSessile(dt);
     }
+    if (this.scripted && this.resting) this.resting = 0;
     // ground following
     this.followGround(world);
     // velocity estimate → automatic gait
@@ -359,9 +396,18 @@ export class Actor {
     // 170 ms), so planted feet don't slide as an animal sets off or stops.
     this.speedFast += (sp - this.speedFast) * Math.min(1, dt * 20);
     this.lastPos.copy(this.root.position);
+    // the heading's rate, the same way (a jump of more than half a radian in a frame is a placement, not a turn)
+    const dYaw = wrapAngle(this.root.rotation.y - this.lastYaw);
+    this.lastYaw = this.root.rotation.y;
+    const w = dt > 0 && Math.abs(dYaw) < 0.5 ? dYaw / dt : 0;
+    this.yawRate += (w - this.yawRate) * Math.min(1, dt * 6);
+    this.yawFast += (w - this.yawFast) * Math.min(1, dt * 20);
     const scale = this.root.scale.x * m.exhibitScale;
-    const rel = this.speedSmoothed / Math.max(0.2, scale);
-    this.relFast = this.speedFast / Math.max(0.2, scale);
+    // A turn on the spot steps too: the feet, about 0.3 body lengths from the middle, sweep round at the turn's rate
+    // times that distance, which the gait takes with the ground speed.
+    const footR = 0.3 * this.realLength;
+    const rel = Math.hypot(this.speedSmoothed / Math.max(0.2, scale), this.yawRate * footR);
+    this.relFast = Math.hypot(this.speedFast / Math.max(0.2, scale), this.yawFast * footR);
     if (this.mixer) {
       if (!this.forcedClip) this.autoClip(rel);
       // a gait chosen by a script still keeps its feet planted while the animal moves (and steps at its own pace in place)
@@ -373,11 +419,15 @@ export class Actor {
         if (b) this.restQuats.set(name, b.quaternion.clone());
       }
       for (const [name, q] of this.restQuats) { const b = m.raw.getObjectByName(name); if (b && this.holds.has(name)) b.quaternion.copy(q); }
+      // (a bone no clip keys keeps whatever it was last given, so the turn's bend starts from the bind pose each frame)
+      for (const b of this.turnBones) b.bone.quaternion.copy(b.rest);
+      if (this.leanBone) this.leanBone.bone.quaternion.copy(this.leanBone.rest);
       this.mixer.update(dt);
       for (const [name, deg] of this.holds) {
         const b = m.raw.getObjectByName(name);
         if (b) b.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(this.boneAxis(name), deg * DEG));
       }
+      if (this.turnBones.length) this.bendIntoTurn(dt, this.speedSmoothed / Math.max(0.2, scale));
     }
     if (m.rig.length) this.animateRig(dt, t, rel);
     m.update?.(t);
@@ -395,6 +445,127 @@ export class Actor {
       this.bubbleTimer -= dt;
       if (this.bubbleTimer <= 0) this.clearBubble();
     }
+  }
+
+  /**
+   * The bones a turn bends, on skinned animals with hips and a head (mammals, lizards and crocodiles, turtles, frogs, a
+   * bird's neck). Spine, neck and head take shares of the bend that grow toward the front (a bird's body is rigid, so
+   * only its neck bends), and the neck and head take the look; the tail trails round the curve, and the root leans into
+   * a fast turn. Each bends about the body's vertical (the lean: forward) axis as its parent sees it in the bind pose, so
+   * a rig whose bones are not lined up with the body bends the same way. A tail bone swings sideways about the axis
+   * square to its own length instead, so a tail held out curves round the turn and a hanging one swings with it.
+   */
+  private findTurnBones(m: BuiltModel) {
+    this.turnBones = [];
+    this.leanBone = null;
+    this.bendNow = this.lookNow = this.leanNow = this.trailNow = 0;
+    const fam = this.def.family, raw = m.raw;
+    if (!m.skinned || !m.clips.length || !(fam === 'mammal' || fam === 'reptile' || fam === 'bird')) return;
+    const get = (n: string) => raw.getObjectByName(n);
+    if (!get('Hips') || !get('Head')) return;
+    raw.updateMatrixWorld(true);
+    const rawQ = raw.getWorldQuaternion(new THREE.Quaternion());
+    const make = (bone: THREE.Object3D, dir: THREE.Vector3, bend: number, look: number, trail = 0): TurnBone => {
+      const parentQ = bone.parent ? bone.parent.getWorldQuaternion(new THREE.Quaternion()) : new THREE.Quaternion();
+      const axis = dir.clone().applyQuaternion(rawQ).applyQuaternion(parentQ.invert()).normalize();
+      return { bone, rest: bone.quaternion.clone(), axis, bend, look, trail };
+    };
+    const up = new THREE.Vector3(0, 1, 0);
+    // [bone, share of the bend, share of the look]; a rig has only some of them, and the shares it has are scaled to 1
+    const AXIAL: [string, number, number][] = fam === 'bird'
+      ? [['Neck1', 0.45, 0.3], ['Neck2', 0.35, 0.35], ['Head', 0.2, 0.35]]
+      : [['Spine', 0.12, 0], ['Spine1', 0.1, 0], ['Spine2', 0.12, 0], ['Chest', 0.14, 0], ['Neck', 0.24, 0.55], ['Neck1', 0.14, 0.3],
+        ['Neck2', 0.14, 0.35], ['Neck3', 0.1, 0.2], ['Head', 0.08, 0.35]];
+    const found = AXIAL.map(([n, b, l]) => [get(n), b, l] as const).filter(([o]) => o);
+    const sumB = found.reduce((a, [, b]) => a + b, 0) || 1, sumL = found.reduce((a, [, , l]) => a + l, 0) || 1;
+    for (const [o, b, l] of found) this.turnBones.push(make(o!, up, b / sumB, l / sumL));
+    if (fam !== 'bird') {
+      const tail: THREE.Object3D[] = [];
+      for (let i = 1; i < 30; i++) { const o = get('Tail' + i); if (!o) break; tail.push(o); }
+      const toBody = rawQ.clone().invert(), side = new THREE.Vector3(1, 0, 0);
+      const at = tail.map((o) => o.getWorldPosition(new THREE.Vector3()));
+      tail.forEach((o, i) => {
+        const along = i + 1 < at.length ? at[i + 1].clone().sub(at[i]) : i > 0 ? at[i].clone().sub(at[i - 1]) : new THREE.Vector3(0, 0, -1).applyQuaternion(rawQ);
+        // turning this way about along × side moves the bone toward the animal's left
+        const axis = along.applyQuaternion(toBody).normalize().cross(side);
+        if (axis.length() > 0.3) this.turnBones.push(make(o, axis, 0, 0, 0.5 / tail.length));
+      });
+    }
+    const root = get('Root');
+    if (root) this.leanBone = make(root, new THREE.Vector3(0, 0, 1), 0, 0);
+  }
+
+  /**
+   * Bends the body into the turn it is making: the spine and neck curve with the turn's rate (fully at the animal's own
+   * pivot rate), the head looks toward where it is heading, the tail follows the curve a moment later, and at speed the
+   * body leans in. A runner on two legs leans as far as the turn's sideways acceleration tips it (tan lean = v·ω / g,
+   * with v its ground speed at its real size); four legs hold most of that, so a quadruped leans a little over half as
+   * far, and stepping round on the spot is no curve at all.
+   */
+  private bendIntoTurn(dt: number, v: number) {
+    const k = Math.min(1, dt * 6);
+    const bendT = clamp(this.yawRate / this.pivotRate, -1, 1) * 0.45;
+    const lookT = this.lookHeading === null ? 0 : clamp(wrapAngle(this.lookHeading - this.root.rotation.y), -1.05, 1.05) * 0.8;
+    const maxLean = this.airborne ? 0.35 : 0.2;
+    const leanT = -clamp(Math.atan((v * this.yawRate) / 9.81) * (this.def.family === 'mammal' || this.def.family === 'reptile' ? 0.6 : 1), -maxLean, maxLean);
+    this.bendNow += (bendT - this.bendNow) * k;
+    this.lookNow += (lookT - this.lookNow) * Math.min(1, dt * 4);
+    this.leanNow += (leanT - this.leanNow) * k;
+    this.trailNow += (bendT - this.trailNow) * Math.min(1, dt * 2.5);
+    for (const b of this.turnBones) {
+      const a = b.bend * this.bendNow + b.look * this.lookNow + b.trail * this.trailNow;
+      if (Math.abs(a) > 1e-4) b.bone.quaternion.premultiply(_q.setFromAxisAngle(b.axis, a));
+    }
+    if (this.leanBone && Math.abs(this.leanNow) > 1e-4) this.leanBone.bone.quaternion.premultiply(_q.setFromAxisAngle(this.leanBone.axis, this.leanNow));
+  }
+
+  /**
+   * One frame of walking toward (tx, tz) the way an animal does, not on a turntable. It turns toward the target
+   * briskly (about 2.5 times the angle left each second) but no tighter than it can walk round (`turnRadius`) at the
+   * pace it is going, and it slows down the further it has to turn: lined up it walks at full pace, a quarter turn
+   * off it nearly stops, and with the target behind it it steps round on the spot at up to its `pivotRate` (the gait
+   * plays at the pace the feet sweep round, so the legs step). So a U-turn is a step round and a tight curve, then a
+   * straight walk. The head looks toward the target first. `agility` speeds the turn up (a startled animal whips
+   * round). Moves the actor and returns the distance left to `stop` short of the target.
+   */
+  steerTo(tx: number, tz: number, speed: number, dt: number, stop = 0, agility = 1) {
+    const p = this.root.position;
+    const dx = tx - p.x, dz = tz - p.z, left = Math.hypot(dx, dz) - stop;
+    if (left <= 0.02 || speed <= 0) { this.moveV = 0; this.turnV = 0; return Math.max(0, left); }
+    const heading = Math.atan2(dx, dz), diff = wrapAngle(heading - this.root.rotation.y);
+    this.lookHeading = heading;
+    const R = this.turnRadius / agility, pivot = this.pivotRate * agility;
+    const arrive = clamp(left / Math.max(1e-3, speed * 0.6), 0.25, 1);
+    const wantV = speed * arrive * clamp(Math.cos(diff), 0.15, 1);
+    this.moveV += (wantV - this.moveV) * Math.min(1, dt * 3);
+    // as tight as it can walk round at this pace, plus a step round on the spot that grows as it slows down
+    const cap = this.moveV / R + pivot * clamp(1 - this.moveV / speed, 0, 1);
+    const wantW = clamp(2.5 * agility * diff, -cap, cap);
+    this.turnV += (wantW - this.turnV) * Math.min(1, dt * 6 * agility);
+    const turn = this.turnV * dt;
+    this.root.rotation.y += Math.abs(turn) > Math.abs(diff) ? diff : turn;
+    const step = Math.min(left, this.moveV * dt);
+    p.x += Math.sin(this.root.rotation.y) * step;
+    p.z += Math.cos(this.root.rotation.y) * step;
+    return left - step;
+  }
+
+  /** turns the head toward a point (a script's animal watching what it follows), or ahead again with null */
+  lookToward(x: number | null, z = 0) {
+    const p = this.root.position;
+    this.lookHeading = x === null ? null : Math.atan2(x - p.x, z - p.z);
+  }
+
+  /** gets up after resting: the lie-down (or sit) clip played back from its end */
+  private getUp() {
+    const a = this.actions.get('sit');
+    if (!a || this.currentName !== 'sit') { this.resting = 0; return; }
+    a.enabled = true;
+    a.paused = false;
+    a.timeScale = -this.clipSpeed;
+    if (a.time <= 0) a.time = a.getClip().duration;
+    this.resting = 2;
+    this.ambientTimer = a.getClip().duration / Math.max(0.1, this.clipSpeed) + 0.1;
   }
 
   private boneAxis(name: string) {
@@ -635,12 +806,34 @@ export class Actor {
     // walkers / crawlers / hoppers
     this.ambientTimer -= dt;
     if (this.ambient === 'idle') {
+      this.turnV = 0;
+      // now and then it glances aside for a moment, every few seconds on average: the head turns, the body stays put
+      if (this.glance > 0) this.glance -= dt;
+      else if (!this.resting && this.turnBones.length && this.R() < dt * 0.2) {
+        this.glance = 1.2 + this.R() * 1.8;
+        this.lookHeading = this.root.rotation.y + (this.R() < 0.5 ? -1 : 1) * (0.45 + this.R() * 0.6);
+      } else this.lookHeading = null;
+      if (this.resting) {
+        if (this.ambientTimer > 0) return;
+        if (this.resting === 1) this.getUp();
+        else { this.resting = 0; this.play(this.idleClip(), 0.3); this.ambientTimer = 1 + this.R() * 2; }
+        return;
+      }
       if (this.ambientTimer <= 0) {
+        // now and then a mammal lies down (hoofed animals and elephants) or sits (the rest) for a while
+        if (this.mixer && this.def.family === 'mammal' && this.actions.has('sit') && this.R() < 0.12) {
+          this.play('sit', 0.4);
+          this.resting = 1;
+          this.ambientTimer = 10 + this.R() * 14;
+          return;
+        }
         const radius = Math.min(6, 1.2 + this.radius * 4);
         if (this.pickTarget(world, radius)) { this.ambient = 'move'; this.ambientTimer = 12; }
         else this.ambientTimer = 2 + this.R() * 3;
         if (this.mixer && this.R() < 0.35) {
-          const extra = ['graze', 'alert', 'peck'].filter((n) => this.actions.has(n));
+          // (hunters sometimes call: a lion's roar, a wolf's howl, a big yawn)
+          const hunter = this.def.info.diet === 'carnivore' || this.def.info.diet === 'omnivore';
+          const extra = ['graze', 'alert', 'peck', ...(hunter && this.R() < 0.4 ? ['roar'] : [])].filter((n) => this.actions.has(n));
           if (extra.length) { this.play(extra[Math.floor(this.R() * extra.length)], 0.3); this.ambient = 'idle'; this.ambientTimer = 3 + this.R() * 2; }
         }
       }
@@ -656,26 +849,21 @@ export class Actor {
       this.ambient = 'idle';
       this.ambientTimer = 3 + this.R() * 6;
       this.moveV = 0;
+      this.turnV = 0;
+      this.glance = 0;
+      this.lookHeading = null;
       return;
     }
-    const want = Math.atan2(dx, dz);
-    let diff = want - this.root.rotation.y;
-    while (diff > Math.PI) diff -= Math.PI * 2;
-    while (diff < -Math.PI) diff += Math.PI * 2;
-    this.root.rotation.y += clamp(diff, -dt * 2.5, dt * 2.5);
-    // Walkers ease into their pace and slow down as they arrive, so planted feet don't slide while the walk fades in;
-    // the gait's playback follows the actual speed.
-    const wantV = Math.abs(diff) < 0.9 ? spd * clamp(d / (spd * 0.5), 0.25, 1) : 0;
-    this.moveV += (wantV - this.moveV) * Math.min(1, dt * 3);
-    if (this.moveV > 1e-4) {
-      const step = Math.min(d, this.moveV * dt);
-      p.x += Math.sin(this.root.rotation.y) * step;
-      p.z += Math.cos(this.root.rotation.y) * step;
-    }
+    // Walkers ease into their pace, curve round to their target and slow down as they arrive, so planted feet don't
+    // slide; the gait's playback follows the actual speed and turn.
+    this.steerTo(this.ambientTarget.x, this.ambientTarget.z, spd, dt);
   }
 
   /** reset ambient anchor after an edit */
-  setHome() { this.home.copy(this.root.position); this.lastPos.copy(this.root.position); this.ambient = 'idle'; }
+  setHome() {
+    this.home.copy(this.root.position); this.lastPos.copy(this.root.position); this.lastYaw = this.root.rotation.y;
+    this.ambient = 'idle'; this.moveV = 0; this.turnV = 0; this.lookHeading = null; this.glance = 0;
+  }
 
   dispose() {
     this.clearBubble();

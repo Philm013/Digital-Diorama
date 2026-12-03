@@ -211,7 +211,7 @@ export const LESSONS: Lesson[] = [
     id: 'add', unit: 'start', emoji: '🌱', title: 'Bring it to life', blurb: 'Add plants and animals from your inventory.', minutes: 2, xp: 30,
     steps: [
       { id: 'build', title: 'Switch to Build', body: 'Build mode is where you add things and shape the land.', targets: [T('tab-build')], done: (c) => c.mode === 'build' },
-      { id: 'open', title: 'Your inventory', body: 'It holds every plant, animal, rock and more that lives in this habitat. The stripe on each tile shows its role.', mode: 'build', targets: [T('inventory'), ...toInventory], done: (c) => c.shown('inventory') },
+      { id: 'open', title: 'Your inventory', body: 'It holds every plant, animal, mushroom and more that lives in this habitat. The stripe on each tile shows its role.', mode: 'build', targets: [T('inventory'), ...toInventory], done: (c) => c.shown('inventory') },
       { id: 'plant', title: 'Add a plant', body: 'Plants are producers: they make food from sunlight. Pick 🌿 Plants, then tap one to add it.', mode: 'build', targets: inventoryCat('plants', '🌿 Plants'), done: (c) => grew(c, 'producer') },
       { id: 'eater', title: 'Add a plant-eater', body: 'Now pick 🦊 Animals and add one that eats plants. A yellow stripe marks plant-eaters.', mode: 'build', targets: inventoryCat('animals', '🦊 Animals'), done: (c) => grew(c, 'primary') },
     ],

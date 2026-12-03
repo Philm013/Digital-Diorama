@@ -12,7 +12,7 @@ import {
 import { useMemo, useRef, useState } from 'react';
 import { ROLE_META, type Role } from '../../assets/foodweb';
 import { getFoodFightDef, isVirtualSpecies } from '../../foodfight/deck';
-import { getRelatedTrophicIds } from '../../foodfight/engine';
+import { canTargetPower, getRelatedTrophicIds } from '../../foodfight/engine';
 import { PACE_LABELS } from '../../foodfight/pacing';
 import {
   SEAT_THEMES,
@@ -240,15 +240,14 @@ export function HudTargetStrip({
     state.config.ruleset === 'expanded' &&
     activeSeatPowers &&
     activeSeatPowers.adapt > 0 &&
-    species.shieldTurns <= 0
+    canTargetPower(state, 'adapt', species.id)
   );
   const canKeystone = !!(
     canActNow &&
     state.config.ruleset === 'expanded' &&
     activeSeatPowers &&
     activeSeatPowers.keystone > 0 &&
-    !species.keystoneOwner &&
-    !owner
+    canTargetPower(state, 'keystone', species.id)
   );
 
   return (
@@ -822,13 +821,8 @@ export function HudPowersStrip({
 }) {
   const boardTargets = useMemo(() => {
     if (!targetingPower) return [];
-    return Object.values(state.board).filter((sp) => {
-      if (sp.pop <= 0) return false;
-      if (targetingPower === 'adapt') return sp.shieldTurns <= 0;
-      const isTotem = state.seats.some((s) => s.totemId === sp.id);
-      return !isTotem && !sp.keystoneOwner;
-    });
-  }, [state.board, state.seats, targetingPower]);
+    return Object.values(state.board).filter((sp) => canTargetPower(state, targetingPower, sp.id));
+  }, [state, targetingPower]);
 
   return (
     <div className="max-h-[38dvh] space-y-1.5 overflow-y-auto overscroll-contain px-2.5 py-2 text-white">

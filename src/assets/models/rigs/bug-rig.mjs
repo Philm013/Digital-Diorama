@@ -26,9 +26,10 @@
  *          isopod     a domed back of overlapping plates over seven pairs of short legs (it rolls into a ball).
  *          centipede  a chain of plated segments, a pair of legs to each, poison claws under the head.
  *          limulus    the horseshoe crab: a domed horseshoe shield, a spiny hind shield, a long tail spine.
- * SPECIES  monarch-butterfly, blue-morpho, atlas-moth, stag-beetle, ladybird, firefly, honeybee, bumblebee, dragonfly,
- *          praying-mantis, field-cricket, jumping-spider, tarantula, garden-spider, emperor-scorpion, giant-centipede,
- *          blue-crab, american-lobster, cleaner-shrimp, hermit-crab, horseshoe-crab, pill-bug.
+ * SPECIES  monarch-butterfly, blue-morpho, atlas-moth, stag-beetle, ladybird, firefly, honeybee, bumblebee,
+ *          arctic-bumblebee, dragonfly, praying-mantis, field-cricket, jumping-spider, tarantula, garden-spider,
+ *          emperor-scorpion, giant-centipede, blue-crab, american-lobster, cleaner-shrimp, hermit-crab, horseshoe-crab,
+ *          pill-bug.
  * SPECS    ~5,000-16,000 triangles at standard detail; a solid material carrying the painted cuticle (gloss in its alpha)
  *          and a translucent one for clear wings (their opacity in its alpha). +Z forward, +Y up, the animal's left = +X,
  *          feet on y = 0; exact bounds in asset.userData.dimensions.
@@ -796,6 +797,35 @@ const BUTTERFLY_LEGS = (k = 1) => [
   { s: 0.34, x: 0.05, foot: [0.32, 0.02], len: [0.04, 0.2, 0.22, 0.2].map(x => x * k), r: [0.014, 0.011, 0.008, 0.005] },
 ];
 
+// a bumblebee's build: a big furry thorax, a round abdomen, short wings and stout hind legs
+const T_BUMBLEBEE = {
+  y0: 0.2,
+  head: [[0, 0.07, 0.07, 0.08, -0.03], [0.05, 0.12, 0.1, 0.1, -0.01], [0.11, 0.12, 0.1, 0.1, 0.0], [0.16, 0.07, 0.07, 0.07, 0.0]],
+  thorax: [[0.15, 0.09, 0.09, 0.09, 0], [0.2, 0.17, 0.18, 0.16, 0.01], [0.33, 0.18, 0.19, 0.17, 0.01], [0.42, 0.13, 0.14, 0.12, 0], [0.46, 0.06, 0.06, 0.06, 0]],
+  abdomen: [[0.45, 0.08, 0.08, 0.08, -0.01], [0.52, 0.19, 0.19, 0.17, -0.015], [0.68, 0.21, 0.2, 0.18, -0.025], [0.86, 0.16, 0.15, 0.13, -0.035], [1, 0.03, 0.03, 0.03, -0.04]],
+  abRings: [0.54, 0.62, 0.7, 0.78, 0.87], abPinch: 0.02,
+  eye: { s: 0.07, a: 0.22, r: 0.05, h: 1.4, w: 0.7, fwd: 0.15 }, antenna: { s: 0.03, a: 1.1, dir: [0.4, 0.55, 1], len: 0.36, r: 0.013, kind: 'elbow', scape: 0.38 },
+  legs: [
+    { s: 0.22, x: 0.07, foot: [0.3, 0.36], len: [0.05, 0.16, 0.14, 0.15], r: [0.03, 0.03, 0.026, 0.014] },
+    { s: 0.31, x: 0.08, foot: [0.38, 0.06], len: [0.05, 0.19, 0.18, 0.16], r: [0.03, 0.03, 0.026, 0.014] },
+    { s: 0.39, x: 0.08, foot: [0.36, -0.24], len: [0.05, 0.22, 0.24, 0.18], r: [0.03, 0.03, 0.038, 0.016] },
+  ],
+  wings: [
+    { s: 0.24, y: 0.2, x: 0.07, span: 0.62, lead: [[0, 0], [0.4, -0.03], [0.8, 0.0], [1, 0.12]], trail: [[0, 0.07], [0.4, 0.2], [0.8, 0.24], [1, 0.14]], kind: 'fwing', film: true, sweep: 76, dihedral: 12, camber: 0.004, nu: 12, nv: 6 },
+    { s: 0.3, y: 0.19, x: 0.07, span: 0.42, lead: [[0, 0.02], [0.5, 0.0], [1, 0.08]], trail: [[0, 0.07], [0.5, 0.16], [1, 0.12]], kind: 'hwing', hind: true, film: true, sweep: 72, dihedral: 8, camber: 0.003, nu: 10, nv: 5 },
+  ],
+  fuzz: { thorax: 0.16, head: 0.1, abdomen: 0.12 }, fuzzF: 80,
+  gait: { lambda: 0.4, duty: 0.6, lift: 0.05, period: 0.35, pat: TRIPOD },
+  flight: { beat: 22, amp: 50, fold: 70 },
+};
+
+// clear, smoky wings with dark veins closing the cells near the front edge
+const bumbleWing = (o) => {
+  const { t, c } = o, fore = o.part === 'fwing';
+  const veins = fore ? [[0, 0.03, 0.75, 0.04], [0, 0.12, 0.62, 0.12], [0.62, 0.04, 0.62, 0.32], [0.42, 0.12, 0.45, 0.5], [0.52, 0.12, 0.55, 0.42], [0, 0.4, 0.55, 0.42], [0.3, 0.12, 0.3, 0.42]] : [[0, 0.03, 0.8, 0.04], [0, 0.35, 0.4, 0.3]];
+  return onVein(t, c, veins, 0.014) || c < 0.012 ? 'vein' : 'wing';
+};
+
 const SPECIES = {
   'monarch-butterfly': {
     label: 'Monarch butterfly', plan: 'insect', length: 0.028, flyer: 'butterfly',
@@ -1067,36 +1097,28 @@ const SPECIES = {
   bumblebee: {
     label: 'Buff-tailed bumblebee', plan: 'insect', length: 0.02, flyer: 'bee',
     palette: pal({ body: '#161412', back: '#141210', belly: '#1c1a16', pattern: '#121010', marking: '#f2ece0', accent: '#e8c43a', leg: '#141210', joint: '#0a0908', hair: '#1a1816', wing: '#9a9080', vein: '#2a2420', eye: '#1a1816', lens: '#060606' }),
-    T: {
-      y0: 0.2,
-      head: [[0, 0.07, 0.07, 0.08, -0.03], [0.05, 0.12, 0.1, 0.1, -0.01], [0.11, 0.12, 0.1, 0.1, 0.0], [0.16, 0.07, 0.07, 0.07, 0.0]],
-      thorax: [[0.15, 0.09, 0.09, 0.09, 0], [0.2, 0.17, 0.18, 0.16, 0.01], [0.33, 0.18, 0.19, 0.17, 0.01], [0.42, 0.13, 0.14, 0.12, 0], [0.46, 0.06, 0.06, 0.06, 0]],
-      abdomen: [[0.45, 0.08, 0.08, 0.08, -0.01], [0.52, 0.19, 0.19, 0.17, -0.015], [0.68, 0.21, 0.2, 0.18, -0.025], [0.86, 0.16, 0.15, 0.13, -0.035], [1, 0.03, 0.03, 0.03, -0.04]],
-      abRings: [0.54, 0.62, 0.7, 0.78, 0.87], abPinch: 0.02,
-      eye: { s: 0.07, a: 0.22, r: 0.05, h: 1.4, w: 0.7, fwd: 0.15 }, antenna: { s: 0.03, a: 1.1, dir: [0.4, 0.55, 1], len: 0.36, r: 0.013, kind: 'elbow', scape: 0.38 },
-      legs: [
-        { s: 0.22, x: 0.07, foot: [0.3, 0.36], len: [0.05, 0.16, 0.14, 0.15], r: [0.03, 0.03, 0.026, 0.014] },
-        { s: 0.31, x: 0.08, foot: [0.38, 0.06], len: [0.05, 0.19, 0.18, 0.16], r: [0.03, 0.03, 0.026, 0.014] },
-        { s: 0.39, x: 0.08, foot: [0.36, -0.24], len: [0.05, 0.22, 0.24, 0.18], r: [0.03, 0.03, 0.038, 0.016] },
-      ],
-      wings: [
-        { s: 0.24, y: 0.2, x: 0.07, span: 0.62, lead: [[0, 0], [0.4, -0.03], [0.8, 0.0], [1, 0.12]], trail: [[0, 0.07], [0.4, 0.2], [0.8, 0.24], [1, 0.14]], kind: 'fwing', film: true, sweep: 76, dihedral: 12, camber: 0.004, nu: 12, nv: 6 },
-        { s: 0.3, y: 0.19, x: 0.07, span: 0.42, lead: [[0, 0.02], [0.5, 0.0], [1, 0.08]], trail: [[0, 0.07], [0.5, 0.16], [1, 0.12]], kind: 'hwing', hind: true, film: true, sweep: 72, dihedral: 8, camber: 0.003, nu: 10, nv: 5 },
-      ],
-      fuzz: { thorax: 0.16, head: 0.1, abdomen: 0.12 }, fuzzF: 80,
-      gait: { lambda: 0.4, duty: 0.6, lift: 0.05, period: 0.35, pat: TRIPOD },
-      flight: { beat: 22, amp: 50, fold: 70 },
-    },
+    T: T_BUMBLEBEE,
     paint: (o) => {
       const { part } = o;
-      if (part === 'fwing' || part === 'hwing') {
-        const { t, c } = o, fore = part === 'fwing';
-        const veins = fore ? [[0, 0.03, 0.75, 0.04], [0, 0.12, 0.62, 0.12], [0.62, 0.04, 0.62, 0.32], [0.42, 0.12, 0.45, 0.5], [0.52, 0.12, 0.55, 0.42], [0, 0.4, 0.55, 0.42], [0.3, 0.12, 0.3, 0.42]] : [[0, 0.03, 0.8, 0.04], [0, 0.35, 0.4, 0.3]];
-        return onVein(t, c, veins, 0.014) || c < 0.012 ? 'vein' : 'wing';
-      }
+      if (part === 'fwing' || part === 'hwing') return bumbleWing(o);
       // black, a yellow collar at the front of the thorax and a yellow band on the second plate, a white tail
       if (part === 'thorax') return o.s < 0.24 + 0.02 * o.n(20) ? 'accent' : 'body';
       if (part === 'abdomen') return o.s > 0.53 && o.s < 0.64 + 0.015 * o.n(20) ? 'accent' : o.s > 0.82 + 0.02 * o.n(20) ? 'marking' : 'body';
+      return part === 'leg' ? 'leg' : 'body';
+    },
+  },
+  // the Arctic bumblebee, one of the few bees that live above the Arctic Circle: the thorax black across the middle
+  // with orange-yellow edges, the abdomen orange-yellow in front and rust behind with a black tip, and a longer,
+  // denser coat than a temperate bee's that slows the loss of heat
+  'arctic-bumblebee': {
+    label: 'Arctic bumblebee', plan: 'insect', length: 0.018, flyer: 'bee',
+    palette: pal({ body: '#161412', back: '#141210', belly: '#1c1a16', pattern: '#121010', accent: '#e0a63c', accent2: '#b4572a', leg: '#141210', joint: '#0a0908', hair: '#1a1816', wing: '#9a9080', vein: '#2a2420', eye: '#1a1816', lens: '#060606' }),
+    T: { ...T_BUMBLEBEE, fuzz: { thorax: 0.2, head: 0.12, abdomen: 0.16 }, fuzzF: 70 },
+    paint: (o) => {
+      const { part } = o;
+      if (part === 'fwing' || part === 'hwing') return bumbleWing(o);
+      if (part === 'thorax') return o.s < 0.24 + 0.02 * o.n(20) || o.s > 0.38 + 0.02 * o.n(20) ? 'accent' : 'body';
+      if (part === 'abdomen') return o.s > 0.9 + 0.015 * o.n(20) ? 'body' : o.s < 0.62 + 0.015 * o.n(20) ? 'accent' : 'accent2';
       return part === 'leg' ? 'leg' : 'body';
     },
   },

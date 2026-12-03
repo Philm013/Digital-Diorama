@@ -14,7 +14,7 @@ export const WILDFORM_AUG: Record<string, Aug> = {
   'snow-leopard': ['🐆', 'Mammalia', 'carnivore', 'mountain', 'walk', 'large-herbivore small-mammal', 'apex'],
   pronghorn: ['🦌', 'Mammalia', 'herbivore', 'grassland', 'walk', 'grass leaves', 'large-herbivore'],
   'bactrian-camel': ['🐫', 'Mammalia', 'herbivore', 'desert', 'walk', 'grass leaves', 'large-herbivore'],
-  'harp-seal': ['🦭', 'Mammalia', 'piscivore', 'tundra shore', 'swim', 'fish shellfish', 'seal'],
+  'harp-seal': ['🦭', 'Mammalia', 'piscivore', 'tundra shore kelp', 'swim', 'fish shellfish', 'seal'],
   'bottlenose-dolphin': ['🐬', 'Mammalia', 'piscivore', 'reef shore', 'swim', 'fish squid', 'predator'],
   'humpback-whale': ['🐋', 'Mammalia', 'filter feeder', 'tundra shore kelp', 'swim', 'plankton fish', 'whale'],
   'eastern-gray-squirrel': ['🐿️', 'Mammalia', 'herbivore', 'forest garden', 'walk', 'seeds fruit', 'small-mammal'],
@@ -59,7 +59,7 @@ export const WILDFORM_AUG: Record<string, Aug> = {
   tarantula: ['🕷️', 'Arachnida', 'carnivore', 'desert rainforest', 'crawl', 'insect small-mammal amphibian', 'spider'],
   'horseshoe-crab': ['🦀', 'Merostomata', 'carnivore', 'shore', 'crawl', 'worm shellfish', 'shellfish'],
   'american-lobster': ['🦞', 'Malacostraca', 'omnivore', 'shore kelp', 'crawl', 'shellfish fish worm', 'shellfish'],
-  bumblebee: ['🐝', 'Insecta', 'nectarivore', 'garden grassland tundra', 'fly', 'nectar', 'insect'],
+  bumblebee: ['🐝', 'Insecta', 'nectarivore', 'garden grassland mountain', 'fly', 'nectar', 'insect'],
   firefly: ['✨', 'Insecta', 'carnivore', 'forest garden wetland', 'fly', 'snail worm', 'insect'],
   'field-cricket': ['🦗', 'Insecta', 'omnivore', 'grassland garden', 'hop', 'leaves seeds insect', 'insect'],
   'garden-orbweaver': ['🕷️', 'Arachnida', 'carnivore', 'garden forest', 'crawl', 'insect', 'spider'],
@@ -74,8 +74,8 @@ export const WILDFORM_AUG: Record<string, Aug> = {
   'sea-hare': ['🐌', 'Gastropoda', 'herbivore', 'kelp shore', 'crawl', 'algae', 'snail'],
   // cnidarians, echinoderms, sponges, comb jellies
   'moon-jellyfish': ['🪼', 'Scyphozoa', 'carnivore', 'reef kelp shore', 'swim', 'plankton', 'jellyfish'],
-  'rose-anemone': ['🌺', 'Anthozoa', 'carnivore', 'shore reef', 'sessile', 'plankton fish', 'coral'],
-  'staghorn-coral': ['🪸', 'Anthozoa', 'filter feeder', 'reef', 'sessile', 'plankton', 'coral'],
+  'rose-anemone': ['🌺', 'Anthozoa', 'carnivore', 'shore reef', 'sessile', 'plankton fish', 'coral', 'Corals & anemones'],
+  'staghorn-coral': ['🪸', 'Anthozoa', 'filter feeder', 'reef', 'sessile', 'plankton', 'coral', 'Corals & anemones'],
   'portuguese-man-o-war': ['🪼', 'Hydrozoa', 'carnivore', 'reef shore', 'swim', 'fish plankton', 'jellyfish'],
   'ochre-sea-star': ['⭐', 'Asteroidea', 'carnivore', 'shore kelp', 'crawl', 'shellfish', 'urchin'],
   'purple-sea-urchin': ['🟣', 'Echinoidea', 'herbivore', 'kelp shore', 'crawl', 'algae', 'urchin'],
@@ -104,7 +104,7 @@ export const WILDFORM_AUG: Record<string, Aug> = {
   tapeworm: ['🎗️', 'Cestoda', 'parasite', 'grassland', 'crawl', 'large-herbivore', 'worm'],
   // microscopic life
   'water-bear': ['🐻', 'Eutardigrada', 'herbivore', 'garden forest wetland tundra', 'crawl', 'algae', 'micro', 'Microscopic'],
-  roundworm: ['🪱', 'Chromadorea', 'detritivore', 'garden forest grassland', 'crawl', 'detritus', 'micro', 'Microscopic'],
+  roundworm: ['🪱', 'Chromadorea', 'detritivore', 'garden forest grassland tundra', 'crawl', 'detritus', 'micro', 'Microscopic'],
   'wheel-animal': ['🎡', 'Eurotatoria', 'filter feeder', 'wetland', 'swim', 'algae', 'micro', 'Microscopic'],
   hairyback: ['🦠', 'Gastrotricha', 'detritivore', 'wetland', 'crawl', 'detritus', 'micro', 'Microscopic'],
   'mud-dragon': ['🐉', 'Kinorhyncha', 'detritivore', 'shore', 'crawl', 'detritus', 'micro', 'Microscopic'],
@@ -125,7 +125,7 @@ export function wildformGroup(category: string, phylum: string, override?: strin
   if (category === 'Mammals' || category === 'Birds' || category === 'Reptiles' || category === 'Amphibians' || category === 'Fish') return category;
   if (phylum === 'Arthropoda') return 'Insects & arthropods';
   if (category === 'Marine') return 'Sea invertebrates';
-  return 'Invertebrates';
+  return 'Worms & snails';
 }
 
 /** Real facts for species whose Wildform description talks about the 3D model rather than the animal. */

@@ -399,7 +399,7 @@ export function Studio({ doc, settings, setSettings, initialFoodFight, onExit }:
       <div className={clsx('relative flex min-h-0 flex-1', phonePanel && !landscape && 'flex-col')}>
           {ctx && !foodFight && (
             <StudioContext.Provider value={ctx}>
-              {wide && mode === 'build' && libOpen && <aside className="dd-side z-20 w-[340px] shrink-0 overflow-hidden border-r border-black/10"><LibraryPanel onCollapse={() => setLibOpen(false)} /></aside>}
+              {wide && mode === 'build' && libOpen && <aside className="dd-side z-20 w-[340px] shrink-0 overflow-hidden border-r border-black/10"><LibraryPanel onCollapse={() => setLibOpen(false)} onOpenLand={() => { ctx.engine.select(null); setInspOpen(true); }} /></aside>}
               {wide && mode === 'code' && <aside className="dd-side z-20 w-[56%] min-w-[460px] max-w-[980px] shrink-0 overflow-hidden border-r border-black/10"><CodePanel /></aside>}
             </StudioContext.Provider>
           )}
@@ -640,7 +640,7 @@ function MobileSheet({ mode, index, setIndex, side, showActions, onCode }: { mod
       ) : <div className="px-4 pb-1.5 font-display text-sm font-semibold text-ink/60">🧩 Code{side ? '' : ' — drag the bar up for more room'}</div>}>
       {mode === 'code' ? <CodePanel compact /> : tab === 'library' ? (
         // stay in the inventory after adding, so several things can be placed in a row
-        <LibraryPanel compact onAdded={() => setTab('library')} />
+        <LibraryPanel compact onAdded={() => setTab('library')} onOpenLand={() => { api?.engine.select(null); setTab('inspector'); }} />
       ) : (
         <div className="flex h-full flex-col">
           {showActions && <ContextBar inline onCode={onCode} />}
