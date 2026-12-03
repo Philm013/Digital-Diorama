@@ -187,7 +187,13 @@ function sampleChainToProducer(target: AssetDef, pool: AssetDef[], rng: () => nu
 }
 
 /** Macroscopic animal consumers eligible to serve as a player's Totem Animal. */
-export function getTotemCandidates(pool: AssetDef[]): AssetDef[] {
+/**
+ * The species a seat can take as its totem, top predators first. Within a tier the habitat's signature animals (the
+ * ones its template places: the savanna's lion before a Komodo dragon) come before the rest, so the lobby's default
+ * totems are the animals the habitat is known for.
+ */
+export function getTotemCandidates(pool: AssetDef[], biomeId?: string): AssetDef[] {
+  const signature = new Set((biomeId ? BIOME_BY_ID[biomeId]?.placements ?? [] : []).map((p) => p.asset));
   const candidates = pool.filter((d) => {
     if (d.category !== 'animals') return false;
     if (d.info.diet === 'parasite') return false;
@@ -198,7 +204,8 @@ export function getTotemCandidates(pool: AssetDef[]): AssetDef[] {
   });
 
   const tierOrder = (d: AssetDef) => ({ tertiary: 0, secondary: 1, primary: 2, producer: 3, decomposer: 4, abiotic: 5 }[roleOf(d)]);
-  return candidates.sort((a, b) => tierOrder(a) - tierOrder(b) || a.name.localeCompare(b.name));
+  const sigOrder = (d: AssetDef) => (signature.has(d.id) ? 0 : 1);
+  return candidates.sort((a, b) => tierOrder(a) - tierOrder(b) || sigOrder(a) - sigOrder(b) || a.name.localeCompare(b.name));
 }
 
 export function toCardSlot(def: AssetDef): CardSlot {

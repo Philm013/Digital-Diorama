@@ -1,6 +1,6 @@
 import { feedsOn } from '../assets/foodweb';
 import { getFoodFightDef } from './deck';
-import { cloneState, getRelatedTrophicIds, resolveTurn } from './engine';
+import { canTargetPower, cloneState, getRelatedTrophicIds, resolveTurn } from './engine';
 import { makeRng, type BotSkill, type FoodFightState, type TurnAction } from './types';
 
 /** Enumerates all legal strategic actions for `seatId` in `state`. */
@@ -19,16 +19,12 @@ export function enumerateLegalActions(state: FoodFightState, seatId: string): Tu
     }
     if (seat.powersLeft.adapt > 0) {
       for (const sp of Object.values(state.board)) {
-        if (sp.pop > 0 && sp.shieldTurns <= 0) {
-          actions.push({ kind: 'power', power: 'adapt', targetSpeciesId: sp.id });
-        }
+        if (canTargetPower(state, 'adapt', sp.id)) actions.push({ kind: 'power', power: 'adapt', targetSpeciesId: sp.id });
       }
     }
     if (seat.powersLeft.keystone > 0) {
       for (const sp of Object.values(state.board)) {
-        if (sp.pop > 0 && !sp.keystoneOwner && sp.id !== seat.totemId) {
-          actions.push({ kind: 'power', power: 'keystone', targetSpeciesId: sp.id });
-        }
+        if (canTargetPower(state, 'keystone', sp.id)) actions.push({ kind: 'power', power: 'keystone', targetSpeciesId: sp.id });
       }
     }
   }

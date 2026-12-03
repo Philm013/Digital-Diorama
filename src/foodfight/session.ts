@@ -171,7 +171,7 @@ export function useFoodFightSession(opts: FoodFightSessionOptions) {
               const idx = cur.seats.length;
               const theme = SEAT_THEMES[idx];
               const pool = getBiomeSpeciesPool(cur.config.biomeId, { hasWater: cur.hasWater });
-              const totems = getTotemCandidates(pool);
+              const totems = getTotemCandidates(pool, cur.config.biomeId);
               const used = new Set(cur.seats.map((x) => x.totemId));
               const pick = totems.find((t) => !used.has(t.id)) ?? totems[0];
               const fresh: PlayerSeat = {
@@ -356,7 +356,7 @@ export function useFoodFightSession(opts: FoodFightSessionOptions) {
       cur.config.fromCustomDiorama = false;
       cur.hasWater = biomeHasWater(cur.config.biomeId);
       const pool = getBiomeSpeciesPool(cur.config.biomeId, { hasWater: cur.hasWater });
-      const totems = getTotemCandidates(pool);
+      const totems = getTotemCandidates(pool, cur.config.biomeId);
       const used = new Set<string>();
       for (const s of cur.seats) {
         const pick = totems.find((t) => !used.has(t.id)) ?? totems[0];
@@ -400,7 +400,7 @@ export function useFoodFightSession(opts: FoodFightSessionOptions) {
     if (cur.phase !== 'lobby' || cur.seats.length >= 4) return;
     const theme = SEAT_THEMES[cur.seats.length];
     const pool = getBiomeSpeciesPool(cur.config.biomeId, { hasWater: cur.hasWater });
-    const totems = getTotemCandidates(pool);
+    const totems = getTotemCandidates(pool, cur.config.biomeId);
     const used = new Set(cur.seats.map((s) => s.totemId));
     const pick = totems.find((t) => !used.has(t.id)) ?? totems[0];
     cur.seats.push({

@@ -93,7 +93,7 @@ export function createFoodFightState(
   const hasWater = opts.hasWater ?? biomeHasWater(config.biomeId);
   const customAssetIds = opts.customSeedCounts ? Object.keys(opts.customSeedCounts) : undefined;
   const pool = getBiomeSpeciesPool(config.biomeId, { customAssetIds, hasWater });
-  const candidates = getTotemCandidates(pool);
+  const candidates = getTotemCandidates(pool, config.biomeId);
 
   const usedTotems = new Set<string>();
   const seats: PlayerSeat[] = seatInputs.slice(0, 4).map((inp, idx) => {
@@ -196,6 +196,17 @@ export function startMatchFromLobby(lobby: FoodFightState, customSeedCounts?: Re
   return next;
 }
 
+/**
+ * Whether a power can be played on a species: it must be on the board; Adapt needs one not already shielded, and
+ * Keystone one that is nobody's totem and not already a keystone. The engine, the screens and the bots share this rule.
+ */
+export function canTargetPower(state: FoodFightState, power: 'adapt' | 'keystone', speciesId: string): boolean {
+  const sp = state.board[speciesId];
+  if (!sp || sp.pop <= 0) return false;
+  if (power === 'adapt') return sp.shieldTurns <= 0;
+  return !sp.keystoneOwner && !state.seats.some((s) => s.totemId === speciesId);
+}
+
 function applySinglePlayerAction(state: FoodFightState, seat: PlayerSeat, action: TurnAction, deterministicPreview = false): TurnEvent[] {
   const events: TurnEvent[] = [];
 
@@ -211,6 +222,10 @@ function applySinglePlayerAction(state: FoodFightState, seat: PlayerSeat, action
     const target = state.board[action.targetSpeciesId];
     if (!target || target.pop <= 0) {
       return [{ kind: 'boost', seatId: seat.id, message: `${seat.name} tried to target an absent species.` }];
+    }
+    if (!canTargetPower(state, action.power, target.id)) {
+      const why = action.power === 'adapt' ? 'is already shielded' : target.keystoneOwner ? 'is already a keystone' : 'is a totem';
+      return [{ kind: 'boost', seatId: seat.id, message: `${seat.name} kept the ${action.power} charge: ${target.name} ${why}.` }];
     }
     seat.powersLeft[action.power] -= 1;
     if (action.power === 'adapt') {
@@ -600,7 +615,7 @@ export function refreshWebMetricsAndScores(state: FoodFightState): void {
         const bDef = getFoodFightDef(b.id);
         return bDef ? !!feedsOn(totemDef, bDef) && b.foodRatio >= 0.45 : false;
       });
-      const chainDepthBonus = directFoods.length > 0 ? (totemRole === 'tertiary' ? 2 : totemRole === 'secondary' ? 1 : 0) : 0;
+      const chainDepthBonus = directFoods.length > 0 ? ROLE_TUNING[totemRole].chainBonus : 0;
       preySupportBonus = Math.min(6, directFoods.length + chainDepthBonus);
     }
 

@@ -31,15 +31,17 @@ export interface RoleTuning {
   carryingCap: number;
   tierPoints: number;
   reproRate: number;
+  /** support points a totem of this role scores for having thriving food on the board (a longer chain is harder to hold) */
+  chainBonus: number;
 }
 
 export const ROLE_TUNING: Record<Role, RoleTuning> = {
-  producer: { introducePop: 8, boostPop: 5, carryingCap: 20, tierPoints: 1, reproRate: 3.2 },
-  decomposer: { introducePop: 5, boostPop: 3, carryingCap: 12, tierPoints: 2, reproRate: 2.2 },
-  primary: { introducePop: 5, boostPop: 3, carryingCap: 14, tierPoints: 2, reproRate: 2.45 },
-  secondary: { introducePop: 3, boostPop: 2, carryingCap: 9, tierPoints: 3, reproRate: 1.7 },
-  tertiary: { introducePop: 2, boostPop: 2, carryingCap: 6, tierPoints: 4, reproRate: 1.3 },
-  abiotic: { introducePop: 0, boostPop: 0, carryingCap: 0, tierPoints: 0, reproRate: 0 },
+  producer: { introducePop: 8, boostPop: 5, carryingCap: 20, tierPoints: 1, reproRate: 3.2, chainBonus: 0 },
+  decomposer: { introducePop: 5, boostPop: 3, carryingCap: 12, tierPoints: 2, reproRate: 2.2, chainBonus: 0 },
+  primary: { introducePop: 5, boostPop: 3, carryingCap: 14, tierPoints: 2, reproRate: 2.45, chainBonus: 0 },
+  secondary: { introducePop: 3, boostPop: 2, carryingCap: 9, tierPoints: 3, reproRate: 1.7, chainBonus: 2 },
+  tertiary: { introducePop: 2, boostPop: 2, carryingCap: 7, tierPoints: 4, reproRate: 1.3, chainBonus: 0 },
+  abiotic: { introducePop: 0, boostPop: 0, carryingCap: 0, tierPoints: 0, reproRate: 0, chainBonus: 0 },
 };
 
 export interface FoodFightConfig {

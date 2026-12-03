@@ -44,7 +44,8 @@ flowchart TD
 ### Players and totems
 - 1–4 seats, each a player on this device, a player on another device, or a bot (🌱 Sprout, 🧭 Ranger, 🦁 Apex).
 - Each seat has a **totem animal** from the habitat, and no two seats share one. The lobby starts each seat on the
-  first free candidate (top predators first, by name); players change it with the totem stepper or picker.
+  first free candidate (top predators first, and within a tier the habitat's own animals, the ones its template places,
+  before the rest); players change it with the totem stepper or picker.
 - The match opens with two plants from the hand at population 10 and no totems. In My Diorama mode it opens with every
   living species of the diorama instead, each at twice its count (between 2 and its carrying capacity).
 
@@ -66,8 +67,8 @@ flowchart TD
 ### Scoring
 A seat's score is worked out again after every move:
 - **totem points**: the totem's population × 2 for a plant-eater, 3 for a hunter, 4 for a top predator;
-- **support**: 1 for each species the totem eats directly that is thriving (fed at least 45%), plus 2 for a top
-  predator or 1 for a hunter when it has any such food, at most 6 in all;
+- **support**: 1 for each species the totem eats directly that is thriving (fed at least 45%), plus 2 for a hunter
+  when it has any such food (`chainBonus`), at most 6 in all;
 - **keystone** (Expanded): for each species the seat crowned, 2 for each food-web link to or from it, between 2 and 6.
 
 Players are ranked by score, then totem population, then the totem's highest population.
@@ -77,8 +78,8 @@ Players are ranked by score, then totem population, then the totem's highest pop
 - **Expanded** (the default) adds decomposers and a soil-nutrient pool (it starts at 25%), partner species (a species
   whose partner is on the board loses 30% less to hunters and gets 15% more from its food), the habitats' own Wild
   Cards, and three **powers** per seat, one use each:
-  - 🛡️ **Adapt**: a species is shielded for 2 rounds (it loses half as much to hunters, grazers and Wild Cards) and
-    gains 1.
+  - 🛡️ **Adapt**: a species not already shielded is shielded for 2 rounds (it loses half as much to hunters, grazers
+    and Wild Cards) and gains 1.
   - ⚡ **Surge**: the card played with it introduces or boosts 1.5 times as many, rounded up.
   - 🌟 **Keystone**: for 3 rounds a species that is nobody's totem gains 1 and its food-web links score for the seat;
     the plants it eats regrow 25% faster and the animals that eat it breed 20% faster, as does the keystone itself.
@@ -139,13 +140,17 @@ water, and every habitat gets the Ranger Sanctuary with Expanded rules.
 
 ### Tuning (`ROLE_TUNING` in `types.ts`)
 
-| Role | Introduce | Boost | Carrying capacity | Points a head (as a totem) | Breeding rate |
-|---|---:|---:|---:|---:|---:|
-| Producer | 8 | 5 | 20 | 1 | 3.2 |
-| Decomposer | 5 | 3 | 12 | 2 | 2.2 |
-| Plant-eater (primary consumer) | 5 | 3 | 14 | 2 | 2.45 |
-| Hunter (secondary consumer) | 3 | 2 | 9 | 3 | 1.7 |
-| Top predator | 2 | 2 | 6 | 4 | 1.3 |
+| Role | Introduce | Boost | Carrying capacity | Points a head (as a totem) | Breeding rate | Chain bonus |
+|---|---:|---:|---:|---:|---:|---:|
+| Producer | 8 | 5 | 20 | 1 | 3.2 | 0 |
+| Decomposer | 5 | 3 | 12 | 2 | 2.2 | 0 |
+| Plant-eater (primary consumer) | 5 | 3 | 14 | 2 | 2.45 | 0 |
+| Hunter (secondary consumer) | 3 | 2 | 9 | 3 | 1.7 | 2 |
+| Top predator | 2 | 2 | 7 | 4 | 1.3 | 0 |
+
+The numbers keep the three totem tiers about level: in bot matches each tier wins close to its share (with four seats
+a top predator wins about one game in four). A top predator's room for 7 head at 4 points each is what it plays for; a
+hunter, squeezed between its food and its hunters, gets the chain bonus instead.
 
 ### Resolving moves (`resolveTurn`)
 `resolveTurn(state, movesBySeat)` works on a copy of the state and returns the next state and the turn's events.
@@ -155,6 +160,10 @@ water, and every habitat gets the Ranger Sanctuary with Expanded rules.
   every card, then every Wild Card. Then the ecosystem ticks once at full pace and the round ends.
 - A card introduces its species at its introduce number (1.5 times that with Surge, rounded up, at most the carrying
   capacity) or boosts it by its boost number, up to the carrying capacity.
+- A power goes only on a species `canTargetPower` allows (Adapt: on the board and not shielded; Keystone: on the board,
+  nobody's totem and not already a keystone). The screens and the bots offer only those, a tap on any other species in
+  the web view is ignored, and the engine refuses one (in Secret mode two seats can pick the same keystone): the seat
+  keeps the charge and the move does nothing.
 - A Wild Card is drawn at random from the eligible ones, never the same card twice running when another is possible.
 - After the last round the match is finished.
 
@@ -353,7 +362,9 @@ sequenceDiagram
    state valid, every match finished, every turn logged with valid recap beats, and 14 of them replayed from their seed
    and moves to identical results. It also reports how often plant-eater, hunter and top-predator totems win;
 3. **Bots**: over 56 games each (8 rounds, taking turns), Ranger must beat Sprout at least 55% of the time and Apex
-   must beat Ranger at least 52%. They now manage 73% and 57%.
+   must beat Ranger at least 52%. The games come in pairs: each setup (habitat, totems, rules, seed) is played twice
+   with the bots trading seats and totems, so a strong totem or the first move helps both alike and only the bots' play
+   decides a pair. They manage 71% and 54%; the matches' totem tiers win 39%, 34% and 34% of their seats.
 
 Food Fight deals its hands from the food web, so a change to diets, food tags or `foodweb.ts` needs this check after
 `tools/foodweb-check.mjs`. In the app (CLAUDE.md), play a match on a phone, a phone held sideways and a desktop
@@ -361,19 +372,11 @@ Food Fight deals its hands from the food web, so a change to diets, food tags or
 browsers.
 
 ## 11. Open items
-- **Power targets from the web view.** The species panel and the powers list offer only eligible targets (Adapt: not
-  already shielded; Keystone: nobody's totem and not already a keystone), but tapping a species in the web view while
-  choosing a target plays the power on any species, and the engine checks only that the species is on the board. The
-  engine should refuse an ineligible target, so that every screen and the bots agree, and the web view should ignore
-  one.
 - **Rooms depend on the public PeerJS server** for signalling (and its relay servers when two devices cannot connect
   directly). School networks may block it, and players' names travel to the other devices. A school could run its own
   PeerJS server; the app has no setting for one yet.
 - **The host never times a player out.** Clients ping every 5 s, but the host does not watch for silence, so a player
   who vanishes without the connection closing keeps their seat until WebRTC gives up.
-- **Default totems** are each habitat's first top predators by name: a bald eagle in six habitats, a Bengal tiger in
-  the Temperate Forest, a Komodo dragon in the African Savanna. The habitats' signature animals (the savanna's lion,
-  say) would make better defaults; which species a habitat offers at all comes from the catalog's habitat lists.
 - **Sea Wild Cards.** Coral bleaching and marine sanctuary cards were planned for the Coral Reef, Kelp Forest and Rocky
   Shore; for now the sea habitats get sea names for the Classic cards and, with Expanded rules, the Ranger Sanctuary
   only.
