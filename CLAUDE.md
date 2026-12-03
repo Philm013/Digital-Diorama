@@ -100,6 +100,7 @@ Chromium installed on the machine.
 | a refactor of models, kits or the builder that should change nothing | `node tools/fingerprint-check.mjs --save /tmp/before.json` before, `--compare /tmp/before.json` after |
 | a model change meant to change shapes | the fingerprint compare (it lists what changed), then look: `node tools/review-assets.mjs --query "ids=<id>,<id>" --out shots/check` or workbench sheets (`node tools/workbench.mjs sheet --ids <id> --out shots/wb`); bump the thumbnail `VERSION` |
 | mammal rig | `node tools/gait-check.mjs --save /tmp/gait.json` before, `--compare` after (≈4 min; `--only horse,lion` for a few) |
+| mammal turning clips, or how the Actor steers and blends them (`Actor.steerTo`, `src/engine/turnBlend.ts`) | `node tools/turn-check.mjs --save /tmp/turn.json` before, `--compare` after (≈9 min; `--only horse,lion,rabbit` for a few): planted feet through pivots and curves |
 | herp rig | `node tools/herp-gait-check.mjs` (same flags) |
 | bird rig | `node tools/bird-check.mjs` |
 | fish, bug or sea rig | the fingerprint compare, then look at the species and its clips: `node tools/review-assets.mjs --query "ids=<id>&clip=swim&t=0.4" --out shots/check` (clips: idle, swim or walk, alert, peck, and flap / glide for flyers) |

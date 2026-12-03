@@ -3597,24 +3597,46 @@ function fkOf(info, s) {
  * Keeps a foot on its line across the body. Legs are solved in their girdle's (z, y) plane, so a rolling pelvis, a turning
  * spine or a body swaying over its feet would carry planted feet sideways and tip them onto their edges: the leg abducts
  * at the hip (hind) or shoulder (fore) just enough to bring the foot back over its mark, and the foot is turned back
- * level about the direction of travel.
+ * level about the direction of travel. Levelling the foot swings its contact point a little sideways, so the two are
+ * solved in turn until they agree (three passes bring a planted hoof within a millimetre of its mark).
  */
 function keepOnLine(info, lm, target, s) {
   const b = lm.bones, rb = lm.front ? b[1] : b[0], last = b[b.length - 1];
   if (!rb || !info.has[rb] || !info.has[last]) return;
-  const fk = fkOf(info, s), par = info.parent[rb];
-  const tipW = lm.tip.clone().sub(info.headV[last]).applyMatrix4(fk(last));
-  const v = tipW.applyMatrix4(fk(rb).clone().invert());            // the foot in the abducting bone's own frame
-  const X = target.clone().applyMatrix4(fk(par).clone().invert()).x - info.rest[rb][0];
-  const rho = Math.hypot(v.x, v.y);
-  if (rho < 1e-6) return;
-  // x in the parent's frame after a turn φ about the bone's z axis (applied first in its YXZ euler): v.x cos φ − v.y sin φ
-  const beta = Math.atan2(v.y, v.x), ac = Math.acos(clamp(X / rho, -1, 1));
-  const p1 = wrapA(ac - beta), p2 = wrapA(-ac - beta), phi = Math.abs(p1) < Math.abs(p2) ? p1 : p2;
-  if (!(Math.abs(phi) < 0.3)) return;
-  addRot(info, s, rb, [0, 0, phi / DEG]);
-  const up = V3(0, 1, 0).applyQuaternion(new THREE.Quaternion().setFromRotationMatrix(fkOf(info, s)(last)));
-  addRot(info, s, last, [0, 0, Math.atan2(up.x, up.y) / DEG]);
+  for (let pass = 0; pass < 3; pass++) {
+    const fk = fkOf(info, s), par = info.parent[rb];
+    const tipW = lm.tip.clone().sub(info.headV[last]).applyMatrix4(fk(last));
+    const v = tipW.applyMatrix4(fk(rb).clone().invert());            // the foot in the abducting bone's own frame
+    const X = target.clone().applyMatrix4(fk(par).clone().invert()).x - info.rest[rb][0];
+    const rho = Math.hypot(v.x, v.y);
+    if (rho < 1e-6) return;
+    // x in the parent's frame for a turn φ about the bone's z axis (applied first in its YXZ euler): v.x cos φ − v.y sin φ;
+    // v is in the bone's own frame, so φ is the bone's whole z turn, set rather than added
+    const beta = Math.atan2(v.y, v.x), ac = Math.acos(clamp(X / rho, -1, 1));
+    const p1 = wrapA(ac - beta), p2 = wrapA(-ac - beta), phi = Math.abs(p1) < Math.abs(p2) ? p1 : p2;
+    if (!(Math.abs(phi) < 0.6)) return;
+    const cur = s[rb], r = !cur ? [0, 0, 0] : Array.isArray(cur) ? cur : cur.r;
+    if (pass && Math.abs(r[2] - phi / DEG) < 0.02) return;
+    const nr = [r[0], r[1], phi / DEG];
+    s[rb] = cur && !Array.isArray(cur) ? { ...cur, r: nr } : nr;
+    const up = V3(0, 1, 0).applyQuaternion(new THREE.Quaternion().setFromRotationMatrix(fkOf(info, s)(last)));
+    addRot(info, s, last, [0, 0, Math.atan2(up.x, up.y) / DEG]);
+  }
+}
+
+/**
+ * Turns a foot by `a` (radians) about the vertical, keeping the rest of the leg: a planted foot in a turning clip turns
+ * with the ground under the body instead of grinding round on it.
+ */
+function yawFoot(info, lm, a, s) {
+  const last = lm.bones[lm.bones.length - 1], par = info.parent[last];
+  if (!info.has[last] || !par) return;
+  const fk = fkOf(info, s), q = new THREE.Quaternion();
+  const qw = new THREE.Quaternion().setFromRotationMatrix(fk(last)), qp = new THREE.Quaternion().setFromRotationMatrix(fk(par));
+  q.setFromAxisAngle(V3(0, 1, 0), a).multiply(qw).premultiply(qp.invert());
+  _e.setFromQuaternion(q, 'YXZ');
+  const cur = s[last], nr = [_e.x / DEG, _e.y / DEG, _e.z / DEG];
+  s[last] = cur && !Array.isArray(cur) ? { ...cur, r: nr } : nr;
 }
 
 /**
@@ -3641,7 +3663,7 @@ function solveLeg(info, fk, lm, T, s, lateral = true) {
       const K = ik2(H0, At, lf, lt, lm.kneeSide), A = add2(K, sc2(unit2(psi2(sub2(At, K))), lt));
       const dF = wrapA(psi2(sub2(K, H0)) - pf0), dT = wrapA(psi2(sub2(A, K)) - pt0);
       put(b[0], dF); put(b[1], dT - dF); put(b[2], heelA - dT); put(b[3], toeA - heelA);
-      if (lateral && T.c) keepOnLine(info, lm, T.c, s);
+      if (lateral && T.c) { if (T.yaw) yawFoot(info, lm, T.yaw, s); keepOnLine(info, lm, T.c, s); }
       return Math.max(0, len2(sub2(At, H0)) - (lf + lt) * 0.995);
     }
     if (T.A) {
@@ -3662,7 +3684,7 @@ function solveLeg(info, fk, lm, T, s, lateral = true) {
     }
     const dF = wrapA(pf - pf0), dT = wrapA(psi2(sub2(A, K)) - pt0), dM = wrapA(pm - pm0);
     put(b[0], dF); put(b[1], dT - dF); put(b[2], dM - dT); put(b[3], wrapA(toeA - dM));
-    if (lateral && T.c) keepOnLine(info, lm, T.c, s);
+    if (lateral && T.c) { if (T.yaw) yawFoot(info, lm, T.yaw, s); keepOnLine(info, lm, T.c, s); }
     return Math.max(0, len2(sub2(At, H0)) - (lf + lt) * 0.995);
   }
   // foreleg: shoulder blade (J0 → J1), humerus, radius, metacarpus, digit
@@ -3703,11 +3725,14 @@ function solveLeg(info, fk, lm, T, s, lateral = true) {
   if (info.has[b[0]]) { const top = sub2(add2(pivot, rot2(sub2(S0, pivot), dS)), S0), v = s[b[0]]; s[b[0]] = { r: Array.isArray(v) ? v : v.r, p: [0, top.y, top.z] }; }
   if (sole) { put(b[3], heelA - dR); put(b[4], toeA - heelA); }
   else { const dMC = wrapA(pr + carp - pmc0); put(b[3], dMC - dR); put(b[4], wrapA(toeA - dMC)); }
-  if (lateral && T.c) keepOnLine(info, lm, T.c, s);
+  if (lateral && T.c) { if (T.yaw) yawFoot(info, lm, T.yaw, s); keepOnLine(info, lm, T.c, s); }
   return Math.max(0, len2(sub2(target, Sh)) - (lh + Lv) * 0.995);
 }
 
-/** Foot path through one cycle: planted and carried back at body speed in stance, lifted and swung forward. */
+/**
+ * Foot path through one cycle: planted and carried back at body speed in stance, lifted and swung forward. `down` says
+ * whether it is planted, `x` where it is along its step (+0.5 at touchdown, −0.5 at lift-off), and `o` the step's centre.
+ */
 function footTrack(G, lm, u, h, fm) {
   const key = (lm.side > 0 ? 'L' : 'R') + (lm.front ? 'F' : 'H');
   const duty = typeof G.duty === 'number' ? G.duty : G.duty[lm.front ? 'front' : 'hind'];
@@ -3715,7 +3740,7 @@ function footTrack(G, lm, u, h, fm) {
   const S = G.lambda * h * duty, roll = G.roll * fm.roll, flex = lm.front ? G.flexF : G.flexH, o = S * (lm.front ? (G.frontO ?? -0.12) : (G.hindO ?? 0.04));
   if (ph < duty) {
     const s = ph / duty;
-    return { dz: o + S * (0.5 - s), dy: 0, toe: -G.sink * fm.sink * Math.sin(Math.PI * s) + roll * sstep(0.7, 1, s), heel: G.heel * sstep(0.55, 1, s), flex: 0, load: Math.sin(Math.PI * s) };
+    return { down: true, x: 0.5 - s, o, duty, dz: o + S * (0.5 - s), dy: 0, toe: -G.sink * fm.sink * Math.sin(Math.PI * s) + roll * sstep(0.7, 1, s), heel: G.heel * sstep(0.55, 1, s), flex: 0, load: Math.sin(Math.PI * s) };
   }
   // The swing starts and ends moving back with the ground (swing-leg retraction), so the foot lifts off and sets down
   // nearly vertically rather than skidding forward at the body's speed just above the ground; the end slope is
@@ -3724,7 +3749,7 @@ function footTrack(G, lm, u, h, fm) {
   const e = 3 * s * s - 2 * s * s * s + m * (2 * s * s * s - 3 * s * s + s);
   const toe = (roll + (G.toe * fm.toe - roll) * sstep(0, 0.3, s)) * (1 - sstep(0.55, 0.95, s));
   // (lift: sin(π·s^0.8), so the foot rises crisply off the ground)
-  return { dz: o + S * (-0.5 + e), dy: G.lift * h * Math.sin(Math.PI * Math.pow(s, 0.8)), toe, heel: G.heel * (1 - sstep(0.35, 0.85, s)), flex: flex * Math.sin(Math.PI * s), load: 0 };
+  return { down: false, x: -0.5 + e, o, duty, dz: o + S * (-0.5 + e), dy: G.lift * h * Math.sin(Math.PI * Math.pow(s, 0.8)), toe, heel: G.heel * (1 - sstep(0.35, 0.85, s)), flex: flex * Math.sin(Math.PI * s), load: 0 };
 }
 
 /** Adds rotations to a bone in a sample ([rx, ry, rz] degrees). */
@@ -3830,8 +3855,26 @@ function tailOnGround(info, s) {
 }
 const earsTo = (info, s, a) => { addRot(info, s, 'EarL', [0, 0, a]); addRot(info, s, 'EarR', [0, 0, -a]); };
 
-function gaitSample(info, name, u, raw = false) {
+/**
+ * A step through gait `name` at phase u. With `turn` (+1 left, −1 right) the gait turns as it goes: the body turns
+ * info.turnAngle a cycle about info.pivot (the point the animal turns round) while it goes `fwd` strides forward (0: on
+ * the spot, 1: round an arc a stride long). Each planted foot stays where it is on the ground, so in the body's frame it
+ * moves the opposite way to the body (round the pivot, back along the arc) and turns with the ground; the swing carries
+ * it back. Everything else (footfalls, rise and fall, nodding) is the gait's own, so clips of one gait played in step blend
+ * into any pace and any curve. The spine curves a little into the turn.
+ */
+function gaitSample(info, name, u, raw = false, turn = 0, fwd = 1) {
   const G = info.gaits[name], s = {}, h = info.hipH;
+  // the body's turn from the foot's mid-stance to now, for a foot at x along its step (time runs from x = +0.5 to −0.5)
+  const yawOf = (tr) => turn * info.turnAngle * tr.duty * tr.x;
+  const target = (lm, tr) => {
+    if (!turn) return lm.tip.clone().add(V3(0, tr.dy, tr.dz));
+    const a = yawOf(tr), c = Math.cos(a), sn = Math.sin(a), P = info.pivot;
+    // the pivot's way along its arc since mid-stance, in the body's frame then: forward and toward the inside of the turn
+    const arc = -fwd * G.lambda * h * tr.duty * tr.x, d = Math.abs(a) < 1e-6 ? V3(0, 0, arc) : V3(arc / a * (Math.cos(a) - 1), 0, arc / a * Math.sin(a));
+    const x = lm.tip.x - P.x - d.x, z = lm.tip.z + tr.o - P.z - d.z;
+    return V3(P.x + x * c + z * sn, lm.tip.y + tr.dy, P.z - x * sn + z * c);
+  };
   const fmOf = (lm) => FOOT_MOTION[lm.foot] || FOOT_MOTION.paw;
   // feet first (their loads drive the body's rise and fall)
   const tracks = info.limbs.map(lm => ({ lm, tr: lm.chain ? footTrack(G, lm, u, h, fmOf(lm)) : null }));
@@ -3851,6 +3894,7 @@ function gaitSample(info, name, u, raw = false) {
     addRot(info, t, 'Hips', [pitch, 0, G.run ? 0 : 1.5 * Math.sin(TAU * u)]);
     if (G.spine) { addRot(info, t, 'Spine1', [flexS * 0.55, 0, 0]); addRot(info, t, 'Spine2', [flexS * 0.45, 0, 0]); }
     else { addRot(info, t, 'Spine1', [0, 1.2 * Math.sin(TAU * u), 0]); addRot(info, t, 'Chest', [0, -1.2 * Math.sin(TAU * u), 0]); }
+    if (turn) { addRot(info, t, 'Spine1', [0, turn * 3, 0]); addRot(info, t, 'Spine2', [0, turn * 3.5, 0]); addRot(info, t, 'Chest', [0, turn * 3.5, 0]); }
   };
   // the girdles drop where the planted legs could not otherwise reach (double support): the body vaults
   let dropH = 0, dropF = 0;
@@ -3863,7 +3907,7 @@ function gaitSample(info, name, u, raw = false) {
     const fk = fkOf(info, t);
     let shortH = 0, shortF = 0;
     for (const { lm, tr } of tracks) if (tr && tr.load > 0) {
-      const sh = solveLeg(info, fk, lm, { c: lm.tip.clone().add(V3(0, tr.dy, tr.dz)), toe: tr.toe, heel: tr.heel * (lm.foot === 'sole' ? 1 : 0), flex: tr.flex }, {}, false);
+      const sh = solveLeg(info, fk, lm, { c: target(lm, tr), toe: tr.toe, heel: tr.heel * (lm.foot === 'sole' ? 1 : 0), flex: tr.flex }, {}, false);
       if (lm.front) shortF = Math.max(shortF, sh); else shortH = Math.max(shortH, sh);
     }
     if (shortH < 1e-4 * h && shortF < 1e-4 * h) break;
@@ -3880,7 +3924,7 @@ function gaitSample(info, name, u, raw = false) {
   tailWave(info, s, G.run ? 8 : 16, G.spine ? 18 : G.run ? 8 : 0, 1, u);
   if (G.run) earsTo(info, s, -6);
   const fk = fkOf(info, s);
-  for (const { lm, tr } of tracks) if (tr) solveLeg(info, fk, lm, { c: lm.tip.clone().add(V3(0, tr.dy, tr.dz)), toe: tr.toe, heel: tr.heel * (lm.foot === 'sole' ? 1 : 0), flex: tr.flex }, s);
+  for (const { lm, tr } of tracks) if (tr) solveLeg(info, fk, lm, { c: target(lm, tr), toe: tr.toe, heel: tr.heel * (lm.foot === 'sole' ? 1 : 0), flex: tr.flex, yaw: turn ? yawOf(tr) : 0 }, s);
   // (an elephant's ears move gently with its steps, and are kept clear of the body)
   if (info.elephant && !raw) { earFan(info, s, 'EarL', 6 + 4 * Math.sin(TAU * u * 2 + 0.6)); earFan(info, s, 'EarR', 6 + 4 * Math.sin(TAU * u * 2 + 2.2)); earGuard(info, s); }
   return s;
@@ -4286,7 +4330,10 @@ function adaptStrides(info) {
   }
 }
 
-/** Builds every clip for an asset made by createAsset (skinned mode). Gait clips carry { gait, stride, speed, hipH }. */
+/**
+ * Builds every clip for an asset made by createAsset (skinned mode). Gait clips carry { gait, stride, speed, hipH, start:
+ * the phase to set off from standing at }.
+ */
 export function createClips(asset) {
   const R = RIGS.get(asset); if (!R) return [];
   const info = R.info, h = info.hipH, out = [];
@@ -4297,11 +4344,54 @@ export function createClips(asset) {
     // at touchdown, though every baked pose is exact)
     const v = Math.sqrt(G.fr * 9.81 * h), stride = G.lambda * h, dur = stride / v, frames = clamp(Math.round(dur * 64), 41, 65);
     const clip = bakeClip(info, name, dur, frames, (u) => sampleFor(info, name, u), true, true);
-    clip.userData = { loop: true, gait: G.id, stride, speed: v, hipH: h, fr: G.fr };
+    clip.userData = { loop: true, gait: G.id, stride, speed: v, hipH: h, fr: G.fr, start: gaitStart(info, G) };
     out.push(clip);
+    if (name === 'walk') out.push(...turnClips(asset, info, dur, frames));
   }
   for (const [n, [d, f, loop]] of Object.entries(info.elephant ? ELE_CLIP_SPEC : CLIP_SPEC)) out.push(bakeClip(info, n, d, f, (u) => sampleFor(info, n, u), loop));
   return out;
+}
+/**
+ * Where a gait sets off from standing: the phase at which its planted feet are nearest the places they stand at rest (in
+ * a stance a foot strays from its place the further it is through its step, going straight or turning). Played from
+ * there, the fade out of a standing clip into the gait barely moves them.
+ */
+function gaitStart(info, G) {
+  const h = info.hipH, fm = FOOT_MOTION.paw;
+  let best = 0, low = Infinity;
+  for (let i = 0; i < 64; i++) {
+    let cost = 0;
+    for (const lm of info.limbs) if (lm.chain) { const tr = footTrack(G, lm, i / 64, h, fm); if (tr.down) cost += Math.abs(tr.x); }
+    if (cost < low - 1e-9) { low = cost; best = i / 64; }
+  }
+  return best;
+}
+/**
+ * The walk turning, timed like the walk so a player can blend them in step (see gaitSample): turnL / turnR turn on the
+ * spot, curlL / curlR go half a stride while turning as far, arcL / arcR a whole stride. Neighbours differ little (the
+ * walk and an arc only sideways, the turning clips only by half a stride along the body), so blending two of them keeps
+ * the feet planted; blending clips whose legs are posed very differently (a walk and a turn on the spot) lets the feet
+ * stray, since the joints blend, not the feet. They turn about the middle
+ * of the animal's footprint, the point the app centres an animal on and so turns it round. Each foot's step across the
+ * ground is kept to about 0.4 of the leg's height, so the furthest foot from the pivot sets the angle turned a cycle (a
+ * horse about 45°). Each carries { turn: the angle turned a cycle, radians, positive to the left; stride: the way it goes
+ * forward a cycle }.
+ */
+function turnClips(asset, info, dur, frames) {
+  const G = info.gaits.walk, h = info.hipH;
+  asset.updateMatrixWorld(true);
+  const c = new THREE.Box3().setFromObject(asset, true).getCenter(V3()).applyMatrix4(asset.matrixWorld.clone().invert());
+  info.pivot = V3(c.x, 0, c.z);
+  const duty = typeof G.duty === 'number' ? G.duty : Math.max(G.duty.hind, G.duty.front);
+  // (each leg's step: its distance from the pivot times the angle turned in its stance, against its own height at
+  // the hip or shoulder, so short forelegs (a rabbit's) are not asked to reach across further than they can)
+  const legs = info.limbs.filter(l => l.chain);
+  info.turnAngle = clamp(Math.min(...legs.map(l => (0.4 * (l.front ? l.J[1].y : l.J[0].y)) / (Math.max(0.1 * h, Math.hypot(l.tip.x - c.x, l.tip.z - c.z)) * duty))), 0.3, 0.8);
+  return [['turnL', 1, 0], ['turnR', -1, 0], ['curlL', 1, 0.5], ['curlR', -1, 0.5], ['arcL', 1, 1], ['arcR', -1, 1]].map(([n, dir, fwd]) => {
+    const clip = bakeClip(info, n, dur, frames, (u) => gaitSample(info, 'walk', u, false, dir, fwd), true, true);
+    clip.userData = { loop: true, turn: dir * info.turnAngle, stride: fwd * G.lambda * h };
+    return clip;
+  });
 }
 /** Poses a skinned asset at a clip phase (no mixer needed). */
 export function setPose(asset, name = 'stand', phase = 0) {
