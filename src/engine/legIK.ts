@@ -355,14 +355,15 @@ export class LegIK {
         }
       }
       // A planted foot standing flat has no part of its sole in the ground: where the ground curves under a long sole it
-      // stands on its heel or the middle of the sole rather than on its toe.
+      // stands on its heel or the middle of the sole rather than on its toe. (Lying down or getting up, the clip's legs
+      // fold under it and take over from this as they do from the rest of the placement.)
       let sink = 0;
       if (l.down && heelUp < 1) {
         for (const k of [0.5, 1]) {
           const d = k * sole;
           sink = Math.max(sink, ground(T.x - d * fd.x, T.z - d * fd.z) - (T.y - l.hRest - d * fd.y));
         }
-        sink *= 1 - heelUp;
+        sink *= (1 - heelUp) * this.placeW;
         T.y += sink;
       }
       // A lifted foot clears the ground under its heel (the point under the effector's joint that stands on the ground at
