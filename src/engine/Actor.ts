@@ -5,6 +5,7 @@ import type { BuiltModel } from '../assets/builder';
 import type { ActorDoc } from './types';
 import { clamp, rng, wrapAngle } from './util';
 import { turnWeights } from './turnBlend';
+import { LegIK, type FeetFrame, type LegSpec } from './legIK';
 
 export interface WorldQuery {
   groundAt(x: number, z: number): number;
@@ -37,7 +38,7 @@ export type AmbientState = 'idle' | 'move' | 'circle' | 'swim';
 
 /** a bone a turn bends: its bind pose, the axis it turns about in its parent's frame, and its shares of the spine's
  * bend, the head's look and the tail's trailing curve */
-interface TurnBone { bone: THREE.Object3D; rest: THREE.Quaternion; axis: THREE.Vector3; bend: number; look: number; trail: number }
+interface TurnBone { bone: THREE.Object3D; axis: THREE.Vector3; bend: number; look: number; trail: number }
 
 /** a walk's turning clips (see turnBlend.ts): the angle they turn a cycle, and each side's clips */
 interface TurnSet { angle: number; L: Record<'turn' | 'curl' | 'arc', THREE.AnimationAction>; R: Record<'turn' | 'curl' | 'arc', THREE.AnimationAction> }
@@ -57,7 +58,14 @@ export class Actor {
   clipSpeed = 1;
   /** bones/rig nodes posed by scripts: name → degrees */
   holds = new Map<string, number>();
-  private restQuats = new Map<string, THREE.Quaternion>();
+  private holdBones = new Map<string, THREE.Object3D | null>();
+  /**
+   * The bones posed on top of the clips (the turn's bend, the lean, the feet, scripts' holds), each with its pose as the
+   * clips last left it. three.js writes a bone only when the clips' value for it changes, so before the mixer runs each
+   * goes back to that pose (else a bone the clips hold still would keep last frame's bend, or a reset to rest), and
+   * after it runs the poses are read again.
+   */
+  private posed = new Map<THREE.Object3D, { q: THREE.Quaternion; p: THREE.Vector3 }>();
   label?: CSS2DObject;
   labelSelected = false;
   toothpick?: THREE.Mesh;
@@ -103,6 +111,15 @@ export class Actor {
   /** how far the walk has faded in (1) or out (0), read after each mixer update (a fade started this frame reads 0) */
   private walkFade = 0;
   private leanBone: TurnBone | null = null;
+  /** places a rigged mammal's feet: planted while they bear weight, on the ground under them (null: no legs to place) */
+  private feet: LegIK | null = null;
+  /** standing on the ground on its own feet (not swimming, flying, lifted or set up on something), set as it follows the
+   * ground */
+  private standing = false;
+  /** the slope a walker without placed feet lies along: its pitch (nose up) and roll (left side up), eased (rad) */
+  private slopePitch = 0;
+  private slopeRoll = 0;
+  private feetFrame: FeetFrame = { mode: 'off', moving: false, down: [], swing: [], fx: 0, fz: 1, held: this.holds };
   /** lying or sitting down to rest: 1 while down, 2 while getting up */
   private resting = 0;
   private home = new THREE.Vector3();
@@ -175,6 +192,7 @@ export class Actor {
     this.root.position.set(d.pos[0], d.pos[1], d.pos[2]);
     this.root.rotation.y = d.rotY;
     this.lastYaw = d.rotY;
+    this.feet?.reset();
     this.root.scale.setScalar(d.scale);
     this.baseScale = d.scale;
     this.lift = d.lift ?? 0;
@@ -195,7 +213,8 @@ export class Actor {
     this.currentName = '';
     this.ownMaterials = false;
     this.tinted = false;
-    this.restQuats.clear();
+    this.holdBones.clear();
+    this.posed.clear();
     this.resting = 0;
     this.turnSet = null;
     this.walkFade = 0;
@@ -212,10 +231,18 @@ export class Actor {
       this.play(this.idleClip(), 0);
     } else this.mixer = undefined;
     this.findTurnBones(m);
+    const legs = m.raw.userData.legs as LegSpec[] | undefined, walk = this.gaitMeta('walk');
+    this.feet = m.skinned && legs?.length && walk ? new LegIK(m.raw, legs, walk.hipH) : null;
+    if (this.feet && !this.feet.ok) this.feet = null;
+    for (const o of [...this.turnBones.map((b) => b.bone), this.leanBone?.bone, ...(this.feet?.bones ?? [])]) if (o) this.pose(o);
+    this.slopePitch = this.slopeRoll = 0;
     m.object.traverse((o) => { o.userData.actorId = this.doc.id; });
     this.updateRing();
     this.syncLabel();
   }
+
+  /** adds a bone to those posed on top of the clips (see `posed`) */
+  private pose(o: THREE.Object3D) { if (!this.posed.has(o)) this.posed.set(o, { q: o.quaternion.clone(), p: o.position.clone() }); }
 
   /* ---------- clips ---------- */
   get clipNames() { return [...this.actions.keys()]; }
@@ -429,6 +456,7 @@ export class Actor {
     const dYaw = wrapAngle(this.root.rotation.y - this.lastYaw);
     this.lastYaw = this.root.rotation.y;
     const w = dt > 0 && Math.abs(dYaw) < 0.5 ? dYaw / dt : 0;
+    if (this.placedAnew(_v.length(), dYaw)) this.feet?.reset();
     this.yawRate += (w - this.yawRate) * Math.min(1, dt * 6);
     this.yawFast += (w - this.yawFast) * Math.min(1, dt * 20);
     const scale = this.root.scale.x * m.exhibitScale;
@@ -443,23 +471,26 @@ export class Actor {
       else if (this.currentName === this.forcedClip && this.gaitMeta(this.forcedClip)) {
         if (rel > 0.02) this.playGait(this.forcedClip, this.relFast); else this.play(this.forcedClip, 0.25, 1);
       }
-      for (const [name] of this.holds) if (!this.restQuats.has(name)) {
-        const b = m.raw.getObjectByName(name);
-        if (b) this.restQuats.set(name, b.quaternion.clone());
+      for (const [name] of this.holds) if (!this.holdBones.has(name)) {
+        const b = m.raw.getObjectByName(name) ?? null;
+        this.holdBones.set(name, b);
+        if (b) this.pose(b);
       }
-      for (const [name, q] of this.restQuats) { const b = m.raw.getObjectByName(name); if (b && this.holds.has(name)) b.quaternion.copy(q); }
       if (this.turnSet) this.stepTurnLayers(scale, this.forcedClip === 'walk' && rel <= 0.02);
-      // (a bone no clip keys keeps whatever it was last given, so the turn's bend starts from the bind pose each frame)
-      for (const b of this.turnBones) b.bone.quaternion.copy(b.rest);
-      if (this.leanBone) this.leanBone.bone.quaternion.copy(this.leanBone.rest);
+      for (const [o, k] of this.posed) { o.quaternion.copy(k.q); o.position.copy(k.p); }
       this.mixer.update(dt);
+      for (const [o, k] of this.posed) { k.q.copy(o.quaternion); k.p.copy(o.position); }
       if (this.turnSet) { const w = this.actions.get('walk')!; this.walkFade = w.isScheduled() && w.weight > 0 ? w.getEffectiveWeight() / w.weight : 0; }
       for (const [name, deg] of this.holds) {
-        const b = m.raw.getObjectByName(name);
-        if (b) b.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(this.boneAxis(name), deg * DEG));
+        const b = this.holdBones.get(name);
+        if (b) b.quaternion.multiply(_q.setFromAxisAngle(this.boneAxis(name), deg * DEG));
       }
+      // (the feet are read as the clip has them before the turn bends and leans the body, and placed after)
+      this.feet?.capture(this.root);
       if (this.turnBones.length) this.bendIntoTurn(dt, this.speedSmoothed / Math.max(0.2, scale));
+      if (this.feet) this.placeFeet(dt, world);
     }
+    if (!this.feet) this.lieAlongGround(dt, world);
     if (m.rig.length) this.animateRig(dt, t, rel);
     m.update?.(t);
     if (this.glowAtNight && world.night !== undefined) {
@@ -524,7 +555,7 @@ export class Actor {
     const make = (bone: THREE.Object3D, dir: THREE.Vector3, bend: number, look: number, trail = 0): TurnBone => {
       const parentQ = bone.parent ? bone.parent.getWorldQuaternion(new THREE.Quaternion()) : new THREE.Quaternion();
       const axis = dir.clone().applyQuaternion(rawQ).applyQuaternion(parentQ.invert()).normalize();
-      return { bone, rest: bone.quaternion.clone(), axis, bend, look, trail };
+      return { bone, axis, bend, look, trail };
     };
     const up = new THREE.Vector3(0, 1, 0);
     // [bone, share of the bend, share of the look]; a rig has only some of them, and the shares it has are scaled to 1
@@ -576,6 +607,72 @@ export class Actor {
       if (Math.abs(a) > 1e-4) b.bone.quaternion.premultiply(_q.setFromAxisAngle(b.axis, a));
     }
     if (this.leanBone && Math.abs(this.leanNow) > 1e-4) this.leanBone.bone.quaternion.premultiply(_q.setFromAxisAngle(this.leanBone.axis, this.leanNow));
+  }
+
+  /** sets a rigged mammal's feet on the ground under it, planted while they bear its weight (legIK.ts) */
+  private placeFeet(dt: number, world: WorldQuery) {
+    const h = this.root.rotation.y, f = this.feetFrame;
+    f.mode = !this.standing ? 'off' : this.currentName === 'sit' ? 'lie' : 'stand';
+    f.moving = !!this.gaitMeta(this.currentName);
+    this.stance(f);
+    f.fx = Math.sin(h); f.fz = Math.cos(h);
+    this.feet!.solve(dt, world.groundAt, f);
+  }
+
+  /**
+   * How far each leg bears weight in the clips playing, each clip's share by its weight: a gait clip's foot while its
+   * stance lasts (the clip's userData.feet), every foot in a standing clip. And how long until the gait clip playing
+   * most sets each foot down.
+   */
+  private stance(f: FeetFrame) {
+    const n = (this.model!.raw.userData.legs as unknown[]).length, down = f.down;
+    down.length = f.swing.length = n;
+    down.fill(0);
+    let sum = 0, most: THREE.AnimationAction | null = null, mostW = 0;
+    const phase = (a: THREE.AnimationAction) => (((a.time / a.getClip().duration) % 1) + 1) % 1;
+    const add = (a: THREE.AnimationAction) => {
+      if (!a.isScheduled()) return;
+      const w = a.getEffectiveWeight();
+      if (!(w > 1e-4)) return;
+      const feet = a.getClip().userData?.feet as [number, number][] | undefined, u = phase(a);
+      for (let i = 0; i < n; i++) {
+        const s = feet?.[i];
+        down[i] += w * (!s ? 1 : (s[0] <= s[1] ? u >= s[0] && u < s[1] : u >= s[0] || u < s[1]) ? 1 : 0);
+      }
+      sum += w;
+      if (feet && w > mostW) { most = a; mostW = w; }
+    };
+    for (const a of this.actions.values()) add(a);
+    if (this.turnSet) for (const side of [this.turnSet.L, this.turnSet.R]) for (const k of TURN_LAYERS) add(side[k]);
+    for (let i = 0; i < n; i++) down[i] = sum > 0 ? down[i] / sum : 1;
+    const g = most as THREE.AnimationAction | null, feet = g?.getClip().userData.feet as [number, number][] | undefined;
+    const rate = g ? Math.abs(g.getEffectiveTimeScale()) : 0;
+    for (let i = 0; i < n; i++) {
+      const s = feet?.[i];
+      f.swing[i] = g && s && rate > 1e-3 ? ((((s[0] - phase(g)) % 1) + 1) % 1) * g.getClip().duration / rate : 0;
+    }
+  }
+
+  /**
+   * A walker without placed feet (a lizard, a tortoise, a frog, a beetle) lies along the ground: it pitches and rolls
+   * with the slope under it, measured across its length and breadth, about the middle of its footprint. Birds stand
+   * upright on their legs, so they stay level, as does anything set in place.
+   */
+  private lieAlongGround(dt: number, world: WorldQuery) {
+    const m = this.model!, loco = this.def.loco;
+    let pitch = 0, roll = 0;
+    if (this.standing && this.def.family !== 'bird' && (loco === 'walk' || loco === 'crawl' || loco === 'slither' || loco === 'hop')) {
+      const p = this.root.position, h = this.root.rotation.y, a = 0.4 * m.length * this.root.scale.x, b = 0.5 * a;
+      const fx = Math.sin(h), fz = Math.cos(h), lx = fz, lz = -fx;
+      pitch = clamp(Math.atan2(world.groundAt(p.x + fx * a, p.z + fz * a) - world.groundAt(p.x - fx * a, p.z - fz * a), 2 * a), -0.7, 0.7);
+      roll = clamp(Math.atan2(world.groundAt(p.x + lx * b, p.z + lz * b) - world.groundAt(p.x - lx * b, p.z - lz * b), 2 * b), -0.5, 0.5);
+    }
+    const k = Math.min(1, dt * 8);
+    this.slopePitch += (pitch - this.slopePitch) * k;
+    this.slopeRoll += (roll - this.slopeRoll) * k;
+    if (Math.abs(this.slopePitch) + Math.abs(this.slopeRoll) < 1e-4) this.slopePitch = this.slopeRoll = 0;
+    m.object.rotation.x = -this.slopePitch;
+    m.object.rotation.z = this.slopeRoll;
   }
 
   /**
@@ -760,6 +857,7 @@ export class Actor {
   followGround(world: WorldQuery) {
     const p = this.root.position;
     const loco = this.def.loco;
+    this.standing = false;
     if (this.doc.grounded === false && !this.scripted && this.ambient === 'idle' && loco !== 'fly') return;
     const g = world.groundAt(p.x, p.z);
     const w = world.waterAt(p.x, p.z);
@@ -776,7 +874,7 @@ export class Actor {
       if (w !== null && w > g + 0.2) {
         const top = w - Math.max(0.15, h * 0.6), bottom = g + 0.12;
         p.y = clamp(g + this.lift, bottom, Math.max(bottom, top));
-      } else p.y = g;
+      } else { p.y = g; this.standing = true; }
       this.airborne = false;
       return;
     }
@@ -789,7 +887,7 @@ export class Actor {
     this.airborne = false;
     // walkers wade, then swim with head above water
     if (w !== null && w - g > h * 0.55) p.y = w - h * 0.55;
-    else p.y = g + Math.max(0, this.lift);
+    else { p.y = g + Math.max(0, this.lift); this.standing = this.lift < 0.02; }
   }
 
   /* ---------- ambient behaviour ---------- */
@@ -921,8 +1019,13 @@ export class Actor {
     this.steerTo(this.ambientTarget.x, this.ambientTarget.z, spd, dt);
   }
 
+  /** moved further in a frame than it could walk, or turned further: set down somewhere new */
+  private placedAnew(moved: number, dYaw: number) { return moved > Math.max(1.2, 2 * this.radius) || Math.abs(dYaw) >= 0.5; }
+
   /** reset ambient anchor after an edit */
   setHome() {
+    _v.subVectors(this.root.position, this.lastPos).setY(0);
+    if (this.placedAnew(_v.length(), wrapAngle(this.root.rotation.y - this.lastYaw))) this.feet?.reset();
     this.home.copy(this.root.position); this.lastPos.copy(this.root.position); this.lastYaw = this.root.rotation.y;
     this.ambient = 'idle'; this.moveV = 0; this.turnV = 0; this.lookHeading = null; this.glance = 0;
   }

@@ -27,10 +27,12 @@
  * RIG      Root > Hips > Spine1 > Spine2 > Chest > Neck1 > Neck2 > Head > Jaw | EarL/R | Trunk1-5;
  *          Chest > Scapula > Arm > Forearm > Hand > Finger (L/R); Hips > Thigh > Shin > Foot > Toe (L/R);
  *          Hips > Tail1..n.
- * CLIPS    idle, walk, trot, gallop, graze, alert, roar, sit. Gait clips (walk, trot, gallop) carry userData
- *          { loop, gait, stride, speed, hipH, fr }: the distance a cycle covers and the pace it was timed for (model
- *          units), the hip height and the Froude number, so a player can run a clip at the rate that keeps its planted
- *          feet still (rate = ground speed x duration / stride). Other clips carry { loop }. createClips(asset),
+ * CLIPS    idle, walk, trot, gallop, graze, alert, roar, sit, and the walk's turning clips turnL/R, curlL/R, arcL/R.
+ *          Gait clips (walk, trot, gallop) carry userData { loop, gait, stride, speed, hipH, fr, start, feet }: the
+ *          distance a cycle covers and the pace it was timed for (model units), the hip height and the Froude number,
+ *          so a player can run a clip at the rate that keeps its planted feet still (rate = ground speed x duration /
+ *          stride), the phase to set off at and each leg's stance in the cycle. Other clips carry { loop }.
+ *          asset.userData.legs describes the legs for placing the feet at run time. createClips(asset),
  *          setPose(asset, name, phase).
  * PARTS    animate: see `rig` (bone names); detach: horns, tusks, trunk, mane, tail, ears, eyes, eyelids, nose, teeth,
  *          spines, jaw, feet.
@@ -4331,8 +4333,19 @@ function adaptStrides(info) {
 }
 
 /**
+ * Each leg's stance in a gait's cycle, in the order of the asset's userData.legs: the phases (time over duration) at which
+ * its foot touches down and lifts off, as footTrack plants it.
+ */
+function stanceOf(info, G) {
+  return info.limbs.filter(l => l.chain).map(lm => {
+    const key = (lm.side > 0 ? 'L' : 'R') + (lm.front ? 'F' : 'H'), duty = typeof G.duty === 'number' ? G.duty : G.duty[lm.front ? 'front' : 'hind'];
+    return [G.ph[key], fract(G.ph[key] + duty)];
+  });
+}
+
+/**
  * Builds every clip for an asset made by createAsset (skinned mode). Gait clips carry { gait, stride, speed, hipH, start:
- * the phase to set off from standing at }.
+ * the phase to set off from standing at, feet: each leg's stance (stanceOf) }.
  */
 export function createClips(asset) {
   const R = RIGS.get(asset); if (!R) return [];
@@ -4344,7 +4357,7 @@ export function createClips(asset) {
     // at touchdown, though every baked pose is exact)
     const v = Math.sqrt(G.fr * 9.81 * h), stride = G.lambda * h, dur = stride / v, frames = clamp(Math.round(dur * 64), 41, 65);
     const clip = bakeClip(info, name, dur, frames, (u) => sampleFor(info, name, u), true, true);
-    clip.userData = { loop: true, gait: G.id, stride, speed: v, hipH: h, fr: G.fr, start: gaitStart(info, G) };
+    clip.userData = { loop: true, gait: G.id, stride, speed: v, hipH: h, fr: G.fr, start: gaitStart(info, G), feet: stanceOf(info, G) };
     out.push(clip);
     if (name === 'walk') out.push(...turnClips(asset, info, dur, frames));
   }
@@ -4375,7 +4388,7 @@ function gaitStart(info, G) {
  * of the animal's footprint, the point the app centres an animal on and so turns it round. Each foot's step across the
  * ground is kept to about 0.4 of the leg's height, so the furthest foot from the pivot sets the angle turned a cycle (a
  * horse about 45°). Each carries { turn: the angle turned a cycle, radians, positive to the left; stride: the way it goes
- * forward a cycle }.
+ * forward a cycle; feet: each leg's stance, as the walk's }.
  */
 function turnClips(asset, info, dur, frames) {
   const G = info.gaits.walk, h = info.hipH;
@@ -4389,7 +4402,7 @@ function turnClips(asset, info, dur, frames) {
   info.turnAngle = clamp(Math.min(...legs.map(l => (0.4 * (l.front ? l.J[1].y : l.J[0].y)) / (Math.max(0.1 * h, Math.hypot(l.tip.x - c.x, l.tip.z - c.z)) * duty))), 0.3, 0.8);
   return [['turnL', 1, 0], ['turnR', -1, 0], ['curlL', 1, 0.5], ['curlR', -1, 0.5], ['arcL', 1, 1], ['arcR', -1, 1]].map(([n, dir, fwd]) => {
     const clip = bakeClip(info, n, dur, frames, (u) => gaitSample(info, 'walk', u, false, dir, fwd), true, true);
-    clip.userData = { loop: true, turn: dir * info.turnAngle, stride: fwd * G.lambda * h };
+    clip.userData = { loop: true, turn: dir * info.turnAngle, stride: fwd * G.lambda * h, feet: stanceOf(info, G) };
     return clip;
   });
 }
@@ -4447,6 +4460,19 @@ function motionInfo(S, p, L, rig) {
     lies: hoofed || S.stance === 'graviportal', sitUp: S.stance === 'digitigrade' && (S.crouch || 0) >= 0.5,
   };
 }
+/**
+ * The legs as the app places their feet at run time (src/engine/legIK.ts): each leg's bones from the girdle down, its
+ * joints at rest (model space: the bones' heads, then the ground contact the clips plant), how the clips solve it
+ * ('panto': the hind cannon follows the thigh by `kp`, the fore cannon stays in line with the forearm; 'sole': a flat
+ * foot below an ankle or wrist), and `bend`, the side of the line from hip or shoulder to foot that the knee or elbow
+ * bends to, as ik2 takes it.
+ */
+function legsOf(info) {
+  return info.limbs.filter(l => l.chain).map(l => ({
+    front: l.front, side: l.side, chain: l.chain, bones: l.bones, J: l.J.map(p => p.toArray()),
+    bend: l.front ? l.elbowSide : l.kneeSide, kp: l.front ? 0 : l.kp,
+  }));
+}
 export function createAsset(input = {}) {
   const p = normalize(input);
   const base = SPECIES[p.species] || SPECIES.horse;
@@ -4501,7 +4527,7 @@ export function createAsset(input = {}) {
   let tris = 0; root.traverse(m => { if (m.isMesh) tris += m.geometry.attributes.position.count / 3; });
   root.userData = {
     species: p.species, label: S.label, params: p, dimensions: measure(root), triangles: tris, zones: Object.fromEntries(Object.entries(zones).map(([k, v]) => [k, hexStr(v)])),
-    bones: info.bones, parts: build.parts.map(pt => pt.name), stance: S.stance,
+    bones: info.bones, parts: build.parts.map(pt => pt.name), stance: S.stance, legs: legsOf(info),
   };
   RIGS.set(root, { rig: rigB, info, skeleton });
   return root;
