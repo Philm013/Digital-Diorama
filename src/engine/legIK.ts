@@ -34,9 +34,9 @@ interface Leg {
   u: number; e: number;
   /** the ground contact in the last bone's frame, and at rest (model space) */
   tip: THREE.Vector3; restTip: THREE.Vector3;
-  /** how far the root joint reaches toward the effector's joint, and how high the effector's joint stands at rest
-   * (model units) */
-  reach: number; hE: number;
+  /** how far the root joint reaches toward the effector's joint, how high the effector's joint stands at rest, and how
+   * far the sole reaches back from the contact (model units) */
+  reach: number; hE: number; sole: number;
   /** how much higher than the clip has it a lifted foot goes to clear the ground under its heel (world) */
   raise: number;
   // read each frame: the contact where the clip puts it before the body bends or tilts, and its height above the
@@ -58,6 +58,7 @@ interface Leg {
 
 const UP = new THREE.Vector3(0, 1, 0), AX = new THREE.Vector3(1, 0, 0), FZ = new THREE.Vector3(0, 0, 1);
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _e = new THREE.Vector3(), _s = new THREE.Vector3();
+const _f = new THREE.Vector3(), _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _qr = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qi = new THREE.Quaternion();
 const M2 = [0, 0], OUT = [0, 0, 0];
 const ease = (t: number) => t * t * (3 - 2 * t);
@@ -103,8 +104,9 @@ function panto(kz: number, ky: number, hz: number, hy: number, fz: number, fy: n
  *  - steps: a planted foot left well behind the clip's (as the first step sets off) steps there, and once the animal
  *    has stopped, a foot left away from where it stands steps under it, one foot at a time;
  *  - follows the ground: the body pitches with the slope under its feet and rolls a little with a cross slope, each foot
- *    is set on the ground under it, tipped to the slope there, and where a planted leg cannot reach, the body sinks.
- *    The neck dips against the body's pitch, so the head stays nearer level.
+ *    is set on the ground under it, tipped to the slope under its sole with no part of a planted sole in the ground,
+ *    and where a planted leg cannot reach, the body sinks. The neck dips against the body's pitch, so the head stays
+ *    nearer level.
  * The legs are solved as the rig's clips solve them: a hind leg's cannon follows its thigh (a pantograph), a foreleg's
  * cannon stays in line with its forearm, a flat foot keeps its attitude; each leg swings out at the hip or shoulder to
  * keep its foot on its line.
@@ -145,7 +147,7 @@ export class LegIK {
         i, front: s.front, left: s.side > 0, bend: s.bend, kp: s.kp, panto, names: s.bones, bones: bones as THREE.Object3D[],
         parent, u, e,
         // (bones rest unturned, their frames lined up with the model's, so an offset at rest is one in the bone's frame)
-        tip: c.clone().sub(J[nb - 1]), restTip: c.clone(), reach: legReach(J, u, e, panto && !s.front, s.kp, s.bend), hE: J[e].y, raise: 0,
+        tip: c.clone().sub(J[nb - 1]), restTip: c.clone(), reach: legReach(J, u, e, panto && !s.front, s.kp, s.bend), hE: J[e].y, sole: 0, raise: 0,
         anim: new THREE.Vector3(), restW: new THREE.Vector3(), hRest: 0, lift: 0,
         P: [...bones, c].map(() => new THREE.Vector3()), Q: bones.map(() => new THREE.Quaternion()), Qp: new THREE.Quaternion(),
         down: false, over: false, lock: new THREE.Vector3(), off0: new THREE.Vector3(), offT: 0, offDur: 1,
@@ -156,10 +158,38 @@ export class LegIK {
       });
     });
     if (girdles.length) for (const g of girdles) this.pivot.addScaledVector(g, 1 / girdles.length);
+    this.measureSoles();
     for (const [n, share] of [['Neck1', 0.35], ['Head', 0.15]] as const) {
       const b = raw.getObjectByName(n);
       if (b) this.neck.push({ bone: b, share });
     }
+  }
+
+  /**
+   * How far each sole reaches back from its contact, read from the skin at rest: the furthest back of the leg's vertices
+   * that stand within 3% of the hip height of the ground (a hoof's heel, a bear's heel pad, the back of an elephant's
+   * round foot).
+   */
+  private measureSoles() {
+    const owner = new Map<THREE.Object3D, Leg>();
+    for (const l of this.legs) for (const b of l.bones) owner.set(b, l);
+    this.raw.updateMatrixWorld(true);
+    const toRaw = _m.copy(this.raw.matrixWorld).invert();
+    this.raw.traverse((o) => {
+      const m = o as THREE.SkinnedMesh;
+      if (!m.isSkinnedMesh) return;
+      const pos = m.geometry.attributes.position, si = m.geometry.attributes.skinIndex, sw = m.geometry.attributes.skinWeight;
+      if (!pos || !si || !sw) return;
+      const legOf = m.skeleton.bones.map((b) => owner.get(b)), mx = new THREE.Matrix4().multiplyMatrices(toRaw, m.matrixWorld);
+      for (let i = 0; i < pos.count; i++) {
+        let best = 0, bw = -1;
+        for (let k = 0; k < 4; k++) { const w = sw.getComponent(i, k); if (w > bw) { bw = w; best = si.getComponent(i, k); } }
+        const l = legOf[best];
+        if (!l) continue;
+        const v = _a.fromBufferAttribute(pos, i).applyMatrix4(mx);
+        if (v.y < 0.03 * this.hipH) l.sole = Math.max(l.sole, l.restTip.z - v.z);
+      }
+    });
   }
 
   get ok() { return this.legs.length >= 2 && !!this.root; }
@@ -289,10 +319,11 @@ export class LegIK {
       // the heel lifts: the clips keep the toes in place as the foot above them rolls.
       _q.copy(l.keep).multiply(_qr.copy(l.Q[l.e]).invert()).multiply(l.Q[nb - 1]);
       const fw = _c.set(0, 0, 1).applyQuaternion(_q), yawS = Math.atan2(off.x, off.z), yawB = Math.atan2(fw.x, fw.z);
+      // (how far the heel is up: the effector's joint above the contact, against its height at rest)
+      const heelUp = l.down ? clamp((l.hRest - off.dot(bodyUp) - l.hE * s) / (0.04 * hipW), 0, 1) : 1;
       if (l.down) {
         if (Number.isNaN(l.yawS)) { l.yawS = wrapAngle(yawS + l.yawD); l.yawB = wrapAngle(yawB + l.yawD); }
-        const heel = l.hRest - off.dot(bodyUp) - l.hE * s;
-        const d = lerp(wrapAngle(l.yawS - yawS), wrapAngle(l.yawB - yawB), clamp(heel / (0.04 * hipW), 0, 1));
+        const d = lerp(wrapAngle(l.yawS - yawS), wrapAngle(l.yawB - yawB), heelUp);
         l.yawD = toward(l.yawD, clamp(d, -0.35, 0.35), 3 * dt);
         // (what it does not hold, the body turning further or a heading changing faster than it follows, the foot turns
         // with: it holds from there)
@@ -306,9 +337,13 @@ export class LegIK {
         l.keep.premultiply(_q);
         off.applyQuaternion(_q);
       }
+      // the sole, from the contact back along the foot's heading on the ground the body stands on (as long as the skin
+      // has it)
+      const fd = _f.copy(off).addScaledVector(bodyUp, -off.dot(bodyUp)), hz = fd.length(), sole = l.sole > 0 ? l.sole * s : hz;
+      if (hz > 1e-6) fd.divideScalar(hz);
       if (l.tiltW > 0) {
-        // (the ground's slope across the sole, from the contact back toward the effector: a long flat foot lies along it)
-        const fx = T.x - 0.5 * off.x, fz = T.z - 0.5 * off.z, e = Math.max(0.08 * hipW, 0.6 * Math.hypot(off.x, off.z));
+        // (the ground's slope across the sole: a long flat foot lies along it)
+        const fx = T.x - 0.5 * sole * fd.x, fz = T.z - 0.5 * sole * fd.z, e = Math.max(0.08 * hipW, 0.6 * sole);
         const n = _c.set(ground(fx - e, fz) - ground(fx + e, fz), 2 * e, ground(fx, fz - e) - ground(fx, fz + e)).normalize();
         _q.setFromUnitVectors(bodyUp, n);
         const ang = 2 * Math.acos(clamp(Math.abs(_q.w), 0, 1));
@@ -316,16 +351,29 @@ export class LegIK {
           _q.slerp(_qr.identity(), 1 - Math.min(1, 0.5 / ang) * l.tiltW);
           l.keep.premultiply(_q);
           off.applyQuaternion(_q);
+          fd.applyQuaternion(_q);
         }
+      }
+      // A planted foot standing flat has no part of its sole in the ground: where the ground curves under a long sole it
+      // stands on its heel or the middle of the sole rather than on its toe.
+      let sink = 0;
+      if (l.down && heelUp < 1) {
+        for (const k of [0.5, 1]) {
+          const d = k * sole;
+          sink = Math.max(sink, ground(T.x - d * fd.x, T.z - d * fd.z) - (T.y - l.hRest - d * fd.y));
+        }
+        sink *= 1 - heelUp;
+        T.y += sink;
       }
       // A lifted foot clears the ground under its heel (the point under the effector's joint that stands on the ground at
       // rest, and a little behind it) as well as under its toe: over a rise there it is lifted by as much as the clip
-      // does not lift it already. Set down, it settles onto the ground over a moment.
+      // does not lift it already. Set down, it settles onto the ground over a moment, as far as its sole is not held out
+      // of the ground already.
       const rise = Math.max(ground(T.x - off.x, T.z - off.z), ground(T.x - 1.2 * off.x, T.z - 1.2 * off.z)) - ground(T.x, T.z);
       const spare = T.y - off.y - l.hE * s - ground(T.x, T.z) - 0.02 * hipW;
       const raise = l.down ? 0 : Math.max(0, rise - Math.max(0, spare));
       l.raise = fresh || raise > l.raise ? raise : Math.max(raise, l.raise - (hipW * dt) / 0.15);
-      T.y += l.raise;
+      T.y += Math.max(0, l.raise - sink);
       l.Et.subVectors(T, off);
       if (l.down) {
         const v = _d.subVectors(l.Et, P[l.u]), hz = Math.hypot(v.x, v.z), r = l.reach * s;
@@ -362,7 +410,7 @@ export class LegIK {
         if (f.moving && f.down[l.i] < 0.4 && l.lift > hOff && longSwing) {
           // the clip lifts the foot itself: it carries on from where the step has it
           this.stepAt(l, ground, hipW, _a);
-          l.off0.set(_a.x - l.anim.x, _a.y - ground(l.anim.x, l.anim.z) - l.hRest - l.lift, _a.z - l.anim.z);
+          l.off0.set(_a.x - l.anim.x, _a.y - ground(_a.x, _a.z) - l.hRest - l.lift, _a.z - l.anim.z);
           l.offT = 0; l.offDur = Math.max(0.05, Math.min(l.stepDur - l.stepT, 0.6 * swingLeft)); l.stepT = -1;
         } else if (l.stepT >= l.stepDur) { l.lock.copy(l.anim); l.down = true; l.stepT = -1; this.wait = 0.06; }
         continue;

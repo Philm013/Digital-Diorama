@@ -9,7 +9,8 @@
 //
 // Cases: `start` sets off from a stand, walks five lengths ahead and stops; `uturn` walks to a point five lengths
 // behind it; `move` slides it three lengths at its full pace and stops at once, as a script's move does; `pivot` turns
-// it 90° on the spot; `circle` walks it round a circle of radius 2 m; `wander` lets it roam for half a minute.
+// it 90° on the spot; `circle` walks it round a circle of radius 2 m; `rest` lies it down (or sits it) and gets it up
+// again; `wander` lets it roam for half a minute.
 // Grounds: `flat`; `slope`, 14° up ahead; `cross`, 14° up to its left; `bumps`, rolling ground up to 26 cm high and as
 // steep as 28°; `hill`, a 1.6 m mound across its path.
 // Each lower leg's lowest point is followed. `slip` is the worst distance a foot strays from where it touched down while
@@ -24,7 +25,7 @@ import * as THREE from 'three';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) => { if (a.startsWith('--')) acc.push([a.slice(2), all[i + 1]?.startsWith('--') ? true : all[i + 1] ?? true]); return acc; }, []));
-const CASES = String(args.cases ?? 'start,uturn,move,pivot,circle,wander').split(',');
+const CASES = String(args.cases ?? 'start,uturn,move,pivot,circle,rest,wander').split(',');
 const GROUNDS = {
   flat: () => 0,
   slope: (x, z) => 0.25 * z,
@@ -127,6 +128,14 @@ async function run(def, kase, groundAt) {
       const p = a.root.position, nx = -R + Math.cos(ang) * R, nz = Math.sin(ang) * R;
       a.root.rotation.y = Math.atan2(nx - p.x, nz - p.z); p.x = nx; p.z = nz;
     });
+  } else if (kase === 'rest') {
+    const dur = a['actions'].get('sit')?.getClip().duration;
+    if (!dur) throw new Error('no sit clip');
+    a.play('sit', 0.4);
+    for (let i = 0; i < 60 * (dur + 1.5); i++) step();
+    a['getUp']();
+    for (let i = 0; i < 60 * (dur + 0.2); i++) step();
+    a.play(a.idleClip(), 0.3);
   } else if (kase === 'wander') {
     a.scripted = false;
     for (let i = 0; i < 60 * 30; i++) step(null, true);

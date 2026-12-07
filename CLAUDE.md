@@ -33,8 +33,9 @@ src/assets/models/     the procedural generators, grouped by the engine they are
   water/               water-world tiles, props, flocks, weather + kit.mjs (the shared library)
   beach/ aquarium/ plants/ rocks/   self-contained modules
   flora/ builtin/ proc/             the app's own TypeScript models on a vertex-coloured geometry kit (proc/kit.ts)
-src/engine/            three.js world (Engine, Terrain, terrain generation, water, sky, weather, Actor, walk, XR, roam)
-                       and the painted backdrop: backdrops.ts (scenes), backdropPainter.ts (paints them, in a worker)
+src/engine/            three.js world (Engine, Terrain, terrain generation, water, sky, weather, Actor, walk, XR, roam),
+                       legIK.ts (plants a rigged mammal's feet and fits it to the ground), and the painted backdrop:
+                       backdrops.ts (scenes), backdropPainter.ts (paints them, in a worker)
 src/biomes/            the 14 habitat templates and the factory that turns one into a document
 src/code/              Blockly blocks, compiler, runtime, sound
 src/game/ src/learn/   progress, quests, unlocks; Ranger training lessons
@@ -70,6 +71,11 @@ the rig checks and the fingerprint check rely on.
   from a measured head (`HEAD`); the bird rig from
   field-guide measurements (`M`); the herp rig from measured tables per body plan. `specOverride` deep-merges changes
   onto a preset, which is how related species share a rig (data-remap.ts, catalog.ts, tuning.json).
+- Feet on the ground: the mammal rig's clips walk on flat ground. Its gait and turning clips carry each leg's stance
+  (`userData.feet`: the phases its foot touches down and lifts) and its assets their legs (`userData.legs`: bones,
+  joints at rest, how the clips solve them); from these the Actor plants the feet while they bear weight, steps the
+  ones the clips leave behind, and fits the body and each foot to the ground under it (`src/engine/legIK.ts`). Other
+  walkers lie along the slope under them.
 
 ## Conventions
 
@@ -101,6 +107,7 @@ Chromium installed on the machine.
 | a model change meant to change shapes | the fingerprint compare (it lists what changed), then look: `node tools/review-assets.mjs --query "ids=<id>,<id>" --out shots/check` or workbench sheets (`node tools/workbench.mjs sheet --ids <id> --out shots/wb`); bump the thumbnail `VERSION` |
 | mammal rig | `node tools/gait-check.mjs --save /tmp/gait.json` before, `--compare` after (≈4 min; `--only horse,lion` for a few) |
 | mammal turning clips, or how the Actor steers and blends them (`Actor.steerTo`, `src/engine/turnBlend.ts`) | `node tools/turn-check.mjs --save /tmp/turn.json` before, `--compare` after (≈9 min; `--only horse,lion,rabbit` for a few): planted feet through pivots and curves |
+| how the Actor places a mammal's feet or fits it to the ground (`src/engine/legIK.ts`, `Actor.placeFeet`), or a mammal rig change that moves its feet | `node tools/terrain-check.mjs --save /tmp/terrain.json` before, `--compare` after (≈13 min; `--only horse,bear --ground bumps` for a few, `--log` lists each stance that slips): slip, depth and height of planted feet setting off, turning, lying down and wandering on flat ground, slopes, bumps and a hill |
 | herp rig | `node tools/herp-gait-check.mjs` (same flags) |
 | bird rig | `node tools/bird-check.mjs` |
 | fish, bug or sea rig | the fingerprint compare, then look at the species and its clips: `node tools/review-assets.mjs --query "ids=<id>&clip=swim&t=0.4" --out shots/check` (clips: idle, swim or walk, alert, peck, and flap / glide for flyers) |
