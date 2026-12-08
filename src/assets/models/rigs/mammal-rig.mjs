@@ -2231,8 +2231,8 @@ const REF = {
   // A 1.60 m riding horse (conformation measurements): body 1.03 U from the point of shoulder to the point of buttock,
   // the chest 0.48 U deep (the girth at 0.52), the back dipping 7 cm behind high withers and rising to a rounded croup
   // level with them; a deep, muscular neck rising at about 30-45° (0.36 U deep where it leaves the chest, 0.15 at the
-  // throatlatch) with the poll 1.17 U up; elbow at the girth line, knee 0.3, fetlock 0.155, coronet 0.06, pasterns
-  // sloping at 55°; hip joint 0.78, stifle 0.585 well forward in the flank, hock 0.38 under the point of buttock. The
+  // throatlatch) with the poll 1.17 U up; elbow at the girth line, knee 0.33, fetlock 0.155, coronet 0.06, pasterns
+  // sloping at 55°; hip joint 0.78, stifle 0.55 well forward in the flank, hock 0.39 under the point of buttock. The
   // forearm is 0.11 U deep below the elbow, the knee flat and broad, the cannon a thin bone with the tendons behind it;
   // the gaskin 0.17 U deep, the hock 0.1 with its point standing out behind. Hooves about 0.17 U apart.
   equid: {
@@ -2256,7 +2256,7 @@ const REF = {
   },
   // A 1.42 m Holstein cow: body 1.16 U long and 0.24 U wide each side over the rumen, a straight topline from the withers
   // to the hip bones (level with them), the rump sloping a little to the pin bones; the belly hanging to 0.415, the
-  // brisket below the elbows; a short thick neck carried forward at 25° with a dewlap below; short legs (knee 0.26,
+  // brisket below the elbows; a short thick neck carried forward at 25° with a dewlap below; short legs (knee 0.28,
   // fetlock 0.115) a little thicker than a horse's, upright pasterns and broad cloven hooves.
   bovine: {
     belly: 0.415, len: 1.16, zF: 0.58, zB: -0.58, croup: 1.0, rumpBot: 0.58, fillet: 0.045,
@@ -2300,7 +2300,7 @@ const REF = {
     hind: hoofHind([[0.1, 0.62, -0.36, 0.09, 0.11], [0.12, 0.417, -0.31, 0.055, 0.065], [0.095, 0.273, -0.428, 0.04, 0.05], [0.09, 0.1, -0.41, 0.025, 0.03], [0.09, 0.045, -0.38, 0.027]], 1.1, { seg: [1, 0.78, 0.9, 1, 1] }),
   },
   // A 0.95 m white-tailed deer: a short, deep-chested body (floor 0.54) tucked up at the flank, withers and croup level, a
-  // slender neck rising at 50°; long slender legs (knee 0.3, fetlock 0.13) with small hooves.
+  // slender neck rising at 50°; long slender legs (knee 0.355, fetlock 0.13) with small hooves.
   cervid: {
     belly: 0.54, len: 1.04, zF: 0.52, zB: -0.52, croup: 1.0, rumpBot: 0.64, fillet: 0.04,
     body: [
@@ -2405,7 +2405,7 @@ const REF = {
   },
   // A 3 m giraffe (at the withers): a short body (0.62 U) sloping steeply from the withers to a croup at 0.8, its chest
   // floor 0.65 up; the neck rising at 60° from the shoulders, 0.21 U deep at its base; very long slender legs, the forelegs
-  // longer (elbow 0.68), the hind stifle tucked to the belly at 0.52.
+  // longer (elbow 0.63), the hind stifle tucked to the belly at 0.51.
   giraffe: {
     belly: 0.6, len: 0.62, zF: 0.31, zB: -0.31, croup: 0.8, rumpBot: 0.62, fillet: 0.03,
     body: [
@@ -2524,7 +2524,7 @@ const REF = {
   },
   // A 1.15 m lion: a long body (1.16 U) with a deep chest (floor 0.48) tucked up at the flank, the shoulder blades high,
   // the back level to a rounded croup; a thick neck carried forward; massive forearms (0.14 U deep below the elbow) on
-  // low elbows, a long forearm to a low wrist (0.13) and broad paws; the hock low (0.2) on a long, sloping metatarsus.
+  // low elbows, a long forearm to a low wrist (0.17) and broad paws; the hock low (0.19) on a long, sloping metatarsus.
   felid: {
     belly: 0.48, len: 1.16, zF: 0.58, zB: -0.58, croup: 0.96, rumpBot: 0.6, fillet: 0.045,
     body: [
@@ -2566,7 +2566,7 @@ const REF = {
     hind: pawHind([[0.085, 0.76, -0.36, 0.075, 0.09], [0.1, 0.469, -0.22, 0.045, 0.055], [0.08, 0.212, -0.438, 0.032, 0.036], [0.08, 0.045, -0.39, 0.058, 0.032], [0.08, 0.012, -0.31, 0.026, 0.012]], 0.72),
   },
   // A 0.8 m grey wolf: a narrow, deep chest (floor 0.53) tucked up at the flank, a level back, the neck carried at 35°;
-  // long slim legs with the hock a third of the way up and compact paws.
+  // long slim legs with the hock 0.22 up and compact paws.
   canid: {
     belly: 0.53, len: 1.1, zF: 0.55, zB: -0.55, croup: 0.97, rumpBot: 0.64, fillet: 0.04,
     body: [
