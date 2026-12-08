@@ -3187,7 +3187,7 @@ const SPECIES_DEFS = {
     ref: REF.cervid, withers: 0, },
   // An elk (wapiti) bull: a big deer with long antlers, a long main beam swept back carrying six tines; a dark brown,
   // shaggy neck and legs, a tan body and a cream rump patch round a short tail.
-  elk: { label: 'Elk', fur: 0.06, headRef: HEAD.cervid, fam: UNGULATE, marks: { hooks: 0.06, fossa: 0.06, ribs: 0.03, girth: 0.04, breast: 0.06, withers: 0.04 }, hoofWall: 48, H: 1.42, rump: 0.98, neckLen: 0.46,
+  elk: { label: 'Elk', fur: 0.06, headRef: HEAD.cervid, fam: UNGULATE, gaitsLike: 'deer', marks: { hooks: 0.06, fossa: 0.06, ribs: 0.03, girth: 0.04, breast: 0.06, withers: 0.04 }, hoofWall: 48, H: 1.42, rump: 0.98, neckLen: 0.46,
     headAng: 42, headLen: 0.34, eye: 0.042,
     ear: { style: 'pointed', len: 0.42, w: 0.5, s: 0.1, a: 0.85, spread: 45, tilt: 4, turn: 35, cup: 0.6 }, horns: { style: 'antlers', len: 1.9, thk: 0.075, s: 0.1, a: 0.5, tines: 6 },
     tail: { style: 'flat', len: 0.08, thk: 0.03, set: -40 }, rumpPatch: true, frontMane: 0.6, legZone: 'mane', countershade: 0, grain: 1.4,
@@ -3195,7 +3195,7 @@ const SPECIES_DEFS = {
     ref: REF.cervid, withers: 0, refDepth: 1.06, refW: 1.06, foreBulkR: 1.06, hindBulkR: 1.06, },
   // A mule deer buck: big, mule-like ears, a white rump patch round a short, white, black-tipped tail, a grey-brown coat
   // with a white throat and muzzle, and antlers whose tines fork.
-  muleDeer: { label: 'Mule Deer', headRef: HEAD.cervid, fam: UNGULATE, marks: { hooks: 0.06, fossa: 0.06, ribs: 0.03, girth: 0.04, breast: 0.06, withers: 0.04 }, hoofWall: 48, H: 0.98, rump: 1.02, neckLen: 0.46,
+  muleDeer: { label: 'Mule Deer', headRef: HEAD.cervid, fam: UNGULATE, gaitsLike: 'deer', marks: { hooks: 0.06, fossa: 0.06, ribs: 0.03, girth: 0.04, breast: 0.06, withers: 0.04 }, hoofWall: 48, H: 0.98, rump: 1.02, neckLen: 0.46,
     headAng: 55, headLen: 0.32, eye: 0.062,
     ear: { style: 'pointed', len: 0.74, w: 0.62, s: 0.1, a: 0.85, spread: 55, tilt: 4, turn: 35, cup: 0.6 }, horns: { style: 'whitetail', len: 1.1, thk: 0.075, s: 0.09, a: 0.5, tines: 4 },
     tail: { style: 'thin', len: 0.17, thk: 0.04, set: -60 }, tailTip: 0.3, tailTipZone: 'marking', rumpPatch: true, countershade: 0.45, muzzle: 'light', muzzleS: 0.75,
@@ -3203,7 +3203,7 @@ const SPECIES_DEFS = {
     ref: REF.cervid, withers: 0, refW: 1.02, },
   // A fallow buck: a medium deer with broad palmate antlers; reddish fawn dappled with white spots, white below, a
   // white rump patch under a long tail.
-  fallowDeer: { label: 'Fallow Deer', headRef: HEAD.cervid, fam: UNGULATE, marks: { hooks: 0.06, fossa: 0.06, ribs: 0.03, girth: 0.04, breast: 0.06, withers: 0.04 }, hoofWall: 48, H: 0.9, rump: 1.02, neckLen: 0.46,
+  fallowDeer: { label: 'Fallow Deer', headRef: HEAD.cervid, fam: UNGULATE, gaitsLike: 'deer', marks: { hooks: 0.06, fossa: 0.06, ribs: 0.03, girth: 0.04, breast: 0.06, withers: 0.04 }, hoofWall: 48, H: 0.9, rump: 1.02, neckLen: 0.46,
     headAng: 55, headLen: 0.31, eye: 0.064,
     ear: { style: 'pointed', len: 0.5, w: 0.5, s: 0.1, a: 0.85, spread: 50, tilt: 4, turn: 35, cup: 0.6 }, horns: { style: 'palmate', len: 1.0, thk: 0.06, s: 0.1, a: 0.55, tines: 7, cup: 0.12 },
     tail: { style: 'flat', len: 0.24, thk: 0.035, set: -30, flat: 1.6 }, tailUnder: true, rumpPatch: true, pattern: 'spots', spotTorso: true, spotFreq: 12, spotSize: 0.22, countershade: 0.5,
@@ -3247,14 +3247,14 @@ const SPECIES_DEFS = {
     palette: pal({ body: '#867f77', belly: '#776f68', marking: '#6c665f', pattern: '#57524c', mane: '#22201e', skin: '#8f7d77', hoof: '#d4cbba', teeth: '#efe6cf', nose: '#4b4542', lid: '#59524c', eye: '#3c2a1e', mouth: '#a27270' }) },
   // An African forest elephant: the bush elephant's builder at a smaller size, with rounder ears and slimmer,
   // straighter tusks.
-  forestElephant: { label: 'African Forest Elephant', fur: 0, builder: 'elephant', fam: { stance: 'graviportal', nose: 'none' }, H: 2.25, len: 1.1, depth: 0.575, rump: 0.86,
+  forestElephant: { label: 'African Forest Elephant', fur: 0, builder: 'elephant', gaitsLike: 'elephant', fam: { stance: 'graviportal', nose: 'none' }, H: 2.25, len: 1.1, depth: 0.575, rump: 0.86,
     neckLen: 0.08, headLen: 0.4, snout: 0.5, eye: 0.022, nails: 5, countershade: 0, grain: 0, crease: { cell: 9, width: 0.07, dark: 0.78, zones: ['body', 'belly', 'skin', 'marking'] },
     ear: { style: 'fan', len: 0.8 }, trunk: { len: 1 }, tusks: { style: 'elephant', len: 0.4, thk: 0.055, curve: 0.5 },
     tail: { style: 'tuft', len: 0.37, thk: 0.017 }, gaits: { walk: 'walk', trot: 'amble', gallop: null }, pantograph: 1,
     palette: pal({ body: '#6f6a64', belly: '#655f5a', marking: '#5c5751', pattern: '#4a4641', mane: '#22201e', skin: '#7a6c66', hoof: '#cfc6b5', teeth: '#efe6cf', nose: '#423d3a', lid: '#4c4642', eye: '#3c2a1e', mouth: '#a27270' }) },
   // An Asian elephant: the bush elephant's builder with a back that arches highest over the loin, a twin-domed crown,
   // small ears and short tusks; darker grey.
-  asianElephant: { label: 'Asian Elephant', fur: 0, builder: 'elephant', fam: { stance: 'graviportal', nose: 'none' }, H: 2.75, len: 1.1, depth: 0.575, rump: 0.86,
+  asianElephant: { label: 'Asian Elephant', fur: 0, builder: 'elephant', gaitsLike: 'elephant', fam: { stance: 'graviportal', nose: 'none' }, H: 2.75, len: 1.1, depth: 0.575, rump: 0.86,
     arch: 0.07, dome: 0.12,
     neckLen: 0.08, headLen: 0.42, snout: 0.5, eye: 0.022, nails: 5, countershade: 0, grain: 0, crease: { cell: 9, width: 0.07, dark: 0.78, zones: ['body', 'belly', 'skin', 'marking'] },
     ear: { style: 'fan', len: 0.55 }, trunk: { len: 1 }, tusks: { style: 'elephant', len: 0.22, thk: 0.06 },
@@ -3294,7 +3294,7 @@ const SPECIES_DEFS = {
     ref: REF.rabbit, },
   // A European hare: longer and leaner than a rabbit, on long hind legs, with long black-tipped ears and amber eyes;
   // grizzled tawny brown and white below.
-  hare: { label: 'European Hare', headRef: HEAD.rabbit, earInner: 'skin', fam: RODENT, H: 0.2, rump: 1.15, neckLen: 0.2,
+  hare: { label: 'European Hare', headRef: HEAD.rabbit, earInner: 'skin', fam: RODENT, gaitsLike: 'rabbit', H: 0.2, rump: 1.15, neckLen: 0.2,
     headAng: 18, headLen: 0.48, padW: 0.8, eye: 0.095, eyeYaw: 75, crouch: 0.85, incisors: 0.07,
     ear: { style: 'long', len: 1.12, w: 0.3, s: 0.18, a: 0.5, spread: 14, tilt: 22, turn: 18, cup: 0.6 }, earTip: 0.16, tail: { style: 'fluffy', len: 0.32, thk: 0.07, set: 40 },
     countershade: 0.5, grain: 1.6, palette: pal({ body: '#9a7a52', belly: '#eee4d6', marking: '#1a1614', skin: '#d8a090', nose: '#b07a70', eye: '#b8862a' }),
@@ -3331,7 +3331,7 @@ const SPECIES_DEFS = {
   stripedHyena: { label: 'Striped Hyena', fur: 0.1, headRef: HEAD.hyena, earInner: 'body', fam: CANID, H: 0.72, rump: 0.84, withers: 0, neckLen: 0.34,
     headAng: 20, headLen: 0.34, eye: 0.042, padW: 0.8, padH: 0.8,
     ear: { style: 'pointed', len: 0.42, w: 0.55, s: 0.2, a: 0.6, spread: 20, tilt: 8 }, tail: { style: 'bushy', len: 0.5, thk: 0.05, set: -60, bush: 0.9 }, mane: { style: 'crest', h: 0.12, back: 0.95 }, pattern: 'tiger', stripeFreq: 8, stripeW: 0.45, bodyStripes: true, throat: 0.7, countershade: 0.2, muzzle: 'dark', muzzleS: 0.4,
-    palette: pal({ body: '#a39a86', belly: '#b8ae9a', pattern: '#3a332b', marking: '#1e1a17', mane: '#4a443c', nose: '#151110' }),
+    palette: pal({ body: '#999079', belly: '#b0a691', pattern: '#3a332b', marking: '#1e1a17', mane: '#4a443c', nose: '#151110' }),
     ref: REF.hyena, foreBulkR: 1.05, hindBulkR: 1.0, },
   // An African wild dog: a lean, long-legged dog with big round ears and a dark muzzle; a coat blotched black, tan and
   // cream, no two alike, and a white-tipped tail.
@@ -3371,7 +3371,7 @@ const SPECIES_DEFS = {
   cougar: { label: 'Cougar', headRef: HEAD.cat, fam: FELID, H: 0.66, rump: 1.03, neckLen: 0.3,
     headAng: 14, headLen: 0.3, eye: 0.064, ear: { style: 'round', len: 0.26, w: 0.6, s: 0.24, a: 0.8 },
     tail: { style: 'thin', len: 1.15, thk: 0.045, set: -40, curl: 30, tipCurl: 20 }, tailTip: 0.14, tailTipZone: 'marking', countershade: 0.6, cheeks: true,
-    palette: pal({ body: '#b8875a', belly: '#efe4d2', marking: '#2a201a', eye: '#b8a03a', nose: '#c08a7a' }),
+    palette: pal({ body: '#a98a68', belly: '#efe4d2', marking: '#2a201a', eye: '#b8a03a', nose: '#c08a7a' }),
     ref: REF.felid, withers: 0, refLen: 1.15, foreBulkR: 1.0, hindBulkR: 1.05, },
   // Heavy limbs and a heavy body.
   polarBear: { label: 'Polar Bear', fur: 0.1, headRef: HEAD.polar, earInner: 'body', fam: URSID, H: 1.3, rump: 1.02, neckLen: 0.38,
@@ -3404,7 +3404,7 @@ const SPECIES_DEFS = {
     ref: REF.mustelid, withers: 0, },
   // A striped skunk: small and stout on short legs, with a big bushy tail; black, with a thin white stripe up the face
   // and a broad white band from the crown that splits into two stripes along the back.
-  skunk: { label: 'Striped Skunk', fur: 0.1, headRef: HEAD.badger, earInner: 'body', fam: URSID, H: 0.18, rump: 1.08, neckLen: 0.26, grain: 1.6,
+  skunk: { label: 'Striped Skunk', fur: 0.1, headRef: HEAD.badger, earInner: 'body', fam: URSID, gaitsLike: 'badger', H: 0.18, rump: 1.08, neckLen: 0.26, grain: 1.6,
     headAng: 15, headLen: 0.45, eye: 0.075, claws: 1.0,
     ear: { style: 'round', len: 0.14, w: 0.6, s: 0.22, a: 0.95 }, tail: { style: 'bushy', len: 1.4, thk: 0.12, set: 30, curl: -10, bush: 1.0 }, tailTip: 0.3, pattern: 'skunk', countershade: 0,
     palette: pal({ body: '#181615', belly: '#181615', marking: '#f2efe8', pattern: '#f2efe8', nose: '#121010' }),
@@ -3506,7 +3506,7 @@ const SPECIES_DEFS = {
     ref: REF.cervid, withers: 0, refW: 0.88, refDepth: 0.96, foreBulkR: 0.86, hindBulkR: 0.86, },
   // An impala ram: a slender antelope on long legs; glossy red-brown above over a paler flank and a white belly, white
   // under the tail and long lyre-shaped horns.
-  impala: { label: 'Impala', headRef: HEAD.antelope, fam: UNGULATE, marks: { hooks: 0.06, fossa: 0.06, ribs: 0.03, girth: 0.04, breast: 0.05, withers: 0.03 }, hoofWall: 48, H: 0.86, rump: 1.03, neckLen: 0.44,
+  impala: { label: 'Impala', headRef: HEAD.antelope, fam: UNGULATE, gaitsLike: 'gazelle', marks: { hooks: 0.06, fossa: 0.06, ribs: 0.03, girth: 0.04, breast: 0.05, withers: 0.03 }, hoofWall: 48, H: 0.86, rump: 1.03, neckLen: 0.44,
     headAng: 50, headLen: 0.31, eye: 0.075,
     ear: { style: 'pointed', len: 0.52, w: 0.45, s: 0.12, a: 0.85, spread: 45 }, horns: { style: 'lyre', len: 1.6, thk: 0.07, s: 0.13, a: 0.32 },
     tail: { style: 'flat', len: 0.38, thk: 0.03, set: -40, flat: 2 }, tailUnder: true, rumpPatch: true, countershade: 0.7,
@@ -3514,7 +3514,7 @@ const SPECIES_DEFS = {
     ref: REF.cervid, withers: 0, refW: 0.9, refDepth: 0.98, foreBulkR: 0.9, hindBulkR: 0.9, },
   // A Grant's gazelle buck: larger and paler than a Thomson's, with longer, heavier lyre horns and a white rump patch
   // reaching up above the tail.
-  grantsGazelle: { label: "Grant's Gazelle", headRef: HEAD.antelope, fam: UNGULATE, marks: { hooks: 0.06, fossa: 0.06, ribs: 0.03, girth: 0.04, breast: 0.05, withers: 0.03 }, hoofWall: 48, H: 0.85, rump: 1.03, neckLen: 0.44,
+  grantsGazelle: { label: "Grant's Gazelle", headRef: HEAD.antelope, fam: UNGULATE, gaitsLike: 'gazelle', marks: { hooks: 0.06, fossa: 0.06, ribs: 0.03, girth: 0.04, breast: 0.05, withers: 0.03 }, hoofWall: 48, H: 0.85, rump: 1.03, neckLen: 0.44,
     headAng: 50, headLen: 0.32, eye: 0.071,
     ear: { style: 'pointed', len: 0.45, w: 0.45, s: 0.12, a: 0.85, spread: 45 }, horns: { style: 'lyre', len: 1.55, thk: 0.075, s: 0.13, a: 0.32 },
     tail: { style: 'thin', len: 0.26, thk: 0.02, set: -40 }, tailTip: 0.5, rumpPatch: true, countershade: 0.6,
@@ -3522,7 +3522,7 @@ const SPECIES_DEFS = {
     ref: REF.cervid, withers: 0, refLen: 1.08, refW: 0.9, refDepth: 0.98, foreBulkR: 0.88, hindBulkR: 0.88, },
   // A blackbuck: a slim antelope with long, ringed corkscrew horns spreading in a V; the buck dark brown to black above,
   // white below, on the chin and round the muzzle.
-  blackbuck: { label: 'Blackbuck', headRef: HEAD.antelope, fam: UNGULATE, marks: { hooks: 0.06, fossa: 0.06, ribs: 0.03, girth: 0.04, breast: 0.05, withers: 0.03 }, hoofWall: 48, H: 0.8, rump: 1.03, neckLen: 0.42,
+  blackbuck: { label: 'Blackbuck', headRef: HEAD.antelope, fam: UNGULATE, gaitsLike: 'gazelle', marks: { hooks: 0.06, fossa: 0.06, ribs: 0.03, girth: 0.04, breast: 0.05, withers: 0.03 }, hoofWall: 48, H: 0.8, rump: 1.03, neckLen: 0.42,
     headAng: 50, headLen: 0.3, eye: 0.075,
     ear: { style: 'pointed', len: 0.45, w: 0.45, s: 0.12, a: 0.85, spread: 45 }, horns: { style: 'spiral', len: 1.9, thk: 0.065, s: 0.12, a: 0.35, curl: 2.5 },
     tail: { style: 'flat', len: 0.17, thk: 0.025, set: -40, flat: 2 }, tailUnder: true, rumpPatch: true, countershade: 0.7, muzzle: 'light', muzzleS: 0.8,
@@ -3530,7 +3530,7 @@ const SPECIES_DEFS = {
     ref: REF.cervid, withers: 0, refW: 0.88, refDepth: 0.96, foreBulkR: 0.86, hindBulkR: 0.86, },
   // Kirk's dik-dik: a tiny antelope with a long, mobile snout, big eyes, short spike horns and a rump higher than its
   // shoulders; grizzled grey-brown, tawny on the legs, pale below.
-  dikdik: { label: "Kirk's Dik-dik", headRef: HEAD.antelope, fam: UNGULATE, marks: { hooks: 0.06, fossa: 0.06, ribs: 0.03, girth: 0.04, breast: 0.05, withers: 0.03 }, hoofWall: 48, H: 0.4, rump: 1.1, neckLen: 0.22,
+  dikdik: { label: "Kirk's Dik-dik", headRef: HEAD.antelope, fam: UNGULATE, gaitsLike: 'gazelle', marks: { hooks: 0.06, fossa: 0.06, ribs: 0.03, girth: 0.04, breast: 0.05, withers: 0.03 }, hoofWall: 48, H: 0.4, rump: 1.1, neckLen: 0.22,
     headAng: 40, headLen: 0.38, snoutLen: 1.1, eye: 0.085,
     ear: { style: 'pointed', len: 0.5, w: 0.55, s: 0.12, a: 0.85, spread: 55 }, horns: { style: 'dagger', len: 0.35, thk: 0.08, s: 0.14, a: 0.3 },
     tail: { style: 'thin', len: 0.1, thk: 0.03, set: -50 }, countershade: 0.5, legZone: 'marking',
@@ -3568,7 +3568,7 @@ const SPECIES_DEFS = {
     ref: REF.llama, withers: 0, },
   // A guanaco: the wild llama, slimmer and short-coated, with shorter ears; cinnamon brown above, white below, with a
   // grey-black face.
-  guanaco: { label: 'Guanaco', fur: 0.05, headRef: HEAD.llama, fam: UNGULATE, H: 1.12, rump: 1.0, neckLen: 0.62,
+  guanaco: { label: 'Guanaco', fur: 0.05, headRef: HEAD.llama, fam: UNGULATE, gaitsLike: 'llama', H: 1.12, rump: 1.0, neckLen: 0.62,
     headAng: 30, headLen: 0.3, eye: 0.058,
     ear: { style: 'long', len: 0.42, w: 0.38, s: 0.1, a: 0.5, spread: 18, tilt: 0, turn: 30, droop: 0.1 }, tail: { style: 'fluffy', len: 0.2, thk: 0.045, set: 30 },
     countershade: 0.65, faceZone: 'marking',
@@ -3582,7 +3582,7 @@ const SPECIES_DEFS = {
     ref: REF.rhino, refLen: 1.05, },
   // A black rhinoceros: smaller than a white rhino, with a shorter head carried higher, rounder ears and a long front
   // horn; grey, like the white rhino.
-  blackRhino: { label: 'Black Rhinoceros', fur: 0, headRef: HEAD.rhino, earInner: 'skin', fam: { stance: 'graviportal', nose: 'muzzle', pupil: 'round', nails: 3 }, H: 1.55, rump: 0.98, withers: 0,
+  blackRhino: { label: 'Black Rhinoceros', fur: 0, headRef: HEAD.rhino, earInner: 'skin', fam: { stance: 'graviportal', nose: 'muzzle', pupil: 'round', nails: 3 }, gaitsLike: 'rhino', H: 1.55, rump: 0.98, withers: 0,
     neckLen: 0.2, headAng: 40, headLen: 0.4, eye: 0.025, eyeYaw: 80,
     ear: { style: 'round', len: 0.24, w: 0.5, s: 0.08, a: 0.55, spread: 30, tilt: 0, turn: 30, cup: 0.9 }, horns: { style: 'rhino', len: 0.7, thk: 0.085 },
     tail: { style: 'tuft', len: 0.36, thk: 0.03, set: -80, tuft: 1.6 }, countershade: 0,
@@ -3619,14 +3619,14 @@ const SPECIES_DEFS = {
     ref: REF.mouse, },
   // A brown (Norway) rat: a heavy-bodied rat with a blunt muzzle, small furry ears and a thick, scaly tail a little
   // shorter than its body; grey-brown above, paler grey below.
-  brownRat: { label: 'Brown Rat', fur: 0.05, headRef: HEAD.mouse, earInner: 'skin', fam: RODENT, H: 0.06, rump: 1.2, neckLen: 0.16,
+  brownRat: { label: 'Brown Rat', fur: 0.05, headRef: HEAD.mouse, earInner: 'skin', fam: RODENT, gaitsLike: 'mouse', H: 0.06, rump: 1.2, neckLen: 0.16,
     headAng: 10, headLen: 0.85, eye: 0.075,
     ear: { style: 'round', len: 0.42, w: 0.55, s: 0.22, a: 0.62, spread: 32, tilt: 8, cup: 0.35 }, tail: { style: 'thin', len: 2.6, thk: 0.02, set: -10, curl: 18 },
     countershade: 0.4, palette: pal({ body: '#6e6152', belly: '#b9b0a2', skin: '#d8a49a', nose: '#d8a49a', eye: '#0c0a09' }),
     ref: REF.mouse, refW: 1.05, },
   // A black (roof) rat: slimmer than a brown rat, with bigger, thinner ears, larger eyes and a tail longer than its
   // body; dark grey-black.
-  blackRat: { label: 'Black Rat', fur: 0.05, headRef: HEAD.mouse, earInner: 'skin', fam: RODENT, H: 0.045, rump: 1.2, neckLen: 0.16,
+  blackRat: { label: 'Black Rat', fur: 0.05, headRef: HEAD.mouse, earInner: 'skin', fam: RODENT, gaitsLike: 'mouse', H: 0.045, rump: 1.2, neckLen: 0.16,
     headAng: 10, headLen: 0.82, eye: 0.09,
     ear: { style: 'round', len: 0.48, w: 0.55, s: 0.22, a: 0.62, spread: 32, tilt: 8, cup: 0.35 }, tail: { style: 'thin', len: 3.6, thk: 0.015, set: -10, curl: 18 },
     countershade: 0.3, palette: pal({ body: '#3e3834', belly: '#7a726a', skin: '#c8948c', nose: '#c8948c', eye: '#0c0a09' }),
@@ -3766,7 +3766,8 @@ const FOOT_MOTION = {
 };
 /** Gaits of each family: which footfall pattern each clip uses (null = no such clip). */
 function gaitSetFor(S, p) {
-  const st = S.stance, sp = p.species;
+  // (`gaitsLike`: the preset whose gaits and gait tuning a species shares, a rat a mouse's)
+  const st = S.stance, sp = S.gaitsLike || p.species;
   if (S.gaits) return S.gaits;
   if (st === 'graviportal') return sp === 'rhino' ? { walk: 'walk', trot: 'trot', gallop: 'transverse' } : { walk: 'walk', trot: 'amble', gallop: null };
   if (sp === 'camel' || sp === 'llama' || sp === 'giraffe') return { walk: 'paceWalk', trot: 'pace', gallop: sp === 'giraffe' ? 'rotary' : 'transverse' };
@@ -4663,7 +4664,7 @@ function motionInfo(S, p, L, rig) {
   // (in a crouched animal's bound the hind feet land well forward, under the chest, and push off below the hips, so
   // the folded haunch does not stretch into a long wedge at push-off)
   const crouched = S.stance === 'digitigrade' && (S.crouch || 0) >= 0.5;
-  for (const [clip, id] of Object.entries(gaitSetFor(S, p))) if (id) gaits[clip] = { ...GAIT_LIB[id], ...(crouched && id === 'bound' ? { hindO: 0.3 } : {}), ...((GAIT_TUNE[p.species] || {})[clip] || {}), id };
+  for (const [clip, id] of Object.entries(gaitSetFor(S, p))) if (id) gaits[clip] = { ...GAIT_LIB[id], ...(crouched && id === 'bound' ? { hindO: 0.3 } : {}), ...((GAIT_TUNE[S.gaitsLike || p.species] || {})[clip] || {}), id };
   let bellyH = Infinity;
   for (let k = L.torso.main[0]; k <= L.torso.main[1]; k++) if (L.torso.us[k] < L.uOf.neckRoot) for (const q of L.torso.rows[k]) bellyH = Math.min(bellyH, q.y);
   const hoofed = S.stance === 'ungulate', fore = limbs.filter(l => l.front && l.chain);

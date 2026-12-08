@@ -20,7 +20,7 @@ export const MASS: Record<string, number> = {
   'mammal/onager': 230, 'mammal/elk': 300, 'mammal/muleDeer': 74, 'mammal/fallowDeer': 55, 'mammal/forestElephant': 2000, 'mammal/asianElephant': 4000, 'mammal/blackBear': 100,
   'mammal/hare': 3.5, 'mammal/grayFox': 4, 'mammal/stripedHyena': 35, 'mammal/wildDog': 25, 'mammal/cougar': 60, 'mammal/coati': 4.5, 'mammal/skunk': 2.5,
   'mammal/buffalo': 620, 'mammal/wildebeest': 216, 'mammal/eland': 511, 'mammal/impala': 55, 'mammal/grantsGazelle': 62, 'mammal/blackbuck': 37,
-  'mammal/dikdik': 5, 'mammal/guanaco': 95, 'mammal/blackRhino': 1200, 'mammal/brownRat': 0.3, 'mammal/blackRat': 0.15,
+  'mammal/dikdik': 4.5, 'mammal/guanaco': 95, 'mammal/blackRhino': 1200, 'mammal/brownRat': 0.3, 'mammal/blackRat': 0.15,
   'wild/arctic-fox': 4, 'wild/fennec-fox': 1.2, 'wild/coyote': 14, 'wild/golden-jackal': 10, 'wild/snow-leopard': 45, 'wild/pronghorn': 50,
   'wild/bactrian-camel': 600, 'wild/harp-seal': 130, 'wild/bottlenose-dolphin': 300, 'wild/humpback-whale': 30000,
   'wild/eastern-gray-squirrel': 0.5, 'wild/eastern-chipmunk': 0.1, 'wild/eastern-cottontail': 1.2, 'wild/virginia-opossum': 3,

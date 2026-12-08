@@ -2,7 +2,7 @@
 
 **The classroom shoebox diorama, reimagined as a living 3D habitat you can build, explore, code and present.**
 
-Students pick a biome, shape the land with landforms, sculpting and painting, fill it with real species from a library of nearly 350 procedural plants, animals, fungi and habitat features, label what they learned on toothpick flags, then bring it to life with Scratch-style block code — and finally present it with a narrated guided tour. Along the way they earn XP and badges, fill a field journal with the species they discover, and complete habitat quests for up to three stars. Runs in any modern desktop or mobile browser, and feels like an app on phones (top bar, bottom tab bar, pull-out trays; it can be added to the home screen to run full screen). Projects and progress save on the device, with no accounts.
+Students pick a biome, shape the land with landforms, sculpting and painting, fill it with real species from a library of about 375 procedural plants, animals, fungi and habitat features, label what they learned on toothpick flags, then bring it to life with Scratch-style block code — and finally present it with a narrated guided tour. Along the way they earn XP and badges, fill a field journal with the species they discover, and complete habitat quests for up to three stars. Runs in any modern desktop or mobile browser, and feels like an app on phones (top bar, bottom tab bar, pull-out trays; it can be added to the home screen to run full screen). Projects and progress save on the device, with no accounts.
 
 Every 3D model is generated in code, with no model files: animals on six skinned rigs laid out from measured reference animals (mammals; birds; reptiles and amphibians; fishes; insects, spiders and crustaceans; and the other sea life — octopuses, jellies, anemones and corals, sea stars, sponges and worms), Wildform body plans for the remaining invertebrates and microscopic life, water-world habitat tiles and props, beach finds, aquarium plants, plants, trees and fungi. The generators live in [`src/assets/models`](src/assets/models) and are code-split, so each one only loads when it is used.
 
@@ -104,7 +104,7 @@ New users learn the studio inside their own first diorama, one small step at a t
 - Animals live on their own: they wander, graze, peck, circle overhead or swim in loops; fireflies and glowing fungi light up at night. Mammals walk, trot and gallop with their feet planted on the ground, changing gait with speed as real animals do; hoofed animals lie down to rest while dogs, cats and bears sit.
 
 ### 🔨 Build
-- **Library** of nearly 350 things with 3D thumbnails, filtered to fit the current habitat (or *All*), searchable by name, scientific name, class or phylum, and colour-coded by food-web role, with marks for what is already in the diorama and what you have discovered. Tap to add near the centre of the view, or drag onto the diorama (drop an animal onto a plant or rock to perch it there).
+- **Library** of about 375 things with 3D thumbnails, filtered to fit the current habitat (or *All*), searchable by name, scientific name, class or phylum, and colour-coded by food-web role, with marks for what is already in the diorama and what you have discovered. Tap to add near the centre of the view, or drag onto the diorama (drop an animal onto a plant or rock to perch it there).
 - Drag objects to move them. A **context bar** above the selection (on phones, at the top of the Edit panel) turns, resizes, duplicates, focuses, deletes or opens it in Code; on touch, **long-press** picks an object up and a second finger **twists** and **pinches** it. Keys: `R` / `Shift+R` turn, `+` / `−` resize, `1` `2` `3` switch Explore / Build / Code.
 - The inspector (Place · Label · Look · Info) sets direction, size, flying/swimming height, label text, research notes, animation, and every shape/colour parameter the asset module exposes (generated from its `params` schema).
 - **Land tools** (World & land panel), in four tabs:
@@ -182,7 +182,7 @@ Small creatures are shown magnified so they can be seen (an ant-sized ladybird b
 ```
 src/
   main.tsx       entry: the app, or the harness (?harness=1: a biome rendered without the UI, for automated checks)
-  assets/        what the library holds and how it is built: catalog (every library entry, nearly 350), data-*
+  assets/        what the library holds and how it is built: catalog (every library entry, about 375), data-*
                  (species tables for mammals, birds, reptiles and Wildform animals; data-diet: body masses, hunting
                  reach, diet corrections, partners; data-remap: Wildform species built on better-matching rigs), foodweb
                  (who eats whom, food webs, chains, removal impact, suggestions), modules (lazy loaders for the models),
