@@ -9,6 +9,9 @@
 // animal: its reference photo beside the model from each view. --params patches the catalog params
 // (objects merge one level deep) before capturing, so a change can be tried without saving it.
 // Uses a running dev server with --url (e.g. http://localhost:5173), or starts its own.
+// Views: front34, front, side, right, back, back34, top, below, low; close-ups head, headside, face, faceside,
+// facefront (the face alone), eye (the left eye; with --params '{"mergeForProduction":false}'), body, bodyside, rump,
+// rumpback, rumpside.
 // Other options: --q low|medium|high, --true 0 (exhibit size), --w/--h (view size), --clip name --phase 0.3,
 // --width/--height (browser window, for `ui`).
 import { spawn } from 'node:child_process';
