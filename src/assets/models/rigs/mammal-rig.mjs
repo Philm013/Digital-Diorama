@@ -1484,9 +1484,10 @@ function eleLeg(B, S, L, lm) {
   const skin = planeSkin(rig, sj, lm.bones, lm.front ? [0.07 * h, 0.06 * h, 0.035 * h, 0.03 * h] : [0.1 * h, 0.05 * h, 0.03 * h], lm.front ? [-0.3, 0.45] : [-0.25, 0.5], lm.front ? 'Chest' : 'Hips');
   const nm = `leg-${lm.front ? 'front' : 'hind'}-${side > 0 ? 'left' : 'right'}`;
   lm.emitLeg = () => emit(B.part(nm, { group: 'legs' }), g, (u, a, P) => B.paint({ part: P.y < yl(0.1) ? 'foot' : 'leg', u, a, P, front: lm.front, side }), skin);
-  // points of its surface, with their skin weights, for poses that must keep a thick leg above the ground (lying down)
+  // every point of its surface, with its skin weights, for poses that must keep a thick leg above the ground (lying down;
+  // a point left out can sink into the ground between the points kept)
   lm.surf = [];
-  for (let r = g.main[0]; r <= g.main[1]; r++) for (let j = 0; j < g.R; j += 2) lm.surf.push({ P: g.rows[r][j].clone(), W: skin(g.us[r], (j / g.R) * TAU, g.rows[r][j]) });
+  for (let r = g.main[0]; r <= g.main[1]; r++) for (let j = 0; j < g.R; j++) lm.surf.push({ P: g.rows[r][j].clone(), W: skin(g.us[r], (j / g.R) * TAU, g.rows[r][j]) });
   // broad flat pale toenails round the front edge of the foot: four on the fore feet, three on the hind
   const part = B.part(`foot-${nm.slice(4)}`, { group: 'feet' }), W = rig.W(lm.bones[nb - 1]), yN = 0.025 * U;
   let lo = 0, hi = 1; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (yAt(m) > yN) lo = m; else hi = m; }
@@ -1855,9 +1856,10 @@ function refLeg(B, S, L, lm, nm) {
   const skin = lm.front ? planeSkin(rig, sj, lm.bones, leg.blend ? leg.blend.map(b => b * h) : [0.07 * h, 0.05 * h, 0.03 * h, 0.025 * h], [-0.3, 0.45], 'Chest')
     : planeSkin(rig, sj, lm.bones, leg.blend ? leg.blend.map(b => b * h) : [0.11 * h, 0.05 * h, 0.03 * h], leg.hipsTo ?? [-0.25, 0.5]);
   lm.emitLeg = () => emit(B.part(nm, { group: 'legs' }), g, (u, a, P) => B.paint({ part: 'leg', u, a, P, front: lm.front, side: lm.side }), skin);
-  // points of its surface with their skin weights, for poses that keep the legs above the ground (lying down)
+  // every point of its surface with its skin weights, for poses that keep the legs above the ground (lying down; a point
+  // left out can sink into the ground between the points kept)
   lm.surf = [];
-  for (let r = 0; r < g.rows.length; r += (r < g.main[0] || r >= g.main[1] - 1 ? 1 : 2)) for (let j = 0; j < g.R; j += 2) lm.surf.push({ P: g.rows[r][j].clone(), W: skin(g.us[r], (j / g.R) * TAU, g.rows[r][j]) });
+  for (let r = 0; r < g.rows.length; r++) for (let j = 0; j < g.R; j++) lm.surf.push({ P: g.rows[r][j].clone(), W: skin(g.us[r], (j / g.R) * TAU, g.rows[r][j]) });
   return g;
 }
 
@@ -2405,7 +2407,8 @@ const REF = {
   },
   // A 3 m giraffe (at the withers): a short body (0.62 U) sloping steeply from the withers to a croup at 0.8, its chest
   // floor 0.65 up; the neck rising at 60° from the shoulders, 0.21 U deep at its base; very long slender legs, the forelegs
-  // longer (elbow 0.63), the hind stifle tucked to the belly at 0.51.
+  // longer (elbow 0.63), the hind stifle tucked to the belly at 0.52 and the hock at 0.33 (any higher and the leg IK
+  // cannot reach a planted hoof down into a dip).
   giraffe: {
     belly: 0.6, len: 0.62, zF: 0.31, zB: -0.31, croup: 0.8, rumpBot: 0.62, fillet: 0.03,
     body: [
@@ -2423,7 +2426,7 @@ const REF = {
       ['neckTop', 0.62, 1.46, 0.046, 0.044, 0.037],
     ],
     fore: hoofFore([[0.04, 0.96, 0.17, 0.02, 0.03], [0.08, 0.8, 0.28, 0.035, 0.045], [0.085, 0.634, 0.195, 0.035, 0.045], [0.065, 0.365, 0.215, 0.022], [0.06, 0.1, 0.215, 0.016, 0.019], [0.06, 0.035, 0.245, 0.018]], 0.62, { foot: 'cloven' }),
-    hind: hoofHind([[0.075, 0.68, -0.21, 0.06, 0.075], [0.09, 0.508, -0.13, 0.038, 0.045], [0.07, 0.373, -0.304, 0.026, 0.032], [0.06, 0.1, -0.28, 0.016, 0.019], [0.06, 0.035, -0.25, 0.018]], 0.62, { foot: 'cloven', seg: [1, 0.72, 0.9, 1, 1] }),
+    hind: hoofHind([[0.075, 0.68, -0.21, 0.06, 0.075], [0.09, 0.52, -0.11, 0.038, 0.045], [0.07, 0.33, -0.3, 0.026, 0.032], [0.06, 0.1, -0.28, 0.016, 0.019], [0.06, 0.035, -0.25, 0.018]], 0.62, { foot: 'cloven', seg: [1, 0.72, 0.9, 1, 1] }),
   },
   // A 0.8 m pig: a long barrel (1.45 U) slung low (floor 0.38), broad shoulders and hams, no visible neck (the jowls run
   // into the shoulders), short stout legs.
