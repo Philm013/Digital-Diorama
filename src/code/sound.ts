@@ -105,10 +105,10 @@ export function animalCallFor(assetId: string): string {
   const id = assetId.toLowerCase();
   const sp = id.split('/')[1] ?? id;
   const map: [RegExp, string][] = [
-    [/lion|tiger|leopard|cheetah|jaguar|bear|lynx|snow-leopard|komodo|alligator|crocodile/, 'roar'],
-    [/wolf|dog|fox|hyena|coyote|jackal/, 'howl'], [/elephant/, 'trumpet'], [/cow|bison/, 'moo'], [/sheep|goat|bighorn|llama/, 'baa'],
-    [/horse|zebra|donkey/, 'neigh'], [/pig|boar|hippo|rhino|capybara|camel|moose|reindeer|deer|gazelle|pronghorn|giraffe/, 'grunt'],
-    [/mouse|rabbit|cottontail|squirrel|chipmunk|hedgehog|beaver|otter|raccoon|badger|opossum|anteater|panda/, 'squeak'],
+    [/lion|tiger|leopard|cheetah|jaguar|cougar|bear|lynx|snow-leopard|komodo|alligator|crocodile/, 'roar'],
+    [/wolf|dog|fox|hyena|coyote|jackal/, 'howl'], [/elephant/, 'trumpet'], [/cow|bison|buffalo|wildebeest|eland/, 'moo'], [/sheep|goat|bighorn|llama|guanaco/, 'baa'],
+    [/horse|zebra|donkey|onager/, 'neigh'], [/pig|boar|hippo|rhino|capybara|camel|moose|reindeer|deer|elk|gazelle|impala|blackbuck|dikdik|pronghorn|giraffe/, 'grunt'],
+    [/mouse|rat|^hare$|rabbit|cottontail|squirrel|chipmunk|hedgehog|beaver|otter|raccoon|coati|badger|skunk|opossum|anteater|panda/, 'squeak'],
     [/owl/, 'hoot'], [/duck|swan|goose/, 'quack'], [/crow|gull|eagle|falcon|pelican|albatross|heron|crane|hornbill|toucan|macaw|cockatoo|flamingo|spoonbill|puffin|penguin/, 'caw'],
     [/rooster|turkey|peacock|ostrich|kiwi/, 'caw'], [/bird|sparrow|robin|cardinal|jay|woodpecker|dove|pigeon|kingfisher|hummingbird|stilt/, 'tweet'],
     [/frog|toad|bullfrog/, 'croak'], [/snake|cobra|python|sidewinder|lizard|iguana|gecko|chameleon|anole|tuatara|salamander|newt|axolotl|caecilian|tortoise|turtle/, 'hiss'],

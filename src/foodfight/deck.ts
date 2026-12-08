@@ -186,6 +186,33 @@ function sampleChainToProducer(target: AssetDef, pool: AssetDef[], rng: () => nu
   return walk(target, 0) ?? [target];
 }
 
+/** The food chain [producer, ..., target] inside `pool` that adds the fewest cards not in `have`. */
+function cheapestChainToProducer(target: AssetDef, pool: AssetDef[], have: Set<string>): AssetDef[] {
+  const cost = new Map<string, number>([[target.id, 0]]), eater = new Map<string, AssetDef>(), done = new Set<string>();
+  const open: AssetDef[] = [target];
+  while (open.length) {
+    open.sort((a, b) => cost.get(a.id)! - cost.get(b.id)!);
+    const d = open.shift()!;
+    if (done.has(d.id)) continue;
+    done.add(d.id);
+    if (roleOf(d) === 'producer') {
+      const chain = [d];
+      for (let n = eater.get(d.id); n; n = eater.get(n.id)) chain.push(n);
+      return chain;
+    }
+    for (const f of pool) {
+      if (f.id === d.id || done.has(f.id) || !canEatInPool(d, f)) continue;
+      const c = cost.get(d.id)! + (have.has(f.id) ? 0 : 1);
+      if (c < (cost.get(f.id) ?? Infinity)) {
+        cost.set(f.id, c);
+        eater.set(f.id, d);
+        open.push(f);
+      }
+    }
+  }
+  return [target];
+}
+
 /** Macroscopic animal consumers eligible to serve as a player's Totem Animal. */
 /**
  * The species a seat can take as its totem, top predators first. Within a tier the habitat's signature animals (the
@@ -269,9 +296,12 @@ export function generateTray14(
     for (const d of customSorted.slice(0, 5)) add(d);
   }
 
-  // Primary chain for every totem (guaranteed even before hitting the 14-card cap).
-  for (const t of totems) {
-    const chain1 = sampleChainToProducer(t, pool, rng);
+  // Primary chain for every totem (guaranteed even before hitting the 14-card cap). Where the sampled chains would not
+  // all fit, the last totems' give way to the chains that add the fewest cards, reusing the cards the others bring.
+  const chains = totems.map((t) => sampleChainToProducer(t, pool, rng));
+  const cardsWith = (skip: number) => new Set([...picked.keys(), ...chains.filter((_, j) => j !== skip).flat().map((n) => n.id)]);
+  for (let i = chains.length - 1; i >= 0 && cardsWith(-1).size > 14; i--) chains[i] = cheapestChainToProducer(totems[i], pool, cardsWith(i));
+  for (const chain1 of chains) {
     for (const node of chain1) {
       if (!picked.has(node.id) && picked.size < 14) picked.set(node.id, node);
     }

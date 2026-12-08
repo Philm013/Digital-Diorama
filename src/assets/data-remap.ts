@@ -78,11 +78,12 @@ export const WILDFORM_REMAP: Record<string, Partial<AssetDef>> = {
   // grizzled grey-buff, tawny legs and ears, black-tipped tail; a lighter build than a wolf
   coyote: mammal('wolf', {
     size: 0.74, earSize: 1.25, muzzleLen: 1.12,
-    specOverride: { saddle: 0.14, tailTip: 0.13, tailTipZone: 'marking', palette: { body: '#9d8c76', belly: '#ece3d3', marking: '#6f6352', mane: '#b8956a', eye: '#c9a043' } },
+    // (9-18 kg on legs as long as a small wolf's: a narrower, shallower body and thinner legs; eyes 18-20 mm across)
+    specOverride: { eye: 0.057, refW: 0.86, refDepth: 0.94, foreBulkR: 0.95, hindBulkR: 0.95, saddle: 0.14, tailTip: 0.13, tailTipZone: 'marking', palette: { body: '#9d8c76', belly: '#ece3d3', marking: '#6f6352', mane: '#b8956a', eye: '#c9a043' } },
   }),
   'golden-jackal': mammal('wolf', {
     size: 0.56, earSize: 1.15, muzzleLen: 1.08,
-    specOverride: { saddle: 0, tailTip: 0.14, tailTipZone: 'marking', palette: { body: '#c09a60', belly: '#f0e3cb', marking: '#4a3a2a', eye: '#b98b2e' } },
+    specOverride: { eye: 0.063, saddle: 0, tailTip: 0.14, tailTipZone: 'marking', palette: { body: '#c09a60', belly: '#f0e3cb', marking: '#4a3a2a', eye: '#b98b2e' } },
   }),
   // winter-white coat, small rounded ears, short muzzle and legs, thick tail
   'arctic-fox': mammal('fox', {
@@ -95,11 +96,11 @@ export const WILDFORM_REMAP: Record<string, Partial<AssetDef>> = {
   // tiny sand-coloured desert fox with enormous ears and a black tail tip
   'fennec-fox': mammal('fox', {
     size: 0.52, earSize: 1.8, muzzleLen: 0.78, legLen: 0.86, bodyLen: 0.88,
-    // (the huge ears spread outward in a V)
-    specOverride: { headW: 1.05, snoutW: 0.92, points: 0, earZone: 'body', earTip: 0, tailTip: 0.12, tailTipZone: 'marking', ear: { spread: 34, cup: 0.6 }, palette: { body: '#e2c79c', belly: '#f7efe2', marking: '#3a2c20', eye: '#2a1d14', nose: '#1d1715' } },
+    // (the huge ears, 9-15 cm long, spread outward in a V)
+    specOverride: { headW: 1.05, snoutW: 0.92, eye: 0.075, points: 0, earZone: 'body', earTip: 0, tailTip: 0.12, tailTipZone: 'marking', ear: { len: 0.74, spread: 34, cup: 0.6 }, palette: { body: '#e2c79c', belly: '#f7efe2', marking: '#3a2c20', eye: '#2a1d14', nose: '#1d1715' } },
   }),
   'eastern-gray-squirrel': mammal('squirrel', {
-    size: 1.25, earStyle: 'pointed',
+    size: 1.25, bodyLen: 0.88, earStyle: 'pointed',
     specOverride: { palette: { body: '#8d8a85', belly: '#f1ede6', marking: '#8a6a50', nose: '#2e2a28', eye: '#120d0a' } },
   }),
   // a small ground squirrel: striped back, white belly, flatter tail
@@ -115,7 +116,7 @@ export const WILDFORM_REMAP: Record<string, Partial<AssetDef>> = {
   }),
   // grizzled grey body, white face, black ears and legs, long bare tail
   'virginia-opossum': mammal('raccoon', {
-    size: 1.05, muzzleLen: 1.35, tailLen: 1.15, tailStyle: 'thin', coatPattern: 'none', earStyle: 'round',
+    size: 0.85, muzzleLen: 1.25, tailLen: 1.15, tailStyle: 'thin', coatPattern: 'none', earStyle: 'round',
     // black ears, and a bare pink tail (furred only at the base)
     specOverride: { points: 0.5, cheeks: false, earZone: 'marking', tailTip: 0.72, tailTipZone: 'skin', grain: 2, palette: { body: '#a7a39c', belly: '#e9e6e0', marking: '#1d1b1a', skin: '#e1b2aa', nose: '#e4a6a0' } },
   }),

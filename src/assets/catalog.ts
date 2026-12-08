@@ -13,7 +13,9 @@ const defs: AssetDef[] = [];
 const add = (d: AssetDef) => { defs.push({ living: d.category === 'animals' || d.category === 'plants' || d.category === 'fungi', ...d }); };
 
 /* ---------------- animals: rigged mammals ---------------- */
-const MAMMAL_SPEED: Record<string, number> = { cheetah: 2.4, horse: 2, zebra: 1.8, gazelle: 2.2, deer: 1.6, wolf: 1.8, lion: 1.4, mouse: 0.6, hedgehog: 0.4, rabbit: 1.0, squirrel: 0.9, elephant: 1.2, giraffe: 1.4, hippo: 0.9, polarBear: 1.2 };
+const MAMMAL_SPEED: Record<string, number> = { cheetah: 2.4, horse: 2, zebra: 1.8, gazelle: 2.2, deer: 1.6, wolf: 1.8, lion: 1.4, mouse: 0.6, hedgehog: 0.4, rabbit: 1.0, squirrel: 0.9, elephant: 1.2, giraffe: 1.4, hippo: 0.9, polarBear: 1.2,
+  onager: 2, impala: 2, grantsGazelle: 2, blackbuck: 2.2, wildDog: 1.8, cougar: 1.4, elk: 1.6, muleDeer: 1.6, fallowDeer: 1.5, hare: 1.2, wildebeest: 1.6,
+  eland: 1.4, dikdik: 0.9, brownRat: 0.6, blackRat: 0.6, skunk: 0.5, coati: 0.8, forestElephant: 1.1, asianElephant: 1.1 };
 for (const m of MAMMALS) {
   add({
     id: `mammal/${m.key}`, name: m.name, emoji: m.emoji, category: 'animals', group: 'Mammals', family: 'mammal', path: P.mammal,

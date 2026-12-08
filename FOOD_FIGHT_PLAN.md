@@ -105,8 +105,9 @@ first, then hunters, then plant-eaters, each by name.
 `generateTray14(pool, totems, rules, seed, customCounts)` deals 14 cards from the match seed, in this order:
 1. the totems;
 2. in My Diorama mode, up to 5 of the diorama's most numerous species;
-3. a food chain from each totem down to a producer (direct "eats" links and producers preferred), then, where there is
-   room, a second chain through species not yet in the hand;
+3. a food chain from each totem down to a producer (direct "eats" links and producers preferred; where these would not
+   all fit, the last totems' chains give way to the chains that add the fewest cards), then, where there is room, a
+   second chain through species not yet in the hand;
 4. producers, until there are 3;
 5. with Expanded rules, a decomposer and the partners of species already in the hand;
 6. a hunter that eats one of the totems, and a competitor that eats something in the hand;
