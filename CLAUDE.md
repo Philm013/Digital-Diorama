@@ -117,7 +117,7 @@ Chromium installed on the machine.
 | UI, panels, navigation | `node tools/ui-check.mjs --out shots/ui-check`, `node tools/home-check.mjs --out shots/home-check` |
 | lessons, coach, anything a lesson drives | `node tools/learn-check.mjs --out shots/learn-check --suite first,tips,more` |
 
-The fingerprint check builds all ~350 catalog assets at three tiers in about 35 s and hashes geometry, materials,
+The fingerprint check builds all ~375 catalog assets at three tiers in about 35 s and hashes geometry, materials,
 textures, skeletons, clips, rig pivots, schema and userData (Math.random is seeded per build). `userData.params`
 echoes the input params, so dropping a no-op key from a `specOverride` changes `ud` there but nothing else; check
 which parts differ before deciding a difference matters. Screenshots go to `shots/` (git-ignored). The gait checks

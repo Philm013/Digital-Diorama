@@ -11,6 +11,11 @@ export const CASES = [
   ['bird/owl', 'mammal/mouse', 'eats'], ['bird/owl', 'mammal/deer', null], ['mammal/cat', 'bird/sparrow', 'eats'], ['mammal/cat', 'bird/eagle', null],
   ['reptile/reticulated-python', 'mammal/gazelle', 'eats'], ['reptile/reticulated-python', 'mammal/elephant', null],
   ['wild/tarantula', 'mammal/mouse', 'eats'], ['wild/tarantula', 'mammal/rabbit', null],
+  ['mammal/cougar', 'mammal/muleDeer', 'eats'], ['mammal/wildDog', 'mammal/impala', 'eats'], ['mammal/wildDog', 'mammal/buffalo', null],
+  ['mammal/lion', 'mammal/buffalo', 'eats'], ['mammal/lion', 'mammal/asianElephant', 'scavenges'], ['mammal/cheetah', 'mammal/dikdik', 'eats'],
+  // small omnivores take prey well under their own size
+  ['mammal/grayFox', 'mammal/rabbit', 'eats'], ['mammal/grayFox', 'mammal/cat', null], ['mammal/coati', 'mammal/mouse', 'eats'],
+  ['mammal/coati', 'mammal/grayFox', null], ['mammal/skunk', 'bird/sparrow', 'eggs'], ['mammal/stripedHyena', 'mammal/zebra', 'scavenges'],
   // apex predators are nobody's prey
   ['mammal/wolf', 'mammal/lion', 'scavenges'], ['mammal/cheetah', 'mammal/lion', null], ['mammal/hyena', 'mammal/lion', 'scavenges'], ['bird/falcon', 'bird/eagle', null],
   // class tags fill gaps

@@ -17,6 +17,10 @@ export const MASS: Record<string, number> = {
   'mammal/bighorn': 90, 'mammal/goat': 80, 'mammal/bison': 700, 'mammal/gazelle': 25, 'mammal/moose': 450, 'mammal/reindeer': 120,
   'mammal/camel': 500, 'mammal/llama': 140, 'mammal/rhino': 2000, 'mammal/hippo': 1500, 'mammal/boar': 90, 'mammal/anteater': 30,
   'mammal/mouse': 0.02,
+  'mammal/onager': 230, 'mammal/elk': 300, 'mammal/muleDeer': 74, 'mammal/fallowDeer': 55, 'mammal/forestElephant': 2000, 'mammal/asianElephant': 4000, 'mammal/blackBear': 100,
+  'mammal/hare': 3.5, 'mammal/grayFox': 4, 'mammal/stripedHyena': 35, 'mammal/wildDog': 25, 'mammal/cougar': 60, 'mammal/coati': 4.5, 'mammal/skunk': 2.5,
+  'mammal/buffalo': 620, 'mammal/wildebeest': 216, 'mammal/eland': 511, 'mammal/impala': 55, 'mammal/grantsGazelle': 62, 'mammal/blackbuck': 37,
+  'mammal/dikdik': 4.5, 'mammal/guanaco': 95, 'mammal/blackRhino': 1200, 'mammal/brownRat': 0.3, 'mammal/blackRat': 0.15,
   'wild/arctic-fox': 4, 'wild/fennec-fox': 1.2, 'wild/coyote': 14, 'wild/golden-jackal': 10, 'wild/snow-leopard': 45, 'wild/pronghorn': 50,
   'wild/bactrian-camel': 600, 'wild/harp-seal': 130, 'wild/bottlenose-dolphin': 300, 'wild/humpback-whale': 30000,
   'wild/eastern-gray-squirrel': 0.5, 'wild/eastern-chipmunk': 0.1, 'wild/eastern-cottontail': 1.2, 'wild/virginia-opossum': 3,
@@ -59,9 +63,11 @@ export const MASS: Record<string, number> = {
  */
 export const REACH: Record<string, number> = {
   'mammal/wolf': 15, 'mammal/lion': 6, 'mammal/hyena': 8, 'mammal/tiger': 4, 'mammal/leopard': 1.6, 'mammal/jaguar': 3, 'wild/snow-leopard': 2,
-  'mammal/lynx': 1.5, 'mammal/cheetah': 1.1, 'wild/coyote': 1.5, 'reptile/nile-crocodile': 2, 'wild/american-alligator': 2,
+  'mammal/lynx': 1.5, 'mammal/cheetah': 1.1, 'wild/coyote': 1.5, 'mammal/wildDog': 8, 'mammal/cougar': 4, 'reptile/nile-crocodile': 2, 'wild/american-alligator': 2,
   'reptile/komodo-dragon': 3, 'reptile/reticulated-python': 1.2, 'reptile/king-cobra': 1, 'bird/eagle': 1.5, 'bird/fish-eagle': 1.5, 'bird/falcon': 1.4,
   'wild/great-white-shark': 1.5, 'mammal/polarBear': 1.5,
+  // small omnivores that hunt mice, rats, lizards and young rabbits, nothing near their own size
+  'mammal/grayFox': 0.6, 'mammal/coati': 0.3, 'mammal/skunk': 0.3,
   'aqua/anemone': 0.5, 'wild/rose-anemone': 0.5,
   // firefly larvae inject venom into snails and worms many times their size
   'wild/firefly': 300,

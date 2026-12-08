@@ -147,8 +147,11 @@ export class Viewport {
   }
   gridStep = 1;
 
-  view(name: ViewName | 'head' | 'headside' | 'body' | 'bodyside') {
+  view(name: ViewName | 'head' | 'headside' | 'face' | 'faceside' | 'facefront' | 'eye' | 'body' | 'bodyside' | 'rump' | 'rumpback' | 'rumpside') {
     if (name === 'head' || name === 'headside') { this.headView(name === 'headside'); return; }
+    if (name === 'face' || name === 'faceside' || name === 'facefront') { this.faceView(name); return; }
+    if (name === 'eye') { this.eyeView(); return; }
+    if (name === 'rump' || name === 'rumpback' || name === 'rumpside') { this.rumpView(name); return; }
     if (name === 'body' || name === 'bodyside') { this.bodyView(name === 'bodyside'); return; }
     const dir = (VIEW_DIRS[name] ?? VIEW_DIRS.front34).clone().normalize();
     const dist = this.radius / Math.sin((this.camera.fov / 2) * DEG) * (name === 'top' || name === 'below' ? 0.92 : 1.0);
@@ -177,6 +180,83 @@ export class Viewport {
     const dist = r / Math.sin((this.camera.fov / 2) * DEG);
     // a bone sits inside the skull: aim a little ahead of it, toward the snout
     const aim = head.clone().add(new THREE.Vector3(0, 0, r * 0.35));
+    this.camera.position.copy(aim).addScaledVector(dir, dist);
+    this.controls.target.copy(aim);
+    this.camera.lookAt(aim);
+    this.controls.update();
+  }
+  /** Tighter close-up of the face alone, from ¾ front, the side or the front: the meshes of the head group (skull, jaw,
+   *  eyes, nose and teeth; not the ears, horns or an elephant's trunk) or, in a merged model, the vertices bound mostly
+   *  to the Jaw bone and those bound to the Head bone near them (not the length of an antler or a horn). */
+  faceView(name: 'face' | 'faceside' | 'facefront') {
+    if (!this.model) return;
+    const obj = this.model.object, box = new THREE.Box3();
+    obj.updateMatrixWorld(true);
+    obj.traverse((o) => { if ((o as THREE.Mesh).isMesh && o.userData.group === 'head' && o.userData.part !== 'trunk') box.expandByObject(o, this.model!.skinned); });
+    if (box.isEmpty()) {
+      const pts: Record<'Jaw' | 'Head', THREE.Vector3[]> = { Jaw: [], Head: [] };
+      obj.traverse((o) => {
+        const m = o as THREE.SkinnedMesh;
+        if (!m.isSkinnedMesh) return;
+        const si = m.geometry.getAttribute('skinIndex'), sw = m.geometry.getAttribute('skinWeight'), n = m.geometry.getAttribute('position').count;
+        const which = m.skeleton.bones.map((b) => b.name === 'Jaw' || b.name === 'Head' ? b.name : null);
+        for (let i = 0; i < n; i++) {
+          let best = 0, k = -1;
+          for (let j = 0; j < 4; j++) { const w = sw.getComponent(i, j); if (w > best) { best = w; k = si.getComponent(i, j); } }
+          const nm = k >= 0 ? which[k] : null;
+          if (nm) pts[nm].push(m.getVertexPosition(i, new THREE.Vector3()).applyMatrix4(m.matrixWorld));
+        }
+      });
+      if (!pts.Jaw.length) { this.headView(name === 'faceside'); return; }
+      const jaw = new THREE.Box3().setFromPoints(pts.Jaw), c = jaw.getCenter(new THREE.Vector3()), size = jaw.getSize(new THREE.Vector3());
+      const reach = Math.max(size.x, size.y, size.z) * 0.8;
+      box.copy(jaw);
+      for (const p of pts.Head) if (p.distanceTo(c) < reach) box.expandByPoint(p);
+    }
+    const aim = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
+    const r = Math.max(size.x, size.y, size.z, 1e-4) * 0.66;
+    const dir = (name === 'faceside' ? new THREE.Vector3(1, 0.06, 0.02) : name === 'facefront' ? new THREE.Vector3(0, 0.12, 1) : new THREE.Vector3(0.62, 0.16, 1)).normalize();
+    const dist = r / Math.sin((this.camera.fov / 2) * DEG);
+    this.camera.position.copy(aim).addScaledVector(dir, dist);
+    this.controls.target.copy(aim);
+    this.camera.lookAt(aim);
+    this.controls.update();
+  }
+  /** Close-up of the left eye (+x) and its lids, from the side and a little in front: needs a model built with named
+   *  parts (`mergeForProduction: false`); falls back to faceView. */
+  eyeView() {
+    if (!this.model) return;
+    const obj = this.model.object, pts: THREE.Vector3[] = [];
+    obj.updateMatrixWorld(true);
+    obj.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || o.userData.part !== 'eyes') return;
+      const n = m.geometry.getAttribute('position').count;
+      for (let i = 0; i < n; i++) { const p = m.getVertexPosition(i, new THREE.Vector3()).applyMatrix4(m.matrixWorld); if (p.x > 0) pts.push(p); }
+    });
+    if (!pts.length) { this.faceView('face'); return; }
+    const box = new THREE.Box3().setFromPoints(pts), aim = box.getCenter(new THREE.Vector3());
+    const r = Math.max(...box.getSize(new THREE.Vector3()).toArray(), 1e-4) * 2.4;
+    const dir = new THREE.Vector3(1, 0.15, 0.45).normalize(), dist = r / Math.sin((this.camera.fov / 2) * DEG);
+    this.camera.position.copy(aim).addScaledVector(dir, dist);
+    this.controls.target.copy(aim);
+    this.camera.lookAt(aim);
+    this.controls.update();
+  }
+  /** Close-up of the hindquarters (tail root, buttocks, thighs down to the hocks): from ¾ behind, behind or the side */
+  rumpView(name: 'rump' | 'rumpback' | 'rumpside') {
+    if (!this.model) return;
+    const obj = this.model.object;
+    obj.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(obj, this.model.skinned);
+    const bone = this.model.raw.getObjectByName('Hips') ?? this.model.raw.getObjectByName('hips');
+    const hips = bone ? bone.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3((box.min.x + box.max.x) / 2, box.min.y + (box.max.y - box.min.y) * 0.6, box.min.z + (box.max.z - box.min.z) * 0.3);
+    const tall = Math.max(hips.y - box.min.y, 1e-4);
+    // the hips sit over the hip joints: aim behind them (the buttocks) and down (the thighs)
+    const aim = new THREE.Vector3(hips.x, box.min.y + tall * 0.72, hips.z - tall * 0.12);
+    const r = tall * 0.62;
+    const dir = (name === 'rumpside' ? new THREE.Vector3(1, 0.1, -0.12) : name === 'rumpback' ? new THREE.Vector3(0, 0.22, -1) : new THREE.Vector3(0.75, 0.38, -1)).normalize();
+    const dist = r / Math.sin((this.camera.fov / 2) * DEG);
     this.camera.position.copy(aim).addScaledVector(dir, dist);
     this.controls.target.copy(aim);
     this.camera.lookAt(aim);
