@@ -5,8 +5,9 @@
  * License: MIT.
  */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { COLORWAYS, GLASS, LIT, pose, setNight } from './kit.mjs';
+import { COLORWAYS, FINE, GLASS, LIT, MAT, meshOf, METAL, NOW, PANE, pose, setNight, SMOOTH } from './kit.mjs';
+import { SOLID } from './lib/glass.mjs';
+import { Shade, weld } from './lib/weld.mjs';
 import { HOUSE_STYLES, PLANS, SHOPS } from './plans.mjs';
 import { createAsset as balcony } from './balcony-unit.mjs';
 import { createAsset as bathroom } from './bathroom-suite.mjs';
@@ -100,52 +101,61 @@ function simpler(p, detail) {
   return q;
 }
 
-/** Puts parts together: static pieces merged by material, moving ones on pivots, windows lit for the night. */
-export function assembleParts(items, name = 'building') {
-  const root = new THREE.Group(), still = new Map(), pivots = [], rig = {}, count = {}, inv = new THREE.Matrix4();
+/**
+ * Puts parts together: what stands still becomes one mesh for each material, shaded as one building; what moves stays on
+ * pivots. `rooms`: there is something to see behind the windows; without it their panes show painted rooms.
+ */
+export function assembleParts(items, name = 'building', { real = false, detail = 'high', age = 0.6, rooms = true } = {}) {
+  const root = new THREE.Group(), still = new Map(), pivots = [], rig = {}, count = {}, [fine, cut] = FINE[detail] ?? FINE.high;
   root.name = name;
-  const put = (geo, matrix, material) => { const g = geo.clone().applyMatrix4(matrix); if (!still.has(material)) still.set(material, []); still.get(material).push(g); };
-  items.forEach((it, i) => {
-    const make = PARTS[it.part];
-    if (!make) return;
-    const part = make({ ...it.params, mergeForProduction: true });
-    part.position.set(it.x, it.y, it.z);
-    part.rotation.y = it.ry;
-    part.updateMatrixWorld(true);
-    // which rooms have the light on: the same ones every time
-    const lit = ((i * 7919 + Math.round(it.x * 13 + it.y * 29 + it.z * 17) * 104729) >>> 3) % 3 > 0;
-    const walk = (o) => {
-      if (o.userData.rigKey && MOVES.test(o.userData.rigKey)) { pivots.push(o); return; }
-      if (o.isMesh) put(o.geometry, o.matrixWorld, o.material === GLASS && lit ? LIT : o.material);
-      for (const c of o.children) walk(c);
-    };
-    walk(part);
-  });
-  for (const [material, geos] of still) {
-    const g = mergeGeometries(geos);
-    geos.forEach((x) => x.dispose());
-    if (!g) continue;
-    const m = new THREE.Mesh(g, material);
-    m.name = material.name;
-    m.castShadow = !material.transparent;
-    m.receiveShadow = !material.transparent;
-    root.add(m);
-  }
-  for (const p of pivots) {
+  Object.assign(NOW, { real, detail, age, collect: true });
+  try {
+    items.forEach((it, i) => {
+      const make = PARTS[it.part];
+      if (!make) return;
+      const part = make({ ...it.params, mergeForProduction: true });
+      part.position.set(it.x, it.y, it.z);
+      part.rotation.y = it.ry;
+      part.updateMatrixWorld(true);
+      // which rooms have the light on: the same ones every time
+      const lit = ((i * 7919 + Math.round(it.x * 13 + it.y * 29 + it.z * 17) * 104729) >>> 3) % 3 > 0;
+      const walk = (o, pivot) => {
+        if (o.userData.rigKey && MOVES.test(o.userData.rigKey)) pivots.push((pivot = o));
+        for (const [, list, mat] of o.userData.layers ?? []) {
+          const m = mat === GLASS ? (rooms ? (lit ? LIT : GLASS) : PANE) : mat, into = pivot ? (pivot.userData.own ??= new Map()) : still, at = pivot ? pivot.matrixWorld.clone().invert().multiply(o.matrixWorld) : o.matrixWorld;
+          for (const q of list) q.g.applyMatrix4(at);
+          if (!into.has(m)) into.set(m, []);
+          into.get(m).push(...list);
+        }
+        delete o.userData.layers;
+        for (const c of [...o.children]) walk(c, pivot);
+      };
+      walk(part, null);
+    });
+  } finally { NOW.collect = false; }
+  const solids = (by) => [MAT, SMOOTH, METAL].filter((m) => by.has(m)).map((m) => [by.get(m), m === METAL]), others = (by) => [...by].filter(([m]) => m.isMaterial);
+  const body = weld(solids(still)), leaves = pivots.map((p) => weld(solids(p.userData.own ?? new Map()))), shade = fine && body.n ? new Shade([body], { fine, age }) : null;
+  if (shade) body.light(shade, null, cut);
+  if (body.n) root.add(meshOf(body, SOLID, 'solid'));
+  for (const [m, list] of others(still)) root.add(meshOf(weld([[list]]), m, m.name));
+  pivots.forEach((p, i) => {
     const key = p.userData.rigKey, n = (count[key] = (count[key] ?? 0) + 1), r = p.userData.rig;
+    p.clear();
+    if (leaves[i].n) p.add(meshOf(shade ? leaves[i].light(shade, p.matrixWorld, cut) : leaves[i], SOLID, 'solid'));
+    for (const [m, list] of others(p.userData.own ?? new Map())) p.add(meshOf(weld([[list]]), m, m.name));
     p.matrixWorld.decompose(p.position, p.quaternion, p.scale);
     p.name = n > 1 ? `${key}_${n}` : key;
-    delete p.userData.rest;
+    delete p.userData.rest; delete p.userData.own;
     root.add(p);
     rig[p.name] = { axis: r.axis, range: r.range, slide: r.mode === 'slide' || r.mode === 'track', driver: key === 'swing' ? 'sway' : 'door', speed: 0 };
-  }
+  });
   root.userData.rig = rig;
   root.userData.setNight = setNight;
   return root;
 }
 
 export function createAsset(user = {}) {
-  const root = assembleParts(layout(user), user.plan ?? 'house');
+  const root = assembleParts(layout(user), user.plan ?? 'house', { real: !!user.real, detail: user.detail, age: user.age, rooms: user.interior ?? true });
   root.userData.params = { ...user };
   root.userData.pose = (key, t) => pose(root, key, t);
   return root;

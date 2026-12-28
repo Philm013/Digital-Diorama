@@ -7,8 +7,9 @@
 import * as THREE from 'three';
 import {
   addBeam, addBlob, addCylinder, addExtrusion, addLathe, addTube, addWire, assemble, BASE, bindPart, COLORWAYS, core,
-  GLASS, glaze, insetPoly, MAT, METAL, moved, openingPoly, rectPoly, ring, SMOOTH, span, zonesFor,
+  covered, GLASS, glaze, insetPoly, MAT, METAL, moved, NOW, openingPoly, rectPoly, ring, SMOOTH, span, zonesFor,
 } from './kit.mjs';
+import { nearest } from '../../../materials/find.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
 
 export const meta = {
@@ -276,10 +277,10 @@ export function createAsset(userParams = {}) {
     y0 += 0.04;
   }
   const arc = (N, f) => Array.from({ length: N + 1 }, (_, i) => f(i / N)),
-    tones = [C.roof, C.roof, C.roof2, C.roof3];
+    tones = [C.roof, C.roof, C.roof2, C.roof3], sheets = tones.map((c) => covered('metalPanel', c));
   if (t === 'dome') {
     const prof = arc(10, q => [R0 * Math.cos(((q * Math.PI) / 2) * 0.94), R0 * k * Math.sin(((q * Math.PI) / 2) * 0.94)]);
-    shell(S, prof, n * 2, y0, tones, 1);
+    shell(S, prof, n * 2, y0, sheets, 1);
     ribs(
       prof.map(([r, h]) => [r + 0.01, h]),
       0.045,
@@ -305,7 +306,7 @@ export function createAsset(userParams = {}) {
     const ly = y0 + h + R0 * 0.3 + 0.05;
     ringBand(r * 0.9, ly - 0.03, 0.08, 0.06, C.trim);
     const cp = arc(6, q => [r * Math.cos((q * Math.PI) / 2), r * 1.1 * Math.sin((q * Math.PI) / 2)]);
-    shell(S, cp, 16, ly + 0.05, C.roof);
+    shell(S, cp, 16, ly + 0.05, sheets[0]);
     top = ly + 0.05 + r * 1.1;
   }
   if (t === 'onion') {
@@ -322,7 +323,7 @@ export function createAsset(userParams = {}) {
         [0.03, 2.4],
       ].map(([r, h]) => new THREE.Vector2(r * R0, h * R0 * 0.85 * k)),
       prof = new THREE.SplineCurve(pts).getPoints(22).map(v => [Math.max(0.01, v.x), v.y]);
-    shell(S, prof, n * 2, y0, [C.roof, C.roof2], 1);
+    shell(S, prof, n * 2, y0, [sheets[0], sheets[2]], 1);
     ribs(prof, 0.022, C.trim, n);
     top = y0 + 2.4 * R0 * 0.85 * k;
   }
@@ -339,8 +340,13 @@ export function createAsset(userParams = {}) {
           r = h < H * 0.14 ? R0 * (1.12 - (0.2 * h) / (H * 0.14)) : R0 * 0.92 * (1 - (h - H * 0.14) / (H * 0.86)) + 0.02;
         return [r, h];
       });
-    void prof;
-    for (let j = 0; j < rows; j++) {
+    const turn = p.half ? [Math.PI / 2, Math.PI] : [], straw = nearest(['roof-thatch', 'roof-slate', 'roof-clay', 'roof-plain', 'roof-shake'], C.roof & 0xffffff) === 'roof-thatch';
+    if (NOW.real || straw) {
+      // one surface, thick at the eaves
+      const thick = straw ? 0.26 : 0.05, out = prof.map(([r, h]) => [r + thick * 0.6, h + thick * 0.75]);
+      addLathe(S, [[prof[0][0] - 0.1, 0.05], [prof[0][0], 0], ...out.slice(0, -1), [0.02, H + thick]].map(([r, h]) => [r, y0 + h]), 40, 0, 0, 0, covered(straw ? 'thatch' : 'slate', C.roof), ...turn);
+      if (straw) addLathe(S, [[0.34, H - 0.42], [0.36, H - 0.36], [0.16, H + 0.12], [0.1, H + 0.42], [0.001, H + 0.5]].map(([r, h]) => [r, y0 + h]), 20, 0, 0, 0, covered('thatch', C.roof2), ...turn);
+    } else for (let j = 0; j < rows; j++) {
       const [ra, ha] = full[j],
         [rb, hb] = full[j + 1],
         sides = Math.max(8, Math.round((ra * 6.28) / 0.2));
@@ -409,7 +415,7 @@ export function createAsset(userParams = {}) {
       tri(A, B, [0, y0 + 0.01, 0]);
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(v), 3));
-      S.push({ g, c: i & 1 ? C.roof : C.roof2 });
+      S.push({ g, c: covered('slate', i & 1 ? C.roof : C.roof2) });
       for (const [a, c] of [
         [Rr, ap],
         [B, Rr],

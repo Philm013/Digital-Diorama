@@ -11,5 +11,7 @@ export interface PhotoMaterial {
   from?: string;
   /** measured: the average colour (linear), roughness and metal */
   mean?: [number, number, number]; rough?: number; metal?: number;
+  /** measured: how deep its relief is, in metres */
+  deep?: number;
 }
 export const MATERIALS: PhotoMaterial[];

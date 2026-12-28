@@ -752,7 +752,7 @@ export function createAsset(userParams = {}) {
   );
   O.forEach((o, i) => {
     if (sw) {
-      const stones = p.surround === 'voussoirs';
+      const stones = p.surround === 'voussoirs', c = stones ? C.quoin : C.trim;
       const rim = o.poly.length === 4 && stones ? null : cased[i];
       for (const s of stones ? [1] : p.isExterior ? [1, -1] : [1, -1]) {
         if (rim)
@@ -770,7 +770,7 @@ export function createAsset(userParams = {}) {
                 at(q[3], q[2], (e + 1 - g) / m),
                 at(q[3], q[2], (e + g) / m),
               ];
-              prism(L.surround, st, s * cz, s * (cz + 0.045), C.trim);
+              prism(L.surround, st, s * cz, s * (cz + 0.045), c);
             }
           }
         else {
@@ -789,7 +789,7 @@ export function createAsset(userParams = {}) {
               [f(t0, 1) + 0.004, y + sw],
             ];
             const cl = clipTo(st, rectPoly(-W / 2, W / 2, 0, H));
-            if (cl) prism(L.surround, cl, s * cz, s * (cz + 0.045), C.trim);
+            if (cl) prism(L.surround, cl, s * cz, s * (cz + 0.045), c);
           }
           for (const [a, b] of [
             [X0, o.x0],
@@ -799,11 +799,11 @@ export function createAsset(userParams = {}) {
               k = 0;
             while (yy < y - 0.01) {
               const hh = Math.min(0.22, y - yy);
-              prism(L.surround, rectPoly(a, b, yy + 0.004, yy + hh - 0.004), s * cz, s * (cz + (k++ & 1 ? 0.04 : 0.047)), C.trim);
+              prism(L.surround, rectPoly(a, b, yy + 0.004, yy + hh - 0.004), s * cz, s * (cz + (k++ & 1 ? 0.04 : 0.047)), c);
               yy += hh;
             }
           }
-          if (!o.door) prism(L.surround, rectPoly(X0, X1, o.y0 - sw, o.y0), s * cz, s * (cz + 0.047), C.trim);
+          if (!o.door) prism(L.surround, rectPoly(X0, X1, o.y0 - sw, o.y0), s * cz, s * (cz + 0.047), c);
         }
       }
     }

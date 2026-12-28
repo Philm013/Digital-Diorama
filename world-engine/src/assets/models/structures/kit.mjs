@@ -1,12 +1,18 @@
 /*
- * The building kit: what every wall, roof, window and stair in this folder is made with. Parts are lists of coloured
- * pieces (a geometry and a colour) that become one vertex-coloured mesh for each of five materials, so a whole street
- * shares five materials. Exteriors face +Z, the origin is on the floor in the middle, units are metres.
+ * The building kit: what every wall, roof, window and stair in this folder is made with. Parts are lists of pieces (a
+ * shape and a tone: a colour with the material it is the colour of), which lib/weld.mjs makes into one mesh, so a whole
+ * street shares a handful of materials. Exteriors face +Z, the origin is on the floor in the middle, units are metres.
  *
  * License: MIT.
  */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { hueApart, NUMBER, nearest, unlike } from '../../../materials/find.mjs';
+import { EMIT, GLASS, LIT, PANE, SOLID, setNight } from './lib/glass.mjs';
+import { as, bend, Shade, Slab, weld } from './lib/weld.mjs';
+export { as, bend, EMIT, GLASS, LIT, PANE, setNight };
+
+/** how the pieces being made are to look: with photographs or drawn, how finely, how weathered */
+export const NOW = { real: false, detail: 'high', age: 0.6, collect: false };
 
 const ZONES = ['clad', 'trim', 'frame', 'reveal', 'glass', 'door', 'painted', 'metal', 'roof', 'stone', 'mortar', 'floor', 'beam', 'lining', 'composite', 'fabric', 'leaf', 'soil', 'glow'];
 const row = (...hex) => Object.fromEntries(ZONES.map((z, i) => [z, hex[i]]));
@@ -52,28 +58,58 @@ export const hexOf = v =>
       ? parseInt(v.replace('#', ''), 16)
       : null;
 
-export const shade = (hex, f) => [16, 8, 0].reduce((a, s) => a | (Math.min(255, Math.round(((hex >> s) & 255) * f)) << s), 0);
+/** a tone lighter or darker, of the same material */
+export const shade = (tone, f) => [16, 8, 0].reduce((a, s) => a + Math.min(255, Math.round((((tone & 0xffffff) >> s) & 255) * f)) * 2 ** s, 0) + Math.floor(tone / 0x1000000) * 0x1000000;
 
-// Every zone gets a unique hex. clad2/clad3 style tones derive from their base zone so
-// overriding one colour keeps the unit-to-unit variation.
+// ---------------------------------------------------------------------------
+// What things are made of. Where the colour asked for is near a photograph's own, that photograph is taken.
+// ---------------------------------------------------------------------------
+const of = (...ids) => (c) => nearest(ids, c & 0xffffff);
+const CLEAN = ['wood-oak', 'wood-walnut', 'wood-pine', 'wood-ash', 'wood-black', 'wood-mahogany'], OLD = ['wood-old', 'wood-cracked', 'wood-driftwood', 'wood-oak', 'wood-walnut', 'wood-black'];
+/** planed timber, or paint on it where no timber has that colour */
+const woods = (ids, far) => (c) => { const id = nearest(ids, c & 0xffffff), n = NUMBER[id]; return unlike(n, c & 0xffffff) < far && hueApart(n, c & 0xffffff) < 0.42 ? id : 'wood-painted'; };
+const timber = woods(CLEAN, 0.15), beams = woods(OLD, 0.2);
+const dressed = of('rock-sandstone', 'concrete-brushed', 'rock-sea', 'plaster-rough');
+const render = of('plaster-painted', 'plaster-rough', 'plaster-stucco', 'plaster-smooth', 'plaster-harled', 'plaster-fan', 'plaster-clay');
+const light = (c) => (((c >> 16) & 255) * 0.3 + ((c >> 8) & 255) * 0.59 + (c & 255) * 0.11) / 255;
+const sheet = of('metal-painted', 'metal-painted-blue', 'metal-galvanised', 'metal-lead', 'metal-copper', 'metal-verdigris', 'metal-rust', 'metal-iron', 'metal-gold');
+/** each zone's material, by its colour */
+const ZONE = {
+  clad: render, trim: (c) => (timber(c) === 'wood-painted' ? 'plaster-rough' : timber(c)), frame: (c) => (light(c) < 0.24 ? 'metal-painted' : timber(c)), reveal: () => 'plaster-rough', glass: () => '',
+  door: timber, painted: () => 'wood-painted', metal: () => '', roof: (c) => ((c >> 16) & 255) > (c & 255) * 1.35 ? 'plaster-clay' : 'rock-sea', stone: dressed, mortar: () => 'plaster-rough',
+  floor: timber, beam: beams, lining: () => 'plaster-smooth', composite: () => 'concrete-smooth', fabric: () => 'cloth-canvas', leaf: () => 'moss', soil: () => 'soil-forest', glow: () => '',
+};
+const BRICKS = ['brick-red', 'brick-old', 'brick-orange', 'brick-flemish', 'brick-dark', 'brick-sooty', 'brick-mixed', 'brick-yellow', 'brick-buff', 'brick-white'], brick = of(...BRICKS), rubble = of('stone-field', 'stone-cream', 'stone-rubble', 'stone-grey', 'stone-render', 'stone-mossy', 'stone-dark');
+/**
+ * What each covering is made of. `laid`: with photographs, one slab shows a picture of the whole pattern, `t` thick, and
+ * without them its bricks or slates are laid one by one. `piece`: it is always laid piece by piece, of this material. `plain`: one even surface.
+ */
+const COVER = {
+  brick: { laid: brick }, exposedBrick: { laid: brick }, brickStack: { laid: brick }, brickBanded: { laid: brick, bands: 1 }, brickFlemish: { laid: of('brick-flemish', 'brick-old', 'brick-yellow', 'brick-mixed', 'brick-dark') }, brickEnglish: { laid: brick },
+  herringbone: { laid: () => 'paving-brick' }, basketweave: { laid: () => 'paving-brick' }, blockwork: { laid: () => 'stone-brick' }, adobe: { laid: () => 'earth-adobe' },
+  ashlar: { laid: of('stone-ashlar', 'stone-blocks', 'stone-lichen', 'stone-rockface', 'stone-squared') }, ledgestone: { laid: of('stone-ledge', 'stone-slate', 'stone-dry') }, rubble: { laid: rubble }, cyclopean: { laid: of('stone-grey', 'stone-rockface', 'stone-boulder', 'stone-squared') },
+  verticalWood: { piece: timber }, clapboard: { piece: timber }, shiplap: { piece: timber }, diagonalBoards: { piece: timber }, slatScreen: { piece: timber }, woodSlats: { piece: timber }, beadboard: { piece: timber }, paneling: { piece: timber }, wainscot: { piece: timber }, plywood: { piece: () => 'wood-plywood' },
+  logSiding: { laid: of('wood-logs', 'wood-halflogs') }, shingle: { laid: of('roof-shingle', 'roof-shake') }, fishScale: { laid: () => 'roof-fishscale' },
+  concrete: { piece: () => 'concrete-smooth' }, boardFormed: { laid: () => 'concrete-board' }, ribbedConcrete: { piece: () => 'concrete-brushed' }, rammedEarth: { piece: () => 'plaster-clay' }, concreteTile: { piece: () => 'concrete-brushed' },
+  metalPanel: { piece: sheet }, cassette: { piece: sheet }, standingSeam: { piece: sheet }, corrugated: { laid: of('metal-corrugated', 'metal-corrugated-blue', 'metal-corrugated-old', 'metal-profile', 'metal-profile-green') },
+  drywall: { plain: () => 'plaster-smooth' }, plaster: { plain: () => 'plaster-painted' }, terraCotta: { piece: () => 'plaster-fan' }, squareTile: { laid: () => 'tile-white' }, subwayTile: { laid: () => 'tile-white' }, hexTile: { laid: () => 'paving-hex' },
+  slate: { laid: of('roof-slate', 'roof-slate-rough', 'roof-clay', 'roof-plain', 'roof-shake') }, pantile: { laid: of('roof-pantile', 'roof-pantile-moss', 'roof-barrel', 'roof-interlocking') }, thatch: { laid: of('roof-thatch', 'roof-thatch-old', 'roof-thatch-fine'), t: 0.24 }, planted: { laid: of('grass-meadow', 'grass-dry', 'moss'), t: 0.09 },
+};
+
+/** The tones of a palette's zones. `clad2`, `clad3` … are the darker and lighter pieces of the same thing. */
 export function zonesFor(name, o = {}) {
-  const cw = COLORWAYS[name] || Object.values(COLORWAYS)[0],
-    used = new Set(),
-    out = {};
-  const claim = (k, h) => {
-    h &= 0xffffff;
-    while (used.has(h)) h = (h + 1) & 0xffffff;
-    used.add(h);
-    out[k] = h;
-  };
-  for (const k of Object.keys(BASE)) claim(k, hexOf(o[k]) ?? hexOf(cw[k]) ?? hexOf(BASE[k]));
-  for (const k of ['clad', 'lining', 'roof', 'floor', 'stone', 'leaf'])
-    if (k in BASE) {
-      claim(k + '2', shade(out[k], 0.89));
-      claim(k + '3', shade(out[k], 1.08));
-    }
+  const cw = COLORWAYS[name] || Object.values(COLORWAYS)[0], out = {};
+  for (const k of ZONES) {
+    const c = hexOf(o[k]) ?? hexOf(cw[k]) ?? hexOf(BASE[k]);
+    out[k] = as(c, ZONE[k](c));
+    if (TONED.has(k)) { out[k + '2'] = shade(out[k], 0.89); out[k + '3'] = shade(out[k], 1.08); }
+  }
+  // the dressed stones round an opening: the trim's colour where that is a stone's, else the stone itself
+  const t = out.trim & 0xffffff;
+  out.quoin = timber(t) === 'wood-painted' ? as(t, dressed(t)) : out.stone;
   return out;
 }
+const TONED = new Set(['clad', 'lining', 'roof', 'floor', 'stone', 'leaf']);
 
 export function rng(seed) {
   let a = (seed * 7919 + 13) >>> 0;
@@ -85,79 +121,27 @@ export function rng(seed) {
   };
 }
 
-export function prep(geo, hex) {
-  if (!geo.getAttribute('normal')) geo.computeVertexNormals();
-  if (geo.index) {
-    const old = geo;
-    geo = old.toNonIndexed();
-    old.dispose();
-  }
-  geo.deleteAttribute('uv');
-  const c = new THREE.Color(hex),
-    a = new Float32Array(geo.attributes.position.count * 3);
-  for (let i = 0; i < a.length; i += 3) {
-    a[i] = c.r;
-    a[i + 1] = c.g;
-    a[i + 2] = c.b;
-  }
-  geo.setAttribute('color', new THREE.BufferAttribute(a, 3));
-  return geo;
+/** What the lists of a part hold: solid things, round ones and ironwork (all drawn with one material), glass and lamps. */
+export const MAT = { name: 'solid' }, SMOOTH = { name: 'smooth' }, METAL = { name: 'metal' };
+const solid = (m) => m === MAT || m === SMOOTH || m === METAL;
+/** the grid that finds the shade (cells along the longest side), and how faces are cut to show it (see Weld.light) */
+export const FINE = { high: [84, [2.4, 0.3, 0.06]], medium: [60, [3.6, 0.5, 0.09]], low: [40, [7, 1, 0.14]], far: [0, []] };
+
+export function meshOf(w, material, name) {
+  const m = new THREE.Mesh(w.geometry(), material);
+  m.name = name;
+  m.castShadow = m.receiveShadow = !material.transparent;
+  return m;
 }
-
-export const MAT = new THREE.MeshStandardMaterial({ name: 'solid', vertexColors: true, flatShading: true, roughness: 0.86 });
-
-export const SMOOTH = new THREE.MeshStandardMaterial({ name: 'smooth', vertexColors: true, roughness: 0.8 });
-
-export const METAL = new THREE.MeshStandardMaterial({ name: 'metal', vertexColors: true, roughness: 0.38, metalness: 0.55 });
-
-export const GLASS = new THREE.MeshStandardMaterial({
-  name: 'glass',
-  vertexColors: true,
-  roughness: 0.08,
-  metalness: 0.1,
-  transparent: true,
-  opacity: 0.34,
-  depthWrite: false,
-  side: THREE.DoubleSide,
-});
-
-GLASS.forceSinglePass = true;
-
-export const EMIT = new THREE.MeshStandardMaterial({ name: 'glow', vertexColors: true, emissive: 0xffc98a, emissiveIntensity: 0 });
-
-EMIT.userData.emissive = true;
-
-export function finish(list, material = MAT, name = 'solid', merge = true) {
-  if (!list.length) return null;
-  const geos = list.map(p => prep(p.g, p.c));
-  const mesh = (g, n) => {
-    const m = new THREE.Mesh(g, material);
-    m.name = n;
-    m.castShadow = m.receiveShadow = !material.transparent;
-    return m;
-  };
-  if (merge) {
-    const g = mergeGeometries(geos);
-    geos.forEach(x => x.dispose());
-    return g && mesh(g, name);
-  }
-  const group = new THREE.Group();
-  group.name = name;
-  geos.forEach((g, i) => group.add(mesh(g, `${name}_part_${i + 1}`)));
-  return group;
-}
-
-// layers: [name, list, material]. Merged: one mesh per material. Unmerged: named, detachable, clickable layers.
+/** Makes a part's layers ([name, pieces, material]) into meshes: one for each material, or one for each layer. */
 export function assemble(root, layers, merge) {
-  if (merge) {
-    const by = new Map();
-    for (const [, list, mat] of layers) by.set(mat, (by.get(mat) || []).concat(list));
-    layers = [...by].map(([mat, list]) => [mat.name, list, mat]);
-  }
-  for (const [name, list, mat] of layers) {
-    const m = finish(list, mat, name, merge);
-    if (m) root.add(m);
-  }
+  layers = layers.filter((l) => l[1].length);
+  if (NOW.collect) { (root.userData.layers ??= []).push(...layers); return root; }
+  const [fine, cut] = FINE[NOW.detail] ?? FINE.high, all = layers.filter((l) => solid(l[2]));
+  const groups = merge ? [['solid', all]] : all.map((l) => [l[0], [l]]), welds = groups.filter((g) => g[1].length).map(([name, g]) => [name, weld(g.map((l) => [l[1], l[2] === METAL]))]);
+  const shade = fine && welds.length ? new Shade(welds.map((w) => w[1]), { fine, age: NOW.age }) : null;
+  for (const [name, w] of welds) { if (shade) w.light(shade, null, cut); root.add(meshOf(w, SOLID, name)); }
+  for (const m of new Set(layers.map((l) => l[2]).filter((m) => !solid(m)))) root.add(meshOf(weld([[layers.filter((l) => l[2] === m).flatMap((l) => l[1])]]), m, m.name));
   return root;
 }
 
@@ -254,6 +238,14 @@ export function sweepX(list, profile, x0, x1, c, y = 0, z = 0) {
 export function moved(list, mtx, from = 0) {
   for (let i = from; i < list.length; i++) list[i].g.applyMatrix4(mtx);
   return list;
+}
+
+/** a sheet and its back, each lit from its own side */
+export function bothSides(g) {
+  const b = g.clone(), n = b.attributes.normal;
+  b.index.array.reverse();
+  for (let i = 0; i < n.array.length; i++) n.array[i] *= -1;
+  return [g, b];
 }
 
 export const place = (x, y, z, ry = 0) => new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z);
@@ -391,11 +383,12 @@ export function seal(p, unit, holes) {
 }
 
 // Convex polygon extruded from z0 to z1. z1 may be a planar function (x, y) => z. caps 1 = outer face only, 2 = both.
-export function prism(list, poly, z0, z1, c, caps = 2) {
+// how: `unit` the outline this is a piece of, `whole` part of a wall that runs on, `frame` the way its grain runs, `seed`.
+export function prism(list, poly, z0, z1, c, caps = 2, how) {
   if (list.step) {
-    const [x0, x1] = boundsOf(poly),
-      s = list.step;
+    const [x0, x1] = boundsOf(poly), s = list.step;
     if (Math.floor(x0 / s + 1e-6) !== Math.floor(x1 / s - 1e-6)) {
+      how = { unit: poly.sides ? undefined : poly, whole: !!poly.sides, seed: (Math.abs(x0 * 7.31 + poly[0][1] * 3.17) * 11) % 1, ...how };
       for (let k = Math.floor(x0 / s + 1e-6); k * s < x1 - 1e-6; k++) {
         const q = clipTo(poly, rectPoly(k * s, (k + 1) * s, -99, 99));
         if (!q) continue;
@@ -403,34 +396,12 @@ export function prism(list, poly, z0, z1, c, caps = 2) {
         q.sides = q
           .map((a, i) => [a, q[(i + 1) % q.length]])
           .filter(([a, b]) => !(Math.abs(a[0] - b[0]) < 1e-6 && flat(a[0]) && a[0] > x0 + 1e-5 && a[0] < x1 - 1e-5));
-        prism(list, q, z0, z1, c, caps);
+        list.push({ g: new Slab(q, z0, z1, caps, how), c, s: how.seed });
       }
       return;
     }
   }
-  const top = poly.map(([x, y]) => (typeof z1 === 'function' ? z1(x, y) : z1)),
-    n = poly.length,
-    up = top[0] > z0,
-    v = [];
-  const tri = (a, b, d) => (up ? v.push(...a, ...b, ...d) : v.push(...a, ...d, ...b));
-  const T = i => [poly[i][0], poly[i][1], top[i]],
-    B = i => [poly[i][0], poly[i][1], z0];
-  for (let i = 1; i < n - 1; i++) {
-    tri(T(0), T(i), T(i + 1));
-    if (caps > 1) tri(B(0), B(i + 1), B(i));
-  }
-  const at = ([x, y]) => (typeof z1 === 'function' ? z1(x, y) : z1);
-  for (const [a, b] of poly.sides || poly.map((a, i) => [a, poly[(i + 1) % n]])) {
-    const B0 = [...a, z0],
-      B1 = [...b, z0],
-      T0 = [...a, at(a)],
-      T1 = [...b, at(b)];
-    tri(B0, B1, T1);
-    tri(B0, T1, T0);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(v), 3));
-  list.push({ g, c });
+  list.push({ g: new Slab(poly, z0, z1, caps, how), c, s: how?.seed });
 }
 
 // Offset a convex polygon inward (d > 0) or outward (d < 0). openBase leaves the bottom edge in place for doors.
@@ -455,8 +426,8 @@ export function insetPoly(poly, d, openBase = false) {
 
 export function ring(list, outer, inner, z0, z1, c, openBase = false) {
   for (let i = openBase ? 1 : 0; i < outer.length; i++) {
-    const j = (i + 1) % outer.length;
-    prism(list, [outer[i], outer[j], inner[j], inner[i]], z0, z1, c);
+    const j = (i + 1) % outer.length, [a, b] = [outer[i], outer[j]], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], w = Math.abs((inner[i][1] - a[1]) * u[0] - (inner[i][0] - a[0]) * u[1]) / 2;
+    prism(list, [a, b, inner[j], inner[i]], z0, z1, c, 2, { frame: { o: [(a[0] + b[0]) / 2 - u[1] * w, (a[1] + b[1]) / 2 + u[0] * w], u, ha: 500, hb: w || 500 } });
   }
 }
 
@@ -513,6 +484,12 @@ export function openingPoly(shape, cx, w, y0, y1) {
   return rectPoly(cx - r, cx + r, y0, y1);
 }
 
+/** A sheet of glass, which knows where its middle and its edges are. */
+export function pane(poly, z, c) {
+  const [x0, x1, y0, y1] = boundsOf(poly);
+  return { g: new Slab(poly, z, z, 1, { sheet: true, frame: { o: [(x0 + x1) / 2, (y0 + y1) / 2], u: [1, 0], ha: (x1 - x0) / 2, hb: (y1 - y0) / 2 } }), c };
+}
+
 // Frame ring, pane cut from the frame's own inner polygon, and glazing bars clipped to that same polygon.
 export function glaze(F, G, poly, { z = 0, fw = 0.05, depth = 0.07, bars = 'frameless', c, glass, bar = 0.026 }) {
   const inner = insetPoly(poly, fw),
@@ -521,11 +498,7 @@ export function glaze(F, G, poly, { z = 0, fw = 0.05, depth = 0.07, bars = 'fram
     h = y1 - y0;
   if (w < 0.03 || h < 0.03) return;
   ring(F, poly, inner, z - depth / 2, z + depth / 2, c);
-  const pane = new THREE.BufferGeometry(),
-    v = [];
-  for (let i = 1; i < inner.length - 1; i++) v.push(...inner[0], z, ...inner[i], z, ...inner[i + 1], z);
-  pane.setAttribute('position', new THREE.BufferAttribute(new Float32Array(v), 3));
-  G.push({ g: pane, c: glass });
+  G.push(pane(inner, z, glass));
   const put = (q, t = 0.042) => {
     const k = clipTo(q, inner);
     if (k) prism(F, k, z - t / 2, z + t / 2, c);
@@ -947,14 +920,9 @@ export function unitsFor(style, x0, x1, y0, y1, tone, u, R) {
       );
       break;
     case 'thatch':
-      rows(0.42 * u, (j, lo, hi) =>
-        run(0.09 * u, R() * 0.09, (i, a, b) =>
-          push(
-            rectPoly(a, b, lo - R() * 0.09, hi),
-            (x, y) => 0.15 - (0.06 * (y - lo)) / (hi - lo),
-            tone[R() < 0.72 ? 0 : R() < 0.6 ? 2 : 1],
-          ),
-        ),
+      // wide coats of straw, each hanging a little over the one below
+      rows(0.6 * u, (j, lo, hi) =>
+        run(0.9 * u, R() * 0.9, (i, a, b) => push(rectPoly(a, b, lo - 0.04 - R() * 0.03, hi), (x, y) => 0.2 - (0.05 * (y - lo)) / (hi - lo), tone[0])),
       );
       break;
     case 'planted':
@@ -973,14 +941,32 @@ export function skin(list, style, side, z, outlines, holes, tone, u = 1, seed = 
     x1 = Math.max(...b.map(q => q[1])),
     y0 = Math.min(...b.map(q => q[2])),
     y1 = Math.max(...b.map(q => q[3]));
-  for (const { p, t, c } of unitsFor(style, x0, x1, y0, y1, tone, u, rng(seed)))
+  const cover = COVER[style], R = rng(seed), photo = NOW.real && cover?.laid, made = dressedIn(cover ? photo || cover.piece || cover.plain : render, tone), whole = !cover || !!cover.plain || !!photo;
+  for (const { p, t, c } of photo ? slabsFor(cover, x0, x1, y0, y1, made) : unitsFor(style, x0, x1, y0, y1, made, u, R)) {
+    const own = whole ? { whole } : { unit: p, seed: R() };
     for (const o of outlines) {
       const q = clipTo(p, o);
       if (!q) continue;
       for (const piece of outlines.length > 1 ? cut(q, holes, p, rimOf(o, x0, x1)) : cut(q, holes))
-        prism(list, piece, z, typeof t === 'function' ? (x, y) => z + side * t(x, y) : z + side * t, c, 1);
+        prism(list, piece, z, typeof t === 'function' ? (x, y) => z + side * t(x, y) : z + side * t, c, 1, own);
     }
+  }
 }
+/** tones with their material; boards painted together are nearly one colour */
+function dressedIn(find, tone) {
+  if (!find) return tone.map((c) => c & 0xffffff);
+  const ids = tone.map(find), mix = (a, b, k) => [65536, 256, 1].reduce((o, m) => o + Math.round((Math.floor(a / m) & 255) * (1 - k) + (Math.floor(b / m) & 255) * k) * m, 0), painted = NOW.real && ids[0].includes('painted');
+  return tone.map((c, i) => as(painted && i < 3 ? mix(c & 0xffffff, tone[0] & 0xffffff, 0.7) : c, ids[i]));
+}
+/** a covering seen as one picture: a single slab, or bands of another colour */
+function slabsFor({ t = 0.03, bands }, x0, x1, y0, y1, tone) {
+  if (!bands) return [{ p: rectPoly(x0, x1, y0, y1), t, c: tone[0] }];
+  const out = [], h = 0.083;
+  for (let j = Math.floor(y0 / h / 8) * 8; j * h < y1 - 1e-6; j += 8) out.push({ p: rectPoly(x0, x1, j * h, (j + 6) * h), t, c: tone[0] }, { p: rectPoly(x0, x1, (j + 6) * h, (j + 8) * h), t, c: tone[3] });
+  return out;
+}
+/** a tone in a covering's material, for a surface that is not flat */
+export const covered = (style, c) => { const f = NOW.real ? (COVER[style]?.laid ?? COVER[style]?.piece) : COVER[style]?.piece; return f ? as(c, f(c)) : c; };
 
 // Outlines made of several strips: every edge except the joints between strips.
 export const rimOf = (o, x0, x1) =>
@@ -993,7 +979,7 @@ export function core(list, outlines, holes, z0, z1, c) {
     x0 = Math.min(...b.map(q => q[0])),
     x1 = Math.max(...b.map(q => q[1]));
   for (const o of outlines)
-    for (const piece of outlines.length > 1 ? cut(o, holes, [], rimOf(o, x0, x1)) : cut(o, holes)) prism(list, piece, z0, z1, c);
+    for (const piece of outlines.length > 1 ? cut(o, holes, [], rimOf(o, x0, x1)) : cut(o, holes)) prism(list, piece, z0, z1, c, 2, { whole: true });
 }
 
 // Map a flat [u,v] panel onto a 3D plane. pts run counter-clockwise seen from outside; pts[0] -> pts[1] is the eave.
@@ -1178,6 +1164,7 @@ export const LININGS = [
 export function bindPart({ params, rig }) {
   function resolve(user) {
     const p = {};
+    if (!NOW.collect) Object.assign(NOW, { real: !!user.real, detail: user.detail ?? 'high', age: user.age ?? 0.6 });
     for (const [k, s] of Object.entries(params())) {
       let v = user[k] ?? s.default;
       if (s.type === 'range') v = THREE.MathUtils.clamp(Number.isFinite(+v) ? +v : s.default, s.min, s.max);
@@ -1214,15 +1201,4 @@ export function pose(root, key, t) {
     else o.rotation[r.axis] = rest.r[r.axis] + THREE.MathUtils.degToRad(v);
   });
   return root;
-}
-
-/** Window glass with a room lit behind it, once `setNight` turns the lamps on. */
-export const LIT = GLASS.clone();
-LIT.name = 'lit-glass';
-LIT.emissive.set('#ffc87e');
-LIT.emissiveIntensity = 0;
-/** Lamps and lit rooms (0 = day, 1 = night). The materials are shared, so this lights every building at once. */
-export function setNight(k) {
-  EMIT.emissiveIntensity = 1.5 * k;
-  LIT.emissiveIntensity = 0.85 * k;
 }

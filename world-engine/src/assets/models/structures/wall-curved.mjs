@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import {
-  assemble, BASE, bindPart, boundsOf, CLADDINGS, clipTo, COLORWAYS, core, GLASS, glaze, GLAZING, insetPoly, LININGS,
+  assemble, BASE, bend, bindPart, boundsOf, CLADDINGS, clipTo, COLORWAYS, core, GLASS, glaze, GLAZING, insetPoly, LININGS,
   MASONRY, MAT, OPENING_SHAPES, openingPoly, prism, rectPoly, ring, skin, zonesFor,
 } from './kit.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
@@ -391,24 +391,16 @@ export function createAsset(userParams = {}) {
   const waves = Math.max(1, Math.round(W / 4)),
     amp = Math.min(p.radius, 1.5) * 0.35,
     k = (Math.PI * 2 * waves) / W;
-  const bend = g => {
-    const a = g.attributes.position;
-    for (let i = 0; i < a.count; i++) {
-      const x = a.getX(i),
-        z = a.getZ(i);
-      if (wave) {
-        const dz = amp * k * Math.cos(k * x),
-          l = Math.hypot(1, dz);
-        a.setXYZ(i, x - (z * dz) / l, a.getY(i), amp * Math.sin(k * x) + z / l);
-      } else {
-        const t = x / R0;
-        a.setX(i, (R0 + z) * Math.sin(t));
-        a.setZ(i, (R0 + z) * Math.cos(t) - (drum ? 0 : R0));
-      }
+  const round = (x, y, z) => {
+    if (wave) {
+      const dz = amp * k * Math.cos(k * x),
+        l = Math.hypot(1, dz);
+      return [x - (z * dz) / l, y, amp * Math.sin(k * x) + z / l];
     }
-    g.deleteAttribute('normal');
+    const t = x / R0;
+    return [(R0 + z) * Math.sin(t), y, (R0 + z) * Math.cos(t) - (drum ? 0 : R0)];
   };
-  for (const key in L) L[key].forEach(q => bend(q.g));
+  for (const key in L) bend(L[key], round);
   assemble(
     root,
     [
