@@ -14,10 +14,20 @@ export interface ParamSpec {
   describe?: string;
   group?: string;
 }
+/** what a model says about a part of it that moves */
+export interface RigSpec {
+  axis: string;
+  /** degrees, or metres for a part that slides */
+  range: [number, number];
+  type?: string; mode?: string; speed?: number; phase?: number; describe?: string;
+  slide?: boolean;
+  /** what moves it, when that is not the model's own life (see motion/drivers.ts) */
+  driver?: string; gain?: number; max?: number;
+}
 export interface AssetModule {
   createAsset: (p?: Record<string, unknown>) => THREE.Object3D;
   params?: Record<string, ParamSpec>;
-  rig?: Record<string, { axis: string; range: [number, number]; type?: string; speed?: number; phase?: number; describe?: string }>;
+  rig?: Record<string, RigSpec>;
   createClips?: (asset: THREE.Object3D) => THREE.AnimationClip[];
   getSchema?: (config: unknown) => Record<string, ParamSpec>;
   getRig?: (config: unknown) => Record<string, { axis: string; range: [number, number] }>;
@@ -41,6 +51,7 @@ export const MODULE_PATHS = {
   beach: (id: string) => `beach/${id}.mjs`,
   aquarium: (id: string) => `aquarium/${id}.mjs`,
   flora: (id: 'trees' | 'herbs') => `flora/${id}.ts`,
+  structure: (id: string) => `structures/${id}.mjs`,
 } as const;
 
 // The engine's own models in TypeScript are named one by one, because their file extension changes when they are

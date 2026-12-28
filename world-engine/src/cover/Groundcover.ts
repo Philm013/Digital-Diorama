@@ -4,6 +4,7 @@ import type { Terrain } from '../land/Terrain.ts';
 import type { Quality, Season } from '../core/types.ts';
 import { rng } from '../core/util.ts';
 import { applyWind } from '../core/wind.ts';
+import { weathered } from '../sky/surface.ts';
 
 function tuftGeometry(blades: number, R: () => number) {
   const pos: number[] = [], col: number[] = [], idx: number[] = [];
@@ -99,6 +100,8 @@ export class CoverKit {
     this.pebbleMat = new THREE.MeshLambertMaterial({ flatShading: true });
     this.leafGeo = new THREE.CircleGeometry(0.035, 5).scale(1, 0.6, 1).rotateX(-Math.PI / 2).translate(0, 0.012, 0);
     this.leafMat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+    for (const m of [this.grassMat, this.flowerMat, this.leafMat]) weathered(m, 'blades');
+    weathered(this.pebbleMat);
   }
   dispose() {
     for (const g of [this.tuft, this.flowerGeo, this.pebbleGeo, this.leafGeo]) g.dispose();

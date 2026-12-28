@@ -4,7 +4,7 @@ import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
 import { ANIMALS as WILDFORM } from './models/wildform/species.ts';
 import { WILDFORM_SIZE_FIX } from './data-wildform.ts';
 import type { AssetDef } from './types.ts';
-import { loadModule, type AssetModule } from './modules.ts';
+import { loadModule, type AssetModule, type RigSpec } from './modules.ts';
 import { BUILTINS } from './models/builtin/index.ts';
 import type { Quality } from '../core/types.ts';
 
@@ -22,6 +22,13 @@ export interface RigNode {
   base: number;
   /** user/script override in degrees (or scale); null = automatic */
   hold: number | null;
+  /** it slides along its axis (min and max in metres) instead of turning */
+  slide?: boolean;
+  /** moved by something other than the model's own life: the weather (see motion/drivers.ts), or whoever opens it */
+  driver?: string;
+  gain?: number;
+  /** the most a driver gives (turns a second for something that spins) */
+  top?: number;
 }
 
 export interface BuiltModel {
@@ -120,6 +127,7 @@ function qualityParams(def: AssetDef, q: Quality): Record<string, unknown> {
     case 'deciduous': return { leafDetailLevel: 'low', foliageDensity: q === 'low' ? 0.3 : undefined };
     case 'flora': return { detail: q };
     case 'water': return q === 'low' ? { resolution: 'low' } : {};
+    case 'structure': return { detail: q };
     // Worldflora plants are very detailed; trim plumes/flowers/foliage on lower tiers
     case 'plant': return q === 'high' ? {} : q === 'medium'
       ? { grassPlumeFullness: 0.3, flowerDensity: 0.35, foliageCharacter: 0.45, branchingDensity: 0.35, flowering: 0.25 }
@@ -128,7 +136,7 @@ function qualityParams(def: AssetDef, q: Quality): Record<string, unknown> {
   }
 }
 
-interface Proto { raw: THREE.Object3D; clips: THREE.AnimationClip[]; schema: Record<string, import('./modules.ts').ParamSpec>; rigSpec: Record<string, { axis: string; range: [number, number]; type?: string; speed?: number; phase?: number }>; }
+interface Proto { raw: THREE.Object3D; clips: THREE.AnimationClip[]; schema: Record<string, import('./modules.ts').ParamSpec>; rigSpec: Record<string, RigSpec>; }
 const protoCache = new Map<string, Promise<Proto>>();
 /** families built on the rig kit: skinned, with clips */
 const RIGGED = new Set(['mammal', 'bird', 'reptile', 'fish', 'bug', 'sea']);
@@ -159,7 +167,7 @@ async function buildRaw(def: AssetDef, params: Record<string, unknown>): Promise
   if (RIGGED.has(def.family) && mod.createClips) clips = mod.createClips(raw);
   else if (raw.animations?.length) clips = raw.animations;
   let rigSpec = (mod.rig ?? {}) as Proto['rigSpec'];
-  if (def.family === 'wildform') rigSpec = (raw.userData.rig ?? {}) as Proto['rigSpec'];
+  if (raw.userData.rig && !raw.userData.rigKey) rigSpec = raw.userData.rig as Proto['rigSpec'];
   if (def.family === 'wildform' || def.family === 'reptile') consolidate(raw);
   return { raw, clips, schema, rigSpec };
 }
@@ -233,10 +241,12 @@ export async function buildModel(def: AssetDef, userParams: Record<string, unkno
       const node = raw.getObjectByName(name);
       if (!node || !spec || !Array.isArray(spec.range)) continue;
       const axis = (['x', 'y', 'z'].includes(spec.axis) ? spec.axis : 'y') as 'x' | 'y' | 'z';
-      const isScale = spec.type === 'scale' || spec.axis === 'scale';
+      const isScale = spec.type === 'scale' || spec.axis === 'scale', slide = !!spec.slide || spec.mode === 'slide' || spec.mode === 'track';
+      const driver = spec.driver ?? (def.family === 'structure' ? 'door' : undefined);
       rig.push({
         name, node, axis, min: spec.range[0], max: spec.range[1], speed: spec.speed ?? 0.6, phase: spec.phase ?? Math.random() * 6,
-        scale: isScale, role: roleOf(name), base: isScale ? node.scale[axis] : node.rotation[axis], hold: null,
+        scale: isScale, role: roleOf(name), base: isScale ? node.scale[axis] : slide ? node.position[axis] : node.rotation[axis], hold: null,
+        ...(slide ? { slide } : {}), ...(driver ? { driver, gain: spec.gain ?? 1, top: spec.max } : {}),
       });
     }
   }

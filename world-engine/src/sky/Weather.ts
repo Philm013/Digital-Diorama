@@ -1,133 +1,79 @@
 import * as THREE from 'three';
-import type { Quality, Weather as WeatherKind } from '../core/types.ts';
-import { rng } from '../core/util.ts';
+import type { Quality } from '../core/types.ts';
+import { clamp } from '../core/util.ts';
+import type { Conditions } from './conditions.ts';
+import { Heavens } from './Heavens.ts';
+import { Precipitation, Splashes } from './Precipitation.ts';
+import type { SkyState } from './Sky.ts';
 
-const rainVert = /* glsl */ `
-uniform float uTime; uniform float uHeight; uniform float uBase; uniform float uSpeed; uniform vec2 uWind; uniform vec2 uOffset;
-attribute float aSeed; attribute float aEnd;
-varying float vA;
-void main() {
-  vec3 p = position;
-  float fall = mod(p.y - uBase - uTime * uSpeed * (0.85 + aSeed * 0.3), uHeight);
-  float y = uBase + fall;
-  float len = 0.45 + aSeed * 0.25;
-  vec3 wp = vec3(p.x + uOffset.x + uWind.x * (uHeight - fall) * 0.08, y + aEnd * len, p.z + uOffset.y + uWind.y * (uHeight - fall) * 0.08);
-  wp.x += aEnd * uWind.x * 0.06; wp.z += aEnd * uWind.y * 0.06;
-  vA = 0.55 * (1.0 - aEnd * 0.6);
-  gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
-}`;
-const rainFrag = /* glsl */ `
-uniform vec3 uColor; varying float vA; uniform float uOpacity;
-void main() { gl_FragColor = vec4(uColor, vA * uOpacity); }`;
+/** the space weather falls in: a diorama's box, or (without one) the air around the camera */
+export interface WeatherArea { minX: number; maxX: number; minZ: number; maxZ: number; bottom: number; top: number }
+export interface WeatherView {
+  dt: number;
+  eye: THREE.Vector3;
+  area: WeatherArea | null;
+  /** the ground under the eye (m), for weather that travels with the camera */
+  ground: number;
+  /** the sky can be seen (no painted backdrop in front of it) */
+  open: boolean;
+  /** how much larger than a small diorama the world is */
+  scale: number;
+  /** open sea lies around the world */
+  sea: boolean;
+  /** jump to the weather instead of letting it gather */
+  snap: boolean;
+}
 
-const snowVert = /* glsl */ `
-uniform float uTime; uniform float uHeight; uniform float uBase; uniform float uSize; uniform float uPixel; uniform vec2 uOffset;
-attribute float aSeed;
-void main() {
-  vec3 p = position;
-  float fall = mod(p.y - uBase - uTime * (0.55 + aSeed * 0.5), uHeight);
-  vec3 wp = vec3(p.x + uOffset.x + sin(uTime * 0.7 + aSeed * 20.0) * 0.6, uBase + fall, p.z + uOffset.y + cos(uTime * 0.5 + aSeed * 13.0) * 0.6);
-  vec4 mv = viewMatrix * vec4(wp, 1.0);
-  gl_Position = projectionMatrix * mv;
-  gl_PointSize = uSize * uPixel * (0.6 + aSeed * 0.8) / max(0.5, -mv.z);
-}`;
-const snowFrag = /* glsl */ `
-uniform float uOpacity;
-void main() { vec2 c = gl_PointCoord - 0.5; float d = length(c); if (d > 0.5) discard; gl_FragColor = vec4(1.0, 1.0, 1.0, smoothstep(0.5, 0.1, d) * 0.9 * uOpacity); }`;
-
+/** What falls, flashes and floats: rain, snow and hail, and everything in the sky above them. */
 export class WeatherFX {
   group = new THREE.Group();
-  private rain?: THREE.LineSegments;
-  private snow?: THREE.Points;
-  private uniforms = {
-    uTime: { value: 0 }, uHeight: { value: 20 }, uBase: { value: 0 }, uSpeed: { value: 16 },
-    uWind: { value: new THREE.Vector2(0.6, 0.2) }, uColor: { value: new THREE.Color('#c9d6e2') },
-    uSize: { value: 0.12 }, uPixel: { value: 600 }, uOpacity: { value: 1 },
-    uOffset: { value: new THREE.Vector2() },
-  };
-  private home = { x: 0, z: 0, base: 0, height: 20 };
-  kind: WeatherKind = 'clear';
-  flash = 0;
-  private nextFlash = 3;
-  onThunder?: () => void;
+  heavens: Heavens;
+  /** thunder, with how far away it struck (m) */
+  onThunder?: (distance: number) => void;
+  private rain: Precipitation;
+  private snow: Precipitation;
+  private hail: Precipitation;
+  private splashes: Splashes;
+  private vel = new THREE.Vector3();
+  private centre = new THREE.Vector3();
+  private box = new THREE.Vector3();
 
-  /**
-   * Keep the rain or snow falling around a point (the endless world); null puts it back over
-   * the diorama it was built for.
-   */
-  follow(x: number | null, z = 0, groundY = 0) {
-    const u = this.uniforms;
-    if (x === null) { u.uOffset.value.set(0, 0); u.uBase.value = this.home.base; u.uHeight.value = this.home.height; return; }
-    u.uOffset.value.set(x - this.home.x, z - this.home.z);
-    u.uBase.value = groundY - 4;
-    u.uHeight.value = 26;
-  }
-
-  constructor() { this.group.name = 'weather'; }
-
-  build(kind: WeatherKind, bounds: { minX: number; maxX: number; minZ: number; maxZ: number; bottom: number; top: number }, quality: Quality) {
-    this.clear();
-    this.kind = kind;
-    const u = this.uniforms;
-    u.uBase.value = bounds.bottom;
-    u.uHeight.value = Math.max(4, bounds.top - bounds.bottom);
-    u.uOffset.value.set(0, 0);
-    this.home = { x: (bounds.minX + bounds.maxX) / 2, z: (bounds.minZ + bounds.maxZ) / 2, base: bounds.bottom, height: u.uHeight.value };
+  constructor(quality: Quality) {
+    this.group.name = 'weather';
     const q = quality === 'high' ? 1 : quality === 'medium' ? 0.6 : 0.35;
-    const R = rng(11);
-    const W = bounds.maxX - bounds.minX, D = bounds.maxZ - bounds.minZ;
-    if (kind === 'rain' || kind === 'storm') {
-      const n = Math.round((kind === 'storm' ? 6000 : 3500) * q);
-      const pos = new Float32Array(n * 6), seed = new Float32Array(n * 2), end = new Float32Array(n * 2);
-      for (let i = 0; i < n; i++) {
-        const x = bounds.minX + R() * W, z = bounds.minZ + R() * D, y = bounds.bottom + R() * u.uHeight.value, s = R();
-        pos.set([x, y, z, x, y, z], i * 6);
-        seed[i * 2] = seed[i * 2 + 1] = s;
-        end[i * 2] = 0; end[i * 2 + 1] = 1;
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
-      g.setAttribute('aEnd', new THREE.BufferAttribute(end, 1));
-      u.uSpeed.value = kind === 'storm' ? 22 : 15;
-      (u.uWind.value as THREE.Vector2).set(kind === 'storm' ? 2.5 : 0.8, kind === 'storm' ? 0.8 : 0.3);
-      const m = new THREE.ShaderMaterial({ vertexShader: rainVert, fragmentShader: rainFrag, uniforms: u, transparent: true, depthWrite: false });
-      this.rain = new THREE.LineSegments(g, m);
-      this.rain.frustumCulled = false;
-      this.group.add(this.rain);
-    }
-    if (kind === 'snow') {
-      const n = Math.round(4500 * q);
-      const pos = new Float32Array(n * 3), seed = new Float32Array(n);
-      for (let i = 0; i < n; i++) { pos.set([bounds.minX + R() * W, bounds.bottom + R() * u.uHeight.value, bounds.minZ + R() * D], i * 3); seed[i] = R(); }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
-      const m = new THREE.ShaderMaterial({ vertexShader: snowVert, fragmentShader: snowFrag, uniforms: u, transparent: true, depthWrite: false });
-      this.snow = new THREE.Points(g, m);
-      this.snow.frustumCulled = false;
-      this.group.add(this.snow);
-    }
+    this.rain = new Precipitation(Math.round(8000 * q), { width: 0.012, length: 0.62, alpha: 0.42, seed: 11 });
+    this.snow = new Precipitation(Math.round(10000 * q), { width: 0.075, length: 0, alpha: 0.92, flutter: 0.35, flake: true, seed: 12 });
+    this.hail = new Precipitation(Math.round(1400 * q), { width: 0.05, length: 0, alpha: 0.95, flake: true, seed: 13 });
+    this.splashes = new Splashes(Math.round(700 * q));
+    this.heavens = new Heavens(quality);
+    this.heavens.lightning.onStrike = (d) => this.onThunder?.(d);
+    this.group.add(this.rain.mesh, this.snow.mesh, this.hail.mesh, this.splashes.mesh, this.heavens.group);
   }
 
-  setPixelRatio(heightPx: number) { this.uniforms.uPixel.value = heightPx * 0.9; }
+  get flash() { return this.heavens.lightning.flash; }
+  set calm(v: boolean) { this.heavens.lightning.calm = v; }
 
-  update(t: number, dt: number) {
-    this.uniforms.uTime.value = t;
-    if (this.kind === 'storm') {
-      this.nextFlash -= dt;
-      if (this.nextFlash <= 0) {
-        this.flash = 1;
-        this.nextFlash = 4 + Math.random() * 8;
-        setTimeout(() => this.onThunder?.(), 300 + Math.random() * 900);
-      }
+  update(now: Conditions, sky: SkyState, v: WeatherView) {
+    const a = v.area;
+    if (a) {
+      this.box.set(a.maxX - a.minX, Math.max(4, a.top - a.bottom), a.maxZ - a.minZ);
+      this.centre.set((a.minX + a.maxX) / 2, (a.top + a.bottom) / 2, (a.minZ + a.maxZ) / 2);
+    } else {
+      // close about someone on the ground, so the air is full of it; wide for an eye high above
+      const wide = v.eye.y - v.ground > 14 ? 84 : v.eye.y - v.ground > 5 ? 50 : 28;
+      this.box.set(wide, wide * 0.55, wide);
+      this.centre.set(v.eye.x, Math.max(v.eye.y, v.ground + wide * 0.2), v.eye.z);
     }
-    this.flash = Math.max(0, this.flash - dt * 3.5);
+    // a small box needs fewer drops to look as wet as a wide one
+    const share = a ? clamp((this.box.x * this.box.z) / 5000, 0.2, 1) : 1, sx = Math.sin(now.heading) * now.wind, sz = Math.cos(now.heading) * now.wind;
+    const heavy = (mm: number) => clamp(Math.pow(mm / 22, 0.55), 0, 1);
+    this.rain.update(v.dt, heavy(now.rain) * share, this.vel.set(sx * 0.3, -(10 + 6 * heavy(now.rain)), sz * 0.3), this.centre, this.box, !a);
+    this.snow.update(v.dt, clamp(Math.pow(now.snow / 5, 0.6), 0, 1) * share, this.vel.set(sx * 0.28, -(0.9 + now.wind * 0.05), sz * 0.28), this.centre, this.box, !a);
+    this.hail.update(v.dt, now.hail * share, this.vel.set(sx * 0.2, -17, sz * 0.2), this.centre, this.box, !a);
+    this.splashes.update(heavy(now.rain) * share, this.centre, this.box);
+    this.heavens.group.visible = true;
+    this.heavens.update(v.dt, now, sky, { eye: v.eye, open: v.open, scale: v.scale, ground: v.ground, sea: v.sea, snap: v.snap });
   }
 
-  clear() {
-    for (const o of [this.rain, this.snow]) if (o) { this.group.remove(o); o.geometry.dispose(); (o.material as THREE.Material).dispose(); }
-    this.rain = undefined; this.snow = undefined;
-    this.flash = 0;
-  }
+  dispose() { for (const p of [this.rain, this.snow, this.hail, this.splashes, this.heavens]) p.dispose(); }
 }

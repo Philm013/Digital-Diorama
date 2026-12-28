@@ -1,0 +1,493 @@
+import * as THREE from 'three';
+import { AIR, MANY_LEVELS, WEATHER_NOW, useAir } from '../core/air.ts';
+import type { BaseDoc, EnvDoc, Quality, TerrainDoc, Weather } from '../core/types.ts';
+import { clamp, disposeObject, smoothstep } from '../core/util.ts';
+import { WIND, applyWind } from '../core/wind.ts';
+import { Frame, type BackdropSetup } from '../backdrop/Frame.ts';
+import { BACKDROPS, resolveBackdrop } from '../backdrop/backdrops.ts';
+import { mixHex } from '../backdrop/backdropPainter.ts';
+import { Groundcover } from '../cover/Groundcover.ts';
+import { GROUND_TYPES } from '../land/ground.ts';
+import { probeHeights, sampleGrid, type HeightGrid } from '../land/HeightProbe.ts';
+import { Terrain } from '../land/Terrain.ts';
+import { conditionsFrom, conditionsOf, ease, FULL_WIND, type Conditions } from '../sky/conditions.ts';
+import { Day, kindOf, type Report } from '../sky/forecast.ts';
+import { Shelter } from '../sky/Shelter.ts';
+import { SkyDome, skyAt, type SkyState } from '../sky/Sky.ts';
+import { weatherModel, type Surface } from '../sky/surface.ts';
+import { WeatherFX } from '../sky/Weather.ts';
+import { WATER_LOOKS, type WaterKind } from '../water/looks.ts';
+import { Water } from '../water/Water.ts';
+import { getDef } from '../assets/catalog.ts';
+import { buildModel, type BuiltModel } from '../assets/builder.ts';
+import type { AssetDef } from '../assets/types.ts';
+
+/** the space a world fills */
+export interface Bounds { minX: number; maxX: number; minZ: number; maxZ: number; bottom: number; top: number }
+/** a habitat that is one model (a pond tile, a beach) instead of land that can be shaped */
+export interface TileBase { def: AssetDef; model: BuiltModel; root: THREE.Group }
+
+export interface SceneryOptions {
+  renderer: THREE.WebGLRenderer;
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  quality: Quality;
+  /** draw no sky, box or lights of its own: the host lights the scene (the weather's air still reaches everything) */
+  bare?: boolean;
+}
+
+/** water in a habitat tile, by the name of its mesh or material */
+const isWater = (m: THREE.Mesh) => /water|sea|surface/i.test(((m.material as THREE.Material)?.name ?? '') + ' ' + m.name);
+const isSolid = (m: THREE.Mesh) => !isWater(m) && !(m.material as THREE.Material).transparent && !/sway|glass|foam|glow/i.test((m.material as THREE.Material).name ?? '');
+const ROOM = '#d8cfc2', GREY = new THREE.Color('#c8ccd0'), DEEP = new THREE.Color('#2a7f9e'), BELOW = new THREE.Color('#a9bccb');
+const tmpA = new THREE.Color(), tmpB = new THREE.Color();
+
+/**
+ * Everything of a world but the things placed in it: the land or habitat tile, its water, the sky, the sun and the
+ * weather, the grass, and the box around it. An app gives it a renderer, a scene and an environment; it keeps them all
+ * in step and answers what the ground and the water are like anywhere.
+ */
+export class Scenery {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly scene: THREE.Scene;
+  readonly camera: THREE.PerspectiveCamera;
+  readonly quality: Quality;
+  /** the land, the water and whatever the host places */
+  group = new THREE.Group();
+  env!: EnvDoc;
+  terrain?: Terrain;
+  water?: Water;
+  tile?: TileBase;
+  frame: Frame;
+  sky = new SkyDome();
+  cover = new Groundcover();
+  weather: WeatherFX;
+  shelter: Shelter;
+  sun = new THREE.DirectionalLight('#fff4e0', 2.6);
+  hemi = new THREE.HemisphereLight('#bcd8f0', '#5a4a36', 0.9);
+  fill = new THREE.DirectionalLight('#c9dcff', 0.35);
+  skyState: SkyState = skyAt(10.5);
+  /** the weather now, on its way to the weather wanted */
+  now: Conditions = conditionsOf({ weather: 'clear', wind: 0.35, season: 'summer' });
+  /** the forecast's reading for this moment, while a forecast drives the weather */
+  report: Report | null = null;
+  seaLevel: number | null = null;
+  bounds: Bounds = { minX: -20, maxX: 20, minZ: -14, maxZ: 14, bottom: -3, top: 14 };
+  title = '';
+  subtitle = '';
+  /** the habitat, for the look of its water */
+  waterKind: WaterKind = 'lake';
+  /** someone walks inside the world: the sky shows and the haze closes in */
+  walking = false;
+  /** land is streamed all round the eye, seen this far (m): the box, its walls and its table are gone */
+  around: { reach: number } | null = null;
+  /** the point the camera looks at, for the depth of the haze */
+  target = new THREE.Vector3();
+  /** people who ask for less motion get gentler lightning */
+  set calm(v: boolean) { this.weather.calm = v; }
+
+  /** set by the host: what stands in the world (for its shelter), which spots grass can't grow on, its lamps */
+  solids: () => THREE.Object3D[] = () => [];
+  covers: () => (x: number, z: number) => boolean = () => () => false;
+  onNight?: (lamps: number) => void;
+  onThunder?: (distance: number) => void;
+  /** a forecast brought another kind of weather */
+  onWeather?: (kind: Weather) => void;
+
+  private bare: boolean;
+  private groundGrid: HeightGrid | null = null;
+  private waterGrid: HeightGrid | null = null;
+  private lightDir = new THREE.Vector3(0, 1, 0);
+  private day: Day | null = null;
+  private dayKey = '';
+  private snap = true;
+  private changing = true;
+  private coverTimer: ReturnType<typeof setTimeout> | 0 = 0;
+  private applied = 0;
+  private time = 0;
+  private snowyCover = false;
+  private eye = new THREE.Vector3();
+
+  constructor(o: SceneryOptions) {
+    this.renderer = o.renderer; this.scene = o.scene; this.camera = o.camera; this.quality = o.quality; this.bare = !!o.bare;
+    useAir({});
+    this.group.name = 'world';
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.setScalar(o.quality === 'high' ? 2048 : o.quality === 'medium' ? 1536 : 1024);
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = 0.03;
+    this.fill.position.set(-30, 20, 40);
+    this.frame = new Frame(o.quality !== 'low');
+    this.weather = new WeatherFX(o.quality);
+    this.weather.onThunder = (d) => this.onThunder?.(d);
+    this.shelter = new Shelter(o.quality === 'low' ? 512 : 1024);
+    this.scene.add(this.group, this.cover.group, this.weather.group);
+    if (!this.bare) this.scene.add(this.sun, this.sun.target, this.hemi, this.fill, this.frame.group, this.sky.mesh);
+  }
+
+  /* ================= building the world ================= */
+  /** builds the land (or habitat tile) and everything around it */
+  async load(base: BaseDoc, env: EnvDoc) {
+    this.clear();
+    this.env = env;
+    if (base.kind === 'terrain') this.setTerrain(Terrain.fromDoc(base.terrain));
+    else {
+      const def = getDef(base.asset);
+      if (!def) throw new Error(`Unknown habitat ${base.asset}`);
+      const root = new THREE.Group();
+      root.name = 'habitat';
+      this.group.add(root);
+      this.tile = { def, root, model: null as unknown as BuiltModel };
+      await this.setTile(base.params);
+      const box = new THREE.Box3().setFromObject(root);
+      this.seaLevel = 0;
+      this.bounds = { minX: box.min.x, maxX: box.max.x, minZ: box.min.z, maxZ: box.max.z, bottom: box.min.y, top: box.max.y + 10 };
+    }
+    this.settle();
+    this.buildFrame();
+    this.apply();
+    // the painting is made in a worker: give it a moment, so the diorama doesn't open on a bare wall
+    await Promise.race([this.frame.ready, new Promise((r) => setTimeout(r, 2500))]);
+    this.rebuildCover(true);
+  }
+
+  /** (re)builds a habitat tile with new settings */
+  async setTile(params: Record<string, unknown>) {
+    const t = this.tile;
+    if (!t) return;
+    const model = await buildModel(t.def, params, this.quality, true);
+    if (t.model) { t.root.remove(t.model.object); disposeObject(t.model.object); }
+    t.model = model;
+    t.root.add(model.object);
+    t.root.updateMatrixWorld(true);
+    this.groundGrid = probeHeights(this.renderer, t.root, isSolid, 256);
+    this.waterGrid = probeHeights(this.renderer, t.root, isWater, 128);
+    this.adopt(model.object);
+    model.setNight?.(this.skyState.night);
+    this.shelter.touch();
+  }
+
+  /** swaps in a land (its bounds, water and level follow) */
+  setTerrain(t: Terrain) {
+    this.dropTerrain();
+    this.terrain = t;
+    this.group.add(t.group);
+    this.water = new Water(t);
+    this.group.add(this.water.mesh);
+    this.seaLevel = t.waterLevel;
+    this.bounds = { minX: -t.width / 2, maxX: t.width / 2, minZ: -t.depth / 2, maxZ: t.depth / 2, bottom: t.bottomY, top: t.maxHeight() + 12 };
+    this.shelter.touch();
+  }
+  private dropTerrain() {
+    if (this.terrain) { this.group.remove(this.terrain.group); this.terrain.dispose(); this.terrain = undefined; }
+    if (this.water) { this.group.remove(this.water.mesh); this.water.dispose(); this.water = undefined; }
+  }
+
+  clear() {
+    clearTimeout(this.coverTimer);
+    this.dropTerrain();
+    if (this.tile) { this.group.remove(this.tile.root); disposeObject(this.tile.root); this.tile = undefined; }
+    this.groundGrid = this.waterGrid = null;
+    this.cover.clear();
+    this.frame.clear();
+    this.shelter.clear();
+    this.day = null; this.dayKey = ''; this.report = null;
+    this.snap = true;
+  }
+
+  /** lets the wind and the weather at a model; `sway` is how much of the wind a plant takes */
+  adopt(object: THREE.Object3D, kind: Surface = 'solid', sway?: { height: number; strength: number }) {
+    if (sway) object.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh && !(m as THREE.SkinnedMesh).isSkinnedMesh) for (const mat of Array.isArray(m.material) ? m.material : [m.material]) applyWind(mat, sway.height, sway.strength);
+    });
+    weatherModel(object, kind);
+    this.shelter.touch();
+  }
+
+  /* ================= what the world is like at a point ================= */
+  groundAt(x: number, z: number): number {
+    if (this.terrain) return this.terrain.heightAt(x, z);
+    // (off the edge of a tile there is nothing to stand on)
+    return this.groundGrid ? sampleGrid(this.groundGrid, x, z) ?? (this.seaLevel ?? 0) - 3 : 0;
+  }
+  /** the water's surface over a point (null on dry land) */
+  waterAt(x: number, z: number): number | null {
+    if (this.terrain) { const wl = this.terrain.levelAt(x, z); return wl !== null && this.terrain.heightAt(x, z) < wl ? wl : null; }
+    const ground = this.groundAt(x, z), w = this.waterGrid && sampleGrid(this.waterGrid, x, z);
+    if (w !== null && w > ground) return w;
+    return this.seaLevel !== null && ground < this.seaLevel ? this.seaLevel : null;
+  }
+
+  /* ================= the frame around it ================= */
+  get underwater() { return !!BACKDROPS[this.env.backdrop]?.underwater; }
+  /** the sky can be seen from here */
+  get openSky() { return this.bare || this.env.frame === 'island' || this.env.frame === 'open' || this.walking || !!this.around; }
+
+  buildFrame() {
+    if (this.bare) return;
+    const { env, bounds: b, terrain: t } = this;
+    let groundY = 0, backY = 1;
+    if (t) {
+      let s = 0, n = 0, bs = 0;
+      for (let i = 0; i < t.nx; i += 4) { s += t.h(i, Math.floor(t.nz / 2)); bs += t.h(i, 0); n++; }
+      groundY = s / n; backY = Math.max(bs / n, groundY);
+    }
+    this.frame.build(env.frame, this.backdropSetup(), { minX: b.minX, maxX: b.maxX, minZ: b.minZ, maxZ: b.maxZ, bottomY: b.bottom, topY: b.top, groundY, backGroundY: backY }, this.title, this.subtitle);
+    const far = !!this.around, room = (env.frame === 'shoebox' || env.frame === 'museum') && !far;
+    this.sky.mesh.visible = this.openSky;
+    this.scene.background = room ? new THREE.Color(ROOM) : null;
+    // out in the streamed land there is no box: just land and sky
+    this.frame.group.visible = !far;
+    t?.inOpenLand(far);
+    // the shadow camera covers the whole box (or the land around the walker)
+    const sc = this.sun.shadow.camera, half = far ? 46 : Math.min(this.shadowReach, Math.max(b.maxX - b.minX, b.maxZ - b.minZ) * 0.75 + 4);
+    sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half; sc.near = 1; sc.far = 400;
+    sc.updateProjectionMatrix();
+  }
+  /** half the width of the ground that gets shadows: a large world keeps them sharp around what is looked at */
+  private get shadowReach() { return this.quality === 'low' ? 60 : 90; }
+  private get shadowsFollow() { return !!this.around || Math.max(this.bounds.maxX - this.bounds.minX, this.bounds.maxZ - this.bounds.minZ) * 0.75 + 4 > this.shadowReach; }
+
+  /** what the painted backdrop shows: the preset and its choices, the season, and the land in front of it */
+  backdropSetup(): BackdropSetup {
+    const { env, terrain: t } = this;
+    let ground: string | undefined;
+    if (t) {
+      // the ground types along the back edge of the land, averaged, so the painted ground carries it on
+      const n: Record<number, number> = {};
+      for (let j = 0; j < Math.min(3, t.nz); j++) for (let i = 0; i < t.nx; i += 2) { const k = t.paint[j * t.nx + i]; n[k] = (n[k] ?? 0) + 1; }
+      let total = 0;
+      for (const [k, c] of Object.entries(n)) {
+        const col = GROUND_TYPES[Number(k)]?.color;
+        if (!col) continue;
+        ground = ground ? mixHex(ground, col, c / (total + c)) : col;
+        total += c;
+      }
+    }
+    return { resolved: resolveBackdrop(env.backdrop, env.backdropOpts), season: env.season, snow: this.wanted().cover, ground };
+  }
+
+  /* ================= the environment ================= */
+  /** the conditions the environment asks for now: from its forecast, or its own weather setting */
+  private wanted(): Conditions {
+    const { env } = this;
+    if (env.forecast) {
+      const key = JSON.stringify(env.forecast);
+      if (key !== this.dayKey) { this.day = new Day(env.forecast); this.dayKey = key; }
+      this.report = this.day!.at(env.time);
+      const c = conditionsFrom(this.report);
+      if (env.season === 'winter') c.cover = Math.max(c.cover, 0.85);
+      return c;
+    }
+    this.day = null; this.dayKey = ''; this.report = null;
+    return conditionsOf(env);
+  }
+  /** jump to the weather asked for, without the time it takes to gather */
+  settle() { this.snap = true; }
+  /** snow lies on the land */
+  get snowy() { return this.env.season === 'winter' || this.wanted().cover > 0.3; }
+
+  /** the environment changed: rebuild what the change touches */
+  changed(prev: EnvDoc) {
+    const e = this.env, was = (k: keyof EnvDoc) => JSON.stringify(prev[k]) !== JSON.stringify(e[k]);
+    if (was('frame') || was('backdrop')) this.buildFrame();
+    else if (was('backdropOpts') || was('season') || was('weather') || was('forecast')) this.frame.setBackdrop(this.backdropSetup());
+    if (was('grass') || was('season') || this.snowy !== this.snowyCover) this.rebuildCover(true);
+    this.apply();
+  }
+
+  /** puts the hour, the sky and the weather onto the lights, the air and the materials */
+  apply() {
+    const { env, now } = this, bare = this.bare;
+    const s = skyAt(env.time, this.skyState, env.forecast?.place);
+    const night = s.night, under = this.underwater, flash = this.weather.flash, over = now.overcast;
+    this.lightDir.copy(night > 0.5 ? s.moonDir : s.sunDir);
+    const mist = tmpA.copy(under ? DEEP : s.horizon);
+    if (under) mist.multiplyScalar(1 - night * 0.7); else mist.lerp(GREY, over * 0.6).multiplyScalar(1 - 0.35 * over * over);
+    if (!bare) {
+      this.placeSun();
+      this.sun.color.copy(s.lightColor);
+      this.sun.intensity = s.lightIntensity * (1 - over * 0.55 - 0.3 * now.deep * over) * (under ? 0.85 : 1) + flash * 6;
+      this.hemi.color.copy(s.hemiSky);
+      if (under) this.hemi.color.lerp(tmpB.set('#5fb2c8'), 0.6);
+      this.hemi.groundColor.copy(s.hemiGround);
+      // snow on the ground lights everything from below
+      this.hemi.groundColor.lerp(tmpB.copy(s.hemiSky), now.cover * 0.55);
+      this.hemi.intensity = s.hemiIntensity * (1 + over * 0.3) * (1 - 0.35 * now.deep * over) * (under ? 1.55 : 1) + flash * 2;
+      this.fill.intensity = 0.35 * (1 - night * 0.8);
+      this.renderer.toneMappingExposure = 1.05 + night * 0.25;
+    }
+    const rain = under || now.rain < 0.05 ? 0 : Math.min(1, 0.5 + 0.03 * now.rain) * smoothstep(0, 1, now.rain), snow = under ? 0 : Math.min(1, now.snow / 2);
+    const haze = clamp(env.fog * 0.8 + now.fog * 0.73 + rain * 0.3 + snow * 0.25, 0, 0.95);
+    if (!bare) {
+      this.frame.applySky(s, over, { under, wind: clamp(now.wind / FULL_WIND, 0, 1), rain, snow, flash, mist: haze, mistColor: mist, deep: under ? 0 : now.deep });
+      this.sky.apply(s, over, this.time, tmpB.copy(s.horizon).lerp(BELOW, 0.4).multiplyScalar(1 - night * 0.7), { fog: now.fog, mist, deep: now.deep, cloud: now.cloud });
+      const inside = this.walking || !!this.around;
+      this.applyHaze(clamp(env.fog + now.fog * (inside ? 0.8 : 0.2) + (inside ? Math.min(0.42, now.snow * 0.08 + now.rain * 0.013) : 0) + (under ? (this.walking ? 0.45 : 0.12) : 0), 0, 1), mist);
+      if (this.scene.background instanceof THREE.Color) this.scene.background.set(ROOM).multiplyScalar((1 - night * 0.6) * (1 - 0.18 * over));
+    }
+    this.applyAir(s, rain, mist, under);
+    WIND.uWind.value = now.wind / FULL_WIND;
+    this.onNight?.(this.lamps);
+    this.tile?.model?.setNight?.(this.lamps);
+  }
+
+  /** how brightly lamps burn: at night, and under a storm that turns day to dusk */
+  get lamps() { return Math.max(this.skyState.night, smoothstep(0.82, 0.98, this.now.overcast) * 0.6); }
+
+  /** distance haze: a touch when walking, thick in fog or under water */
+  private applyHaze(amount: number, colour: THREE.Color) {
+    const b = this.bounds, size = Math.max(b.maxX - b.minX, b.maxZ - b.minZ), large = size > 160;
+    if (amount <= 0.01 && !this.walking && !this.around && !large) { this.scene.fog = null; return; }
+    let near = this.walking ? size * (0.6 - amount * 0.5) : this.camera.position.distanceTo(this.target) * (1 - amount * 0.55);
+    let far = near + size * (this.walking ? 2.6 : 2.2) * (1.15 - amount);
+    // (over streamed land the haze hides where it ends)
+    if (this.around) { near = this.around.reach * (0.3 - amount * 0.24); far = this.around.reach * (0.97 - amount * 0.5); }
+    else if (large && !this.walking) { near = near * 0.6 + size * 0.25 * (1 - amount); far = near + size * 3.2 * (1.15 - amount); }
+    if (!(this.scene.fog instanceof THREE.Fog)) this.scene.fog = new THREE.Fog(colour, near, far);
+    const f = this.scene.fog as THREE.Fog;
+    f.color.copy(colour); f.near = near; f.far = far;
+  }
+
+  /** the air every surface reads */
+  private applyAir(s: SkyState, rain: number, mist: THREE.Color, under: boolean) {
+    const { now, terrain: t, env } = this, a = AIR, low = this.quality === 'low';
+    a.weSnow.value = under ? 0 : now.cover;
+    a.weWet.value = under ? 0 : now.wet;
+    // (no shadows of clouds inside a grey sky, and none to work out on small devices)
+    a.weShade.value = under || low ? 0 : smoothstep(0.05, 0.3, now.cloud) * (1 - now.overcast) * s.sunUp;
+    // fog lies low over the land, thickest in the small hours
+    a.weMist.value = under ? 0 : (now.fog * 0.05 + env.fog * 0.02) * (this.walking || this.around ? 1 : 0.55);
+    a.weMistH.value = 1.6 + (this.walking || this.around ? 3.4 : 1.4) * now.fog;
+    a.weMistY.value = t ? t.waterLevel ?? t.minHeight() : 0;
+    a.weMistCol.value.copy(mist);
+    a.weMistSun.value.copy(s.sunColor).multiplyScalar(0.35 * s.sunUp * (1 - now.overcast));
+    a.weSunDir.value.copy(this.lightDir);
+    a.weSunCol.value.copy(s.night > 0.5 ? tmpB.set('#aebfe8') : s.sunColor).multiplyScalar(s.night > 0.5 ? 0.35 : 1);
+    a.weSunVis.value = (s.night > 0.5 ? 0.6 : s.sunUp) * (1 - now.overcast);
+    a.weHorizon.value.copy(s.horizon); a.weTop.value.copy(s.top);
+    a.weOver.value.copy(s.horizon).lerp(GREY, 0.7).multiplyScalar((1 - s.night * 0.85) * (1 - 0.45 * now.deep * now.overcast));
+    a.weOvercast.value = now.overcast; a.weNight.value = s.night; a.weRain.value = rain; a.weFlash.value = this.weather.flash;
+    a.weAmb.value.copy(s.hemiSky).lerp(tmpB.set('#ffffff'), 0.5).multiplyScalar((0.16 + 0.78 * (1 - s.night)) * (1 - 0.3 * now.overcast));
+    a.weCaustic.value = under || low ? 0 : (1 - now.overcast) * s.sunUp * 0.9;
+    const look = WATER_LOOKS[env.water as WaterKind ?? this.waterKind] ?? WATER_LOOKS.lake;
+    a.weAbsorb.value.set(...look.absorb);
+    a.weScatter.value.set(look.scatter);
+    t?.tintWater(look.scatter);
+    if (t && t.hasWater && this.water?.mesh.visible) {
+      a.weWaterY.value = t.levels ? MANY_LEVELS : t.waterLevel!;
+      if (this.around) a.weWaterBox.value.set(-1e6, -1e6, 1e6, 1e6); else a.weWaterBox.value.set(-t.width / 2, -t.depth / 2, t.width / 2, t.depth / 2);
+      a.weWaterMap.value = t.waterMap;
+    } else a.weWaterY.value = -1e4;
+  }
+
+  /** aims the sun (or moon) and its shadows at the world, or at the part of a large one that is looked at */
+  placeSun() {
+    const b = this.bounds, d = this.lightDir;
+    let x = (b.minX + b.maxX) / 2, y = 0, z = (b.minZ + b.maxZ) / 2;
+    if (this.shadowsFollow) {
+      const at = this.around || this.walking ? this.camera.position : this.target, half = this.sun.shadow.camera.right;
+      // move in whole texels of the shadow map, so shadow edges don't shimmer as the eye moves
+      const texel = (2 * half) / this.sun.shadow.mapSize.x;
+      x = Math.round(at.x / texel) * texel; z = Math.round(at.z / texel) * texel;
+      y = this.groundAt(at.x, at.z);
+    }
+    const far = this.shadowsFollow && !this.around ? 160 : 80;
+    this.sun.target.position.set(x, y, z);
+    this.sun.position.set(x + d.x * far, y + d.y * far + 5, z + d.z * far);
+  }
+
+  /* ================= grass ================= */
+  /** scatters the grass, flowers and pebbles again (soon, or now) */
+  rebuildCover(now = false) {
+    clearTimeout(this.coverTimer);
+    if (!this.terrain) { this.cover.clear(); return; }
+    const run = () => {
+      const t = this.terrain;
+      if (!t) return;
+      const snowy = this.snowyCover = this.snowy;
+      this.cover.build(t, this.env.grass * (snowy ? 0.3 : 1), this.quality, snowy ? 'winter' : this.env.season, t.seed, this.covers());
+    };
+    if (now) run(); else this.coverTimer = setTimeout(run, 350);
+  }
+
+  /* ================= editing the land ================= */
+  /** during a brush stroke: the water and the grass follow the ground under the brush */
+  landMoved(x: number, z: number, r: number) {
+    this.water?.sync();
+    if (this.terrain) this.cover.follow(this.terrain, x - r, x + r, z - r, z + r);
+  }
+  /** after an edit of the land is finished: the currents, the shelter, the depth of the base and the height of the walls */
+  landSettled() {
+    const t = this.terrain;
+    if (!t) return;
+    this.water?.sync(true);
+    this.seaLevel = t.waterLevel;
+    this.bounds.bottom = t.bottomY;
+    this.shelter.touch();
+    const top = t.maxHeight() + 12;
+    if (top > this.bounds.top + 0.5) { this.bounds.top = top; this.buildFrame(); }
+  }
+  setWaterLevel(v: number | null) {
+    const t = this.terrain;
+    if (!t) return;
+    t.setWaterLevel(v);
+    this.landSettled();
+    this.buildFrame();
+    this.apply();
+  }
+
+  /* ================= every frame ================= */
+  update(dt: number, t: number) {
+    if (!this.env) return;
+    this.time = t;
+    const { now, camera } = this;
+    AIR.weTime.value = t % 3600;
+    WIND.uTime.value = t;
+    // the weather gathers and clears, unless the world was only just opened
+    const want = this.wanted();
+    if (this.snap) { Object.assign(now, want); this.changing = true; } else this.changing = ease(now, want, dt);
+    const gust = 1 + 0.25 * Math.sin(t * 0.7) * Math.sin(t * 0.23 + 1) + 0.12 * Math.sin(t * 1.9 + 2);
+    WEATHER_NOW.time = t % 3600; WEATHER_NOW.dt = dt;
+    WEATHER_NOW.wind = now.wind; WEATHER_NOW.gust = now.wind * gust; WEATHER_NOW.heading = now.heading; WEATHER_NOW.night = this.skyState.night;
+    // waves on open sea in proportion to the small worlds they roll toward
+    WEATHER_NOW.swell = 0.05 + Math.min(1.1, 0.006 * now.wind * now.wind);
+    AIR.weDrift.value.x += Math.sin(now.heading) * now.wind * dt * 1.3;
+    AIR.weDrift.value.y += Math.cos(now.heading) * now.wind * dt * 1.3;
+    camera.getWorldPosition(this.eye);
+    if (this.report) { const kind = kindOf(this.report); if (kind !== this.env.weather) this.onWeather?.(kind); }
+    const b = this.bounds, closed = !this.around && !(this.walking && this.env.frame === 'open'), size = Math.max(b.maxX - b.minX, b.maxZ - b.minZ), large = size > 160;
+    const wetFloor = this.terrain ? this.terrain.minHeight() : this.seaLevel ?? 0;
+    this.weather.group.visible = !this.underwater;
+    this.weather.update(now, this.skyState, {
+      dt, eye: this.eye, open: this.openSky, scale: clamp(size / 260, 1, 3), ground: closed && !large ? wetFloor : this.groundAt(this.eye.x, this.eye.z), sea: !!this.water?.sea, snap: this.snap,
+      area: closed && !large ? { minX: b.minX + 0.3, maxX: b.maxX - 0.3, minZ: b.minZ + 0.3, maxZ: b.maxZ - 0.3, bottom: wetFloor - 0.5, top: b.top } : null,
+    });
+    this.applied -= dt;
+    if (this.snap || this.weather.flash > 0 || (this.changing && this.applied < 0.2) || this.applied <= 0) { this.applied = 0.25; this.apply(); }
+    this.snap = false;
+    this.terrain?.surface.view(this.eye, this.quality);
+    this.water?.update();
+    this.tile?.model?.update?.(t);
+    if (this.shadowsFollow && !this.bare) this.placeSun();
+    this.shelter.update(this.renderer, dt, !this.around && (now.wet > 0.01 || now.cover > 0.01 || now.rain > 0.05 || now.snow > 0.05), () => [...(this.terrain ? [this.terrain.surface] : []), ...(this.tile ? [this.tile.root] : []), ...this.solids()], b);
+    if (this.around) this.shelter.clear();
+    // the sky is centred on the eye, so it surrounds you however far you go
+    this.sky.mesh.position.copy(this.eye);
+    if (!this.bare) this.frame.update(dt, t, this.eye, this.target);
+  }
+
+  terrainDoc(): TerrainDoc | null { return this.terrain?.toDoc() ?? null; }
+
+  dispose() {
+    this.clear();
+    this.weather.dispose();
+    this.shelter.dispose();
+    this.frame.dispose();
+    this.sky.mesh.geometry.dispose();
+    (this.sky.mesh.material as THREE.Material).dispose();
+    this.sun.shadow.map?.dispose();
+    this.scene.remove(this.group, this.cover.group, this.weather.group, this.sun, this.sun.target, this.hemi, this.fill, this.frame.group, this.sky.mesh);
+  }
+}

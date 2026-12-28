@@ -9,20 +9,14 @@ import { GROUND_UNIFORMS } from 'world-engine/land/ground';
 import { autoPaintBrush, styleForBiome, terrainLevels, waterDistance } from 'world-engine/land/landforms';
 import { inferGen, resampleTerrain, type TerrainGen, type TerrainRecipe } from 'world-engine/land/terrainGen';
 import { cellFor } from 'world-engine/core/sizes';
-import { Water } from 'world-engine/water/Water';
-import { Frame, type BackdropSetup } from 'world-engine/backdrop/Frame';
-import { SkyDome, skyAt, type SkyState } from 'world-engine/sky/Sky';
-import { Groundcover } from 'world-engine/cover/Groundcover';
-import { WeatherFX } from 'world-engine/sky/Weather';
-import { WIND, applyWind } from 'world-engine/core/wind';
-import { probeHeights, sampleGrid, type HeightGrid } from 'world-engine/land/HeightProbe';
+import { Scenery } from 'world-engine/world/Scenery';
+import { waterFor } from 'world-engine/water/looks';
 import { DEFAULT_ENV, type ActorDoc, type DioramaDoc, type EnvDoc, type Mode, type Quality } from './types';
 import { getDef } from 'world-engine/assets/catalog';
 import { buildModel } from 'world-engine/assets/builder';
 import type { AssetDef } from 'world-engine/assets/types';
 import { clamp, nextFrame, uid, disposeObject } from 'world-engine/core/util';
-import { BACKDROPS, resolveBackdrop } from 'world-engine/backdrop/backdrops';
-import { mixHex } from 'world-engine/backdrop/backdropPainter';
+import { BACKDROPS } from 'world-engine/backdrop/backdrops';
 
 export type EngineEvent =
   | { type: 'change' }
@@ -33,7 +27,8 @@ export type EngineEvent =
   | { type: 'toast'; text: string; kind?: 'info' | 'error' | 'success' }
   | { type: 'key'; key: string; down: boolean }
   | { type: 'actors' }
-  | { type: 'thunder' }
+  /** thunder, and how far away it struck (m) */
+  | { type: 'thunder'; distance: number }
   /** the land was edited: a brush stroke (its tool), a landform stamp (`detail`: which), an area, a repaint or the water */
   | { type: 'land'; tool: string; detail?: string };
 
@@ -56,23 +51,24 @@ export class Engine {
   quality: Quality;
 
   doc!: DioramaDoc;
-  terrain?: Terrain;
-  water?: Water;
-  base?: Actor;
-  private groundGrid?: HeightGrid | null;
-  private waterGrid?: HeightGrid | null;
-  seaLevel: number | null = null;
-  frame: Frame;
-  sky = new SkyDome();
-  groundcover = new Groundcover();
-  weather = new WeatherFX();
-  sun: THREE.DirectionalLight;
-  hemi: THREE.HemisphereLight;
-  fill: THREE.DirectionalLight;
-  skyState: SkyState = skyAt(10.5);
+  /** the land, water, sky, light and weather (the world engine's side of a diorama) */
+  scenery: Scenery;
   actors = new Map<string, Actor>();
-  world = new THREE.Group();
-  bounds = { minX: -20, maxX: 20, minZ: -14, maxZ: 14, bottom: -3, top: 14 };
+  get terrain() { return this.scenery.terrain; }
+  get water() { return this.scenery.water; }
+  /** a habitat that is one model instead of land */
+  get base() { return this.scenery.tile; }
+  get frame() { return this.scenery.frame; }
+  get sky() { return this.scenery.sky; }
+  get groundcover() { return this.scenery.cover; }
+  get weather() { return this.scenery.weather; }
+  get sun() { return this.scenery.sun; }
+  get fill() { return this.scenery.fill; }
+  get skyState() { return this.scenery.skyState; }
+  get seaLevel() { return this.scenery.seaLevel; }
+  /** holds the land, the water and the actors */
+  get world() { return this.scenery.group; }
+  get bounds() { return this.scenery.bounds; }
 
   mode: Mode = 'explore';
   selectedId: string | null = null;
@@ -85,7 +81,6 @@ export class Engine {
   private undoStack: string[] = [];
   private redoStack: string[] = [];
   private dirtyTimer = 0;
-  private groundcoverTimer = 0;
   private pixelRatio = 1;
   private frameTimes: number[] = [];
   private maxPixelRatio = 2;
@@ -102,7 +97,6 @@ export class Engine {
   topView = false;
   /** the endless world around the diorama (Explore → Roam) */
   endless: EndlessWorld | null = null;
-  private lightDir = new THREE.Vector3(0, 1, 0);
   xr: import('./XRMode').XRMode | null = null;
   disposed = false;
   private resizeObs?: ResizeObserver;
@@ -139,23 +133,14 @@ export class Engine {
     this.controls.zoomToCursor = true;
     this.controls.addEventListener('start', () => { this.atOverview = false; });
 
-    this.sun = new THREE.DirectionalLight('#fff4e0', 2.6);
-    this.sun.castShadow = true;
-    const sm = quality === 'high' ? 2048 : quality === 'medium' ? 1536 : 1024;
-    this.sun.shadow.mapSize.set(sm, sm);
-    this.sun.shadow.bias = -0.0004;
-    this.sun.shadow.normalBias = 0.03;
-    this.scene.add(this.sun, this.sun.target);
-    this.hemi = new THREE.HemisphereLight('#bcd8f0', '#5a4a36', 0.9);
-    this.scene.add(this.hemi);
-    this.fill = new THREE.DirectionalLight('#c9dcff', 0.35);
-    this.fill.position.set(-30, 20, 40);
-    this.scene.add(this.fill);
-
-    this.frame = new Frame(quality !== 'low');
-    this.world.name = 'world';
-    this.scene.add(this.world, this.frame.group, this.sky.mesh, this.groundcover.group, this.weather.group);
-    this.weather.onThunder = () => this.emit({ type: 'thunder' });
+    this.scenery = new Scenery({ renderer: this.renderer, scene: this.scene, camera: this.camera, quality });
+    this.scenery.target = this.controls.target;
+    this.scenery.calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.scenery.solids = () => [...this.actors.values()].filter((a) => a.def.category !== 'animals' && a.def.category !== 'sky').map((a) => a.root);
+    this.scenery.covers = () => this.coveredSpots();
+    this.scenery.onNight = (lamps) => { for (const a of this.actors.values()) a.model?.setNight?.(lamps); this.endless?.setNight(lamps); };
+    this.scenery.onThunder = (distance) => this.emit({ type: 'thunder', distance });
+    this.scenery.onWeather = (weather) => { this.doc.env.weather = weather; this.changed(false); };
     this.land = new LandEditor(this);
 
     window.addEventListener('resize', this.resize);
@@ -190,7 +175,6 @@ export class Engine {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.applyViewOffset();
-    this.weather.setPixelRatio(h * this.pixelRatio);
     // the view changed shape (phone panel opened, device rotated): keep the whole diorama in
     // view — but only while the camera is still at the overview the user hasn't moved away from
     if (this.atOverview && this.doc && Math.abs(this.camera.aspect - prevAspect) > 0.02 && !this.walk?.active && !this.xr?.active) {
@@ -241,22 +225,11 @@ export class Engine {
   /* ================= world queries ================= */
   groundAt = (x: number, z: number): number => {
     if (this.endless?.active) return this.endless.heightAt(x, z);
-    if (this.terrain) return this.terrain.heightAt(x, z);
-    if (this.groundGrid) return sampleGrid(this.groundGrid, x, z) ?? (this.seaLevel ?? 0) - 3;
-    return 0;
+    return this.scenery.groundAt(x, z);
   };
   waterAt = (x: number, z: number): number | null => {
     if (this.endless?.active) return this.endless.waterAt(x, z);
-    if (this.terrain) {
-      const wl = this.terrain.waterLevel;
-      return wl !== null && this.terrain.heightAt(x, z) < wl ? wl : null;
-    }
-    if (this.waterGrid) {
-      const w = sampleGrid(this.waterGrid, x, z);
-      if (w !== null && w > this.groundAt(x, z)) return w;
-    }
-    if (this.seaLevel !== null && this.groundAt(x, z) < this.seaLevel) return this.seaLevel;
-    return null;
+    return this.scenery.waterAt(x, z);
   };
   get worldQuery(): WorldQuery {
     return { groundAt: this.groundAt, waterAt: this.waterAt, bounds: this.bounds, time: this.time, night: this.skyState.night };
@@ -277,53 +250,12 @@ export class Engine {
     await nextFrame();
     // (the studio may close while a diorama loads: a disposed engine builds nothing more)
     if (this.disposed) return;
-    // ---- base ----
-    if (doc.base.kind === 'terrain') {
-      this.terrain = Terrain.fromDoc(doc.base.terrain);
-      this.world.add(this.terrain.group);
-      this.water = new Water(this.terrain);
-      this.world.add(this.water.mesh);
-      const t = this.terrain;
-      this.bounds = { minX: -t.width / 2, maxX: t.width / 2, minZ: -t.depth / 2, maxZ: t.depth / 2, bottom: t.bottomY, top: t.maxHeight() + 12 };
-      this.seaLevel = t.waterLevel;
-    } else {
-      const def = getDef(doc.base.asset);
-      if (def) {
-        const actorDoc: ActorDoc = { id: 'base', asset: def.id, name: def.name, params: doc.base.params, pos: [0, 0, 0], rotY: 0, scale: 1, lift: 0, grounded: false };
-        const base = new Actor(actorDoc, def);
-        base.ambientEnabled = false;
-        try {
-          const model = await buildModel(def, doc.base.params, this.quality, true);
-          base.setModel(model);
-        } catch (e) { console.error(e); this.toast('Could not build the habitat tile', 'error'); }
-        this.base = base;
-        this.world.add(base.root);
-        base.root.updateMatrixWorld(true);
-        const isWater = (m: THREE.Mesh) => {
-          const mat = m.material as THREE.Material;
-          return /water|sea|surface/i.test(mat?.name ?? '') || /water|surface|sea/i.test(m.name);
-        };
-        this.groundGrid = probeHeights(this.renderer, base.root, (m) => !isWater(m) && !(m.material as THREE.Material).transparent && !/sway|glass|foam|glow/i.test((m.material as THREE.Material).name ?? ''), 256);
-        this.waterGrid = probeHeights(this.renderer, base.root, isWater, 128);
-        this.seaLevel = 0;
-        const box = new THREE.Box3().setFromObject(base.root);
-        this.bounds = { minX: box.min.x, maxX: box.max.x, minZ: box.min.z, maxZ: box.max.z, bottom: box.min.y, top: box.max.y + 10 };
-      }
-    }
-    done++;
-    progress('Painting the backdrop…');
-    await nextFrame();
+    this.nameFrame();
+    this.scenery.waterKind = waterFor(doc.biome);
+    try { await this.scenery.load(doc.base, this.doc.env); } catch (e) { console.error(e); this.toast('Could not build the habitat', 'error'); }
+    if (this.base) this.base.root.userData.actorId = 'base';
+    done += 3;
     if (this.disposed) return;
-    this.buildFrame();
-    this.applyEnv();
-    // the painting arrives from a worker; worth a short wait, or the walls would show bare sky until it lands
-    await Promise.race([this.frame.ready, new Promise((r) => setTimeout(r, 2500))]);
-    done++;
-    progress('Growing grass…');
-    await nextFrame();
-    if (this.disposed) return;
-    this.rebuildGroundcover(true);
-    this.buildWeather();
     // ---- actors ----
     for (const a of doc.actors) {
       const def = getDef(a.asset);
@@ -383,30 +315,18 @@ export class Engine {
     return a;
   }
 
-  /** per-family touches: wind sway for vegetation */
+  /** lets the weather at a model, and the wind at a plant */
   private decorate(actor: Actor) {
-    const d = actor.def;
-    if (d.category === 'plants' && d.family !== 'water') {
-      const h = actor.model!.height / (actor.model!.exhibitScale || 1);
-      actor.model!.object.traverse((o) => {
-        const m = o as THREE.Mesh;
-        if (m.isMesh && !(m as THREE.SkinnedMesh).isSkinnedMesh) for (const mat of Array.isArray(m.material) ? m.material : [m.material]) applyWind(mat, h, d.family === 'plant' ? 0.6 : 0.35);
-      });
-    }
+    const d = actor.def, m = actor.model!;
+    const sway = d.category === 'plants' && d.family !== 'water' ? { height: m.height / (m.exhibitScale || 1), strength: d.family === 'plant' ? 0.6 : 0.35 } : undefined;
+    this.scenery.adopt(m.object, d.category === 'animals' ? 'skin' : 'solid', sway);
   }
 
   clearWorld() {
     for (const a of this.actors.values()) { a.dispose(); disposeObject(a.root, false); }
     this.actors.clear();
     this.selectedId = null;
-    if (this.terrain) { this.world.remove(this.terrain.group); this.terrain.dispose(); this.terrain = undefined; }
-    if (this.water) { this.world.remove(this.water.mesh); this.water.dispose(); this.water = undefined; }
-    if (this.base) { this.base.dispose(); disposeObject(this.base.root); this.base = undefined; }
-    this.groundGrid = null;
-    this.waterGrid = null;
-    this.groundcover.clear();
-    this.weather.clear();
-    this.frame.clear();
+    this.scenery.clear();
   }
 
   serialize(): DioramaDoc {
@@ -423,169 +343,44 @@ export class Engine {
     for (const [k, v] of Object.entries(patch)) if (v === undefined) delete params[k];
     if (persist) { this.pushUndo(); this.doc.base.params = params; }
     try {
-      const model = await buildModel(this.base.def, params, this.quality, true);
-      this.base.setModel(model);
-      this.base.root.updateMatrixWorld(true);
-      const isWater = (m: THREE.Mesh) => /water|sea|surface/i.test(((m.material as THREE.Material)?.name ?? '') + ' ' + m.name);
-      this.groundGrid = probeHeights(this.renderer, this.base.root, (m) => !isWater(m) && !(m.material as THREE.Material).transparent && !/sway|glass|foam|glow/i.test((m.material as THREE.Material).name ?? ''), 256);
-      this.waterGrid = probeHeights(this.renderer, this.base.root, isWater, 128);
-      model.setNight?.(this.skyState.night);
+      await this.scenery.setTile(params);
       for (const a of this.actors.values()) a.followGround(this.worldQuery);
     } catch (e) { console.error(e); this.toast('Could not rebuild the habitat tile', 'error'); }
     if (persist) this.changed();
   }
 
   /* ================= frame / env ================= */
+  /** the title on the box: the diorama's, and who made it */
+  private nameFrame() {
+    this.scenery.title = this.doc.title;
+    this.scenery.subtitle = this.doc.author ? `by ${this.doc.author}` : (BACKDROPS[this.env.backdrop]?.name ?? '');
+  }
   buildFrame() {
-    const env = this.env;
-    const b = this.bounds;
-    let groundY = 0, backY = 0;
-    if (this.terrain) {
-      const t = this.terrain;
-      let s = 0, n = 0, bs = 0, bn = 0;
-      for (let i = 0; i < t.nx; i += 4) { s += t.h(i, Math.floor(t.nz / 2)); n++; bs += t.h(i, 0); bn++; }
-      groundY = s / n; backY = Math.max(bs / bn, groundY);
-    } else { groundY = 0; backY = 1; }
-    const subtitle = this.doc.author ? `by ${this.doc.author}` : (BACKDROPS[env.backdrop]?.name ?? '');
-    this.frame.build(env.frame, this.backdropSetup(), { minX: b.minX, maxX: b.maxX, minZ: b.minZ, maxZ: b.maxZ, bottomY: b.bottom, topY: b.top, groundY, backGroundY: backY }, this.doc.title, subtitle);
-    const endless = !!this.endless?.active;
-    this.sky.mesh.visible = env.frame === 'island' || env.frame === 'open' || !!this.walk?.active;
-    const room = (env.frame === 'shoebox' || env.frame === 'museum') && !endless;
-    this.scene.background = room ? new THREE.Color('#d8cfc2') : null;
-    // out in the endless world there is no box: just land and sky
-    this.frame.group.visible = !endless;
-    if (this.terrain) { this.terrain.bottom.visible = !endless; this.terrain.waterSides.visible = !endless && this.terrain.waterLevel !== null; }
-    // shadow camera covers the whole box (or the land around the walker)
-    const sc = this.sun.shadow.camera;
-    const half = endless ? 46 : Math.max(b.maxX - b.minX, b.maxZ - b.minZ) * 0.75 + 4;
-    sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half; sc.near = 1; sc.far = 400;
-    sc.updateProjectionMatrix();
-  }
-
-  /** snow lying on the land: winter, or snowy weather */
-  private snowCover() {
-    const env = this.env;
-    return env.season === 'winter' ? 0.85 : env.weather === 'snow' ? 0.5 : 0;
-  }
-
-  /** what the painted backdrop shows: the preset and the student's choices, the season, and the land in front of it */
-  backdropSetup(): BackdropSetup {
-    const env = this.env;
-    let ground: string | undefined;
-    const t = this.terrain;
-    if (t) {
-      // the ground types along the back edge of the land, averaged, so the painted ground carries it on
-      const n: Record<number, number> = {};
-      for (let j = 0; j < Math.min(3, t.nz); j++) for (let i = 0; i < t.nx; i += 2) { const k = t.paint[j * t.nx + i]; n[k] = (n[k] ?? 0) + 1; }
-      let total = 0;
-      for (const [k, c] of Object.entries(n)) {
-        const col = GROUND_TYPES[Number(k)]?.color;
-        if (!col) continue;
-        ground = ground ? mixHex(ground, col, c / (total + c)) : col;
-        total += c;
-      }
-    }
-    return { resolved: resolveBackdrop(env.backdrop, env.backdropOpts), season: env.season, snow: this.snowCover(), ground };
+    this.nameFrame();
+    this.scenery.walking = !!this.walk?.active;
+    this.scenery.buildFrame();
   }
 
   setEnv(patch: Partial<EnvDoc>, recordUndo = true) {
     if (recordUndo) this.pushUndo();
     const prev = { ...this.env };
     Object.assign(this.doc.env, patch);
-    const env = this.env;
-    if (patch.frame !== undefined || patch.backdrop !== undefined) this.buildFrame();
-    else if ('backdropOpts' in patch || patch.season !== undefined || patch.weather !== undefined) this.frame.setBackdrop(this.backdropSetup());
-    if (patch.weather !== undefined && patch.weather !== prev.weather) this.buildWeather();
-    if ((patch.grass !== undefined && patch.grass !== prev.grass) || (patch.season !== undefined && patch.season !== prev.season)) this.rebuildGroundcover(true);
+    // choosing a weather (by hand, or from a script) ends a forecast that was running
+    if (patch.weather !== undefined && !('forecast' in patch)) delete this.doc.env.forecast;
+    if (!this.doc.env.forecast) delete this.doc.env.forecast;
+    this.nameFrame();
+    this.scenery.changed(prev);
     if (patch.labels !== undefined) for (const a of this.actors.values()) this.syncActorLabel(a);
     if (patch.trueScale !== undefined && patch.trueScale !== prev.trueScale) void this.rebuildAll();
     else if (patch.season !== undefined && patch.season !== prev.season) void this.rebuildWhere((a) => JSON.stringify(this.seasonParams(a.def, prev.season)) !== JSON.stringify(this.seasonParams(a.def, patch.season)));
-    if (patch.weather !== undefined && (patch.weather === 'snow') !== (prev.weather === 'snow')) this.rebuildGroundcover(true);
-    this.applyEnv();
-    void env;
     this.changed();
   }
 
-  /** apply time-of-day / weather / fog / season to lights and materials */
+  /** apply the hour, the weather, the fog and the season to lights and materials */
   applyEnv() {
-    const env = this.env;
-    const s = skyAt(env.time, this.skyState);
-    const overcast = env.weather === 'cloudy' ? 0.55 : env.weather === 'rain' ? 0.75 : env.weather === 'storm' ? 0.9 : env.weather === 'snow' ? 0.6 : env.weather === 'fog' ? 0.5 : 0;
-    const under = !!BACKDROPS[env.backdrop]?.underwater;
-    const b = this.bounds;
-    const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
-    const night = s.night;
-    const lightDir = night > 0.5 ? s.moonDir : s.sunDir;
-    this.lightDir.copy(lightDir);
-    if (this.endless?.active) this.placeSun(this.camera.position);
-    else {
-      this.sun.position.set(cx + lightDir.x * 80, lightDir.y * 80 + 5, cz + lightDir.z * 80);
-      this.sun.target.position.set(cx, 0, cz);
-    }
-    this.sun.color.copy(s.lightColor);
-    let li = s.lightIntensity * (1 - overcast * 0.55);
-    if (under) li *= 0.85;
-    this.sun.intensity = li + this.weather.flash * 6;
-    this.hemi.color.copy(s.hemiSky);
-    if (under) this.hemi.color.lerp(new THREE.Color('#5fb2c8'), 0.6);
-    this.hemi.groundColor.copy(s.hemiGround);
-    this.hemi.intensity = s.hemiIntensity * (1 + overcast * 0.3) * (under ? 1.55 : 1) + this.weather.flash * 2;
-    this.fill.intensity = 0.35 * (1 - night * 0.8);
-    this.renderer.toneMappingExposure = 1.05 + night * 0.25;
-    const wet = env.weather === 'rain' ? 0.7 : env.weather === 'storm' ? 1 : 0;
-    this.frame.applySky(s, overcast, {
-      under, wind: env.wind, rain: under ? 0 : wet, snow: !under && env.weather === 'snow' ? 1 : 0, flash: this.weather.flash,
-      mist: clamp(env.fog * 0.8 + (env.weather === 'fog' ? 0.55 : 0) + (under ? 0 : wet * 0.3 + (env.weather === 'snow' ? 0.25 : 0)), 0, 0.95),
-      mistColor: under ? new THREE.Color('#2a7f9e').multiplyScalar(1 - night * 0.7) : s.horizon.clone().lerp(new THREE.Color('#c8ccd0'), overcast * 0.6),
-    });
-    this.sky.apply(s, overcast, this.time, s.horizon.clone().lerp(new THREE.Color('#a9bccb'), 0.4).multiplyScalar(1 - night * 0.7));
-    // fog: subtle depth haze, thick for fog weather or underwater
-    const size = Math.max(b.maxX - b.minX, b.maxZ - b.minZ);
-    const walkingNow = !!this.walk?.active;
-    const fogAmt = clamp(env.fog + (env.weather === 'fog' ? 0.6 : 0) + (under ? (walkingNow ? 0.45 : 0.12) : 0), 0, 1);
-    const walking = !!this.walk?.active;
-    if (fogAmt > 0.01 || walking) {
-      const col = under ? new THREE.Color('#2a7f9e').multiplyScalar(1 - night * 0.7) : s.horizon.clone().lerp(new THREE.Color('#c8ccd0'), overcast * 0.6);
-      let near = walking ? size * (0.6 - fogAmt * 0.5) : this.camera.position.distanceTo(this.controls.target) * (1.0 - fogAmt * 0.55);
-      let far = near + size * (walking ? 2.6 : 2.2) * (1.15 - fogAmt);
-      if (this.endless?.active) {
-        // the haze hides where the streamed land ends
-        const vd = this.endless.viewDistance;
-        near = vd * (0.3 - fogAmt * 0.24);
-        far = vd * (0.97 - fogAmt * 0.5);
-      }
-      if (!(this.scene.fog instanceof THREE.Fog)) this.scene.fog = new THREE.Fog(col, near, far);
-      const f = this.scene.fog as THREE.Fog;
-      f.color.copy(col); f.near = near; f.far = far;
-    } else this.scene.fog = null;
-    if (this.scene.background instanceof THREE.Color) this.scene.background.set('#d8cfc2').multiplyScalar(1 - night * 0.6);
-    if (this.water) {
-      const u = this.water.material.uniforms;
-      (u.uSky.value as THREE.Color).copy(s.top);
-      (u.uHorizon.value as THREE.Color).copy(s.horizon);
-      (u.uSunDir.value as THREE.Vector3).copy(lightDir);
-      (u.uSunColor.value as THREE.Color).copy(s.sunColor);
-      u.uSunIntensity.value = s.sunUp * (1 - overcast);
-      u.uRain.value = env.weather === 'rain' ? 0.8 : env.weather === 'storm' ? 1 : 0;
-      u.uNight.value = night;
-    }
-    this.terrain?.setSnow(this.snowCover());
-    WIND.uWind.value = env.wind * (env.weather === 'storm' ? 2.2 : env.weather === 'rain' ? 1.3 : 1);
-    // night lights in assets
-    for (const a of this.actors.values()) a.model?.setNight?.(night);
-    this.base?.model?.setNight?.(night);
-    this.endless?.setNight(night);
-  }
-
-  /** aim the sun (or moon) light and its shadows at a point: the walker, out in the endless world */
-  private placeSun(at: THREE.Vector3) {
-    // move in whole shadow-map texels so shadow edges don't shimmer as the walker moves
-    const texel = (2 * 46) / this.sun.shadow.mapSize.x;
-    const x = Math.round(at.x / texel) * texel, z = Math.round(at.z / texel) * texel;
-    const y = this.groundAt(at.x, at.z);
-    const d = this.lightDir;
-    this.sun.target.position.set(x, y, z);
-    this.sun.position.set(x + d.x * 80, y + d.y * 80 + 5, z + d.z * 80);
+    this.scenery.walking = !!this.walk?.active;
+    this.scenery.around = this.endless?.active ? { reach: this.endless.viewDistance } : null;
+    this.scenery.apply();
   }
 
   /** step out into (or back from) the endless world around the diorama */
@@ -596,10 +391,8 @@ export class Engine {
       this.setTopView(false);
       this.endless ??= new EndlessWorld(this);
       this.endless.start();
-    } else {
-      this.endless?.stop();
-      this.weather.follow(null);
-    }
+    } else this.endless?.stop();
+    this.scenery.around = on ? { reach: this.endless!.viewDistance } : null;
     this.labels.domElement.style.visibility = on ? 'hidden' : '';
     for (const a of this.actors.values()) this.syncActorLabel(a);
     this.buildFrame();
@@ -607,23 +400,12 @@ export class Engine {
     this.changed(false);
   }
 
-  buildWeather() {
-    const b = this.bounds;
-    const ground = this.terrain ? this.terrain.minHeight() : this.seaLevel ?? 0;
-    this.weather.build(this.env.weather, { minX: b.minX + 0.3, maxX: b.maxX - 0.3, minZ: b.minZ + 0.3, maxZ: b.maxZ - 0.3, bottom: ground - 0.5, top: b.top }, this.quality);
+  /** tells the grass which spots lie under a rock, a tree stump or a water feature */
+  private coveredSpots() {
+    const on = this.actorList.filter((a) => a.def.category !== 'animals' && (a.def.family === 'water' || a.def.family === 'rock' || a.def.family === 'builtin')).map((a) => ({ x: a.root.position.x, z: a.root.position.z, r: a.radius * 0.8 }));
+    return (x: number, z: number) => on.some((a) => Math.hypot(a.x - x, a.z - z) < a.r);
   }
-
-  rebuildGroundcover(now = false) {
-    if (!this.terrain) { this.groundcover.clear(); return; }
-    const run = () => {
-      if (!this.terrain) return;
-      const blockers = [...this.actors.values()].filter((a) => a.def.category !== 'animals' && (a.def.family === 'water' || a.def.family === 'rock' || a.def.family === 'builtin'));
-      const snowy = this.env.season === 'winter' || this.env.weather === 'snow';
-      this.groundcover.build(this.terrain, this.env.grass * (snowy ? 0.3 : 1), this.quality, snowy ? 'winter' : this.env.season, this.terrain.seed, (x, z) => blockers.some((a) => Math.hypot(a.root.position.x - x, a.root.position.z - z) < a.radius * 0.8));
-    };
-    clearTimeout(this.groundcoverTimer);
-    if (now) run(); else this.groundcoverTimer = window.setTimeout(run, 350);
-  }
+  rebuildGroundcover(now = false) { this.scenery.shelter.touch(); this.scenery.rebuildCover(now); }
 
   /* ================= actors ================= */
   get actorList() { return [...this.actors.values()]; }
@@ -972,8 +754,7 @@ export class Engine {
     } else rect = t.sculpt(tool, p.x, p.z, r, this.brush.strength * dt * 16, this.flattenTo);
     t.rebuild(rect);
     if (this.brush.tool === 'paint') return;
-    this.water?.sync();
-    this.groundcover.follow(t, p.x - r, p.x + r, p.z - r, p.z + r);
+    this.scenery.landMoved(p.x, p.z, r);
     for (const a of this.actors.values()) {
       if (a.doc.grounded === false || Math.abs(a.root.position.x - p.x) > r + 0.5 || Math.abs(a.root.position.z - p.z) > r + 0.5) continue;
       a.followGround(this.worldQuery);
@@ -982,8 +763,7 @@ export class Engine {
   endStroke() {
     if (!this.terrain) return;
     this.strokeAuto = null;
-    this.bounds.bottom = this.terrain.bottomY;
-    this.growFrame();
+    this.scenery.landSettled();
     this.rebuildGroundcover();
     for (const a of this.actors.values()) this.commitTransform(a);
     this.changed();
@@ -997,14 +777,8 @@ export class Engine {
   afterTerrainEdit(rect: GridRect | null, waterChanged: boolean) {
     const t = this.terrain;
     if (!t) return;
-    if (waterChanged) {
-      t.setWaterLevel(t.waterLevel);
-      this.seaLevel = t.waterLevel;
-      this.buildFrame();
-    } else t.rebuild(rect);
-    this.water?.sync();
-    this.bounds.bottom = t.bottomY;
-    this.growFrame();
+    if (waterChanged) this.scenery.setWaterLevel(t.waterLevel);
+    else { t.rebuild(rect); this.scenery.landSettled(); }
     const x0 = rect ? t.xOf(rect.i0) - 0.5 : -Infinity, x1 = rect ? t.xOf(rect.i1) + 0.5 : Infinity;
     const z0 = rect ? t.zOf(rect.j0) - 0.5 : -Infinity, z1 = rect ? t.zOf(rect.j1) + 0.5 : Infinity;
     for (const a of this.actors.values()) {
@@ -1018,27 +792,12 @@ export class Engine {
     if (waterChanged) this.emit({ type: 'land', tool: 'water' });
   }
 
-  /** tall new landforms raise the box's walls (and the room the weather falls through) */
-  private growFrame() {
-    const t = this.terrain;
-    if (!t) return;
-    const top = t.maxHeight() + 12;
-    if (top > this.bounds.top + 0.5) {
-      this.bounds.top = top;
-      this.buildFrame();
-      this.buildWeather();
-    }
-  }
   setWaterLevel(v: number | null) {
     if (!this.terrain) return;
     this.pushUndo();
-    this.terrain.setWaterLevel(v);
-    this.water?.sync();
-    this.seaLevel = v;
-    this.bounds.bottom = this.terrain.bottomY;
+    this.scenery.setWaterLevel(v);
     for (const a of this.actors.values()) { a.followGround(this.worldQuery); this.commitTransform(a); }
     this.rebuildGroundcover();
-    this.buildFrame();
     this.changed();
     this.emit({ type: 'land', tool: 'water' });
   }
@@ -1077,17 +836,15 @@ export class Engine {
       } else {
         this.terrain.heights.set(t.heights);
         this.terrain.paint.set(t.paint);
-        this.terrain.setWaterLevel(t.waterLevel);
-        this.seaLevel = t.waterLevel;
-        this.water?.sync();
-        this.bounds.bottom = this.terrain.bottomY;
+        this.terrain.levels = t.levels;
+        this.scenery.setWaterLevel(t.waterLevel);
         t.dispose();
       }
     }
     // env
     const envChanged = JSON.stringify(s.env) !== JSON.stringify(this.doc.env);
-    // backdropOpts is spelled out: the snapshot is JSON, which drops it when it was unset
-    if (envChanged) this.setEnv({ ...s.env, backdropOpts: s.env.backdropOpts }, false);
+    // these are spelled out: the snapshot is JSON, which drops them when they were unset
+    if (envChanged) this.setEnv({ ...s.env, backdropOpts: s.env.backdropOpts, forecast: s.env.forecast, water: s.env.water }, false);
     // actors: reconcile
     const want = new Map(s.actors.map((a) => [a.id, a]));
     for (const a of [...this.actors.values()]) if (!want.has(a.id) && !a.isClone) this.removeActor(a.id, false);
@@ -1243,21 +1000,12 @@ export class Engine {
   }
   /** replace the terrain object (resize, or undoing one) and everything sized to it */
   private swapTerrain(nt: Terrain) {
-    const old = this.terrain;
     // a selected area belongs to the old land's grid
     this.land.clearArea();
-    if (old) { this.world.remove(old.group); old.dispose(); }
-    if (this.water) { this.world.remove(this.water.mesh); this.water.dispose(); }
-    this.terrain = nt;
-    this.world.add(nt.group);
-    this.water = new Water(nt);
-    this.world.add(this.water.mesh);
-    this.seaLevel = nt.waterLevel;
-    this.bounds = { minX: -nt.width / 2, maxX: nt.width / 2, minZ: -nt.depth / 2, maxZ: nt.depth / 2, bottom: nt.bottomY, top: nt.maxHeight() + 12 };
+    this.scenery.setTerrain(nt);
     if (this.doc.base.kind === 'terrain') this.doc.base.terrain = nt.toDoc();
     this.buildFrame();
     this.applyEnv();
-    this.buildWeather();
     for (const a of this.actors.values()) { a.followGround(this.worldQuery); this.commitTransform(a); }
     this.rebuildGroundcover(true);
   }
@@ -1283,25 +1031,15 @@ export class Engine {
     const t = this.time;
     if (this.doc) {
       const env = this.env;
-      if (env.daySpeed > 0 && !this.loading) {
-        env.time = (env.time + dt * env.daySpeed / 60) % 24;
-        this.applyEnv();
-      } else if (this.weather.flash > 0 || (Math.floor(t * 4) !== Math.floor((t - dt) * 4))) this.applyEnv();
-      WIND.uTime.value = t;
+      if (env.daySpeed > 0 && !this.loading) env.time = (env.time + dt * env.daySpeed / 60) % 24;
       this.land.tick(t);
-      this.water?.update(t);
-      this.weather.update(t, dt);
       const live = (this.mode === 'explore' || this.playing) && !this.ambientOff;
       const q = this.worldQuery;
       this.runtime?.tick(dt);
       if (this.endless?.active) {
-        const c = this.camera.position;
-        this.endless.update(dt, c);
-        this.placeSun(c);
-        this.weather.follow(c.x, c.z, this.groundAt(c.x, c.z));
+        this.endless.update(dt, this.camera.position);
       }
       for (const a of this.actors.values()) a.update(dt, t, q, live);
-      this.base?.update(dt, t, q, false);
       for (const fn of this.onTick) fn(dt, t);
     }
     if (this.flight) {
@@ -1322,9 +1060,7 @@ export class Engine {
     }
     if (this.walk?.active) this.walk.update(dt);
     else if (!this.xr?.active) this.controls.update();
-    // the sky dome is centred on the eye, so it surrounds you however far you roam
-    this.sky.mesh.position.copy(this.camera.position);
-    this.frame.update(dt, this.time, this.camera.position, this.controls.target);
+    if (this.doc) this.scenery.update(dt, t);
     this.updateInset(dt);
     this.renderer.render(this.scene, this.camera);
     if (!this.xr?.active) { this.labels.render(this.scene, this.camera); this.declutterLabels(); this.adaptResolution(dt); }
@@ -1388,7 +1124,7 @@ export class Engine {
     this.endless?.stop();
     this.clearWorld();
     this.land.dispose();
-    this.frame.dispose();
+    this.scenery.dispose();
     this.controls.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();

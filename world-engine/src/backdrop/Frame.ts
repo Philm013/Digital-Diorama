@@ -48,6 +48,7 @@ uniform float uValley;
 uniform float uRain;
 uniform float uSnow;
 uniform float uFlash;
+uniform float uDeep;
 uniform float uWind;
 uniform float uCloudShift;
 uniform float uLightLow;
@@ -165,6 +166,7 @@ void main() {
   float rs = length(ds);
   vec2 dm = (uv - uMoon) * vec2(uAspect, 1.0);
   float rm = length(dm);
+  float closed = uUnderwater < 0.5 ? smoothstep(0.35, 0.85, uOvercast) : 0.0;
   if (uUnderwater < 0.5) {
     // a pale band of haze along the horizon, the sun's glow, and at dusk the whole horizon alight on its side
     sky = mix(sky, uHorizon * 1.08 + 0.03, exp(-hgt * 14.0) * 0.35);
@@ -199,6 +201,10 @@ void main() {
       }
     }
     sky = mix(sky, vec3(lum(sky) * 0.85 + 0.05), uOvercast * 0.7);
+    // a closed deck of cloud: mottled grey, lighter toward the horizon, and dark beneath a tall storm
+    float mott = vnoise(p * vec2(2.2, 6.0) + vec2(uCloudShift * 2.0, 0.0)) * 0.6 + vnoise(p * vec2(6.0, 15.0) + vec2(uCloudShift * 3.0, 4.0)) * 0.4;
+    vec3 deck = mix(vec3(lum(uHorizon)), uHorizon, 0.25) * vec3(0.94, 0.98, 1.05) * (0.7 + 0.26 * exp(-hgt * 5.0) + (mott - 0.5) * 0.3 * smoothstep(0.0, 0.2, hgt)) * (1.0 - 0.5 * uDeep * smoothstep(0.0, 0.5, hgt));
+    sky = mix(sky, deck, closed);
   } else {
     // sunbeams slanting down from the surface, and its rippling light along the top
     float rays = 0.0;
@@ -225,7 +231,7 @@ void main() {
     cc += uSunColor * cl.a * (1.0 - cl.a) * 4.0 * exp(-rs * 5.0) * uSunUp * 0.8;
     cc = mix(cc, uHorizon, smoothstep(uHorizonV + 0.25, uHorizonV, v) * 0.45);
     cc = mix(cc, vec3(lum(cc) * 0.85), uOvercast * 0.55);
-    sky = mix(sky, cc, min(1.0, cl.a * (1.0 + uOvercast * 0.6)));
+    sky = mix(sky, cc, min(1.0, cl.a * (1.0 + uOvercast * 0.6)) * (1.0 - closed * 0.8));
   }
   sky += vec3(0.75, 0.8, 1.0) * uFlash * 0.8;
 
@@ -432,7 +438,9 @@ export interface FrameBounds { minX: number; maxX: number; minZ: number; maxZ: n
 export interface BackdropSetup { resolved: ResolvedBackdrop; season: Season; snow: number; ground?: string }
 
 /** What the weather and the moment do to the backdrop, besides the sky colours. */
-export interface BackdropWeather { under: boolean; mist: number; mistColor: THREE.Color; rain: number; snow: number; flash: number; wind: number }
+export interface BackdropWeather { under: boolean; mist: number; mistColor: THREE.Color; rain: number; snow: number; flash: number; wind: number;
+  /** how tall the clouds tower (0..1): a storm's sky is dark */
+  deep: number }
 
 const FLOCKS: Record<NonNullable<BackdropLife['flock']>, [number, number, number, number]> = {
   // kind, count, size (fraction of the wall's height), speed (wall heights per second)
@@ -516,7 +524,7 @@ export class Frame {
       uBandHaze: { value: new THREE.Vector3() }, uShiftX: { value: new THREE.Vector3() }, uShiftY: { value: new THREE.Vector3() },
       uNight: { value: 0 }, uDusk: { value: 0 }, uSunUp: { value: 1 }, uOvercast: { value: 0 }, uTime: { value: 0 },
       uHorizonV: { value: 0.3 }, uAspect: { value: 4 }, uUnderwater: { value: 0 }, uLightLow: { value: 0.5 },
-      uMist: { value: 0 }, uValley: { value: 0 }, uRain: { value: 0 }, uSnow: { value: 0 }, uFlash: { value: 0 }, uWind: { value: 0.3 }, uCloudShift: { value: 0 },
+      uMist: { value: 0 }, uValley: { value: 0 }, uRain: { value: 0 }, uSnow: { value: 0 }, uFlash: { value: 0 }, uDeep: { value: 0 }, uWind: { value: 0.3 }, uCloudShift: { value: 0 },
       uFlock: { value: new THREE.Vector4() }, uLife: { value: new THREE.Vector4() }, uBubbles: { value: 0 },
       uTexSize: { value: new THREE.Vector2(w, h) },
       uSun: { value: new THREE.Vector2(0.5, 0.8) }, uMoon: { value: new THREE.Vector2(0.3, 0.8) }, uLightPos: { value: new THREE.Vector2(0.5, 0.8) },
@@ -727,6 +735,7 @@ export class Frame {
     u.uRain.value = w.rain;
     u.uSnow.value = w.snow;
     u.uFlash.value = Math.min(1, w.flash);
+    u.uDeep.value = w.deep;
     u.uWind.value = w.wind;
     const hv = this.horizonV;
     const dayT = (s.hour - 6) / 12; // 0 sunrise .. 1 sunset

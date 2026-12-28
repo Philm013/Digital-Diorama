@@ -1,3 +1,4 @@
+import { BUILDINGS, PARTS } from './data-structures.ts';
 import { ANIMALS as WILDFORM } from './models/wildform/species.ts';
 import type { AssetDef, Locomotion, SpeciesInfo } from './types.ts';
 import { MODULE_PATHS as P } from './modules.ts';
@@ -261,6 +262,15 @@ HUM('rowboat', 'Rowboat', '🚣', { waterPatch: false }, 'Boats let people fish 
 HUM('kayak', 'Sea kayak', '🛶', { waterPatch: false }, 'Kayaks were invented by Arctic peoples for hunting.', 'surface');
 HUM('wooden-pier', 'Wooden pier', '🌉', {}, 'Piers and docks change shorelines — and their pilings become homes for mussels and barnacles.');
 HUM('lighthouse', 'Lighthouse', '🗼', {}, 'Lighthouses warn ships away from dangerous coasts.');
+// buildings, and the parts they are made of
+const ONLY_FOR: Record<string, string[]> = { style: ['house'], width: ['house'], depth: ['house'], storeys: ['house'], porch: ['house'], look: ['townhouse'], shop: ['shop'], sign: ['shop'] };
+for (const [id, name, emoji, params, fact] of BUILDINGS) add({
+  id: `building/${id}`, name, emoji, category: 'human', group: 'Buildings', family: 'structure', path: P.structure('building'), params: { plan: id, ...params },
+  hidden: ['plan', 'detail', ...Object.keys(ONLY_FOR).filter((k) => !ONLY_FOR[k].includes(id))], loco: 'scenery', biomes: [], info: { fact }, heavy: true,
+});
+for (const [id, name, emoji, params, fact] of PARTS) add({
+  id: `part/${id}`, name, emoji, category: 'human', group: 'Building parts', family: 'structure', path: P.structure(id), params, hidden: ['mergeForProduction'], loco: 'scenery', biomes: [], info: { fact },
+});
 HUM('water-mill', 'Water mill', '⚙️', {}, 'Flowing water turns the wheel to grind grain — renewable energy from long ago.');
 
 /* ---------------- beach finds ---------------- */

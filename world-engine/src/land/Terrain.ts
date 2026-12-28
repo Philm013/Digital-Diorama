@@ -1,8 +1,10 @@
 import * as THREE from 'three';
+import { riverFlow, slopeFlow } from '../water/flow.ts';
+import { LandMesh } from './LandMesh.ts';
 import { Noise2D, clamp, smoothstep } from '../core/util.ts';
 import { b64ToBytes, bytesToB64, type TerrainDoc } from '../core/types.ts';
 import type { TerrainGen } from './terrainGen.ts';
-import { GROUND_TYPES, GROUND_UNIFORMS, createGroundMaterial, createPaintTexture, dominantGround, type GroundLocalUniforms, type GroundType, type PaintGrid } from './ground.ts';
+import { GROUND_TYPES, createGroundMaterial, createPaintTexture, dominantGround, type GroundType, type PaintGrid } from './ground.ts';
 
 export { GROUND_TYPES, GROUND_INDEX, type GroundType } from './ground.ts';
 
@@ -27,6 +29,12 @@ export const MIN_HEIGHT = -12, MAX_HEIGHT = 30;
 const AO_NEAR = 0.5, AO_FAR = 1.8;
 const DIRS8: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7071, 0.7071], [-0.7071, 0.7071], [0.7071, -0.7071], [-0.7071, -0.7071]];
 
+/** marks a vertex with no water over or near it in `levels` */
+export const NO_WATER = -500;
+const WHITE = new THREE.Color('#ffffff');
+const levelsToB64 = (levels: Float32Array) => { const q = new Int16Array(levels.length); for (let k = 0; k < q.length; k++) q[k] = levels[k] > NO_WATER ? Math.round(clamp(levels[k] * 100, -32000, 32000)) : -32768; return bytesToB64(new Uint8Array(q.buffer)); };
+const levelsFromB64 = (b64: string, n: number) => { const b = b64ToBytes(b64), q = new Int16Array(b.buffer, b.byteOffset, Math.floor(b.byteLength / 2)), out = new Float32Array(n).fill(NO_WATER * 2); for (let k = 0; k < n && k < q.length; k++) if (q[k] !== -32768) out[k] = q[k] / 100; return out; };
+
 export class Terrain {
   width: number;
   depth: number;
@@ -42,22 +50,23 @@ export class Terrain {
   /** thickness of the base below the lowest point */
   baseDepth = 3.2;
   group = new THREE.Group();
-  surface: THREE.Mesh;
+  surface: LandMesh;
   sides: THREE.Mesh;
   waterSides: THREE.Mesh;
   bottom: THREE.Mesh;
-  /** R channel: water depth (0..1 over DEPTH_RANGE m) for the water shader */
-  depthTexture: THREE.DataTexture;
-  static DEPTH_RANGE = 4;
+  /** the water's surface at every vertex, for land that holds water at several heights (null: it all stands at waterLevel) */
+  levels: Float32Array | null;
+  /** the way the water runs at every vertex (m/s along x and z); null where it stands still */
+  flow: Float32Array | null = null;
+  /** level, depth (negative on dry land) and flow of the water at every vertex, for the shaders */
+  waterMap: THREE.DataTexture;
   /** ground-type index per vertex, uploaded for the ground shader */
   paintTexture: THREE.DataTexture;
-  snow = 0;
   version = 0;
   private noise: Noise2D;
   private surfaceMat: THREE.MeshStandardMaterial;
-  private groundU: GroundLocalUniforms;
 
-  constructor(opts: { width: number; depth: number; nx: number; nz: number; heights?: Float32Array; paint?: Uint8Array; waterLevel?: number | null; strata?: string; seed?: number }) {
+  constructor(opts: { width: number; depth: number; nx: number; nz: number; heights?: Float32Array; paint?: Uint8Array; waterLevel?: number | null; levels?: Float32Array | null; strata?: string; seed?: number }) {
     this.width = opts.width;
     this.depth = opts.depth;
     this.nx = opts.nx;
@@ -65,6 +74,7 @@ export class Terrain {
     this.heights = opts.heights ?? new Float32Array(this.nx * this.nz);
     this.paint = opts.paint ?? new Uint8Array(this.nx * this.nz);
     this.waterLevel = opts.waterLevel ?? null;
+    this.levels = opts.levels ?? null;
     this.strata = STRATA[opts.strata ?? 'loam'] ?? STRATA.loam;
     this.seed = opts.seed ?? 1;
     this.noise = new Noise2D(this.seed * 7 + 3);
@@ -74,31 +84,11 @@ export class Terrain {
     this.paintTexture = createPaintTexture(this.paint, this.nx, this.nz);
 
     // --- surface ---
-    const g = new THREE.BufferGeometry();
     const n = this.nx * this.nz;
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
-    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
-    const idx: number[] = [];
-    for (let j = 0; j < this.nz - 1; j++) {
-      for (let i = 0; i < this.nx - 1; i++) {
-        const a = j * this.nx + i, b = a + 1, c = a + this.nx, d = c + 1;
-        if ((i + j) & 1) idx.push(a, c, b, b, c, d);
-        else idx.push(a, c, d, a, d, b);
-      }
-    }
-    g.setIndex(idx);
-    const pos = g.attributes.position as THREE.BufferAttribute;
-    for (let j = 0; j < this.nz; j++) for (let i = 0; i < this.nx; i++) {
-      const k = j * this.nx + i;
-      pos.setXYZ(k, this.xOf(i), 0, this.zOf(j));
-    }
-    this.surfaceMat = createGroundMaterial({ paint: this.paintTexture, x0: -this.width / 2, z0: -this.depth / 2, dx: this.dx, dz: this.dz, nx: this.nx, nz: this.nz, waterY: this.waterLevel });
-    this.groundU = this.surfaceMat.userData.ground as GroundLocalUniforms;
-    this.surface = new THREE.Mesh(g, this.surfaceMat);
+    this.surfaceMat = createGroundMaterial({ paint: this.paintTexture, x0: -this.width / 2, z0: -this.depth / 2, dx: this.dx, dz: this.dz, nx: this.nx, nz: this.nz });
+    this.surface = new LandMesh(this, this.surfaceMat);
     this.surface.name = 'terrain-surface';
-    this.surface.receiveShadow = true;
-    this.surface.castShadow = true;
+    for (let j = 0; j < this.nz; j++) for (let i = 0; i < this.nx; i++) this.surface.position3.setXYZ(j * this.nx + i, this.xOf(i), 0, this.zOf(j));
     this.group.add(this.surface);
 
     // --- strata sides ---
@@ -106,7 +96,7 @@ export class Terrain {
     this.sides.name = 'terrain-sides';
     this.sides.receiveShadow = true;
     this.group.add(this.sides);
-    // water cross-section: light at the surface, deepening blue toward the bed (an aquarium-style cut-away)
+    // water cross-section: light at the surface, darker toward the bed (an aquarium-style cut-away)
     this.waterSides = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.72, emissive: new THREE.Color('#0b3a52'), emissiveIntensity: 0.6, depthWrite: false, side: THREE.DoubleSide }));
     this.waterSides.name = 'terrain-water-sides';
     this.waterSides.renderOrder = 2;
@@ -115,10 +105,11 @@ export class Terrain {
     this.bottom.name = 'terrain-bottom';
     this.group.add(this.bottom);
 
-    this.depthTexture = new THREE.DataTexture(new Uint8Array(n * 4), this.nx, this.nz, THREE.RGBAFormat);
-    this.depthTexture.magFilter = THREE.LinearFilter;
-    this.depthTexture.minFilter = THREE.LinearFilter;
-    this.depthTexture.needsUpdate = true;
+    this.waterMap = new THREE.DataTexture(new Uint16Array(n * 4), this.nx, this.nz, THREE.RGBAFormat, THREE.HalfFloatType);
+    this.waterMap.magFilter = THREE.LinearFilter;
+    this.waterMap.minFilter = THREE.LinearFilter;
+    this.waterMap.needsUpdate = true;
+    this.readFlow();
     this.rebuild();
   }
 
@@ -153,12 +144,26 @@ export class Terrain {
   groundAt(x: number, z: number): GroundType {
     return GROUND_TYPES[dominantGround(this.paintGrid, x, z)] ?? GROUND_TYPES[0];
   }
+  /** there is water somewhere on this land */
+  get hasWater() { return this.waterLevel !== null || !!this.levels; }
+  /** the height water would stand at over a point (null: no water near) */
+  levelAt(x: number, z: number): number | null {
+    if (!this.levels) return this.waterLevel;
+    const fx = clamp((x + this.width / 2) / this.dx, 0, this.nx - 1.0001), fz = clamp((z + this.depth / 2) / this.dz, 0, this.nz - 1.0001);
+    const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * this.nx + i, L = this.levels;
+    let s = 0, w = 0;
+    for (const [q, f] of [[k, (1 - u) * (1 - v)], [k + 1, u * (1 - v)], [k + this.nx, (1 - u) * v], [k + this.nx + 1, u * v]]) if (L[q] > NO_WATER) { s += L[q] * f; w += f; }
+    return w > 0 ? s / w : null;
+  }
   isUnderwater(x: number, z: number, margin = 0) {
-    return this.waterLevel !== null && this.heightAt(x, z) < this.waterLevel - margin;
+    const wl = this.levelAt(x, z);
+    return wl !== null && this.heightAt(x, z) < wl - margin;
   }
   minHeight() { let m = Infinity; for (const v of this.heights) if (v < m) m = v; return m; }
   maxHeight() { let m = -Infinity; for (const v of this.heights) if (v > m) m = v; return m; }
   get bottomY() { return Math.min(this.minHeight(), this.waterLevel ?? 0) - this.baseDepth; }
+  /** how high the land may be raised: large lands have room for mountains */
+  get ceiling() { return Math.max(MAX_HEIGHT, Math.min(this.width, this.depth) * 0.4); }
   /** grid vertices covering a world-space box (clamped to the terrain) */
   rectFor(x0: number, z0: number, x1: number, z1: number): GridRect {
     return {
@@ -169,7 +174,6 @@ export class Terrain {
     };
   }
 
-  setSnow(v: number) { this.snow = v; GROUND_UNIFORMS.uSnow.value = v; }
   /** the paint grid changed: re-upload it for the shader */
   paintChanged() { this.paintTexture.needsUpdate = true; this.version++; }
 
@@ -183,7 +187,7 @@ export class Terrain {
     if (!rect) {
       this.updateSurface();
       this.updateSides();
-      this.updateDepthTexture();
+      this.updateWaterMap();
     } else {
       const { nx, nz } = this;
       // valley shading looks a little way around each vertex, so refresh a margin around the edit
@@ -191,7 +195,7 @@ export class Terrain {
       const r = { i0: Math.max(0, rect.i0 - m), i1: Math.min(nx - 1, rect.i1 + m), j0: Math.max(0, rect.j0 - m), j1: Math.min(nz - 1, rect.j1 + m) };
       this.updateSurface(r);
       if (rect.i0 <= 1 || rect.j0 <= 1 || rect.i1 >= nx - 2 || rect.j1 >= nz - 2 || this.bottomY !== this.sidesBottom) this.updateSides();
-      this.updateDepthTexture(r);
+      this.updateWaterMap(r);
     }
     this.paintTexture.needsUpdate = true;
     this.version++;
@@ -203,12 +207,10 @@ export class Terrain {
   }
 
   private updateSurface(rect?: GridRect) {
-    const g = this.surface.geometry;
-    const pos = g.attributes.position as THREE.BufferAttribute;
-    const nor = g.attributes.normal as THREE.BufferAttribute;
-    const col = g.attributes.color as THREE.BufferAttribute;
+    const { position3: pos, normal3: nor, shade3: col } = this.surface;
     const { nx, nz, dx, dz } = this;
     const r = rect ?? { i0: 0, i1: nx - 1, j0: 0, j1: nz - 1 };
+    const near = Math.max(AO_NEAR, dx), far = Math.max(AO_FAR, dx * 3);
     for (let j = r.j0; j <= r.j1; j++) {
       for (let i = r.i0; i <= r.i1; i++) {
         const k = j * nx + i;
@@ -220,8 +222,8 @@ export class Terrain {
         nor.setXYZ(k, hx / nl, (2 * dx) / nl, (hz * (dx / dz)) / nl);
         // valleys and creases a little darker, ridges a little lighter: landforms read from above
         let s1 = 0, s2 = 0;
-        for (const [ox, oz] of DIRS8) { s1 += this.hOff(i, j, ox * AO_NEAR, oz * AO_NEAR); s2 += this.hOff(i, j, ox * AO_FAR, oz * AO_FAR); }
-        const cav = (s1 / 8 - y) * 0.55 + (s2 / 8 - y) * 0.22;
+        for (const [ox, oz] of DIRS8) { s1 += this.hOff(i, j, ox * near, oz * near); s2 += this.hOff(i, j, ox * far, oz * far); }
+        const cav = ((s1 / 8 - y) * 0.55 * AO_NEAR) / near + ((s2 / 8 - y) * 0.22 * AO_FAR) / far;
         const ao = cav > 0 ? 1 - 0.3 * Math.tanh(cav * 1.8) : 1 + 0.07 * Math.tanh(-cav * 2);
         col.setXYZ(k, ao, ao, ao);
       }
@@ -232,8 +234,7 @@ export class Terrain {
       if (rect) a.addUpdateRange(r.j0 * nx * 3, (r.j1 - r.j0 + 1) * nx * 3);
       a.needsUpdate = true;
     }
-    g.computeBoundingSphere();
-    g.computeBoundingBox();
+    this.surface.measure(r.i0, r.j0, r.i1, r.j1);
   }
 
   private strataColor(depthBelowSurface: number, y: number, s: number, out: THREE.Color) {
@@ -265,8 +266,7 @@ export class Terrain {
     const ROWS = 22;
     const pos: number[] = [], col: number[] = [], nor: number[] = [], idx: number[] = [];
     const wpos: number[] = [], widx: number[] = [], wcol: number[] = [];
-    const surfaceCol = new THREE.Color('#6cc4d6'), deepCol = new THREE.Color('#164c6e'), wc = new THREE.Color();
-    const wl = this.waterLevel;
+    const surfaceCol = new THREE.Color(1, 1, 1), deepCol = new THREE.Color(0.22, 0.26, 0.32), wc = new THREE.Color();
     const c = new THREE.Color();
     const edges: { pts: [number, number][]; n: [number, number, number] }[] = [];
     const front: [number, number][] = [], back: [number, number][] = [], left: [number, number][] = [], right: [number, number][] = [];
@@ -293,9 +293,10 @@ export class Terrain {
           for (let r = 0; r < ROWS; r++) idx.push(a0 + r, a0 + r + 1, b0 + r, b0 + r, a0 + r + 1, b0 + r + 1);
         }
         // water cross-section above the bed
-        if (wl !== null) {
+        if (this.hasWater) {
           const wb = wpos.length / 3;
           const off = 0.004;
+          const wl = this.levelOf(j * nx + i) ?? top;
           const bed = Math.min(top, wl);
           wpos.push(x + e.n[0] * off, bed, z + e.n[2] * off, x + e.n[0] * off, wl, z + e.n[2] * off);
           wc.copy(surfaceCol).lerp(deepCol, Math.min(1, (wl - bed) / 3));
@@ -316,29 +317,49 @@ export class Terrain {
     wg.setIndex(widx);
     wg.computeVertexNormals();
     wg.computeBoundingSphere();
-    this.waterSides.visible = wl !== null && wpos.length > 0;
+    this.waterSides.visible = this.hasWater && wpos.length > 0;
     this.bottom.position.y = bottom;
   }
 
-  updateDepthTexture(rect?: GridRect) {
-    const data = this.depthTexture.image.data as Uint8Array;
-    const wl = this.waterLevel ?? -1e9;
-    const { nx, nz } = this;
+  /** the colour of the water where the sides cut through it */
+  tintWater(scatter: string) {
+    const m = this.waterSides.material as THREE.MeshLambertMaterial;
+    m.color.set(scatter).lerp(WHITE, 0.32);
+    m.emissive.set(scatter).multiplyScalar(0.35);
+  }
+
+  /** more land lies all round: no cut sides, no base */
+  inOpenLand(on: boolean) {
+    this.sides.visible = this.bottom.visible = !on;
+    this.waterSides.visible = !on && this.hasWater;
+    this.surface.hem(on);
+  }
+
+  /** the water's level at a vertex */
+  private levelOf(k: number): number | null { return this.levels ? (this.levels[k] > NO_WATER ? this.levels[k] : null) : this.waterLevel; }
+
+  /** works out which way the water runs (after an edit of the land is finished: it takes a few milliseconds) */
+  readFlow() {
+    this.flow = this.levels ? slopeFlow(this, this.levels) : this.waterLevel !== null ? riverFlow(this, this.waterLevel) : null;
+  }
+
+  updateWaterMap(rect?: GridRect) {
+    const data = this.waterMap.image.data as unknown as Uint16Array, half = THREE.DataUtils.toHalfFloat, { nx, nz, flow } = this;
     const r = rect ?? { i0: 0, i1: nx - 1, j0: 0, j1: nz - 1 };
     for (let j = r.j0; j <= r.j1; j++) for (let i = r.i0; i <= r.i1; i++) {
-      const k = j * nx + i;
-      const d = clamp((wl - this.heights[k]) / Terrain.DEPTH_RANGE, 0, 1);
-      data[k * 4] = Math.round(d * 255);
-      data[k * 4 + 1] = 0; data[k * 4 + 2] = 0; data[k * 4 + 3] = 255;
+      const k = j * nx + i, wl = this.levelOf(k);
+      data[k * 4] = half(wl ?? -1000);
+      data[k * 4 + 1] = half(wl === null ? -50 : clamp(wl - this.heights[k], -50, 400));
+      data[k * 4 + 2] = flow ? half(flow[k * 2]) : 0;
+      data[k * 4 + 3] = flow ? half(flow[k * 2 + 1]) : 0;
     }
-    this.depthTexture.needsUpdate = true;
+    this.waterMap.needsUpdate = true;
   }
 
   /** change the water level (`rebuild` false when the caller rebuilds the changed area itself) */
   setWaterLevel(v: number | null, rebuild = true) {
     this.waterLevel = v;
-    this.groundU.uWaterY.value = v ?? -1e4;
-    if (rebuild) this.rebuild();
+    if (rebuild) { this.readFlow(); this.rebuild(); }
   }
 
   /* ---------- editing ---------- */
@@ -348,7 +369,7 @@ export class Terrain {
     const i1 = Math.min(nx - 1, Math.ceil((x + radius + this.width / 2) / this.dx));
     const j0 = Math.max(0, Math.floor((z - radius + this.depth / 2) / this.dz));
     const j1 = Math.min(nz - 1, Math.ceil((z + radius + this.depth / 2) / this.dz));
-    const src = tool === 'smooth' ? this.heights.slice() : this.heights;
+    const src = tool === 'smooth' ? this.heights.slice() : this.heights, top = this.ceiling;
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const d = Math.hypot(this.xOf(i) - x, this.zOf(j) - z);
       if (d > radius) continue;
@@ -371,7 +392,7 @@ export class Terrain {
           break;
         }
       }
-      this.heights[k] = clamp(v, MIN_HEIGHT, MAX_HEIGHT);
+      this.heights[k] = clamp(v, MIN_HEIGHT, top);
     }
     return { i0, i1, j0, j1 };
   }
@@ -402,6 +423,7 @@ export class Terrain {
       heights: bytesToB64(new Uint8Array(q.buffer)),
       paint: bytesToB64(this.paint),
       waterLevel: this.waterLevel, strata: this.strata.id, seed: this.seed,
+      ...(this.levels ? { levels: levelsToB64(this.levels) } : {}),
       ...(this.gen ? { gen: this.gen } : {}),
     };
   }
@@ -412,17 +434,15 @@ export class Terrain {
     const heights = new Float32Array(d.nx * d.nz);
     for (let k = 0; k < heights.length && k < q.length; k++) heights[k] = q[k] / 100;
     const paint = b64ToBytes(d.paint);
-    const t = new Terrain({ width: d.width, depth: d.depth, nx: d.nx, nz: d.nz, heights, paint: paint.length === d.nx * d.nz ? paint : undefined, waterLevel: d.waterLevel, strata: d.strata, seed: d.seed });
+    const t = new Terrain({ width: d.width, depth: d.depth, nx: d.nx, nz: d.nz, heights, paint: paint.length === d.nx * d.nz ? paint : undefined, waterLevel: d.waterLevel, levels: d.levels ? levelsFromB64(d.levels, d.nx * d.nz) : null, strata: d.strata, seed: d.seed });
     t.gen = d.gen;
     return t;
   }
 
   dispose() {
-    this.group.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
-    });
-    this.depthTexture.dispose();
+    this.surface.dispose();
+    for (const m of [this.sides, this.waterSides, this.bottom]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
+    this.waterMap.dispose();
     this.paintTexture.dispose();
   }
 }

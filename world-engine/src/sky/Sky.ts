@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { clamp, smoothstep } from '../core/util.ts';
+import { sunAt } from './forecast.ts';
 
 export interface SkyState {
   hour: number;
@@ -37,8 +38,16 @@ const KEYS: Key[] = [
 
 const cA = new THREE.Color(), cB = new THREE.Color();
 
-export function skyAt(hour: number, out?: SkyState): SkyState {
-  const h = ((hour % 24) + 24) % 24;
+/** the hour at which the everyday sky has its sun as high as this (its colours go by the sun's height, not the clock) */
+function hourLike(el: number, morning: boolean) {
+  const h = el >= 0 ? 6 + Math.min(6, (el / 55) * 6) : morning ? 6 + el * (1.5 / 18) : 6 + Math.max(el, -12) * (0.9 / 12) + Math.min(0, el + 12) * 0.11;
+  return morning ? Math.max(0, h) : Math.min(24, 24 - h);
+}
+
+/** the sky at an hour: on an everyday day with the sun up from six to six, or on a day of the year somewhere on Earth */
+export function skyAt(hour: number, out?: SkyState, place?: { lat: number; day: number } | null): SkyState {
+  const clock = ((hour % 24) + 24) % 24, real = place ? sunAt(clock, place) : null;
+  const h = real ? hourLike(real.el, clock < 12) : clock;
   let k = 0;
   while (k < KEYS.length - 2 && KEYS[k + 1][0] <= h) k++;
   const a = KEYS[k], b = KEYS[k + 1];
@@ -56,7 +65,12 @@ export function skyAt(hour: number, out?: SkyState): SkyState {
   // sun path: rises in the east (+x), arcs over the south (+z, the viewer's side) and sets in the west
   const ang = ((h - 6) / 12) * Math.PI;
   s.sunDir.set(Math.cos(ang), Math.sin(ang) * 0.92, 0.42 + 0.3 * Math.max(0, Math.sin(ang))).normalize();
-  s.moonDir.set(-Math.cos(ang) * 0.8, Math.max(0.35, -Math.sin(ang) * 0.85), 0.55).normalize();
+  if (real) {
+    const e = (real.el * Math.PI) / 180, a = (real.az * Math.PI) / 180;
+    // (the sun is kept a little on the viewer's side, or the front of a diorama would lie in its own shade at dawn)
+    s.sunDir.set(Math.sin(a) * Math.cos(e), Math.sin(e), Math.max(-Math.cos(a) * Math.cos(e), 0.3 * Math.cos(e))).normalize();
+  }
+  s.moonDir.set(-Math.cos(((clock - 6) / 12) * Math.PI) * 0.8, Math.max(0.35, -Math.sin(ang) * 0.85), 0.55).normalize();
   s.sunUp = smoothstep(-0.08, 0.12, s.sunDir.y);
   s.night = 1 - smoothstep(-0.16, 0.06, s.sunDir.y);
   s.dusk = smoothstep(0.42, 0.08, Math.abs(s.sunDir.y)) * (1 - s.night * 0.6);
@@ -87,6 +101,10 @@ uniform float uSunUp;
 uniform float uNight;
 uniform float uOvercast;
 uniform float uTime;
+uniform float uFog;
+uniform float uDeep;
+uniform float uCloud;
+uniform vec3 uMist;
 varying vec3 vDir;
 float hash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 float noise(vec3 p) {
@@ -108,16 +126,21 @@ void main() {
     float s = step(0.9975, hash(sp)) * (0.6 + 0.4 * sin(uTime * 2.0 + hash(sp + 1.0) * 30.0));
     col += vec3(s) * uNight * smoothstep(0.0, 0.25, h);
   }
-  // soft clouds
   if (h > 0.02) {
     vec3 q = d / max(h, 0.05) * 1.3 + vec3(uTime * 0.01, 0.0, uTime * 0.004);
-    float c = noise(q) * 0.55 + noise(q * 2.3) * 0.3 + noise(q * 5.1) * 0.15;
-    c = smoothstep(0.55 - uOvercast * 0.35, 0.85, c) * smoothstep(0.02, 0.2, h);
+    float n = noise(q) * 0.55 + noise(q * 2.3) * 0.3 + noise(q * 5.1) * 0.15, rise = smoothstep(0.02, 0.2, h);
+    // high thin cloud on a fair day
     vec3 cc = mix(vec3(1.0), uHorizon, 0.3) * (1.0 - 0.75 * uNight);
-    col = mix(col, cc, c * 0.85);
+    col = mix(col, cc, smoothstep(0.6 - uCloud * 0.12, 0.92, n) * rise * 0.75 * (1.0 - uOvercast));
   }
-  float lum = dot(col, vec3(0.299, 0.587, 0.114));
-  col = mix(col, vec3(lum) * 0.8, uOvercast * 0.75);
+  // under a closed deck of cloud: grey, lighter toward the horizon, mottled, and dark beneath a tall storm
+  vec3 q = d / max(abs(h) + 0.12, 0.1) * 0.9 + vec3(uTime * 0.012, 0.0, uTime * 0.006);
+  float m = noise(q) * 0.6 + noise(q * 2.7) * 0.4, light = dot(uHorizon, vec3(0.299, 0.587, 0.114));
+  vec3 deck = mix(vec3(light), uHorizon, 0.25) * (0.66 + 0.3 * exp(-max(h, 0.0) * 5.0) + (m - 0.5) * 0.34 * smoothstep(0.0, 0.25, h));
+  deck *= vec3(0.94, 0.98, 1.05) * (1.0 - 0.62 * uDeep * smoothstep(-0.05, 0.35, h));
+  col = mix(col, deck, smoothstep(0.15, 0.8, uOvercast));
+  // fog hides the sky from the horizon up
+  col = mix(col, uMist, uFog * exp(-max(h, 0.0) * 2.2));
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -138,6 +161,10 @@ export class SkyDome {
       uNight: { value: 0 },
       uOvercast: { value: 0 },
       uTime: { value: 0 },
+      uFog: { value: 0 },
+      uDeep: { value: 0 },
+      uCloud: { value: 0 },
+      uMist: { value: new THREE.Color() },
     };
     const mat = new THREE.ShaderMaterial({ vertexShader: domeVert, fragmentShader: domeFrag, uniforms: this.uniforms, side: THREE.BackSide, depthWrite: false, fog: false });
     this.mesh = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 16), mat);
@@ -145,8 +172,10 @@ export class SkyDome {
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = -10;
   }
-  apply(s: SkyState, overcast: number, t: number, ground?: THREE.Color) {
+  apply(s: SkyState, overcast: number, t: number, ground?: THREE.Color, air?: { fog: number; mist: THREE.Color; deep: number; cloud: number }) {
     const u = this.uniforms;
+    u.uFog.value = air?.fog ?? 0; u.uDeep.value = air?.deep ?? 0; u.uCloud.value = air?.cloud ?? 0;
+    if (air) (u.uMist.value as THREE.Color).copy(air.mist);
     (u.uTop.value as THREE.Color).copy(s.top);
     (u.uHorizon.value as THREE.Color).copy(s.horizon);
     if (ground) (u.uGround.value as THREE.Color).copy(ground);

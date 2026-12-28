@@ -1,0 +1,704 @@
+/*
+ * Dome & Spire: crowning roofs for towers, halls and temples: ribbed dome, onion, cone, broach spire, bell cupola,
+ * glass dome, geodesic shell and tent roof. Facets share exact corner points.
+ *
+ * License: MIT.
+ */
+import * as THREE from 'three';
+import {
+  addBeam, addBlob, addCylinder, addExtrusion, addLathe, addTube, addWire, assemble, BASE, bindPart, COLORWAYS, core,
+  GLASS, glaze, insetPoly, MAT, METAL, moved, openingPoly, rectPoly, ring, SMOOTH, span, zonesFor,
+} from './kit.mjs';
+export { COLORWAYS, pose } from './kit.mjs';
+
+export const meta = {
+  id: 'roof-dome-spire',
+  name: 'Dome & Spire',
+  category: 'Roofs',
+  summary:
+    'Crowning roofs for towers, halls and temples: ribbed dome, onion, cone, broach spire, bell cupola, glass dome, geodesic shell and tent roof. Facets share exact corner points.',
+};
+export const VARIANTS = {
+  'ribbed-dome': { label: 'Ribbed dome on drum', params: { colorway: 'limestone' } },
+  'onion-dome': { label: 'Onion dome', params: { type: 'onion', radius: 1.6, drum: 1, colorway: 'mediterranean', roof: '#3f7f7a' } },
+  'witch-hat': { label: 'Conical turret', params: { type: 'cone', radius: 1.8, drum: 0, colorway: 'heritage-brick' } },
+  'broach-spire': { label: 'Broach spire', params: { type: 'spire', radius: 1.8, drum: 0, colorway: 'limestone' } },
+  'bell-cupola': { label: 'Bell cupola', params: { type: 'cupola', radius: 0.9, colorway: 'coastal' } },
+  'glass-dome': { label: 'Glass dome', params: { type: 'glass', radius: 3, drum: 0.5, colorway: 'nordic-timber' } },
+  geodesic: { label: 'Geodesic shell', params: { type: 'geodesic', radius: 3.5, drum: 0, colorway: 'monochrome' } },
+  'tent-pavilion': { label: 'Swept tent roof', params: { type: 'tent', radius: 3, drum: 0, colorway: 'coastal' } },
+  'pagoda-tiers': { label: 'Tiered pagoda', params: { type: 'pagoda', radius: 2.6, drum: 0, colorway: 'forest-cabin' } },
+};
+export const params = {
+  mergeForProduction: {
+    type: 'toggle',
+    default: true,
+    label: 'Merge for Production',
+    affects: 'geometry',
+    describe: 'On: one mesh per material. Off: named layers of individually selectable meshes.',
+  },
+  colorway: {
+    type: 'choice',
+    default: 'nordic-timber',
+    options: Object.keys(COLORWAYS),
+    label: 'Colorway',
+    affects: 'colors',
+    describe: 'Palette shared across the kit.',
+  },
+  type: {
+    type: 'choice',
+    default: 'dome',
+    options: ['dome', 'onion', 'cone', 'spire', 'cupola', 'glass', 'geodesic', 'tent', 'pagoda'],
+    label: 'Type',
+    affects: 'geometry',
+    describe: 'Type.',
+  },
+  radius: { type: 'range', default: 2.4, min: 0.5, max: 10, step: 0.1, label: 'Radius (m)', affects: 'geometry', describe: 'Radius (m).' },
+  stretch: {
+    type: 'range',
+    default: 1,
+    min: 0.4,
+    max: 2,
+    step: 0.05,
+    label: 'Height Ratio',
+    affects: 'geometry',
+    describe: 'Height Ratio.',
+  },
+  drum: {
+    type: 'range',
+    default: 1.2,
+    min: 0,
+    max: 4,
+    step: 0.1,
+    label: 'Drum Height (m)',
+    affects: 'geometry',
+    describe: 'Windowed ring below the roof.',
+  },
+  sides: { type: 'range', default: 12, min: 6, max: 32, step: 1, label: 'Ribs', affects: 'geometry', describe: 'Ribs.' },
+  half: { type: 'toggle', default: false, label: 'Half Cone', affects: 'geometry', describe: 'Cone type only. Keeps the back half, to roof an apse against a wall.' },
+  finial: { type: 'toggle', default: true, label: 'Finial', affects: 'geometry', describe: 'Finial.' },
+  roof: {
+    type: 'color',
+    default: BASE.roof,
+    label: 'Roof',
+    affects: 'colors',
+    describe: 'Roof colour. Leave unset to follow the colorway.',
+  },
+  clad: {
+    type: 'color',
+    default: BASE.clad,
+    label: 'Cladding',
+    affects: 'colors',
+    describe: 'Cladding colour. Leave unset to follow the colorway.',
+  },
+  lining: {
+    type: 'color',
+    default: BASE.lining,
+    label: 'Lining',
+    affects: 'colors',
+    describe: 'Lining colour. Leave unset to follow the colorway.',
+  },
+  trim: {
+    type: 'color',
+    default: BASE.trim,
+    label: 'Trim',
+    affects: 'colors',
+    describe: 'Trim colour. Leave unset to follow the colorway.',
+  },
+  metal: {
+    type: 'color',
+    default: BASE.metal,
+    label: 'Metal',
+    affects: 'colors',
+    describe: 'Metal colour. Leave unset to follow the colorway.',
+  },
+  glass: {
+    type: 'color',
+    default: BASE.glass,
+    label: 'Glass',
+    affects: 'colors',
+    describe: 'Glass colour. Leave unset to follow the colorway.',
+  },
+  frame: {
+    type: 'color',
+    default: BASE.frame,
+    label: 'Frame',
+    affects: 'colors',
+    describe: 'Frame colour. Leave unset to follow the colorway.',
+  },
+  stone: {
+    type: 'color',
+    default: BASE.stone,
+    label: 'Stone',
+    affects: 'colors',
+    describe: 'Stone colour. Leave unset to follow the colorway.',
+  },
+  beam: {
+    type: 'color',
+    default: BASE.beam,
+    label: 'Structure',
+    affects: 'colors',
+    describe: 'Structure colour. Leave unset to follow the colorway.',
+  },
+};
+export const rig = {
+  oculus: { axis: 'x', range: [0, -35], mode: 'rotate', describe: 'Vent panel in the glass dome opens' },
+  bell: { axis: 'x', range: [-24, 24], mode: 'rotate', describe: 'Cupola bell swings' },
+};
+export const detach = ['oculus', 'bell', 'shell', 'ribs', 'drum', 'finial', 'glass'];
+export const night = { lantern: { color: '#ffd9a0', intensity: 1, distance: 8, describe: 'Light inside the drum or lantern.' } };
+const { resolve, pivot } = bindPart({ params: () => params, rig: () => rig });
+
+export function createAsset(userParams = {}) {
+  const p = resolve(userParams),
+    C = zonesFor(p.colorway, userParams),
+    root = new THREE.Group();
+  root.name = meta.id;
+  const R0 = p.radius,
+    k = p.stretch,
+    n = p.sides,
+    S = [],
+    Ri = [],
+    Dr = [],
+    Sm = [],
+    M = [],
+    G = [],
+    t = p.type;
+  let y0 = t === 'cupola' ? Math.max(p.drum, R0 * 1.7) : p.drum,
+    top = y0;
+  // Shell of exact-corner facets from a [radius, height] profile. Neighbours share coordinates.
+  const shell = (list, prof, sides, y, tone, inner = 0) => {
+    const P = prof.map(([r, h]) =>
+      Array.from({ length: sides }, (_, i) => {
+        const a = (2 * Math.PI * (i + 0.5)) / sides;
+        return [r * Math.cos(a), y + h, -r * Math.sin(a)];
+      }),
+    );
+    for (let j = 0; j < P.length - 1; j++)
+      for (let i = 0; i < sides; i++) {
+        const q = (i + 1) % sides,
+          a = P[j][i],
+          b = P[j][q],
+          c = P[j + 1][q],
+          d = P[j + 1][i],
+          v = [],
+          tri = (u, w, x) => v.push(...u, ...w, ...x);
+        if (prof[j][0] > 1e-4) tri(a, b, c);
+        if (prof[j + 1][0] > 1e-4) tri(a, c, d);
+        if (inner) {
+          if (prof[j][0] > 1e-4) tri(a, c, b);
+          if (prof[j + 1][0] > 1e-4) tri(a, d, c);
+          const e = v.length / 2;
+          for (let z = e; z < v.length; z += 3) {
+            v[z] *= 0.985;
+            v[z + 1] -= 0.03;
+            v[z + 2] *= 0.985;
+          }
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(v), 3));
+        list.push({ g, c: Array.isArray(tone) ? tone[(i + j) % tone.length] : tone });
+      }
+  };
+  const ribs = (prof, r, c, sides = n, off = 0.5) => {
+    for (let i = 0; i < sides; i++) {
+      const a = (2 * Math.PI * (i + off)) / sides;
+      for (let j = 0; j < prof.length - 1; j++)
+        addWire(
+          Ri,
+          [prof[j][0] * Math.cos(a), y0 + prof[j][1], -prof[j][0] * Math.sin(a)],
+          [prof[j + 1][0] * Math.cos(a), y0 + prof[j + 1][1], -prof[j + 1][0] * Math.sin(a)],
+          c,
+          r,
+          6,
+        );
+    }
+  };
+  const orb = (y, s) => {
+    addLathe(
+      M,
+      [
+        [0.09 * s, 0],
+        [0.05 * s, 0.08 * s],
+        [0.12 * s, 0.2 * s],
+        [0.12 * s, 0.26 * s],
+        [0.03 * s, 0.38 * s],
+        [0.055 * s, 0.46 * s],
+        [0.02 * s, 0.56 * s],
+        [0.004, 1.15 * s],
+      ],
+      14,
+      0,
+      y,
+      0,
+      C.metal,
+    );
+  };
+  const ringBand = (r, y, h, o, c, sides = 32) =>
+    addLathe(
+      sides > 20 ? Sm : Dr,
+      [
+        [r - 0.12, y],
+        [r + o * 0.3, y],
+        [r + o * 0.6, y + h * 0.45],
+        [r + o, y + h * 0.6],
+        [r + o, y + h],
+        [r - 0.12, y + h],
+      ],
+      sides,
+      0,
+      0,
+      0,
+      c,
+    );
+  if (p.drum > 0.05 && t !== 'cupola') {
+    // drum panels between shared pilaster lines, each with a real arched opening
+    const r = R0 * 0.94,
+      w = 2 * r * Math.sin(Math.PI / n),
+      ap = r * Math.cos(Math.PI / n),
+      h = y0,
+      op = h > 0.7 ? openingPoly('roundArch', 0, w * 0.56, h * 0.16, h * 0.84) : null;
+    for (let i = 0; i < n; i++) {
+      const kD = Dr.length,
+        kG = G.length,
+        m = new THREE.Matrix4().makeRotationY((2 * Math.PI * i) / n);
+      core(Dr, [rectPoly(-w / 2, w / 2, 0, h)], op ? [op] : [], ap - 0.14, ap, C.clad);
+      if (op) {
+        glaze(Dr, G, op, { z: ap - 0.07, fw: 0.03, bars: 'cross', c: C.frame, glass: C.glass });
+        ring(Dr, insetPoly(op, -0.05), op, ap - 0.01, ap + 0.03, C.trim);
+      }
+      span(Dr, -w / 2 - 0.05, -w / 2 + 0.05, 0, h, ap - 0.02, ap + 0.05, C.trim);
+      moved(Dr, m, kD);
+      moved(G, m, kG);
+    }
+    ringBand(R0 * 0.94, -0.0, 0.1, 0.1, C.stone);
+    ringBand(R0 * 0.94, y0 - 0.12, 0.16, 0.16, C.trim);
+    y0 += 0.04;
+  }
+  const arc = (N, f) => Array.from({ length: N + 1 }, (_, i) => f(i / N)),
+    tones = [C.roof, C.roof, C.roof2, C.roof3];
+  if (t === 'dome') {
+    const prof = arc(10, q => [R0 * Math.cos(((q * Math.PI) / 2) * 0.94), R0 * k * Math.sin(((q * Math.PI) / 2) * 0.94)]);
+    shell(S, prof, n * 2, y0, tones, 1);
+    ribs(
+      prof.map(([r, h]) => [r + 0.01, h]),
+      0.045,
+      C.trim,
+    );
+    const h = prof[10][1],
+      r = prof[10][0];
+    ringBand(r + 0.05, y0 + h - 0.05, 0.12, 0.08, C.trim);
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      addCylinder(
+        Sm,
+        (0.035 * R0) / 2,
+        (0.035 * R0) / 2,
+        R0 * 0.3,
+        8,
+        Math.cos(a) * r * 0.85,
+        y0 + h + R0 * 0.15 + 0.05,
+        Math.sin(a) * r * 0.85,
+        C.stone,
+      );
+    }
+    const ly = y0 + h + R0 * 0.3 + 0.05;
+    ringBand(r * 0.9, ly - 0.03, 0.08, 0.06, C.trim);
+    const cp = arc(6, q => [r * Math.cos((q * Math.PI) / 2), r * 1.1 * Math.sin((q * Math.PI) / 2)]);
+    shell(S, cp, 16, ly + 0.05, C.roof);
+    top = ly + 0.05 + r * 1.1;
+  }
+  if (t === 'onion') {
+    const pts = [
+        [0.82, 0],
+        [0.98, 0.16],
+        [1.12, 0.42],
+        [1.14, 0.7],
+        [1.02, 1.0],
+        [0.78, 1.3],
+        [0.5, 1.56],
+        [0.27, 1.82],
+        [0.12, 2.1],
+        [0.03, 2.4],
+      ].map(([r, h]) => new THREE.Vector2(r * R0, h * R0 * 0.85 * k)),
+      prof = new THREE.SplineCurve(pts).getPoints(22).map(v => [Math.max(0.01, v.x), v.y]);
+    shell(S, prof, n * 2, y0, [C.roof, C.roof2], 1);
+    ribs(prof, 0.022, C.trim, n);
+    top = y0 + 2.4 * R0 * 0.85 * k;
+  }
+  if (t === 'cone') {
+    const H = R0 * 2 * k,
+      prof = [
+        [R0 * 1.12, 0],
+        [R0 * 0.92, H * 0.14],
+        [0.02, H],
+      ],
+      rows = Math.round(H / 0.2),
+      full = arc(rows, q => {
+        const h = q * H,
+          r = h < H * 0.14 ? R0 * (1.12 - (0.2 * h) / (H * 0.14)) : R0 * 0.92 * (1 - (h - H * 0.14) / (H * 0.86)) + 0.02;
+        return [r, h];
+      });
+    void prof;
+    for (let j = 0; j < rows; j++) {
+      const [ra, ha] = full[j],
+        [rb, hb] = full[j + 1],
+        sides = Math.max(8, Math.round((ra * 6.28) / 0.2));
+      const m = sides,
+        off = (j & 1) * 0.5;
+      for (let i = 0; i < m; i++) {
+        const a0 = (2 * Math.PI * (i + off + 0.02)) / m,
+          a1 = (2 * Math.PI * (i + off + 0.98)) / m,
+          P = (r, a, h) => [r * Math.cos(a), y0 + h, -r * Math.sin(a)],
+          A = P(ra + 0.035, a0, ha),
+          B = P(ra + 0.035, a1, ha),
+          Cc = P(rb + 0.008, a1, hb),
+          D = P(rb + 0.008, a0, hb),
+          a2 = P(ra, a0, ha),
+          b2 = P(ra, a1, ha),
+          v = [...A, ...B, ...Cc, ...A, ...Cc, ...D, ...a2, ...b2, ...B, ...a2, ...B, ...A],
+          g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(v), 3));
+        S.push({ g, c: tones[(i * 7 + j * 3) % 4] });
+      }
+    }
+    shell(
+      S,
+      full.map(([r, h]) => [r, h]),
+      24,
+      y0,
+      C.roof2,
+      1,
+    );
+    if (p.half) {
+      // Keep the back half (z < 0) so the cone can close an apse against a wall.
+      const kept = S.filter(q => {
+        q.g.computeBoundingBox();
+        return q.g.boundingBox.getCenter(new THREE.Vector3()).z <= 0;
+      });
+      S.length = 0;
+      S.push(...kept);
+      const y = y0 - 0.12;
+      addLathe(Sm, [[R0 * 0.86, y], [R0 + 0.02, y], [R0 * 0.98 + 0.14, y + 0.07], [R0 * 0.98 + 0.14, y + 0.12], [R0 * 0.86, y + 0.12]], 24, 0, 0, 0, C.trim, Math.PI / 2, Math.PI);
+    } else ringBand(R0 * 0.98, y0 - 0.12, 0.12, 0.14, C.trim);
+    top = y0 + H;
+  }
+  if (t === 'spire') {
+    const H = R0 * 4.2 * k,
+      sq = R0 * 1.04,
+      b = H * 0.16;
+    for (let i = 0; i < 4; i++) {
+      const m = new THREE.Matrix4().makeRotationY((i * Math.PI) / 2),
+        kk = S.length,
+        r = sq * Math.tan(Math.PI / 8),
+        v = [],
+        tri = (...q) => q.forEach(x => v.push(...x));
+      const ap = [0, y0 + H, 0],
+        f = h => sq * (1 - h / H),
+        A = [-sq, y0, sq],
+        B = [sq, y0, sq],
+        e = f(b),
+        L = [-e * Math.tan(Math.PI / 8), y0 + b, e],
+        Rr = [e * Math.tan(Math.PI / 8), y0 + b, e],
+        R2 = [e, y0 + b, e * Math.tan(Math.PI / 8)];
+      void r;
+      tri(A, B, Rr, A, Rr, L);
+      tri(L, Rr, ap);
+      tri(Rr, R2, ap);
+      tri(B, R2, Rr);
+      tri(A, B, [0, y0 + 0.01, 0]);
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(v), 3));
+      S.push({ g, c: i & 1 ? C.roof : C.roof2 });
+      for (const [a, c] of [
+        [Rr, ap],
+        [B, Rr],
+        [B, R2],
+        [R2, ap],
+      ])
+        addWire(Ri, a, c, C.trim, 0.035, 6);
+      for (const q of [0.22, 0.45]) {
+        const z = f(H * q),
+          w = R0 * 0.16 * (1.2 - q),
+          h = R0 * 0.5 * (1.3 - q),
+          yb = y0 + H * q;
+        addExtrusion(
+          Ri,
+          [
+            [-w, 0],
+            [w, 0],
+            [w, h],
+            [0, h + w * 1.8],
+            [-w, h],
+          ],
+          z - h * 0.35,
+          z + 0.06,
+          C.trim,
+          new THREE.Matrix4().setPosition(0, yb, 0),
+        );
+        addExtrusion(
+          Ri,
+          [
+            [-w * 0.6, 0.05],
+            [w * 0.6, 0.05],
+            [w * 0.6, h * 0.9],
+            [0, h + w * 0.7],
+            [-w * 0.6, h * 0.9],
+          ],
+          z + 0.055,
+          z + 0.07,
+          C.frame,
+          new THREE.Matrix4().setPosition(0, yb, 0),
+        );
+      }
+      moved(S, m, kk);
+      const all = Ri.length;
+      void all;
+      if (i < 3) continue;
+    }
+    const base = Ri.slice();
+    for (let i = 1; i < 4; i++) void i;
+    Ri.length = 0;
+    base.slice(0, base.length / 4).forEach(q => {
+      for (let i = 0; i < 4; i++) Ri.push({ g: q.g.clone().rotateY((i * Math.PI) / 2), c: q.c });
+    });
+    span(Dr, -sq - 0.08, sq + 0.08, y0 - 0.14, y0, -sq - 0.08, sq + 0.08, C.trim);
+    top = y0 + H;
+  }
+  if (t === 'cupola') {
+    const h = y0,
+      r = R0;
+    span(Dr, -r * 1.15, r * 1.15, 0, r * 0.35, -r * 1.15, r * 1.15, C.clad);
+    span(Dr, -r * 1.25, r * 1.25, r * 0.35, r * 0.42, -r * 1.25, r * 1.25, C.trim);
+    for (const [x, z] of [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ])
+      span(Dr, x * r - 0.09, x * r + 0.09, r * 0.42, h, z * r - 0.09, z * r + 0.09, C.trim);
+    for (let i = 0; i < 4; i++) {
+      const kk = Dr.length,
+        w = r - 0.09,
+        o = openingPoly('roundArch', 0, w * 2 - 0.04, r * 0.44, h - 0.12);
+      core(Dr, [rectPoly(-w, w, h - w * 0.95, h)], [o], r - 0.06, r + 0.03, C.clad);
+      span(Dr, -w, w, r * 0.42, r * 0.5, r - 0.05, r + 0.05, C.trim);
+      moved(Dr, new THREE.Matrix4().makeRotationY((i * Math.PI) / 2), kk);
+    }
+    span(Dr, -r * 1.22, r * 1.22, h, h + 0.09, -r * 1.22, r * 1.22, C.trim);
+    const prof = [
+      [r * 1.55, 0],
+      [r * 1.05, r * 0.42],
+      [r * 0.6, r * 0.95 * k],
+      [r * 0.28, r * 1.5 * k],
+      [0.02, r * 2 * k],
+    ];
+    y0 = h + 0.09;
+    shell(S, prof, 4, y0, [C.roof, C.roof2]);
+    ribs(prof, 0.028, C.trim, 4);
+    const piv = pivot('bell', [0, h - 0.12, 0]),
+      b = [];
+    const s = r * 0.42;
+    addLathe(
+      b,
+      [
+        [0.01, 0],
+        [s * 0.4, -0.02],
+        [s * 0.55, -s * 0.3],
+        [s * 0.62, -s * 0.9],
+        [s, -s * 1.35],
+        [s * 0.94, -s * 1.35],
+        [s * 0.5, -s * 0.8],
+      ],
+      20,
+      0,
+      -0.06,
+      0,
+      C.metal,
+    );
+    addBlob(b, s * 0.16, 1, 0, -s * 1.38, 0, C.metal);
+    assemble(piv, [['bell_bronze', b, METAL]], p.mergeForProduction);
+    root.add(piv);
+    addWire(M, [-r, h - 0.1, 0], [r, h - 0.1, 0], C.metal, 0.03);
+    top = y0 + r * 2 * k;
+  }
+  if (t === 'glass') {
+    const N = 7,
+      prof = arc(N, q => [R0 * Math.cos(((q * Math.PI) / 2) * 0.95), R0 * k * 0.85 * Math.sin(((q * Math.PI) / 2) * 0.95)]);
+    const vent = [1, Math.floor(N * 0.55)];
+    for (let j = 0; j < N; j++)
+      for (let i = 0; i < n; i++) {
+        const P = (q, w) => {
+            const a = (2 * Math.PI * (w + 0.5)) / n;
+            return [prof[q][0] * Math.cos(a), y0 + prof[q][1], -prof[q][0] * Math.sin(a)];
+          },
+          a = P(j, i),
+          b = P(j, i + 1),
+          c = P(j + 1, i + 1),
+          d = P(j + 1, i),
+          v = [...a, ...b, ...c, ...a, ...c, ...d],
+          isV = i === Math.floor(n * 0.7) && j === vent[1];
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(v), 3));
+        if (isV) {
+          const mid = c.map((q, e) => (q + d[e]) / 2),
+            ang = Math.atan2(mid[0], mid[2]),
+            piv = pivot('oculus', [0, 0, 0]),
+            hold = new THREE.Group();
+          hold.position.set(...mid);
+          hold.rotation.y = ang;
+          g.translate(-mid[0], -mid[1], -mid[2]).rotateY(-ang);
+          const f = [],
+            loc = [a, b, c, d].map(q =>
+              new THREE.Vector3(...q)
+                .sub(new THREE.Vector3(...mid))
+                .applyAxisAngle(new THREE.Vector3(0, 1, 0), -ang)
+                .toArray(),
+            );
+          loc.forEach((q, e) => addWire(f, q, loc[(e + 1) % 4], C.frame, 0.024, 6));
+          assemble(
+            piv,
+            [
+              ['vent_glass', [{ g, c: C.glass }], GLASS],
+              ['vent_frame', f, METAL],
+            ],
+            p.mergeForProduction,
+          );
+          hold.add(piv);
+          root.add(hold);
+        } else G.push({ g, c: C.glass });
+        addWire(M, a, b, C.frame, 0.018, 6);
+      }
+    ribs(prof, 0.028, C.frame);
+    const e = prof[N];
+    ringBand(e[0], y0 + e[1] - 0.05, 0.12, 0.08, C.frame, 32);
+    shell(
+      S,
+      [
+        [e[0], 0],
+        [0.02, (0.18 * R0) / 2],
+      ],
+      n,
+      y0 + e[1] + 0.07,
+      C.roof,
+    );
+    ringBand(R0 - 0.02, y0 - 0.06, 0.12, 0.08, C.trim);
+    top = y0 + e[1] + 0.09 * R0 + 0.05;
+  }
+  if (t === 'geodesic') {
+    const ico = new THREE.IcosahedronGeometry(R0, 2),
+      a = ico.attributes.position,
+      seen = new Set(),
+      lim = -0.02 * R0;
+    for (let i = 0; i < a.count; i += 3) {
+      const v = [0, 1, 2].map(j => [a.getX(i + j), a.getY(i + j), a.getZ(i + j)]);
+      if (Math.min(...v.map(q => q[1])) < lim) continue;
+      const pts = v.map(q => [q[0], y0 + q[1] * k, q[2]]),
+        g = new THREE.BufferGeometry(),
+        cy = (pts[0][1] + pts[1][1] + pts[2][1]) / 3,
+        id = Math.round(cy * 97 + pts[0][0] * 31);
+      if (cy < 1.1 + y0 && Math.abs(Math.atan2((v[0][0] + v[1][0] + v[2][0]) / 3, (v[0][2] + v[1][2] + v[2][2]) / 3)) < 0.32) {
+        continue;
+      }
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pts.flat()), 3));
+      (Math.abs(id) % 5 < 3 ? S : G).push({ g, c: Math.abs(id) % 5 < 3 ? tones[Math.abs(id) % 4] : C.glass });
+      if (S.at(-1)?.g === g) {
+        const g2 = new THREE.BufferGeometry();
+        g2.setAttribute(
+          'position',
+          new THREE.BufferAttribute(new Float32Array([pts[0], pts[2], pts[1]].flat().map((q, z) => q * 0.992)), 3),
+        );
+        S.push({ g: g2, c: C.lining });
+      }
+      for (let j = 0; j < 3; j++) {
+        const A = pts[j],
+          B = pts[(j + 1) % 3],
+          key = [A, B]
+            .map(q => q.map(x => x.toFixed(2)).join())
+            .sort()
+            .join('|');
+        if (seen.has(key)) continue;
+        seen.add(key);
+        addWire(M, A, B, C.frame, 0.03, 6);
+        for (const q of [A, B]) addBlob(M, 0.055, 0, ...q, C.frame);
+      }
+    }
+    top = y0 + R0 * k;
+  }
+  if (t === 'tent' || t === 'pagoda') {
+    const tiers = t === 'pagoda' ? 3 : 1,
+      sides = t === 'pagoda' ? 4 : 8;
+    let y = y0;
+    for (let q = 0; q < tiers; q++) {
+      const r = R0 * (1 - q * 0.25),
+        rN = q < tiers - 1 ? R0 * (1 - (q + 1) * 0.25) * 0.62 : 0.05,
+        h = (t === 'tent' ? R0 * 1.0 : R0 * 0.36) * k * (q === tiers - 1 && tiers > 1 ? 1.8 : 1),
+        prof = arc(7, e => [rN + (r - rN) * (1 - e) ** 1.7, h * e - 0 * r]),
+        keep = y0;
+      shell(S, prof, sides, y, [C.roof, C.roof2], 1);
+      y0 = y;
+      ribs(prof, 0.045, C.trim, sides);
+      for (let i = 0; i < sides; i++) {
+        const a0 = (2 * Math.PI * (i + 0.5)) / sides,
+          a1 = (2 * Math.PI * (i + 1.5)) / sides,
+          A = [r * Math.cos(a0), y, -r * Math.sin(a0)],
+          B = [r * Math.cos(a1), y, -r * Math.sin(a1)];
+        addBeam(Ri, A, B, 0.09, 0.07, C.trim);
+        addTube(Ri, [A, [A[0] * 1.05, y + 0.02, A[2] * 1.05], [A[0] * 1.1, y + 0.14, A[2] * 1.1]], 0.035, C.trim, 6, 6);
+        addLathe(
+          M,
+          [
+            [0.012, 0],
+            [0.04, -0.05],
+            [0.05, -0.13],
+            [0, -0.13],
+          ],
+          8,
+          A[0] * 1.03,
+          y - 0.05,
+          A[2] * 1.03,
+          C.metal,
+        );
+      }
+      y0 = keep;
+      y += h;
+      if (q < tiers - 1) {
+        const rr = rN * 1.0,
+          wall = R0 * 0.34;
+        shell(
+          Dr,
+          [
+            [rr, -0.05],
+            [rr, wall],
+          ],
+          4,
+          y,
+          C.clad,
+        );
+        for (let i = 0; i < 4; i++) {
+          const a = (2 * Math.PI * (i + 0.5)) / 4;
+          addWire(Dr, [rr * Math.cos(a), y, rr * Math.sin(a)], [rr * Math.cos(a), y + wall, rr * Math.sin(a)], C.beam, 0.06, 6);
+        }
+        y += wall;
+      }
+    }
+    top = y - 0.02;
+  }
+  if (p.finial && t !== 'geodesic') orb(top - 0.03, Math.max(0.6, R0 * 0.42));
+  assemble(
+    root,
+    [
+      ['shell', S, MAT],
+      ['ribs', Ri, MAT],
+      ['drum', Dr, MAT],
+      ['turned', Sm, SMOOTH],
+      ['finial', M, METAL],
+      ['glass', G, GLASS],
+    ],
+    p.mergeForProduction,
+  );
+  root.userData.part = meta.id;
+  root.userData.params = { ...userParams };
+  root.userData.footprint = { w: R0 * 2, h: top, t: R0 * 2 };
+  return root;
+}

@@ -1,3 +1,4 @@
+import { withoutWeather } from 'world-engine/core/air';
 import * as THREE from 'three';
 import { getDef } from 'world-engine/assets/catalog';
 import { buildModel } from 'world-engine/assets/builder';
@@ -87,7 +88,7 @@ async function render(id: string): Promise<string> {
   S.camera.updateProjectionMatrix();
   S.key.position.copy(sphere.center).add(new THREE.Vector3(r * 2, r * 3.5, r * 2.5));
   S.key.target.position.copy(sphere.center);
-  S.renderer.render(S.scene, S.camera);
+  withoutWeather(() => S.renderer.render(S.scene, S.camera));
   const url = S.renderer.domElement.toDataURL('image/webp', 0.86);
   S.scene.remove(obj);
   obj.traverse((o) => {

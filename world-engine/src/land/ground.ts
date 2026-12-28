@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { rng } from '../core/util.ts';
+import { noiseTexture, sampleNoise } from '../core/noise.ts';
+import { weathered } from '../sky/surface.ts';
 
 /**
  * Ground types, the tiling noise shared by the terrain shader and the CPU, and the terrain
@@ -55,78 +56,6 @@ export const GROUND_INDEX: Record<string, number> = Object.fromEntries(GROUND_TY
 /** size of the palette arrays in the shader */
 export const MAX_GROUND = 24;
 
-/* ======================= tiling noise (GPU texture + identical CPU sampling) ======================= */
-const NOISE_N = 128;
-let noiseBytes: Uint8Array | null = null;
-let noiseTex: THREE.DataTexture | null = null;
-
-/** periodic value noise: smooth, and seamless when the texture repeats */
-function periodicFbm(seed: number, periods: number[], weights: number[]): Float32Array {
-  const out = new Float32Array(NOISE_N * NOISE_N);
-  const fade = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
-  periods.forEach((P, o) => {
-    const R = rng(seed * 7919 + o * 104729 + 13);
-    const lat = new Float32Array(P * P);
-    for (let i = 0; i < lat.length; i++) lat[i] = R();
-    for (let y = 0; y < NOISE_N; y++) {
-      const fy = (y / NOISE_N) * P, iy = Math.floor(fy), ty = fade(fy - iy);
-      const y0 = (iy % P) * P, y1 = ((iy + 1) % P) * P;
-      for (let x = 0; x < NOISE_N; x++) {
-        const fx = (x / NOISE_N) * P, ix = Math.floor(fx), tx = fade(fx - ix);
-        const x0 = ix % P, x1 = (ix + 1) % P;
-        const a = lat[y0 + x0], b = lat[y0 + x1], c = lat[y1 + x0], d = lat[y1 + x1];
-        out[y * NOISE_N + x] += ((a + (b - a) * tx) * (1 - ty) + (c + (d - c) * tx) * ty) * weights[o];
-      }
-    }
-  });
-  // stretch to the full 0..1 range so every channel has the same contrast
-  let lo = Infinity, hi = -Infinity;
-  for (const v of out) { if (v < lo) lo = v; if (v > hi) hi = v; }
-  for (let i = 0; i < out.length; i++) out[i] = (out[i] - lo) / (hi - lo || 1);
-  return out;
-}
-
-function buildNoise() {
-  if (noiseBytes) return noiseBytes;
-  const ch = [
-    periodicFbm(11, [4, 8, 16], [0.6, 0.28, 0.12]),
-    periodicFbm(23, [4, 8, 16], [0.6, 0.28, 0.12]),
-    periodicFbm(37, [8, 16, 32], [0.55, 0.3, 0.15]),
-    periodicFbm(51, [32, 64, 128], [0.5, 0.3, 0.2]),
-  ];
-  const b = new Uint8Array(NOISE_N * NOISE_N * 4);
-  for (let i = 0; i < NOISE_N * NOISE_N; i++) for (let c = 0; c < 4; c++) b[i * 4 + c] = Math.round(ch[c][i] * 255);
-  noiseBytes = b;
-  return b;
-}
-
-export function groundNoiseTexture() {
-  if (noiseTex) return noiseTex;
-  const t = new THREE.DataTexture(buildNoise(), NOISE_N, NOISE_N, THREE.RGBAFormat);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.magFilter = THREE.LinearFilter;
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.generateMipmaps = true;
-  t.needsUpdate = true;
-  noiseTex = t;
-  return t;
-}
-
-/** bilinear, repeating sample of the noise texture (matches the GPU's LinearFilter + RepeatWrapping) */
-export function sampleGroundNoise(u: number, v: number, out: Float32Array | number[]) {
-  const d = buildNoise();
-  const x = u * NOISE_N - 0.5, y = v * NOISE_N - 0.5;
-  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
-  const M = NOISE_N - 1;
-  const x0 = ix & M, x1 = (ix + 1) & M, y0 = iy & M, y1 = (iy + 1) & M;
-  const a = (y0 * NOISE_N + x0) * 4, b = (y0 * NOISE_N + x1) * 4, c = (y1 * NOISE_N + x0) * 4, e = (y1 * NOISE_N + x1) * 4;
-  for (let k = 0; k < 4; k++) {
-    const top = d[a + k] + (d[b + k] - d[a + k]) * fx, bot = d[c + k] + (d[e + k] - d[c + k]) * fx;
-    out[k] = (top + (bot - top) * fy) / 255;
-  }
-  return out;
-}
-
 /* ======================= ground scores (CPU twin of the shader) ======================= */
 export interface PaintGrid { paint: Uint8Array; nx: number; nz: number; x0: number; z0: number; dx: number; dz: number }
 const nl = new Float32Array(4), nm = new Float32Array(4), nj = new Float32Array(4);
@@ -137,9 +66,9 @@ const JITTER = Array.from({ length: 256 }, (_, t) => jitterCoef(t));
  * from the four surrounding grid vertices plus each kind's own noise. Returns how many kinds.
  */
 export function groundScores(g: PaintGrid, x: number, z: number, types: number[], scores: number[]) {
-  sampleGroundNoise(x * 0.02, z * 0.02, nl);
-  sampleGroundNoise(x * 0.11 + 0.37, z * 0.11 + 0.61, nm);
-  sampleGroundNoise(x * 0.23 + 0.13, z * 0.23 + 0.29, nj);
+  sampleNoise(x * 0.02, z * 0.02, nl);
+  sampleNoise(x * 0.11 + 0.37, z * 0.11 + 0.61, nm);
+  sampleNoise(x * 0.23 + 0.13, z * 0.23 + 0.29, nj);
   const gx = (x + (nl[0] - 0.5) * 0.9 + (nm[0] - 0.5) * 0.36 - g.x0) / g.dx;
   const gz = (z + (nl[1] - 0.5) * 0.9 + (nm[1] - 0.5) * 0.36 - g.z0) / g.dz;
   const bx = Math.floor(gx), bz = Math.floor(gz), fx = gx - bx, fz = gz - bz;
@@ -182,15 +111,13 @@ export function createSelectionTexture(sdf: Float32Array, nx: number, nz: number
   t.needsUpdate = true;
   return t;
 }
-/** palette, noise, weather and the editor overlays — shared by every ground mesh */
+/** palette, noise and the editor overlays, shared by every ground mesh (the weather comes from core/air.ts) */
 export const GROUND_UNIFORMS = {
   uPalA: { value: pal('color') },
   uPalB: { value: pal('color2') },
   uGrain: { value: Array.from({ length: MAX_GROUND }, (_, i) => GROUND_TYPES[i]?.grain ?? 0.12) },
   uNoise: { value: null as THREE.Texture | null },
-  uSnow: { value: 0 },
   uRockTint: { value: new THREE.Color('#7d7466') },
-  uUnderTint: { value: new THREE.Color('#3d5a52') },
   // editor overlays: a selected area, a brush / stamp footprint and a top-view grid.
   // uSelOpt: (on, shape: 0 box · 1 oval · 2 free, soft-edge width, time for the marching ants)
   uSelRect: { value: new THREE.Vector4() },
@@ -209,15 +136,12 @@ const FRAG_PARS = /* glsl */ `
 uniform sampler2D uPaint;
 uniform vec4 uGrid;
 uniform vec2 uGridN;
-uniform float uWaterY;
 uniform float uOverlay;
 uniform vec3 uPalA[${MAX_GROUND}];
 uniform vec3 uPalB[${MAX_GROUND}];
 uniform float uGrain[${MAX_GROUND}];
 uniform sampler2D uNoise;
-uniform float uSnow;
 uniform vec3 uRockTint;
-uniform vec3 uUnderTint;
 uniform vec4 uSelRect;
 uniform vec4 uSelOpt;
 uniform sampler2D uSelTex;
@@ -298,14 +222,11 @@ vec3 ddLineCol = vec3(0.0);
   // bare rock shows through on steep slopes
   float steep = smoothstep(0.92, 0.6, vUp);
   col = mix(col, uRockTint * (0.85 + 0.3 * nm.a), steep * 0.55);
-  // water: tinted beds, dark wet banks
-  float dw = uWaterY - vGW.y;
-  if (dw > 0.0) col = mix(col, uUnderTint, 0.25 + clamp(dw / 2.5, 0.0, 1.0) * 0.45);
-  else col *= mix(0.78, 1.0, smoothstep(0.0, 0.25, -dw));
+  // silt and algae on the bed, a dark wet band where the water laps
+  float dw = weLevelAt(p) - vGW.y;
+  if (dw > 0.0) col = mix(col, col * vec3(0.78, 0.82, 0.68), 0.35 + 0.65 * smoothstep(0.3, 2.0, dw));
+  else col *= mix(0.62, 1.0, smoothstep(0.0, 0.22, -dw - 0.05 * (nm.a - 0.5)));
   diffuseColor.rgb *= col;
-  // snow settles on gentle slopes (not under water)
-  float sn = smoothstep(0.55, 0.85, vUp) * uSnow * step(dw, 0.0);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.96, 0.99), sn);
   if (uOverlay > 0.5) {
     if (uGridOn > 0.0) {
       vec2 fw = max(fwidth(p), vec2(1e-4));
@@ -353,12 +274,11 @@ vec3 ddLineCol = vec3(0.0);
 }
 `;
 
-export interface GroundMaterialOpts { paint: THREE.Texture; x0: number; z0: number; dx: number; dz: number; nx: number; nz: number; waterY?: number | null; overlay?: boolean }
+export interface GroundMaterialOpts { paint: THREE.Texture; x0: number; z0: number; dx: number; dz: number; nx: number; nz: number; overlay?: boolean }
 export interface GroundLocalUniforms {
   uPaint: { value: THREE.Texture };
   uGrid: { value: THREE.Vector4 };
   uGridN: { value: THREE.Vector2 };
-  uWaterY: { value: number };
   uOverlay: { value: number };
 }
 
@@ -368,13 +288,12 @@ export interface GroundLocalUniforms {
  * from above. Every ground material shares one compiled program.
  */
 export function createGroundMaterial(o: GroundMaterialOpts) {
-  GROUND_UNIFORMS.uNoise.value = groundNoiseTexture();
+  GROUND_UNIFORMS.uNoise.value = noiseTexture();
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0 });
   const local: GroundLocalUniforms = {
     uPaint: { value: o.paint },
     uGrid: { value: new THREE.Vector4(o.x0, o.z0, 1 / o.dx, 1 / o.dz) },
     uGridN: { value: new THREE.Vector2(o.nx, o.nz) },
-    uWaterY: { value: o.waterY ?? -1e4 },
     uOverlay: { value: o.overlay === false ? 0 : 1 },
   };
   mat.userData.ground = local;
@@ -389,7 +308,8 @@ export function createGroundMaterial(o: GroundMaterialOpts) {
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + FRAG_COLOR)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += ddLineCol * ddLine * 0.55;');
   };
-  mat.customProgramCacheKey = () => 'dd-ground-3';
+  mat.customProgramCacheKey = () => 'we-ground';
+  weathered(mat, 'ground');
   return mat;
 }
 

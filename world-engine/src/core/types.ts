@@ -1,4 +1,6 @@
 import type { TerrainGen } from '../land/terrainGen.ts';
+import type { Forecast } from '../sky/forecast.ts';
+import type { WaterKind } from '../water/looks.ts';
 export type Quality = 'low' | 'medium' | 'high';
 export type FrameStyle = 'shoebox' | 'museum' | 'island' | 'open';
 export type Weather = 'clear' | 'cloudy' | 'rain' | 'storm' | 'snow' | 'fog';
@@ -14,6 +16,8 @@ export interface TerrainDoc {
   /** base64 Uint8 ground-type index per vertex */
   paint: string;
   waterLevel: number | null;
+  /** base64 Int16 water levels in centimetres per vertex (−32768: none), for rivers and lakes at several heights */
+  levels?: string;
   strata: string;
   seed: number;
   /** the recipe the land was generated from, so new land around it can carry on in kind */
@@ -48,6 +52,8 @@ export interface EnvDoc {
   time: number;
   daySpeed: number;
   weather: Weather;
+  /** weather that changes through the day; while there is one, `weather` follows it */
+  forecast?: Forecast;
   fog: number;
   wind: number;
   season: Season;
@@ -58,6 +64,8 @@ export interface EnvDoc {
   trueScale: boolean;
   labels: boolean;
   underwater: boolean;
+  /** the look of the water (left out: the habitat's own) */
+  water?: WaterKind;
 }
 
 /** A thing placed in a world: which asset, with which settings, and where. */

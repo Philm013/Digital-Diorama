@@ -6,8 +6,9 @@ import { Actor, type WorldQuery } from './Actor';
 import { GROUND_INDEX as G, GROUND_TYPES, createGroundMaterial, createPaintTexture, groundScores, type PaintGrid } from 'world-engine/land/ground';
 import { styleForBiome, type GroundStyle } from 'world-engine/land/landforms';
 import { CoverKit, Groundcover } from 'world-engine/cover/Groundcover';
-import { WATER_FRAG, WATER_VERT } from 'world-engine/water/Water';
+import { waterMaterial } from 'world-engine/water/Water';
 import { applyWind } from 'world-engine/core/wind';
+import { weathered } from 'world-engine/sky/surface';
 import { Noise2D, clamp, disposeObject, lerp, rng, smoothstep, uid } from 'world-engine/core/util';
 import { EdgeContinuation, carveRiver, fieldHeight, mirrorInto } from 'world-engine/land/terrainGen';
 import { buildModel } from 'world-engine/assets/builder';
@@ -247,8 +248,8 @@ export class EndlessWorld {
     this.field = fieldHeight(gen, 700);
     this.cont = new EdgeContinuation(t, this.field.height);
     this.radius = e.quality === 'high' ? 6 : e.quality === 'medium' ? 5 : 4;
-    this.waterMat = e.water ? new THREE.ShaderMaterial({ vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, uniforms: e.water.material.uniforms, defines: { DEPTH_ATTR: 1 }, transparent: true, depthWrite: false, fog: true }) : null;
-    const snowy = e.env.season === 'winter' || e.env.weather === 'snow';
+    this.waterMat = e.water ? waterMaterial({ DEPTH_ATTR: 1 }, e.water.material.uniforms) : null;
+    const snowy = e.scenery.snowy;
     this.kit = new CoverKit(e.quality, snowy ? 'winter' : e.env.season, t.seed + 5);
     this.active = true;
     this.centre = { cx: 1e9, cz: 1e9 };
@@ -409,7 +410,7 @@ export class EndlessWorld {
     geo.setIndex(idx);
     geo.computeBoundingSphere();
     const tex = createPaintTexture(paint, P, P);
-    const mat = createGroundMaterial({ paint: tex, x0: x0 - step, z0: z0 - step, dx: step, dz: step, nx: P, nz: P, waterY: this.waterLevel, overlay: false });
+    const mat = createGroundMaterial({ paint: tex, x0: x0 - step, z0: z0 - step, dx: step, dz: step, nx: P, nz: P, overlay: false });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.receiveShadow = true;
     mesh.castShadow = w.ring <= 2;
@@ -590,6 +591,7 @@ export class EndlessWorld {
       const c = m.clone();
       c.userData = { ...c.userData, wind: false };
       if (def.category === 'plants') applyWind(c, h, def.family === 'plant' ? 0.6 : 0.35, true);
+      weathered(c);
       return c;
     };
     return Array.isArray(mat) ? mat.map(one) : one(mat);
