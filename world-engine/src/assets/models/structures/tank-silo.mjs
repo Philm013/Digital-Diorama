@@ -5,7 +5,7 @@
  * License: MIT.
  */
 import * as THREE from 'three';
-import { addBeam, addCylinder, addLathe, addWire, assemble, BASE, bindPart, COLORWAYS, MAT, METAL, SMOOTH, span, zonesFor } from './kit.mjs';
+import { addBeam, addCylinder, addLathe, addTube, addWire, as, assemble, BASE, bindPart, COLORWAYS, covered, MAT, METAL, shade, SMOOTH, span, zonesFor } from './kit.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
 
 export const meta = { id: 'tank-silo', name: 'Tanks & Stacks', category: 'Works', summary: 'Grain silos and bins, water towers, fuel tanks, chimney stacks, cooling towers and gasholders.' };
@@ -16,7 +16,7 @@ export const VARIANTS = {
   'fuel-tank': { label: 'Fuel tank', params: { type: 'tank', radius: 1.1, height: 4.5, colorway: 'coastal' } },
   stack: { label: 'Mill chimney', params: { type: 'stack', radius: 1.4, height: 22, colorway: 'heritage-brick' } },
   'cooling-tower': { label: 'Cooling tower', params: { type: 'cooling', radius: 9, height: 22, colorway: 'monochrome' } },
-  gasholder: { label: 'Gasholder', params: { type: 'gasholder', radius: 8, height: 11, colorway: 'industrial-loft' } },
+  gasholder: { label: 'Gasholder', params: { type: 'gasholder', radius: 8, height: 11, colorway: 'industrial-loft', painted: '#6d8f86' } },
 };
 const zone = (key, label) => ({ type: 'color', default: BASE[key], label, affects: 'colors', describe: `${label} colour. Leave unset to follow the colorway.` });
 export const params = {
@@ -26,7 +26,7 @@ export const params = {
   radius: { type: 'range', default: 2, min: 0.5, max: 14, step: 0.1, unit: 'm', label: 'Radius', affects: 'geometry', describe: 'At its widest.' },
   height: { type: 'range', default: 11, min: 1.5, max: 40, step: 0.5, unit: 'm', label: 'Height', affects: 'geometry', describe: 'From the ground to the top (a lying tank: its length).' },
   ladder: { type: 'toggle', default: true, label: 'Ladder', affects: 'geometry', describe: 'A caged ladder up the side.' },
-  clad: zone('clad', 'Cladding'), stone: zone('stone', 'Concrete'), metal: zone('metal', 'Metal'), roof: zone('roof', 'Roof'), beam: zone('beam', 'Timber'),
+  clad: zone('clad', 'Cladding'), stone: zone('stone', 'Concrete'), metal: zone('metal', 'Metal'), roof: zone('roof', 'Roof'), beam: zone('beam', 'Timber'), painted: zone('painted', 'Paint'),
 };
 export const rig = {};
 export const detach = [];
@@ -34,7 +34,7 @@ export const night = {};
 const { resolve } = bindPart({ params: () => params, rig: () => rig });
 
 export function createAsset(userParams = {}) {
-  const p = resolve(userParams), C = zonesFor(p.colorway, userParams), root = new THREE.Group(), S = [], M = [], Sm = [], R = p.radius, H = p.height, seg = Math.max(18, Math.min(48, Math.round(R * 9)));
+  const p = resolve(userParams), C = zonesFor(p.colorway, userParams), root = new THREE.Group(), S = [], M = [], Sm = [], R = p.radius, H = p.height, seg = Math.max(28, Math.min(56, Math.round(R * 11)));
   root.name = meta.id;
   const hoop = (list, r, y, h, c) => addLathe(list, [[r - 0.02, y], [r + 0.03, y], [r + 0.03, y + h], [r - 0.02, y + h]], seg, 0, 0, 0, c);
   const ladder = (x, y0, y1, cage = true) => {
@@ -42,23 +42,22 @@ export function createAsset(userParams = {}) {
     for (let y = y0 + 0.3; y < y1; y += 0.3) addWire(M, [x, y, -0.22], [x, y, 0.22], C.metal, 0.014, 4);
     if (cage) for (let y = y0 + 2.4; y < y1; y += 1.1) M.push({ g: new THREE.TorusGeometry(0.36, 0.014, 4, 12, Math.PI).rotateX(Math.PI / 2).rotateY(-Math.PI / 2).translate(x + 0.02, y, 0), c: C.metal });
   };
-  const dome = (r, y, h, tones, rows = 5) => { for (let j = 0; j < rows; j++) { const a = (j / rows) * (Math.PI / 2), b = ((j + 1) / rows) * (Math.PI / 2); addLathe(Sm, [[r * Math.cos(a), y + h * Math.sin(a)], [Math.max(0.001, r * Math.cos(b)), y + h * Math.sin(b)]], seg, 0, 0, 0, tones[j % tones.length]); } };
   if (p.type === 'silo') {
     const top = H - R * 0.75;
-    addLathe(S, [[R + 0.18, 0], [R + 0.18, 0.35], [R, 0.42], [R, top]], seg, 0, 0, 0, C.stone);
+    addLathe(S, [[R + 0.18, 0], [R + 0.18, 0.35], [R, 0.42], [R, top]], seg, 0, 0, 0, as(C.stone, 'concrete-board'));
     for (let y = 0.7; y < top; y += 0.62) hoop(M, R, y, 0.05, C.metal);
-    dome(R + 0.06, top, R * 0.75, [C.clad, C.roof3]);
+    addLathe(Sm, Array.from({ length: 9 }, (_, i) => { const a = (i / 8) * (Math.PI / 2); return [Math.max(0.001, (R + 0.06) * Math.cos(a)), top + R * 0.75 * Math.sin(a)]; }), seg, 0, 0, 0, as(0xb9c0c2, 'metal-galvanised')); for (let i = 0; i < 16; i++) { const a = (i * Math.PI) / 8; addTube(M, Array.from({ length: 6 }, (_, k) => { const e = (k / 5) * (Math.PI / 2) * 0.96; return [Math.cos(a) * (R + 0.075) * Math.cos(e), top + (R * 0.75 + 0.015) * Math.sin(e), Math.sin(a) * (R + 0.075) * Math.cos(e)]; }), 0.018, 0xaab2b4, 8, 5); } addLathe(M, [[0.3, 0], [0.3, 0.3], [0.38, 0.32], [0.001, 0.5]], 18, 0, top + R * 0.75 - 0.05, 0, 0xaab2b4);
     hoop(M, R + 0.05, top - 0.06, 0.14, C.metal);
     // the chute the silage falls down
-    span(S, -0.5, 0.5, 0, top - 0.2, -R - 0.75, -R + 0.1, C.clad2); addBeam(S, [0, top - 0.2, -R - 0.75], [0, top + 0.35, -R + 0.1], 1.06, 0.08, C.roof);
+    span(S, -0.5, 0.5, 0, top - 0.2, -R - 0.75, -R + 0.1, as(0xb9c0c2, 'metal-corrugated')); addBeam(S, [0, top - 0.2, -R - 0.75], [0, top + 0.35, -R + 0.1], 1.06, 0.08, C.roof);
     if (p.ladder) ladder(R + 0.2, 0.3, top + 0.3);
   } else if (p.type === 'bin') {
     const cone = R * 0.42, top = H - cone, waves = Math.round(top / 0.24), prof = [[R + 0.12, 0], [R + 0.12, 0.2], [R, 0.22]];
     for (let i = 0; i <= waves * 2; i++) prof.push([R + (i % 2 ? 0.035 : 0), 0.22 + ((top - 0.22) * i) / (waves * 2)]);
-    addLathe(M, prof, seg, 0, 0, 0, C.metal2 ?? 0xaeb6b8);
-    addLathe(M, [[R + 0.18, top - 0.06], [0.35, H - 0.12], [0.35, H], [0, H]], seg, 0, 0, 0, 0x9aa4a8);
+    addLathe(M, prof, seg, 0, 0, 0, as(0xb4bcbe, 'metal-galvanised'));
+    addLathe(M, [[R + 0.18, top - 0.06], [0.35, H - 0.12], [0.35, H], [0, H]], seg, 0, 0, 0, as(0xa6b0b4, 'metal-galvanised'));
     for (let i = 0; i < 12; i++) { const a = (i * Math.PI) / 6; addWire(M, [Math.cos(a) * (R + 0.15), top - 0.01, Math.sin(a) * (R + 0.15)], [Math.cos(a) * 0.35, H - 0.09, Math.sin(a) * 0.35], 0x8a9498, 0.025, 5); }
-    span(S, -0.45, 0.45, 0.25, 2.15, R - 0.05, R + 0.09, C.door);
+    span(S, -0.5, 0.5, 0.2, 2.2, R - 0.05, R + 0.06, as(0x9fa9ac, 'metal-galvanised')); span(S, -0.43, 0.43, 0.27, 2.12, R + 0.05, R + 0.09, as(0x8b969a, 'metal-riveted')); for (const y of [0.6, 1.75]) span(M, -0.47, -0.2, y - 0.03, y + 0.03, R + 0.09, R + 0.11, C.metal); addWire(M, [0.32, 1.1, R + 0.09], [0.32, 1.1, R + 0.16], C.metal, 0.012, 6); addWire(M, [0.2, 1.1, R + 0.15], [0.34, 1.1, R + 0.15], C.metal, 0.014, 6);
     if (p.ladder) ladder(R + 0.12, 0.3, top + 0.2, false);
   } else if (p.type === 'waterTower') {
     const tank = Math.min(H * 0.32, R * 1.5), y0 = H - tank - R * 0.55, f = R * 1.15, legs = 6;
@@ -82,25 +81,25 @@ export function createAsset(userParams = {}) {
     addCylinder(M, 0.18, 0.18, 0.3, 12, 0, y + R + 0.1, 0, C.metal); addWire(M, [L * 0.2, y + R, 0], [L * 0.2, y + R + 0.7, 0], C.metal, 0.04, 6);
     if (p.ladder) { for (const s of [-0.2, 0.2]) addWire(M, [s, 0, R + 0.35], [s, y + R + 0.1, R * 0.25], C.metal, 0.02, 5); for (let k = 1; k < 8; k++) addWire(M, [-0.2, (k * (y + R)) / 8, R + 0.35 - (k * (R * 0.75 + 0.1)) / 8], [0.2, (k * (y + R)) / 8, R + 0.35 - (k * (R * 0.75 + 0.1)) / 8], C.metal, 0.014, 4); }
   } else if (p.type === 'stack') {
-    // courses of brick are far too fine for something this tall: bands of a few courses each, a little uneven in tone
-    const base = R * 1.5, bh = Math.min(3, H * 0.16), rt = R * 0.62, rows = Math.round((H - bh) / 0.5), tones = [C.clad, C.clad2, C.clad, C.clad3];
-    span(S, -base, base, 0, bh, -base, base, C.clad2); span(S, -base - 0.12, base + 0.12, bh - 0.2, bh, -base - 0.12, base + 0.12, C.stone); span(S, -base - 0.15, base + 0.15, 0, 0.35, -base - 0.15, base + 0.15, C.stone);
-    for (let j = 0; j < rows; j++) { const a = j / rows, b = (j + 1) / rows, ra = R + (rt - R) * a, rb = R + (rt - R) * b; addLathe(S, [[ra, bh + (H - bh) * a], [rb, bh + (H - bh) * b]], 20, 0, 0, 0, tones[(j * 7) % 4]); }
-    for (const [k, h, o] of [[0.12, 0.2, 0.07], [0.93, 0.3, 0.16], [0.965, 0.3, 0.26], [0.992, 0.16, 0.18]]) { const r = R + (rt - R) * k, y = bh + (H - bh) * k; addLathe(S, [[r - 0.02, y], [r + o, y], [r + o, y + h], [r - 0.15, y + h]], 20, 0, 0, 0, k > 0.98 ? C.stone : C.clad2); }
+    const base = R * 1.5, bh = Math.min(3, H * 0.16), rt = R * 0.62, bricks = covered('brick', C.clad), band = shade(bricks, 0.86);
+    for (const [w, y0, y1, c] of [[base, 0, bh, bricks], [base + 0.1, bh - 0.32, bh - 0.12, band], [base + 0.12, 0, 0.35, C.quoin], [base + 0.12, bh - 0.12, bh, C.quoin]]) span(S, -w, w, y0, y1, -w, w, c);
+    S.push({ g: new THREE.CylinderGeometry(R * 1.02, base * 1.38, 0.5, 4, 1).rotateY(Math.PI / 4).translate(0, bh + 0.2, 0), c: C.quoin });
+    addLathe(S, Array.from({ length: 13 }, (_, i) => [R + (rt - R) * (i / 12), bh + (H - bh) * (i / 12)]), seg, 0, 0, 0, bricks);
+    for (const [k, h, o] of [[0.1, 0.22, 0.07], [0.9, 0.22, 0.08], [0.93, 0.3, 0.17], [0.962, 0.34, 0.28], [0.99, 0.18, 0.2]]) { const r = R + (rt - R) * k, y = bh + (H - bh) * k; addLathe(S, [[r - 0.02, y], [r + o, y + 0.04], [r + o, y + h], [r - 0.15, y + h]], seg, 0, 0, 0, k > 0.98 ? C.quoin : band); }
     addLathe(S, [[rt - 0.2, H - 0.6], [rt - 0.2, H + 0.1]], 20, 0, 0, 0, 0x2b2622);
     for (let y = bh + 2.5; y < H - 1; y += 3.2) hoop(M, R + (rt - R) * ((y - bh) / (H - bh)), y, 0.09, C.metal);
     if (p.ladder) addWire(M, [R + 0.05, bh, 0], [rt + 0.2, H + 1, 0], C.metal, 0.025, 5);
   } else if (p.type === 'cooling') {
-    const waist = 0.72, r = (h) => { const k = (h - waist) / waist; return R * Math.sqrt(0.36 + 0.64 * k * k * (h < waist ? 1 : 0.55)); }, y0 = H * 0.08, rows = 18;
-    for (let j = 0; j < rows; j++) { const a = j / rows, b = (j + 1) / rows; addLathe(Sm, [[r(a), y0 + (H - y0) * a], [r(b), y0 + (H - y0) * b]], 40, 0, 0, 0, j % 3 ? C.stone : C.stone2); }
-    addLathe(Sm, [[r(1), H], [r(1) - 0.25, H], [r(0.8) - 0.25, y0 + (H - y0) * 0.8]], 40, 0, 0, 0, C.stone2);
+    const waist = 0.72, shell = as(C.stone, 'concrete-smooth'), r = (h) => { const k = (h - waist) / waist; return R * Math.sqrt(0.36 + 0.64 * k * k * (h < waist ? 1 : 0.55)); }, y0 = H * 0.08, rows = 18;
+    addLathe(Sm, Array.from({ length: rows + 1 }, (_, j) => [r(j / rows), y0 + (H - y0) * (j / rows)]), 56, 0, 0, 0, shell); for (let j = 1; j < 9; j++) addLathe(Sm, [[r(j / 9) - 0.02, y0 + ((H - y0) * j) / 9 - 0.05], [r(j / 9) + 0.035, y0 + ((H - y0) * j) / 9 - 0.03], [r(j / 9) + 0.035, y0 + ((H - y0) * j) / 9 + 0.03], [r(j / 9) - 0.02, y0 + ((H - y0) * j) / 9 + 0.05]], 56, 0, 0, 0, shade(shell, 0.9));
+    addLathe(Sm, [[r(1) + 0.1, H - 0.25], [r(1) + 0.1, H + 0.05], [r(1) - 0.25, H + 0.05], [r(0.8) - 0.25, y0 + (H - y0) * 0.8], [r(0.6) - 0.25, y0 + (H - y0) * 0.6]], 56, 0, 0, 0, shade(shell, 0.8));
     for (let i = 0; i < 28; i++) for (const s of [-1, 1]) { const a = (i * 2 * Math.PI) / 28, b = a + (s * Math.PI) / 28, q = r(0); addBeam(S, [Math.cos(a) * q * 1.03, 0, Math.sin(a) * q * 1.03], [Math.cos(b) * q, y0 + 0.1, Math.sin(b) * q], 0.2, 0.2, C.stone3); }
     addLathe(S, [[R * 1.12, 0], [R * 1.12, 0.5], [R * 1.08, 0.5], [R * 1.08, 0]], 40, 0, 0, 0, C.stone);
   } else {
     const n = 14, lift = H * 0.72, q = R + 0.35;
-    dome(R - 0.05, lift, R * 0.16, [C.painted, C.clad2], 3);
-    addLathe(M, [[R - 0.05, 0], [R - 0.05, lift]], seg, 0, 0, 0, C.painted);
-    for (let i = 0; i < 24; i++) { const a = (i * Math.PI) / 12; addWire(M, [Math.cos(a) * (R - 0.03), 0, Math.sin(a) * (R - 0.03)], [Math.cos(a) * (R - 0.03), lift, Math.sin(a) * (R - 0.03)], C.clad2, 0.04, 4); }
+    const drum = as(C.painted, 'metal-painted'); addLathe(Sm, Array.from({ length: 7 }, (_, i) => { const a = (i / 6) * (Math.PI / 2); return [Math.max(0.001, (R - 0.05) * Math.cos(a)), lift + R * 0.14 * Math.sin(a)]; }), seg, 0, 0, 0, drum);
+    addLathe(Sm, [[R - 0.05, 0], [R - 0.05, lift]], seg, 0, 0, 0, drum); for (const k of [0.33, 0.66, 0.985]) hoop(M, R - 0.02, lift * k, 0.16, shade(C.painted, 0.8));
+    for (let i = 0; i < 24; i++) { const a = (i * Math.PI) / 12; addWire(M, [Math.cos(a) * (R - 0.03), 0, Math.sin(a) * (R - 0.03)], [Math.cos(a) * (R - 0.03), lift, Math.sin(a) * (R - 0.03)], shade(C.painted, 0.85), 0.04, 6); }
     for (let i = 0; i < n; i++) {
       const P = (k, y) => { const a = (k * 2 * Math.PI) / n; return [Math.cos(a) * q, y, Math.sin(a) * q]; };
       addBeam(M, P(i, 0), P(i, H), 0.22, 0.22, C.metal);

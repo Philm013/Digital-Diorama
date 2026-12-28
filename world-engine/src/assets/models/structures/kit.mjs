@@ -7,9 +7,9 @@
  */
 import * as THREE from 'three';
 import { hueApart, NUMBER, nearest, unlike } from '../../../materials/find.mjs';
-import { EMIT, GLASS, LIT, PANE, SOLID, setNight } from './lib/glass.mjs';
+import { CLEAR, EMIT, FILM, GLASS, LIT, PANE, SOLID, setNight } from './lib/glass.mjs';
 import { as, bend, Shade, Slab, weld } from './lib/weld.mjs';
-export { as, bend, EMIT, GLASS, LIT, PANE, setNight };
+export { as, bend, CLEAR, EMIT, FILM, GLASS, LIT, PANE, setNight };
 
 /** how the pieces being made are to look: with photographs or drawn, how finely, how weathered */
 export const NOW = { real: false, detail: 'high', age: 0.6, collect: false };

@@ -5,7 +5,8 @@
  * License: MIT.
  */
 import * as THREE from 'three';
-import { addBeam, addBlob, addCylinder, addLathe, addWire, assemble, BASE, bindPart, COLORWAYS, EMIT, GLASS, MAT, METAL, rng, shade, SMOOTH, span, zonesFor } from './kit.mjs';
+import { addBeam, addCylinder, addLathe, addTube, addWire, as, assemble, BASE, bindPart, COLORWAYS, core, EMIT, GLASS, MAT, METAL, moved, pane, PANE, prism, rng, shade, skin, SMOOTH, span, zonesFor } from './kit.mjs';
+import { addPlant, addSprigs } from './lib/green.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
 
 export const meta = { id: 'shelter', name: 'Shelters', category: 'Shelters', summary: 'Tents of cloth, hide and felt, a snow igloo, a stone trullo and a house dug into a grassy bank.' };
@@ -40,7 +41,7 @@ const { resolve } = bindPart({ params: () => params, rig: () => rig });
 const CLOTH = { ridge: '#c9b98a', bell: '#efe6d2', tipi: '#e8d9b8', yurt: '#f1ede4', safari: '#b9a67c', marquee: '#f7f5ee', desert: '#3b302a', igloo: '#eaf3f8', trullo: '#f5f1e8', mound: '#6f9a4a' };
 
 export function createAsset(userParams = {}) {
-  const p = resolve(userParams), C = zonesFor(p.colorway, { ...userParams, fabric: userParams.fabric ?? CLOTH[p.type] }), root = new THREE.Group(), K = [], S = [], F = [], M = [], G = [], E = [], R = rng(p.seed), W = p.width, D = p.depth, H = p.height, hw = W / 2, hd = D / 2;
+  const p = resolve(userParams), C = zonesFor(p.colorway, { ...userParams, fabric: userParams.fabric ?? CLOTH[p.type] }), root = new THREE.Group(), K = [], S = [], F = [], M = [], G = [], E = [], Q = [], R = rng(p.seed), W = p.width, D = p.depth, H = p.height, hw = W / 2, hd = D / 2;
   root.name = meta.id;
   const dark = shade(C.fabric, 0.82), pole = C.beam;
   /** a sheet of cloth through a grid of points, seen from both sides; `tone` colours it by strip */
@@ -75,7 +76,7 @@ export function createAsset(userParams = {}) {
     addCylinder(S, hw * 0.94, hw * 0.94, 0.03, 28, 0, 0.015, 0, 0xa9754f);
   } else if (p.type === 'tipi') {
     const top = H * 0.8, r1 = 0.2;
-    sheet(K, (u, v) => { const a = 0.16 + u * (2 * Math.PI - 0.32), r = hw + (r1 - hw) * v; return [Math.sin(a) * r, 0.04 + top * v, Math.cos(a) * r - 0.12 * v]; }, 26, 8, () => C.fabric);
+    sheet(K, (u, v) => { const g = 0.2 * Math.max(0, 1 - v / 0.36), a = g + u * (2 * Math.PI - 2 * g), r = hw + (r1 - hw) * v; return [Math.sin(a) * r, 0.04 + top * v, Math.cos(a) * r - 0.12 * v]; }, 26, 8, () => C.fabric);
     // the painted bands: earth below, sky above
     for (const [v0, v1, c] of [[0.02, 0.12, C.trim], [0.14, 0.17, 0xb5472f], [0.8, 0.86, 0x3a5f7a]]) sheet(K, (u, v) => { const q = v0 + (v1 - v0) * v, a = 0.18 + u * (2 * Math.PI - 0.36), r = hw + (r1 - hw) * q + 0.012; return [Math.sin(a) * r, 0.04 + top * q, Math.cos(a) * r - 0.12 * q]; }, 24, 1, () => c);
     for (let i = 0; i < 13; i++) { const a = (i / 13) * Math.PI * 2 + 0.24, r = hw * 0.985; addWire(F, [Math.sin(a) * r, 0, Math.cos(a) * r], [-Math.sin(a) * hw * 0.25, H, -Math.cos(a) * hw * 0.25 - 0.12], pole, 0.032, 5); }
@@ -130,50 +131,73 @@ export function createAsset(userParams = {}) {
   } else if (p.type === 'igloo') {
     // courses of snow blocks leaning inward, each course its own number of blocks
     const rows = 8, r = hw, block = (P, c) => { const v = [], q = (a, b, d, e) => v.push(...P[a], ...P[b], ...P[d], ...P[a], ...P[d], ...P[e]); q(0, 1, 2, 3); q(4, 7, 6, 5); q(3, 2, 6, 7); q(0, 4, 5, 1); q(1, 5, 6, 2); q(0, 3, 7, 4); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(v), 3)); S.push({ g, c }); };
-    const tone = () => shade(C.fabric, 0.93 + R() * 0.09);
+    const snow = as(C.fabric, 'snow'), tone = () => shade(snow, 0.94 + R() * 0.08);
     for (let j = 0; j < rows; j++) {
       const q0 = (j / rows) * 1.45, q1 = ((j + 1) / rows) * 1.45, n = Math.max(5, Math.round(16 * Math.cos(q0))), off = R();
       for (let i = 0; i < n; i++) {
         const a0 = ((i + off + 0.012) / n) * Math.PI * 2, a1 = ((i + off + 0.988) / n) * Math.PI * 2, mid = Math.atan2(Math.sin((a0 + a1) / 2), Math.cos((a0 + a1) / 2)), e = 0.012;
-        if (Math.abs(mid) < 0.36 && j < 3) continue;
+        if (Math.abs(mid) < 0.3 && j < 2) continue;
         const Q = (rad, a, q) => [Math.sin(a) * rad * Math.cos(q), H * (rad / r) * Math.sin(q), Math.cos(a) * rad * Math.cos(q)], o = r * (0.99 + R() * 0.02), t = r - 0.28;
         block([Q(o, a0, q0 + e), Q(o, a1, q0 + e), Q(o, a1, q1), Q(o, a0, q1), Q(t, a0, q0), Q(t, a1, q0), Q(t, a1, q1), Q(t, a0, q1)], tone());
       }
     }
-    addLathe(K, [[r * 0.14, H * 0.985], [0.001, H * 1.0]], 12, 0, 0, 0, C.fabric);
+    addLathe(K, [[r * 0.17, H * 0.975], [r * 0.12, H * 1.0], [0.001, H * 1.012]], 14, 0, 0, 0, snow);
     // the entrance tunnel
     const tw = 0.62, th = 1.05;
     for (let k = 0; k < 4; k++) for (let i = 0; i < 6; i++) {
-      const a0 = (i / 6) * Math.PI + 0.02, a1 = ((i + 1) / 6) * Math.PI - 0.02, z0 = r * 0.86 + k * 0.42, z1 = z0 + 0.4, Q = (o, a, z) => [Math.cos(a) * (tw + o), Math.sin(a) * (th + o), z];
+      const a0 = (i / 6) * Math.PI + 0.02, a1 = ((i + 1) / 6) * Math.PI - 0.02, z0 = r * 0.74 + k * 0.42, z1 = z0 + 0.4, Q = (o, a, z) => [Math.cos(a) * (tw + o), Math.sin(a) * (th + o), z];
       block([Q(0.22, a1, z1), Q(0.22, a0, z1), Q(0.22, a0, z0), Q(0.22, a1, z0), Q(0, a1, z1), Q(0, a0, z1), Q(0, a0, z0), Q(0, a1, z0)].map((x) => x), tone());
       const f = [Q(0.22, a0, z1), Q(0.22, a1, z1), Q(0, a1, z1), Q(0, a0, z1)]; if (k === 3) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([...f[0], ...f[1], ...f[2], ...f[0], ...f[2], ...f[3]]), 3)); S.push({ g, c: tone() }); }
     }
-    addCylinder(S, r * 0.99, r * 1.0, 0.05, 24, 0, 0.02, 0, shade(C.fabric, 0.9));
+    addCylinder(S, r * 0.99, r * 1.0, 0.05, 24, 0, 0.02, 0, shade(snow, 0.9));
+    // snow banked up round the foot of the walls, a snow knife and a sledge outside
+    addLathe(K, [[r + 0.42, 0], [r + 0.26, 0.09], [r + 0.08, 0.22], [r - 0.04, 0.3]], 40, 0, 0, 0, snow, 0.3, Math.PI * 2 - 0.6);
+    for (const s of [-1, 1]) { const x = r * 0.9 + 0.75 + s * 0.24, z0 = r * 0.4; addTube(S, [[x, 0.08, z0 - 0.8], [x, 0.08, z0 + 0.5], [x, 0.2, z0 + 0.78], [x, 0.42, z0 + 0.86]], 0.026, as(0x8a6b45, 'wood-old'), 20, 6); addBeam(S, [x, 0.08, z0 - 0.75], [x, 0.85, z0 - 0.95], 0.035, 0.035, as(0x8a6b45, 'wood-old')); }
+    for (let i = 0; i < 9; i++) span(S, r * 0.9 + 0.46, r * 0.9 + 1.04, 0.2, 0.225, r * 0.4 - 0.72 + i * 0.15, r * 0.4 - 0.63 + i * 0.15, as(0x9a7b52, 'wood-old')); addWire(S, [r * 0.9 + 0.5, 0.82, r * 0.4 - 0.94], [r * 0.9 + 1.0, 0.82, r * 0.4 - 0.94], as(0x8a6b45, 'wood-old'), 0.02, 7);
   } else if (p.type === 'trullo') {
-    const wall = H * 0.36, rows = Math.round((H - wall) / 0.17), top = 0.16;
+    const wall = H * 0.36, rows = Math.round((H - wall) / 0.115), top = 0.16, slab = as(0xa8a18e, 'rock-sea');
     addLathe(K, [[hw + 0.12, 0], [hw + 0.12, 0.35], [hw, 0.4], [hw - 0.06, wall]], 26, 0, 0, 0, C.fabric);
-    for (let j = 0; j < rows; j++) { const v = j / rows, r = (hw + 0.14) * Math.pow(1 - v, 0.86) + top * v, y = wall + (H - 0.5 - wall) * v, n = Math.max(7, Math.round(r * 9)), h = (H - 0.5 - wall) / rows; for (let i = 0; i < n; i++) { const a = ((i + (j % 2) / 2) / n) * Math.PI * 2, w = (2 * Math.PI * r) / n; S.push({ g: new THREE.BoxGeometry(w * 0.95, h * 1.08, 0.24).translate(0, y + h / 2, r - 0.12 + R() * 0.03).rotateY(a), c: [C.stone, C.stone2, C.stone3][Math.floor(R() * 3)] }); } }
+    for (let j = 0; j < rows; j++) { const v = j / rows, r = (hw + 0.14) * Math.pow(1 - v, 0.86) + top * v, y = wall + (H - 0.5 - wall) * v, n = Math.max(9, Math.round(r * 13)), h = (H - 0.5 - wall) / rows; for (let i = 0; i < n; i++) { const a = ((i + (j % 2) / 2) / n) * Math.PI * 2, w = (2 * Math.PI * r) / n; S.push({ g: new THREE.BoxGeometry(w * 0.95, h * 1.08, 0.24).translate(0, y + h / 2, r - 0.12 + R() * 0.03).rotateY(a), c: shade(slab, 0.82 + R() * 0.3) }); } }
     addLathe(K, [[0.26, H - 0.62], [0.2, H - 0.3], [0.07, H - 0.25], [0.18, H - 0.1], [0.12, H + 0.06], [0.001, H + 0.1]], 14, 0, 0, 0, C.fabric);
     const z = hw - 0.02;
     span(S, -0.75, 0.75, 0, 2.2, z - 0.3, z + 0.2, C.fabric); S.push({ g: new THREE.CylinderGeometry(0.75, 0.75, 0.5, 18, 1, false, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2).translate(0, 2.2, z - 0.05), c: C.fabric });
     span(S, -0.45, 0.45, 0, 2, z + 0.2, z + 0.23, C.door); for (let i = 0; i < 4; i++) span(S, -0.45 + i * 0.225 + 0.01, -0.45 + (i + 1) * 0.225 - 0.01, 0.02, 1.98, z + 0.23, z + 0.25, i % 2 ? C.door : C.painted);
-    for (const s of [-1, 1]) { const a = s * 1.15; S.push({ g: new THREE.BoxGeometry(0.55, 0.65, 0.1).translate(0, wall * 0.6, hw - 0.02).rotateY(a), c: C.trim }); G.push({ g: new THREE.PlaneGeometry(0.42, 0.52).translate(0, wall * 0.6, hw + 0.04).rotateY(a), c: C.glass }); }
-  } else {
-    // a bank of earth over the rooms, cut off straight at the front by a stone face with round openings
-    const n = 30, m = 9, face = hd * 0.55, hill = (a, q) => { const k = Math.cos(q), x = Math.sin(a) * hw * 1.45 * k, z = Math.cos(a) * hd * 1.35 * k; return [x, (H + 0.35) * Math.sin(q) * (1 + 0.05 * Math.sin(a * 3 + 1)), Math.min(z, face)]; };
-    sheet(K, (u, v) => hill(u * Math.PI * 2, (v * Math.PI) / 2), n, m, (i) => [C.fabric, shade(C.fabric, 0.92), shade(C.fabric, 1.08)][(i * 7) % 3]);
-    const top = (x) => (H + 0.35) * Math.sqrt(Math.max(0, 1 - (x / (hw * 1.45)) ** 2 - (face / (hd * 1.35)) ** 2)), courses = Math.ceil(H / 0.28);
-    for (let j = 0; j < courses; j++) { let x = -hw * 1.2 + (j % 2) * 0.2; while (x < hw * 1.2) { const w = 0.35 + R() * 0.4, y = j * 0.28, c = x + w / 2; const inDoor = Math.hypot(c, y - 0.95) < 1.18, inWin = [-1, 1].some((s) => Math.hypot(c - s * hw * 0.62, y - 1.25) < 0.62); if (y + 0.14 < top(c) - 0.02 && !inDoor && !inWin) span(S, x + 0.012, x + w - 0.012, y + 0.01, y + 0.27, face - 0.25, face + 0.12 + R() * 0.05, [C.stone, C.stone2, C.stone3][Math.floor(R() * 3)]); x += w; } }
-    span(S, -hw * 0.95, hw * 0.95, 0, H * 0.72, face - 0.3, face - 0.02, C.mortar);
-    const ringAt = (x, y, r, w, c, z) => S.push({ g: new THREE.TorusGeometry(r, w, 6, 28).scale(1, 1, 1.4).translate(x, y, z), c });
-    ringAt(0, 0.98, 1.08, 0.12, C.beam, face + 0.14); S.push({ g: new THREE.CylinderGeometry(1.0, 1.0, 0.08, 30).rotateX(Math.PI / 2).translate(0, 0.98, face + 0.13), c: C.door });
-    for (let i = -3; i <= 3; i++) span(S, i * 0.28 - 0.006, i * 0.28 + 0.006, 0.98 - Math.sqrt(1 - (i * 0.28) ** 2) * 0.96, 0.98 + Math.sqrt(1 - (i * 0.28) ** 2) * 0.96, face + 0.165, face + 0.175, shade(C.door, 0.7));
-    addBlob(M, 0.07, 1, 0, 0.98, face + 0.23, 0xd9a93f);
-    for (const s of [-1, 1]) { const x = s * hw * 0.62; ringAt(x, 1.25, 0.52, 0.09, C.beam, face + 0.12); G.push({ g: new THREE.CircleGeometry(0.5, 24).translate(x, 1.25, face + 0.1), c: C.glass }); S.push({ g: new THREE.CircleGeometry(0.5, 24).translate(x, 1.25, face - 0.01), c: 0x4a3a28 }); addBeam(S, [x - 0.5, 1.25, face + 0.12], [x + 0.5, 1.25, face + 0.12], 0.05, 0.05, C.beam); addBeam(S, [x, 0.75, face + 0.12], [x, 1.75, face + 0.12], 0.05, 0.05, C.beam); span(S, x - 0.6, x + 0.6, 0.55, 0.75, face + 0.12, face + 0.4, C.beam); for (let i = 0; i < 6; i++) addBlob(K, 0.12, 0, x - 0.5 + i * 0.2, 0.84, face + 0.27, i % 2 ? 0xd8543f : C.leaf); }
-    for (let i = 0; i < 4; i++) span(S, -0.8, 0.8, -0.05, 0.04, face + 0.25 + i * 0.6, face + 0.75 + i * 0.6, i % 2 ? C.stone : C.stone2);
-    span(S, hw * 0.4, hw * 0.4 + 0.6, H * 0.8, H + 1.1, -0.5, 0.1, C.stone2); addCylinder(S, 0.14, 0.18, 0.4, 10, hw * 0.4 + 0.3, H + 1.3, -0.2, 0xb5653f);
-    for (let i = 0; i < 26; i++) { const a = R() * Math.PI * 2, q = 0.25 + R() * 1.1, t = hill(a, q); if (t[2] < face - 0.3) addBlob(K, 0.08 + R() * 0.07, 0, t[0], t[1] + 0.05, t[2], [0xf3f0e6, 0xe8c23f, 0xc96a9a, C.leaf][i % 4]); }
+    for (const s of [-1, 1]) { const a = s * 1.15; S.push({ g: new THREE.BoxGeometry(0.55, 0.65, 0.1).translate(0, wall * 0.6, hw - 0.02).rotateY(a), c: C.trim }); { const q = pane([[-0.21, wall * 0.6 - 0.26], [0.21, wall * 0.6 - 0.26], [0.21, wall * 0.6 + 0.26], [-0.21, wall * 0.6 + 0.26]], hw + 0.04, C.glass); q.g.rotateY(a); Q.push(q); } }
+  } else mound();
+  return assemble(root, [['cloth', K, SMOOTH], ['solid', S, MAT], ['poles', F, MAT], ['metal', M, METAL], ['glass', G, GLASS], ['pane', Q, PANE], ['lamp', E, EMIT]], p.mergeForProduction);
+
+  /** a bank of turf over the rooms, cut off straight at the front by a stone face with a round door and round windows */
+  function mound() {
+    const face = hd * 0.55, turf = as(C.fabric, 'grass-meadow'), nu = 44, nv = 12, top = H + 0.45, hill = (a, q) => { const k = Math.cos(q), x = Math.sin(a) * hw * 1.5 * k, z = Math.cos(a) * hd * 1.4 * k; return [x, top * Math.sin(q) * (1 + 0.05 * Math.sin(a * 3 + 1) + 0.03 * Math.sin(a * 5)), Math.min(z, face - 0.3)]; };
+    { const v = [], f = []; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) v.push(...hill((i / nu) * Math.PI * 2, (j / nv) * (Math.PI / 2))); for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * (nu + 1) + i, b = a + 1, c = a + nu + 1, d = c + 1; f.push(a, b, d, a, d, c); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex(f); g.computeVertexNormals(); K.push({ g, c: turf }); }
+    const high = (x) => Math.max(0, top * Math.sqrt(Math.max(0, 1 - (x / (hw * 1.5)) ** 2 - (face / (hd * 1.4)) ** 2))) * (1 + 0.02 * Math.sin(x)), wide = hw * 1.5 * Math.sqrt(1 - (face / (hd * 1.4)) ** 2) * 0.985, wx = hw * 0.62;
+    // the stone face, cut round the door and the windows
+    const cells = 22, o = Array.from({ length: cells }, (_, i) => { const x0 = -wide + (2 * wide * i) / cells, x1 = -wide + (2 * wide * (i + 1)) / cells; return [[x0, -0.15], [x1, -0.15], [x1, Math.max(0.02, high(x1) + 0.16)], [x0, Math.max(0.02, high(x0) + 0.16)]]; }), circle = (cx, cy, r, n = 28) => Array.from({ length: n }, (_, i) => { const a = (i / n) * Math.PI * 2 + 0.01; return [cx + Math.cos(a) * r, cy + Math.sin(a) * r]; });
+    const T = [], holes = [circle(0, 1.0, 1.14), circle(-wx, 1.3, 0.56), circle(wx, 1.3, 0.56)]; core(T, o, holes, -0.34, -0.04, C.mortar); skin(T, 'rubble', 1, -0.04, o, holes, [C.stone, C.stone2, C.stone3, C.trim], 1.3, p.seed);
+    for (let i = 0; i < cells; i++) { const x0 = -wide + (2 * wide * i) / cells, x1 = -wide + (2 * wide * (i + 1)) / cells; prism(T, [[x0 + 0.004, Math.max(0, high(x0) + 0.14)], [x1 - 0.004, Math.max(0, high(x1) + 0.14)], [x1 - 0.004, Math.max(0.05, high(x1) + 0.25)], [x0 + 0.004, Math.max(0.05, high(x0) + 0.25)]], -0.38, 0.08, shade(C.quoin, 0.94 + R() * 0.12), 2); }
+    // rings of cut stone or oak round the openings
+    const oak = as(C.beam, 'wood-old'), hoop = (cx, cy, r, w, z0, z1, n, c) => { for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 + 0.008, b = ((i + 1) / n) * Math.PI * 2 - 0.008, Q = (t, k) => [cx + Math.cos(t) * k, cy + Math.sin(t) * k]; prism(T, [Q(a, r), Q(a, r + w), Q(b, r + w), Q(b, r)], z0, z1, shade(c, 0.94 + (i % 3) * 0.05), 2); } };
+    hoop(0, 1.0, 1.0, 0.19, -0.2, 0.09, 22, C.quoin); for (const s of [-1, 1]) hoop(s * wx, 1.3, 0.47, 0.11, -0.12, 0.08, 16, oak);
+    moved(T, new THREE.Matrix4().makeTranslation(0, 0, face + 0.02)); S.push(...T);
+    // the round door: boards behind an iron-bound rim, long hinges, a brass knob in the middle
+    const D0 = [], door = circle(0, 1.0, 1.0, 40), paint = as(C.door, 'wood-painted'); for (let i = 0; i < 9; i++) { const x0 = -1 + (2 * i) / 9, x1 = -1 + (2 * (i + 1)) / 9, y = (x) => Math.sqrt(Math.max(0, 1 - x * x)); prism(D0, [[x0 + 0.004, 1 - y(x0)], [x1 - 0.004, 1 - y(x1)], [x1 - 0.004, 1 + y(x1)], [x0 + 0.004, 1 + y(x0)]].filter((q, k, all) => k === 0 || Math.hypot(q[0] - all[k - 1][0], q[1] - all[k - 1][1]) > 0.01), -0.03, 0.03, shade(paint, 0.94 + (i % 3) * 0.05), 1); } for (let i = 0; i < 40; i++) { const [a, b] = [door[i], door[(i + 1) % 40]], k = (q) => [q[0] * 0.93, 1 + (q[1] - 1) * 0.93]; prism(D0, [a, b, k(b), k(a)], -0.03, 0.05, shade(paint, 0.85), 2); }
+    moved(D0, new THREE.Matrix4().makeTranslation(0, 0, face - 0.02)); S.push(...D0);
+    for (const y of [0.62, 1.38]) { const e = Math.sqrt(1 - (y - 1) ** 2); span(M, -e + 0.03, 0.42, y - 0.035, y + 0.035, face + 0.01, face + 0.03, C.metal); M.push({ g: new THREE.TorusGeometry(0.08, 0.016, 6, 16, Math.PI * 1.5).rotateZ(-2.35).translate(0.48, y, face + 0.02), c: C.metal }); for (let x = -e + 0.12; x < 0.4; x += 0.19) M.push({ g: new THREE.SphereGeometry(0.018, 8, 5).scale(1, 1, 0.6).translate(x, y, face + 0.034), c: C.metal }); }
+    addLathe(M, [[0.09, 0], [0.09, 0.012], [0.03, 0.022], [0.028, 0.05], [0.066, 0.075], [0.07, 0.11], [0.04, 0.138], [0.001, 0.145]], 20, 0, 0, 0, 0xd9a93f); moved(M, new THREE.Matrix4().makeRotationX(Math.PI / 2).setPosition(0, 1.0, face + 0.01), M.length - 1);
+    for (const s of [-1, 1]) {
+      const x = s * wx, y = 1.3; Q.push(pane(circle(x, y, 0.47), face - 0.05, C.glass)); addBeam(S, [x - 0.47, y, face - 0.03], [x + 0.47, y, face - 0.03], 0.045, 0.05, oak); addBeam(S, [x, y - 0.47, face - 0.03], [x, y + 0.47, face - 0.03], 0.045, 0.05, oak);
+      span(S, x - 0.62, x + 0.62, 0.46, 0.7, face + 0.06, face + 0.34, oak); span(S, x - 0.58, x + 0.58, 0.68, 0.705, face + 0.1, face + 0.3, C.soil); for (const e of [-0.45, 0.45]) addBeam(S, [x + e, 0.47, face + 0.3], [x + e, 0.18, face + 0.04], 0.05, 0.05, oak); for (let i = 0; i < 6; i++) addPlant(K, i % 3 ? 'flower' : 'bush', x - 0.48 + i * 0.19, 0.69, face + 0.2 + (R() - 0.5) * 0.06, 0.28 + R() * 0.08, R, [C.leaf, C.leaf2, C.leaf3], [0xd8543f, 0xf0ece0, 0xe8b23a][i % 3]);
+    }
+    // a lantern by the door, a flagged path, and a stone chimney coming out of the grass
+    addWire(M, [1.32, 1.95, face + 0.05], [1.32, 1.95, face + 0.32], C.metal, 0.012, 6); span(M, 1.24, 1.4, 1.83, 1.86, face + 0.24, face + 0.4, C.metal); span(M, 1.24, 1.4, 1.6, 1.62, face + 0.24, face + 0.4, C.metal); E.push({ g: new THREE.BoxGeometry(0.11, 0.2, 0.11).translate(1.32, 1.725, face + 0.32), c: 0xffd9a0 });
+    for (let i = 0; i < 6; i++) { const w = 0.62 + R() * 0.2, x = (R() - 0.5) * 0.25; prism(S, [[x - w, 0], [x - w * 0.3, -0.03], [x + w, 0.02], [x + w * 0.96, 0.44], [x - w * 0.95, 0.46]].map(([a, b]) => [a, b]), 0, 0.055, shade(as(C.stone, 'rock-sandstone'), 0.9 + R() * 0.16), 2); moved(S, new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(0, 0, face + 0.66 + i * 0.52), S.length - 1); }
+    { const x = hw * 0.42, z = -0.2, foot = top * 0.72, h = top + 0.95, B = []; for (const [w, ry] of [[0.62, 0], [0.62, Math.PI / 2], [0.62, Math.PI], [0.62, -Math.PI / 2]]) { const b = B.length; skin(B, 'rubble', 1, w / 2 - 0.05, [[[-w / 2, foot], [w / 2, foot], [w / 2, h], [-w / 2, h]]], [], [C.stone, C.stone2, C.stone3, C.trim], 1, 4); moved(B, new THREE.Matrix4().makeRotationY(ry), b); } span(B, -0.37, 0.37, h, h + 0.09, -0.37, 0.37, C.quoin); addLathe(B, [[0.13, 0], [0.11, 0.05], [0.1, 0.3], [0.13, 0.34], [0.13, 0.38], [0.1, 0.38]], 14, 0, h + 0.09, 0, as(0xb5653f, 'plaster-clay')); S.push(...moved(B, new THREE.Matrix4().makeTranslation(x, 0, z))); }
+    // long grass and flowers over the bank, bushes where it meets the ground
+    const out = (a, q) => { const e = 0.02, A = hill(a, q), B = hill(a + e, q), Q = hill(a, q + e), u = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], v = [Q[0] - A[0], Q[1] - A[1], Q[2] - A[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n) || 1; return [A, n.map((k) => k / l)]; }, wild = () => { for (let k = 0; k < 20; k++) { const a = R() * Math.PI * 2, q = Math.asin(R() * 0.98); if (hill(a, q)[2] < face - 0.15) return [a, q]; } return [Math.PI, 0.8]; }, greens = [0x6f8f45, 0x86a055, 0x5f7d3c, 0x98a85e];
+    for (let i = 0; i < 150; i++) { const [q] = out(...wild()); addPlant(K, 'grass', q[0], q[1] - 0.02, q[2], 0.2 + R() * 0.2, R, greens); }
+    for (let i = 0; i < 46; i++) { const [q] = out(...wild()); addPlant(K, 'flower', q[0], q[1] - 0.02, q[2], 0.2 + R() * 0.14, R, greens, [0xf3f0e6, 0xe8c23f, 0xc96a9a, 0x8a6fc0][i % 4]); }
+    addSprigs(K, 90, () => out(...wild()), 0.09, R, greens);
+    for (const [x, z, k] of [[-wide * 0.94, face + 0.35, 0.8], [wide * 0.94, face + 0.3, 0.95], [-wide * 0.72, face + 0.4, 0.55], [wide * 0.76, face + 0.42, 0.5]]) addPlant(K, 'bush', x, 0, z, k, R, greens, R() < 0.5 ? 0xe88fb0 : 0xf0ece0);
   }
-  return assemble(root, [['cloth', K, SMOOTH], ['solid', S, MAT], ['poles', F, MAT], ['metal', M, METAL], ['glass', G, GLASS], ['lamp', E, EMIT]], p.mergeForProduction);
 }
 export default createAsset;

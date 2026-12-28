@@ -6,9 +6,10 @@
  */
 import * as THREE from 'three';
 import {
-  addBeam, addBlob, addCylinder, addExtrusion, addLathe, addTube, addWire, assemble, BASE, bindPart, box, COLORWAYS,
+  addBeam, addCylinder, addExtrusion, addLathe, addTube, addWire, assemble, BASE, bindPart, box, COLORWAYS,
   core, GLASS, MAT, METAL, moved, openingPoly, rectPoly, rng, SMOOTH, span, sweepX, zonesFor,
 } from './kit.mjs';
+import { addClimber, addPlant } from './lib/green.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
 
 export const meta = {
@@ -392,13 +393,13 @@ export function createAsset(userParams = {}) {
       z - 0.05,
     );
     span(Pl, -w2 + 0.12, w2 - 0.12, H - 0.18, H - 0.165, z - 0.04, z + 0.14, C.soil);
-    for (let i = 0; i < W * 24; i++) {
-      const x = -w2 + 0.15 + r() * (W - 0.3),
-        y = H - 0.13 + r() * 0.16 - (r() < 0.3 ? 0.2 : 0),
-        zz = z + (y < H - 0.2 ? 0.18 : r() * 0.14);
-      addBlob(Pl, 0.05 + r() * 0.04, 0, x, y, zz, i & 1 ? C.leaf : C.leaf2, 1.2, 0.8, 1);
-      if (r() < 0.6) addBlob(Pl, 0.034, 1, x + 0.03, y + 0.05, zz + 0.04, r() < 0.7 ? C.fabric : C.lining);
+    const greens = [C.leaf, C.leaf2, C.leaf3];
+    for (let x = -w2 + 0.2; x < w2 - 0.18; x += 0.16) {
+      const k = r();
+      addPlant(Pl, k < 0.55 ? 'flower' : k < 0.8 ? 'bush' : 'fern', x, H - 0.165, z + 0.03 + r() * 0.05, 0.2 + r() * 0.1, r, greens, r() < 0.7 ? C.fabric & 0xffffff : C.lining & 0xffffff);
     }
+    // trailing over the front of the trough
+    addClimber(Pl, -w2 + 0.15, w2 - 0.15, H - 0.42, H - 0.17, z + 0.17, 1, r, greens, { count: W * 16, size: 0.075, bloom: C.fabric & 0xffffff });
   }
   assemble(
     root,

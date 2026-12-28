@@ -9,6 +9,7 @@ import {
   addBeam, addBlob, addCylinder, addExtrusion, addTube, addWire, assemble, BASE, bindPart, box, COLORWAYS, core, GLASS,
   MAT, METAL, moved, place, prism, rectPoly, rng, skin, SMOOTH, span, zonesFor,
 } from './kit.mjs';
+import { addSprigs } from './lib/green.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
 
 export const meta = {
@@ -392,10 +393,12 @@ export function createAsset(userParams = {}) {
       g.deleteAttribute('normal');
       g.deleteAttribute('uv');
       F.push({ g, c: C.leaf });
-      for (let i = 0; i < w * 14; i++) {
-        const s = R() < 0.5 ? 1 : -1;
-        addBlob(F, 0.05 + R() * 0.05, 0, x0 + 0.05 + R() * (w - 0.1), 0.1 + R() * (H - 0.15), s * 0.25, R() < 0.5 ? C.leaf2 : C.leaf3);
-      }
+      // leaves all over it, thickest along the top where it is clipped
+      const face = 2 * H + 0.5;
+      addSprigs(F, w * face * 26, () => {
+        const q = R() * face, x = x0 + R() * w;
+        return q < 0.5 ? [[x, H - 0.02, q - 0.25], [0, 1, 0]] : [[x, 0.06 + ((q - 0.5) / (2 * H)) * (H - 0.06) * 2 % (H - 0.06), (q - 0.5 < H ? 1 : -1) * 0.255], [0, 0.1, q - 0.5 < H ? 1 : -1]];
+      }, 0.075, R, [C.leaf, C.leaf2, C.leaf3]);
       return;
     }
     if (st === 'gabion') {

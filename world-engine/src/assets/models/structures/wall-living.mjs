@@ -9,6 +9,7 @@ import {
   addBeam, addBlob, addExtrusion, addLathe, addTube, addWire, assemble, BASE, bindPart, COLORWAYS, core, insetPoly,
   MAT, METAL, rectPoly, ring, rng, skin, span, zonesFor,
 } from './kit.mjs';
+import { Leaves } from './lib/green.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
 
 export const meta = {
@@ -155,22 +156,17 @@ export function createAsset(userParams = {}) {
     M = [],
     R = rng(p.seed),
     leaf = () => [C.leaf, C.leaf, C.leaf2, C.leaf3][Math.floor(R() * 4)],
-    bloom = () => (R() < 0.5 ? C.fabric : C.lining3),
     y = p.system;
-  // Leaf clump: a soft main blob with a few sharper leaves around it.
+  // the leaves of the whole wall, a set for each green, and its flowers
+  const greens = [C.leaf, C.leaf, C.leaf2, C.leaf3].map((c, i, all) => (all.indexOf(c) === i ? new Leaves(c) : null)), blooms = [new Leaves(C.fabric & 0xffffff), new Leaves(C.lining3 & 0xffffff)];
+  greens[1] = greens[0];
+  // a clump of leaves of a climber, hanging outwards round (x, yy)
   const clump = (x, yy, z, r) => {
-    addBlob(Lf, r * 0.62, 0, x, yy, z, C.leaf2, 1.1, 0.9, 0.7);
     for (let i = 0; i < 9; i++) {
-      const a = R() * 6.28,
-        q = r * (0.25 + R() * 0.8),
-        l = r * (0.42 + R() * 0.25),
-        g = new THREE.OctahedronGeometry(l, 0)
-          .scale(1, 0.18, 0.62)
-          .rotateX(0.5 + R() * 0.8)
-          .rotateZ(a);
-      Lf.push({ g: g.translate(x + Math.cos(a) * q, yy + Math.sin(a) * q, z + r * (0.2 + 0.5 * R())), c: leaf() });
+      const a = R() * 6.28, q = r * (0.2 + R() * 0.75), l = r * (0.95 + R() * 0.5), at = [x + Math.cos(a) * q, yy + Math.sin(a) * q, z + r * R() * 0.45];
+      greens[Math.floor(R() * 4)].leaf(at, -Math.PI / 2 - Math.cos(a) * 0.9 + (R() - 0.5) * 0.7, 0.45 * Math.sin(a) + 0.1 - R() * 0.5, l, l * 0.72, 0.6, 0.42);
     }
-    if (R() < p.blooms * 0.7) addBlob(Lf, r * 0.26, 0, x + (R() - 0.5) * r, yy + (R() - 0.3) * r, z + r * 0.75, bloom());
+    if (R() < p.blooms * 0.7) { const set = blooms[R() < 0.5 ? 0 : 1], at = [x + (R() - 0.5) * r, yy + (R() - 0.3) * r, z + r * 0.8], l = r * 0.42; for (let k = 0; k < 5; k++) { const a = (k / 5) * 6.283; set.leaf(at, -Math.PI / 2 + Math.cos(a) * 1.05, Math.sin(a) * 1.05, l, l * 0.8, 0.3, 0.62); } }
   };
   const vine = (x, yEnd, z, spread) => {
     const pts = [];
@@ -337,6 +333,7 @@ export function createAsset(userParams = {}) {
       }
     }
   }
+  for (const set of [greens[0], greens[2], greens[3], ...blooms]) set.into(Lf);
   assemble(
     root,
     [

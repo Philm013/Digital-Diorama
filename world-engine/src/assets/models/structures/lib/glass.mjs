@@ -19,6 +19,11 @@ const sheen = (m) => {
 };
 const clear = (name) => { const m = new THREE.MeshStandardMaterial({ name, vertexColors: true, roughness: 0.06, metalness: 0, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide }); m.forceSinglePass = true; return sheen(m); };
 export const GLASS = clear('glass');
+/** glass that is always seen through: glasshouses, lanterns, shelters */
+export const CLEAR = clear('clear-glass');
+/** the milky film of a polytunnel */
+export const FILM = new THREE.MeshStandardMaterial({ name: 'film', vertexColors: true, roughness: 0.45, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide });
+FILM.forceSinglePass = true;
 /** window glass with a room lit behind it, once `setNight` turns the lamps on */
 export const LIT = clear('lit-glass');
 LIT.emissive.set('#ffc87e'); LIT.emissiveIntensity = 0;
@@ -79,7 +84,7 @@ PANE.onBeforeCompile = (s) => {
 PANE.customProgramCacheKey = () => 'pane';
 
 /** what mirrors the sky, whatever the look of the world */
-export const MIRRORS = [GLASS, LIT, PANE];
+export const MIRRORS = [GLASS, CLEAR, LIT, PANE];
 /** Lamps and lit rooms (0 = day, 1 = night). The materials are shared, so this lights every building at once. */
 export function setNight(k) {
   EMIT.emissiveIntensity = 1.5 * k;

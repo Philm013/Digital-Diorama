@@ -6,10 +6,11 @@
  */
 import * as THREE from 'three';
 import {
-  addBeam, addBlob, addCylinder, addLathe, aligned, areaOf, assemble, BASE, bindPart, boundsOf, CLADDINGS, COLORWAYS,
+  addBeam, addCylinder, addLathe, aligned, areaOf, assemble, BASE, bindPart, boundsOf, CLADDINGS, COLORWAYS,
   core, dist, facet, facetFrame, GLASS, glaze, insetPoly, MASONRY, MAT, METAL, moved, place, rectPoly, ring, rng, skin,
   span, sweepX, tidy, zonesFor,
 } from './kit.mjs';
+import { addPlant } from './lib/green.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
 
 export const meta = {
@@ -795,11 +796,11 @@ export function createAsset(userParams = {}) {
     moved(Ga, lay, k2);
     if (p.covering === 'planted') {
       const r = rng(p.seed);
-      for (let i = 0; i < W * D * 5; i++) {
+      for (let i = 0; i < W * D * 4; i++) {
         const x = -w2 + 0.35 + r() * (W - 0.7),
           z = -d2 + 0.35 + r() * (D - 0.7);
         if (hs.some(h => x + w2 > h[0][0] - 0.1 && x + w2 < h[1][0] + 0.1 && d2 - z > h[0][1] - 0.1 && d2 - z < h[2][1] + 0.1)) continue;
-        addBlob(Co, 0.06 + r() * 0.09, 0, x, 0.35, z, [C.leaf, C.leaf2, C.leaf3][i % 3], 1.2, 0.7, 1.2);
+        addPlant(Co, i % 5 === 0 ? 'flower' : i % 3 ? 'grass' : 'rosette', x, 0.3, z, i % 3 ? 0.16 + r() * 0.14 : 0.1 + r() * 0.08, r, [C.leaf, C.leaf2, C.leaf3], [0xe8d25a, 0xc87a9a, 0xf0ece0][i % 3]);
       }
     } else {
       const u = [w2 - 0.9, -d2 + 0.9];
