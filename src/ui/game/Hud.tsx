@@ -5,7 +5,7 @@ import { Modal } from '../Modal';
 import { useBackLayer } from '../backStack';
 import { useSheetDrag } from '../sheetDrag';
 import { FEATURES, needFor, nextStage, type Stage } from '../../game/unlocks';
-import { BIOME_BY_ID } from '../../biomes/templates';
+import { BIOME_BY_ID } from 'world-engine/biomes/templates';
 import { useProfile } from './useGame';
 import { ChevronDown, ChevronUp, Heart, Trophy, Lightbulb, CheckCircle2, Circle, GraduationCap, X } from 'lucide-react';
 import { levelOf, type Profile } from '../../game/progress';

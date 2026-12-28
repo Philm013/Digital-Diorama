@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { BACKDROPS, BANDS } from '../engine/backdrops';
-import { composeStill, newPlate, paintBand, paintClouds } from '../engine/backdropPainter';
+import { BACKDROPS, BANDS } from 'world-engine/backdrop/backdrops';
+import { composeStill, newPlate, paintBand, paintClouds } from 'world-engine/backdrop/backdropPainter';
 
 const cache = new Map<string, string>();
 

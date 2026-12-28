@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { clsx } from 'clsx';
 import { Search, Lock, X } from 'lucide-react';
-import { CATALOG, CATEGORY_META } from '../../assets/catalog';
-import type { AssetDef } from '../../assets/types';
-import { roleOf, ROLE_META } from '../../assets/foodweb';
-import { BIOMES, BIOME_BY_ID } from '../../biomes/templates';
+import { CATALOG, CATEGORY_META } from 'world-engine/assets/catalog';
+import type { AssetDef } from 'world-engine/assets/types';
+import { roleOf, ROLE_META } from 'world-engine/assets/foodweb';
+import { BIOMES, BIOME_BY_ID } from 'world-engine/biomes/templates';
 import { AVATARS, BADGES, levelOf, updateProfile, type Profile } from '../../game/progress';
 import { AssetThumb } from '../AssetThumb';
 import { Meter, TabStrip } from '../common';

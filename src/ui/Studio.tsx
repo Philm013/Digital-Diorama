@@ -16,7 +16,7 @@ import { LibraryPanel, InspectorPanel } from './BuildPanels';
 import { ExploreLayer } from './ExplorePanels';
 import { CodePanel } from './CodePanel';
 import { WalkMode } from '../engine/WalkMode';
-import { BIOME_BY_ID } from '../biomes/templates';
+import { BIOME_BY_ID } from 'world-engine/biomes/templates';
 import { BottomSheet } from './BottomSheet';
 import { ContextBar } from './ContextBar';
 import { Celebrations } from './game/Celebrate';

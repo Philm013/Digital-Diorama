@@ -5,7 +5,7 @@ import { LogOut, Footprints, Map as MapIcon, Box, Home, Maximize } from 'lucide-
 import type { Mode } from '../engine/types';
 import type { Actor } from '../engine/Actor';
 import { useStudio, useEngineVersion } from './store';
-import { STAMP_BY_ID } from '../engine/landforms';
+import { STAMP_BY_ID } from 'world-engine/land/landforms';
 import { Btn, Segmented } from './common';
 import { haptic, uiSound } from './feedback';
 import { confetti } from './game/Celebrate';

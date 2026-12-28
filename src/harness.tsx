@@ -2,7 +2,7 @@
 import { Engine } from './engine/Engine';
 import { newDocById } from './biomes/factory';
 import type { Quality } from './engine/types';
-import { BIOME_BY_ID } from './biomes/templates';
+import { BIOME_BY_ID } from 'world-engine/biomes/templates';
 
 Engine.recipeFor = (b) => BIOME_BY_ID[b]?.terrain;
 

@@ -14,10 +14,10 @@ try {
   const pg = await browser.newPage();
   await pg.goto(`http://localhost:${PORT}/?harness=1&biome=blank&starter=1`);
   const out = await pg.evaluate(async () => {
-    const fw = await import('/src/assets/foodweb.ts');
-    const { getDef } = await import('/src/assets/catalog.ts');
+    const fw = await import('/world-engine/src/assets/foodweb.ts');
+    const { getDef } = await import('/world-engine/src/assets/catalog.ts');
     const { CASES } = await import('/tools/foodweb-cases.js');
-    const { BIOMES } = await import('/src/biomes/templates.ts');
+    const { BIOMES } = await import('/world-engine/src/biomes/templates.ts');
     const fails = [];
     for (const [a, b, want] of CASES) {
       const A = getDef(a), B = getDef(b);

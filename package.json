@@ -10,7 +10,10 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "check:foodfight": "node tools/foodfight-check.mjs"
+    "check:foodfight": "node tools/foodfight-check.mjs",
+    "engine:check": "node world-engine/sync.mjs check",
+    "engine:pull": "node world-engine/sync.mjs pull",
+    "engine:push": "node world-engine/sync.mjs push"
   },
   "dependencies": {
     "blockly": "12.5.1",

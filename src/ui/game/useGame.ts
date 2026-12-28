@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { Engine } from '../../engine/Engine';
 import { ecosystemHealth, quests, starsFor, flag, type Health, type Quest } from '../../game/ecology';
 import { awardBadge, noteBiome, questDone, recordStars, getProfile, subscribeProfile, profileVersion } from '../../game/progress';
-import { roleOf } from '../../assets/foodweb';
+import { roleOf } from 'world-engine/assets/foodweb';
 
 export interface GameState {
   health: Health; quests: Quest[]; stars: number; done: number;

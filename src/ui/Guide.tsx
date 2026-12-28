@@ -11,10 +11,10 @@ import { KRAFT_EDGE } from './home/Expeditions';
 import { Stars } from './game/Hud';
 import { useProfile } from './game/useGame';
 import { SpeciesSheet } from './species/SpeciesSheet';
-import { BIOME_BY_ID } from '../biomes/templates';
-import { CATALOG } from '../assets/catalog';
-import type { AssetDef } from '../assets/types';
-import { ROLE_META, roleOf, type Role } from '../assets/foodweb';
+import { BIOME_BY_ID } from 'world-engine/biomes/templates';
+import { CATALOG } from 'world-engine/assets/catalog';
+import type { AssetDef } from 'world-engine/assets/types';
+import { ROLE_META, roleOf, type Role } from 'world-engine/assets/foodweb';
 import { quests, starsFor } from '../game/ecology';
 
 type Tab = 'habitat' | 'species' | 'checklist';

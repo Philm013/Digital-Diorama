@@ -1,4 +1,4 @@
-/* Regression check for the bird rig (src/assets/models/rigs/bird-rig.mjs).
+/* Regression check for the bird rig (world-engine/src/assets/models/rigs/bird-rig.mjs).
  * Run: node tools/bird-check.mjs
  *
  * Every species builds in every pose with finite geometry; standing poses keep everything above the ground (only
@@ -6,7 +6,7 @@
  * flight clips; the baked walk keeps each stance foot planted (it moves back at the clip's ground speed and stays
  * on the ground); options, colourways and `specOverride` build. */
 import * as THREE from 'three';
-import { createAsset, createClips, setPose, species, POSES, COLORWAYS } from '../src/assets/models/rigs/bird-rig.mjs';
+import { createAsset, createClips, setPose, species, POSES, COLORWAYS } from '../world-engine/src/assets/models/rigs/bird-rig.mjs';
 
 const v = new THREE.Vector3();
 function lowest(root) {

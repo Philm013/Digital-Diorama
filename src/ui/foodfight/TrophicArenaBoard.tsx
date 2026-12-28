@@ -1,6 +1,6 @@
 import { clsx } from 'clsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { LinkKind, WebEdge, WebNode } from '../../assets/foodweb';
+import type { LinkKind, WebEdge, WebNode } from 'world-engine/assets/foodweb';
 import { isVirtualSpecies } from '../../foodfight/deck';
 import { buildBoardWeb } from '../../foodfight/engine';
 import { SEAT_THEMES, type BoardSpecies, type FoodFightState, type PlayerSeat, type ViewMode } from '../../foodfight/types';

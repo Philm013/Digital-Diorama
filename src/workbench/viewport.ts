@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import type { BuiltModel } from '../assets/builder';
+import type { BuiltModel } from 'world-engine/assets/builder';
 
 export type ViewName = 'front34' | 'front' | 'side' | 'right' | 'back' | 'back34' | 'top' | 'below' | 'low';
 export const VIEW_DIRS: Record<ViewName, THREE.Vector3> = {

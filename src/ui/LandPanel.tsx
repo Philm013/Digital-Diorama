@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { clsx } from 'clsx';
 import { Mountain, ArrowDown, Waves, Eraser, Sparkles, Map as MapIcon, Box, Dices, X, Wand2, Ruler, Paintbrush } from 'lucide-react';
-import { GROUND_TYPES } from '../engine/ground';
-import { AREA_KINDS, GROUND_STYLES, STAMPS, STAMP_BY_ID, styleForBiome } from '../engine/landforms';
+import { GROUND_TYPES } from 'world-engine/land/ground';
+import { AREA_KINDS, GROUND_STYLES, STAMPS, STAMP_BY_ID, styleForBiome } from 'world-engine/land/landforms';
 import type { LandTool } from '../engine/Engine';
 import type { AreaSelect } from '../engine/LandEditor';
 import { Engine } from '../engine/Engine';
-import { DIORAMA_SIZES, MAX_DEPTH, MAX_WIDTH, MIN_SIZE } from '../engine/sizes';
-import type { SculptTool } from '../engine/Terrain';
+import { DIORAMA_SIZES, MAX_DEPTH, MAX_WIDTH, MIN_SIZE } from 'world-engine/core/sizes';
+import type { SculptTool } from 'world-engine/land/Terrain';
 import { useEngine, useEngineVersion } from './store';
 import { Btn, Section, Segmented, Slider, Toggle } from './common';
 import { haptic, uiSound } from './feedback';
@@ -15,8 +15,8 @@ import { learnSignal } from '../learn/signals';
 import { areaKindUnlocked, isUnlocked, showLocked, sizeUnlocked, stampFeature, stampUnlocked, type FeatureId } from '../game/unlocks';
 import { useProfile } from './game/useGame';
 import { LockBadge } from './game/Locked';
-import { CATALOG } from '../assets/catalog';
-import type { AssetDef } from '../assets/types';
+import { CATALOG } from 'world-engine/assets/catalog';
+import type { AssetDef } from 'world-engine/assets/types';
 import { AssetThumb } from './AssetThumb';
 import { confetti } from './game/Celebrate';
 
@@ -194,7 +194,7 @@ export function HabitatTilesSection() {
   const sculptable = async () => {
     if (!confirm('Switch back to sculptable land? The habitat tile goes; your plants and animals stay.')) return;
     engine.pushUndo();
-    const { generateTerrain } = await import('../engine/terrainGen');
+    const { generateTerrain } = await import('world-engine/land/terrainGen');
     const t = generateTerrain({ seed: 2, relief: 0.4, paint: 'meadow' });
     engine.doc.base = { kind: 'terrain', terrain: t.toDoc() };
     t.dispose();

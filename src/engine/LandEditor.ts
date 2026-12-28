@@ -3,16 +3,16 @@ import { Line2 } from 'three/examples/jsm/lines/Line2.js';
 import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import type { Engine } from './Engine';
-import { EMPTY_SELECTION, GROUND_UNIFORMS, createSelectionTexture } from './ground';
-import type { GridRect, Terrain } from './Terrain';
+import { EMPTY_SELECTION, GROUND_UNIFORMS, createSelectionTexture } from 'world-engine/land/ground';
+import type { GridRect, Terrain } from 'world-engine/land/Terrain';
 import {
   AREA_BY_ID, STAMP_BY_ID, STYLE_BY_ID, applyStamp, areaMask, autoPaint, generateArea, previewStamp, repaintArea, styleForBiome,
   type AreaKind, type GroundStyle,
-} from './landforms';
-import { areaField, brushCover, clipRect, coverBounds, coverSdf, lassoCover, toCover, type AreaField, type AreaRect, type AreaShape } from './areaShape';
-import { CATALOG } from '../assets/catalog';
-import type { AssetDef } from '../assets/types';
-import { clamp, lerp, rng } from './util';
+} from 'world-engine/land/landforms';
+import { areaField, brushCover, clipRect, coverBounds, coverSdf, lassoCover, toCover, type AreaField, type AreaRect, type AreaShape } from 'world-engine/land/areaShape';
+import { CATALOG } from 'world-engine/assets/catalog';
+import type { AssetDef } from 'world-engine/assets/types';
+import { clamp, lerp, rng } from 'world-engine/core/util';
 
 export interface StampSettings { id: string; radius: number; height: number; angle: number; paint: boolean }
 /** how dragging on the land selects an area: a box, an oval, a lasso drawn around it, or a brush painted over it */

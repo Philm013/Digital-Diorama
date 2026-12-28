@@ -15,7 +15,8 @@
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
-    "noFallthroughCasesInSwitch": true
+    "noFallthroughCasesInSwitch": true,
+    "paths": { "world-engine": ["./world-engine/src/index.ts"], "world-engine/*": ["./world-engine/src/*"] }
   },
-  "include": ["src", "vite.config.ts"]
+  "include": ["src", "world-engine/src", "vite.config.ts"]
 }

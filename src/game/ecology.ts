@@ -1,7 +1,7 @@
 import type { Engine } from '../engine/Engine';
 import type { Actor } from '../engine/Actor';
-import { buildFoodWeb, dietText, roleOf, type FoodWeb, type Role } from '../assets/foodweb';
-import { BIOME_BY_ID } from '../biomes/templates';
+import { buildFoodWeb, dietText, roleOf, type FoodWeb, type Role } from 'world-engine/assets/foodweb';
+import { BIOME_BY_ID } from 'world-engine/biomes/templates';
 import { isDiscovered } from './progress';
 import { isUnlocked } from './unlocks';
 

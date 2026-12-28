@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { clsx } from 'clsx';
 import { Search, Copy, Trash2, Crosshair, Blocks, ArrowDown, Wand2, Sun, Moon, RotateCcw, RotateCw, PanelLeftClose, PanelRightClose, ChevronLeft, ChevronRight, X } from 'lucide-react';
-import { CATALOG, CATEGORY_META, getDef } from '../assets/catalog';
-import type { AssetDef } from '../assets/types';
-import { getSchema } from '../assets/builder';
-import type { ParamSpec } from '../assets/modules';
-import { roleOf, ROLE_META } from '../assets/foodweb';
+import { CATALOG, CATEGORY_META, getDef } from 'world-engine/assets/catalog';
+import type { AssetDef } from 'world-engine/assets/types';
+import { getSchema } from 'world-engine/assets/builder';
+import type { ParamSpec } from 'world-engine/assets/modules';
+import { roleOf, ROLE_META } from 'world-engine/assets/foodweb';
 import { BackdropControls } from './BackdropPanel';
 import { FeaturePicker, HabitatTilesSection, LandTools, SizeSection } from './LandPanel';
 import type { FrameStyle, Season, Weather } from '../engine/types';
-import { BIOME_BY_ID } from '../biomes/templates';
-import { STAMPS } from '../engine/landforms';
+import { BIOME_BY_ID } from 'world-engine/biomes/templates';
+import { STAMPS } from 'world-engine/land/landforms';
 import { useEngine, useEngineVersion, useEngineEvent } from './store';
 import { Btn, Chip, IconBtn, Section, Segmented, Slider, Toggle, statusColor } from './common';
 import { AssetThumb } from './AssetThumb';
@@ -403,7 +403,7 @@ function ActorInspector({ id, onCollapse, compact }: { id: string; onCollapse?: 
             <div className="space-y-1 rounded-2xl bg-black/[0.03] p-3 text-xs text-ink/65">
               {a.model && <div>Displayed at <b>×{a.model.exhibitScale >= 1.05 ? a.model.exhibitScale.toFixed(a.model.exhibitScale < 10 ? 1 : 0) : '1'}</b> life size{a.model.exhibitScale >= 1.05 ? ' so you can see it' : ''}.</div>}
               {a.model && <div>{a.model.triangles.toLocaleString()} triangles · {a.model.skinned ? 'skinned rig with clips' : a.model.rig.length ? `${a.model.rig.length} animated joints` : 'static'}</div>}
-              <div className="truncate">Source: <code className="text-[10px]">{def.path.replace('/src/assets/models/', '')}</code></div>
+              <div className="truncate">Source: <code className="text-[10px]">{def.path}</code></div>
             </div>
           </div>
         )}

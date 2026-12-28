@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Engine } from './Engine';
-import { clamp } from './util';
+import { clamp } from 'world-engine/core/util';
 
 export class WalkMode {
   active = false;

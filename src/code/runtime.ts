@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import type { Engine } from '../engine/Engine';
 import type { Actor } from '../engine/Actor';
 import type { ActorDoc, EnvDoc, Weather, Season } from '../engine/types';
-import { getDef } from '../assets/catalog';
-import { eats } from '../assets/foodweb';
+import { getDef } from 'world-engine/assets/catalog';
+import { eats } from 'world-engine/assets/foodweb';
 import { compileScripts, type HatInstance, type ScriptFactory } from './compile';
 import { COLORS } from './context';
 import { animalCallFor, playSound, setVolume, speak, stopSpeech } from './sound';
-import { clamp, uid, wrapAngle } from '../engine/util';
+import { clamp, uid, wrapAngle } from 'world-engine/core/util';
 
 const STOP = Symbol('stop');
 const DEG = Math.PI / 180;

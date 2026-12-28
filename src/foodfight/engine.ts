@@ -1,4 +1,4 @@
-import { buildFoodWeb, feedsOn, partnersOf, roleOf, type FoodWeb, type LinkKind } from '../assets/foodweb';
+import { buildFoodWeb, feedsOn, partnersOf, roleOf, type FoodWeb, type LinkKind } from 'world-engine/assets/foodweb';
 import {
   biomeHasWater,
   buildInitialBoard,

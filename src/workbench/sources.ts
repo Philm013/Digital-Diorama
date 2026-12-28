@@ -7,8 +7,8 @@
  * it, its catalog row, a remap onto a better rig...). Regions are found by searching the
  * current text, so they stay correct while the file is being edited.
  */
-import type { AssetDef } from '../assets/types';
-import { BUILTINS } from '../assets/models/builtin';
+import type { AssetDef } from 'world-engine/assets/types';
+import { BUILTINS } from 'world-engine/assets/models/builtin/index';
 
 export interface Region {
   label: string;
@@ -24,14 +24,15 @@ export interface SourceFile {
   hot: boolean;
 }
 
-const rel = (p: string) => p.replace(/^\//, '');
+/** a model module's file in the repository (the catalog gives its place in the models folder) */
+export const MODELS = 'world-engine/src/assets/models/';
 /**
  * Files the page re-imports in place after a save (devServer.ts HOT_SWAPPABLE); others reload the page. A family's
  * kit.mjs is imported by every module of the family, so saving one reloads the page instead.
  */
-const isHot = (p: string) => /^src\/assets\/models\/(.+\.mjs|builtin\/[^/]+\.ts)$/.test(p) && !p.endsWith('/kit.mjs');
-const RIG_KIT = 'src/assets/models/rigs/kit.mjs';
-const WATER_KIT = 'src/assets/models/water/kit.mjs';
+const isHot = (p: string) => /^world-engine\/src\/assets\/models\/(.+\.mjs|builtin\/[^/]+\.ts)$/.test(p) && !p.endsWith('/kit.mjs');
+const RIG_KIT = 'world-engine/src/assets/models/rigs/kit.mjs';
+const WATER_KIT = 'world-engine/src/assets/models/water/kit.mjs';
 /** the sweep engine the rigs (mammal, bird, herp, fish, bug, sea) are built on */
 const rigKit = (extra: Region[] = []): [string, string, Region[]] => [RIG_KIT, 'rigs/kit.mjs', [
   ...extra,
@@ -172,17 +173,16 @@ const region = (label: string, find: Region['find']): Region => ({ label, find }
 
 const FAMILY_CONSTS = ['UNGULATE', 'CANID', 'FELID', 'URSID', 'RODENT'];
 const WILD_PLAN_FN: Record<string, string> = { snail: 'mollusk', waterBear: 'lobopod', velvetWorm: 'lobopod' };
-const WILD_CATALOG = 'src/assets/models/wildform/species.ts';
-const WILD_ENGINE = 'src/assets/models/wildform/wildform.mjs';
+const WILD_CATALOG = 'world-engine/src/assets/models/wildform/species.ts';
+const WILD_ENGINE = 'world-engine/src/assets/models/wildform/wildform.mjs';
 
 /** Source files and regions for one catalog asset. `extra` carries what only the loaded module knows. */
 export function sourcesFor(def: AssetDef, extra: { wildPlan?: string } = {}): SourceFile[] {
   const files: SourceFile[] = [];
   const add = (path: string, title: string, regions: Region[]) => {
-    const p = rel(path);
-    const f = files.find((x) => x.path === p);
+    const f = files.find((x) => x.path === path);
     if (f) f.regions.push(...regions);
-    else files.push({ path: p, title, regions, hot: isHot(p) });
+    else files.push({ path, title, regions, hot: isHot(path) });
   };
   const wildId = def.id.startsWith('wild/') ? def.id.slice(5) : null;
   const species = String(def.params.species ?? '');
@@ -245,7 +245,7 @@ export function sourcesFor(def: AssetDef, extra: { wildPlan?: string } = {}): So
         region('Horns & antlers', declaration('tetraHorns')),
         region('Mane', declaration('tetraMane')),
       ];
-      add(def.path, 'mammal-rig.mjs', [
+      add(MODELS + def.path, 'mammal-rig.mjs', [
         region(`Species preset · ${species}`, preset),
         region('Family defaults', family),
         ...measured,
@@ -261,11 +261,11 @@ export function sourcesFor(def: AssetDef, extra: { wildPlan?: string } = {}): So
         region('Proportion sliders (specFor)', declaration('specFor')),
       ]);
       add(...rigKit(species === 'elephant' ? [region('Skin creases (creaseTile)', declaration('creaseTile'))] : []));
-      if (!wildId) add('src/assets/data-mammals.ts', 'data-mammals.ts', [region(`Row · ${species}`, row(species))]);
+      if (!wildId) add('world-engine/src/assets/data-mammals.ts', 'data-mammals.ts', [region(`Row · ${species}`, row(species))]);
       break;
     }
     case 'bird':
-      add(def.path, 'bird-rig.mjs', [
+      add(MODELS + def.path, 'bird-rig.mjs', [
         region(`Species preset · ${species}`, objectEntry('const SPECIES = {', species)),
         region('Families (torso, skull, legs)', declaration('FAMILIES')),
         region('Bill shapes', declaration('BILLS')),
@@ -284,7 +284,7 @@ export function sourcesFor(def: AssetDef, extra: { wildPlan?: string } = {}): So
         region('Spec from measurements (specFor)', declaration('specFor')),
       ]);
       add(...rigKit());
-      if (!wildId) add('src/assets/data-birds.ts', 'data-birds.ts', [region(`Row · ${species}`, row(species))]);
+      if (!wildId) add('world-engine/src/assets/data-birds.ts', 'data-birds.ts', [region(`Row · ${species}`, row(species))]);
       break;
     case 'reptile': {
       // (reptiles and amphibians on the herp rig: preset, its measured table, its body plan)
@@ -294,7 +294,7 @@ export function sourcesFor(def: AssetDef, extra: { wildPlan?: string } = {}): So
           const at = preset(text), m = at && re.exec(text.slice(at[0], at[1]))?.[1];
           return m ? declaration(wrap(m))(text) : null;
         };
-        add(def.path, 'herp-rig.mjs', [
+        add(MODELS + def.path, 'herp-rig.mjs', [
           region(`Species preset · ${species}`, preset),
           region('Measured table', fromPreset(/\bT:\s*(T_\w+)/, (m) => m)),
           region('Body plan', fromPreset(/\bplan:\s*'(\w+)'/, (m) => `${m}Build`)),
@@ -308,17 +308,17 @@ export function sourcesFor(def: AssetDef, extra: { wildPlan?: string } = {}): So
           region('Parameters', declaration('params')),
         ]);
         add(...rigKit([region('Scales (scaleTile)', declaration('scaleTile'))]));
-        if (!wildId) add('src/assets/data-reptiles.ts', 'data-reptiles.ts', [region(`Row · ${def.id.slice(8)}`, row(def.id.slice(8)))]);
+        if (!wildId) add('world-engine/src/assets/data-reptiles.ts', 'data-reptiles.ts', [region(`Row · ${def.id.slice(8)}`, row(def.id.slice(8)))]);
         break;
       }
-      add(def.path, def.path.split('/').pop()!, [
+      add(MODELS + def.path, def.path.split('/').pop()!, [
         region('Colours', declaration('BASE')),
         region('Colourways', declaration('COLORWAYS')),
         region('Parameters', declaration('params')),
         region('Rig', declaration('rig')),
         region('Build (createAsset)', declaration('createAsset')),
       ]);
-      if (!wildId) add('src/assets/data-reptiles.ts', 'data-reptiles.ts', [region(`Row · ${def.id.slice(8)}`, row(def.id.slice(8)))]);
+      if (!wildId) add('world-engine/src/assets/data-reptiles.ts', 'data-reptiles.ts', [region(`Row · ${def.id.slice(8)}`, row(def.id.slice(8)))]);
       break;
     }
     case 'fish': case 'bug': case 'sea': {
@@ -330,7 +330,7 @@ export function sourcesFor(def: AssetDef, extra: { wildPlan?: string } = {}): So
         const fn = plan && new RegExp(`const ${map} = \\{[^}]*\\b${esc(plan)}:\\s*(\\w+)`).exec(text)?.[1];
         return fn ? declaration(fn)(text) : null;
       };
-      add(def.path, def.path.split('/').pop()!, [
+      add(MODELS + def.path, def.path.split('/').pop()!, [
         region(`Species preset · ${species}`, preset),
         region('Body plan', viaMap('PLANS')),
         region('Clip poses', viaMap('SAMPLERS')),
@@ -355,20 +355,20 @@ export function sourcesFor(def: AssetDef, extra: { wildPlan?: string } = {}): So
     case 'builtin': {
       const key = def.path.slice(8);
       const fn = BUILTINS[key]?.createAsset?.name;
-      const file = ['seal', 'cetacean'].includes(key) ? 'src/assets/models/builtin/marine.ts' : 'src/assets/models/builtin/fungi.ts';
+      const file = ['seal', 'cetacean'].includes(key) ? 'world-engine/src/assets/models/builtin/marine.ts' : 'world-engine/src/assets/models/builtin/fungi.ts';
       add(file, file.split('/').pop()!, fn ? [region(`Model · ${fn}`, declaration(fn))] : []);
-      add('src/assets/models/builtin/index.ts', 'builtin/index.ts', [region('Registry', declaration('BUILTINS'))]);
+      add('world-engine/src/assets/models/builtin/index.ts', 'builtin/index.ts', [region('Registry', declaration('BUILTINS'))]);
       break;
     }
     case 'aquarium':
-      add(def.path, def.path.split('/').pop()!, [
+      add(MODELS + def.path, def.path.split('/').pop()!, [
         ...(species ? [region(`Species · ${species}`, branch(`P.species === '${species}'`))] : []),
         region('Parameters', declaration('params')),
         region('Build (createAsset)', declaration('createAsset')),
       ]);
       break;
     case 'water':
-      add(def.path, def.path.split('/').pop()!, [region('Parameters', declaration('params')), region('Build (createAsset)', declaration('createAsset'))]);
+      add(MODELS + def.path, def.path.split('/').pop()!, [region('Parameters', declaration('params')), region('Build (createAsset)', declaration('createAsset'))]);
       add(WATER_KIT, 'water/kit.mjs', [
         region('Zones, params and assembly (bindModule)', declaration('bindModule')),
         region('Water material', declaration('makeWaterMaterial')),
@@ -377,12 +377,12 @@ export function sourcesFor(def: AssetDef, extra: { wildPlan?: string } = {}): So
       ]);
       break;
     default:
-      add(def.path, def.path.split('/').pop()!, [region('Parameters', declaration('params')), region('Build (createAsset)', declaration('createAsset'))]);
+      add(MODELS + def.path, def.path.split('/').pop()!, [region('Parameters', declaration('params')), region('Build (createAsset)', declaration('createAsset'))]);
   }
   if (wildId) {
-    add('src/assets/data-remap.ts', 'data-remap.ts', [region(`Remap · ${wildId}`, objectEntry('export const WILDFORM_REMAP', wildId))]);
-    add('src/assets/data-wildform.ts', 'data-wildform.ts', [region(`Library row · ${wildId}`, objectEntry('export const WILDFORM_AUG', wildId))]);
+    add('world-engine/src/assets/data-remap.ts', 'data-remap.ts', [region(`Remap · ${wildId}`, objectEntry('export const WILDFORM_REMAP', wildId))]);
+    add('world-engine/src/assets/data-wildform.ts', 'data-wildform.ts', [region(`Library row · ${wildId}`, objectEntry('export const WILDFORM_AUG', wildId))]);
   }
-  add('src/assets/tuning.json', 'tuning.json', []);
+  add('world-engine/src/assets/tuning.json', 'tuning.json', []);
   return files;
 }

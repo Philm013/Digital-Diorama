@@ -1,7 +1,7 @@
-import { CATALOG, getDef } from '../assets/catalog';
-import { dietText, feedsOn, partnersOf, roleOf } from '../assets/foodweb';
-import type { AssetDef } from '../assets/types';
-import { BIOME_BY_ID } from '../biomes/templates';
+import { CATALOG, getDef } from 'world-engine/assets/catalog';
+import { dietText, feedsOn, partnersOf, roleOf } from 'world-engine/assets/foodweb';
+import type { AssetDef } from 'world-engine/assets/types';
+import { BIOME_BY_ID } from 'world-engine/biomes/templates';
 import { makeRng, ROLE_TUNING, type BoardSpecies, type CardSlot, type Ruleset } from './types';
 
 /** Playable primary-producer cards representing microscopic/film marine productivity in aquatic habitats. */

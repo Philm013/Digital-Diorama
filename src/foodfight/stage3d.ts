@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { getDef } from '../assets/catalog';
+import { getDef } from 'world-engine/assets/catalog';
 import { animalCallFor, playSound } from '../code/sound';
 import type { Actor } from '../engine/Actor';
 import type { Engine } from '../engine/Engine';
 import type { ActorDoc, DioramaDoc, EnvDoc } from '../engine/types';
-import { uid } from '../engine/util';
+import { uid } from 'world-engine/core/util';
 import { isVirtualSpecies } from './deck';
 import type { RecapBeat } from './pacing';
 import type { FoodFightState, TurnEvent } from './types';

@@ -4,7 +4,7 @@
 
 Students pick a biome, shape the land with landforms, sculpting and painting, fill it with real species from a library of about 375 procedural plants, animals, fungi and habitat features, label what they learned on toothpick flags, then bring it to life with Scratch-style block code — and finally present it with a narrated guided tour. Along the way they earn XP and badges, fill a field journal with the species they discover, and complete habitat quests for up to three stars. Runs in any modern desktop or mobile browser, and feels like an app on phones (top bar, bottom tab bar, pull-out trays; it can be added to the home screen to run full screen). Projects and progress save on the device, with no accounts.
 
-Every 3D model is generated in code, with no model files: animals on six skinned rigs laid out from measured reference animals (mammals; birds; reptiles and amphibians; fishes; insects, spiders and crustaceans; and the other sea life — octopuses, jellies, anemones and corals, sea stars, sponges and worms), Wildform body plans for the remaining invertebrates and microscopic life, water-world habitat tiles and props, beach finds, aquarium plants, plants, trees and fungi. The generators live in [`src/assets/models`](src/assets/models) and are code-split, so each one only loads when it is used.
+Every 3D model is generated in code, with no model files: animals on six skinned rigs laid out from measured reference animals (mammals; birds; reptiles and amphibians; fishes; insects, spiders and crustaceans; and the other sea life — octopuses, jellies, anemones and corals, sea stars, sponges and worms), Wildform body plans for the remaining invertebrates and microscopic life, water-world habitat tiles and props, beach finds, aquarium plants, plants, trees and fungi. The generators live in [`world-engine/src/assets/models`](world-engine/src/assets/models) and are code-split, so each one only loads when it is used.
 
 ---
 
@@ -180,37 +180,44 @@ Small creatures are shown magnified so they can be seen (an ant-sized ladybird b
 ## Architecture
 
 ```
-src/
-  main.tsx       entry: the app, or the harness (?harness=1: a biome rendered without the UI, for automated checks)
-  assets/        what the library holds and how it is built: catalog (every library entry, about 375), data-*
-                 (species tables for mammals, birds, reptiles and Wildform animals; data-diet: body masses, hunting
-                 reach, diet corrections, partners; data-remap: Wildform species built on better-matching rigs), foodweb
-                 (who eats whom, food webs, chains, removal impact, suggestions), modules (lazy loaders for the models),
-                 builder (quality tiers, prototype cache and cloning, orientation, exhibit scale, mesh consolidation,
-                 rig discovery), tuning.json (per-asset params saved from the workbench)
-  assets/models/ the procedural generators, grouped by the engine they are built on:
+world-engine/    the World Engine: everything that makes a world, shared with other apps (this is the app's own copy, so it
+                 builds on its own; see "The World Engine" below)
+  src/assets/    what the library holds and how it is built: catalog (every library entry), data-* (species tables for
+                 mammals, birds, reptiles and Wildform animals; data-diet: body masses, hunting reach, diet corrections,
+                 partners; data-remap: Wildform species built on better-matching rigs), foodweb (who eats whom, food
+                 webs, chains, removal impact, suggestions), modules (lazy loaders for the models), builder (quality
+                 tiers, prototype cache and cloning, orientation, exhibit scale, mesh consolidation, rig discovery),
+                 tuning.json (per-asset params saved from the workbench)
+  src/assets/models/  the procedural generators, grouped by the engine they are built on:
                    rigs/       the mammal, bird, herp, fish, bug and sea-life rigs on one sweep engine (kit.mjs)
                    wildform/   the Wildform body-plan engine and its species plans
                    water/      habitat tiles, props, flocks and weather on one water-world library (kit.mjs)
                    beach/, aquarium/, plants/ (Worldflora, deciduous trees), rocks/: self-contained modules
-                   flora/, builtin/, proc/: the app's own TypeScript models (trees and herbs; fungi, a fallen log,
-                   termite mound, nest, seal and whales) on a vertex-coloured geometry kit
-  biomes/        templates (14 dioramas + guides), factory (template → document with seeded scatter)
-  engine/        three.js world: Engine (renderer, camera, loop, picking, undo), Terrain (heightfield + strata +
-                 paint), terrainGen (biome recipes as fields defined everywhere, fitted to a box size; carrying land on
-                 past the box for resizing and Roam), Water (depth-aware shader), Frame (shoebox / museum / island +
-                 painted backdrop with a live sky shader), backdrops (the scenes, layer by layer), backdropPainter
-                 (paints a scene pixel by pixel in a worker: landforms as height fields seen in perspective, heaped
-                 crowns and clouds, plus a relief map the shader lights from the painted sun), Sky
-                 (time-of-day palette & dome), Groundcover (instanced grass, flowers, pebbles, leaf litter), Weather,
-                 wind (shared sway patch), Actor (placed object: animation clips, procedural rig idle/gait, ambient
-                 behaviour, labels, speech bubbles), HeightProbe (GPU top-down height maps for habitat tiles),
-                 WalkMode (first person, flying, roaming), XRMode (WebXR table-top AR/VR), ground (ground types, the
-                 per-pixel ground shader with editor outlines, and its CPU twin), landforms (ground styles, landform
-                 stamps, area generators built from the stamps), areaShape (selected areas: boxes, ovals, and lasso
-                 or brush shapes as coverage plus a distance to the outline), LandEditor (stamp preview, area
-                 selection, try again, auto-paint), EndlessWorld (streamed terrain chunks with LOD and skirts, chunk
-                 water, instanced plants, roaming animals), sizes (diorama size presets)
+                   flora/, builtin/, proc/: TypeScript models (trees and herbs; fungi, a fallen log, termite mound,
+                   nest, seal and whales) on a vertex-coloured geometry kit
+  src/biomes/    templates (14 habitats + guides), populate (a template → the plants and animals it holds, laid out from
+                 a seed)
+  src/land/      Terrain (heightfield + strata + paint), terrainGen (biome recipes as fields defined everywhere, fitted
+                 to a box size; carrying land on past the box for resizing and Roam), ground (ground types, the per-pixel
+                 ground shader with editor outlines, and its CPU twin), landforms (ground styles, landform stamps, area
+                 generators built from the stamps), areaShape (selected areas: boxes, ovals, and lasso or brush shapes as
+                 coverage plus a distance to the outline), HeightProbe (GPU top-down height maps for habitat tiles)
+  src/water/     Water (depth-aware shader)
+  src/sky/       Sky (time-of-day palette & dome), Weather
+  src/backdrop/  Frame (shoebox / museum / island + painted backdrop with a live sky shader), backdrops (the scenes, layer
+                 by layer), backdropPainter (paints a scene pixel by pixel in a worker: landforms as height fields seen in
+                 perspective, heaped crowns and clouds, plus a relief map the shader lights from the painted sun)
+  src/cover/     Groundcover (instanced grass, flowers, pebbles, leaf litter)
+  src/motion/    legIK (plants a mammal's feet and fits it to the ground), turnBlend
+  src/core/      document types, wind (shared sway patch), sizes (size presets), utilities
+src/
+  main.tsx       entry: the app, or the harness (?harness=1: a biome rendered without the UI, for automated checks)
+  biomes/        factory (a habitat → a diorama document, with its labels, notes and starter scripts)
+  engine/        the app's three.js side: Engine (renderer, camera, loop, picking, undo), Actor (placed object: animation
+                 clips, procedural rig idle/gait, ambient behaviour, labels, speech bubbles), WalkMode (first person,
+                 flying, roaming), XRMode (WebXR table-top AR/VR), LandEditor (stamp preview, area selection, try again,
+                 auto-paint), EndlessWorld (streamed terrain chunks with LOD and skirts, chunk water, instanced plants,
+                 roaming animals)
   code/          Blockly blocks & async JS generators, toolbox, theme, compile (workspace → async functions), runtime
                  (threads, events, clones, snapshot/restore, block API), recipes, sound (WebAudio synth, speech,
                  ambience)
@@ -250,14 +257,33 @@ tools/           dev checks and scripts (see Developer tools)
 public/          icons, manifest, Blockly media, and species/ (photos, range maps, descriptions, credits)
 ```
 
-**How the models are used.** Every model module exports `createAsset(params)` and a `params` schema (the inspector's controls are generated from it), and usually `rig`, `COLORWAYS`, `createClips` and `userData.update` / `setNight` hooks. `src/assets/modules.ts` registers them with `import.meta.glob`, so each becomes its own chunk; a family's shared `kit.mjs` is bundled once with the modules that import it. `builder.ts` adds per-quality parameters (e.g. draft rigs and lighter plant foliage on phones), turns Wildform animals to face +Z, consolidates their meshes per animated joint, caches a prototype per parameter set and clones it (skinned rigs via `SkeletonUtils`), and discovers animation clips (rigs), rig pivots (Wildform) and update hooks (water-world, aquarium).
+**How the models are used.** Every model module exports `createAsset(params)` and a `params` schema (the inspector's controls are generated from it), and usually `rig`, `COLORWAYS`, `createClips` and `userData.update` / `setNight` hooks. `world-engine/src/assets/modules.ts` loads them by path, so each becomes its own chunk; a family's shared `kit.mjs` is bundled once with the modules that import it. `builder.ts` adds per-quality parameters (e.g. draft rigs and lighter plant foliage on phones), turns Wildform animals to face +Z, consolidates their meshes per animated joint, caches a prototype per parameter set and clones it (skinned rigs via `SkeletonUtils`), and discovers animation clips (rigs), rig pivots (Wildform) and update hooks (water-world, aquarium).
 
 **Code execution.** Each object's workspace compiles to plain async JavaScript: hats become entries in a factory, loops yield every frame (`await api.tick()`), and every block calls a thread-local API. Calling the factory creates fresh closures, which gives each object — and each clone — its own variables. Threads are cancelled cooperatively on Stop and the scene snapshot is restored.
 
 ### Adding a species, a model or a biome
-- **Species:** add a row to the matching `src/assets/data-*.ts` table (or an `add({...})` entry in `catalog.ts`) with its asset module, params, biomes, taxonomy, diet, food tags (`tags` it *is*, `eats` it eats) and a fact. A new tree or herb is a species entry in `src/assets/models/flora/trees.ts` or `herbs.ts` plus an `FL(...)` / `HB(...)` line in `catalog.ts`. A new rigged mammal is a preset in the mammal rig's `SPECIES_DEFS` laid out from a measured `REF` table, with its head built from a measured `HEAD` table (see the rig's header); related species can share a preset through `specOverride`.
-- **Model:** put the module in the folder of the engine it is built on (`src/assets/models/water/` for one on the water-world kit, and so on); the loader picks it up by its path, and a catalog entry points at it with `path: P.water('<id>')` (or the family's helper).
-- **Biome:** add a template to `src/biomes/templates.ts` with a terrain recipe or a habitat tile, environment, placements (fixed `at` or scattered `count` + `area` with `where: 'dry' | 'wet'`) and a guide. Attach starter scripts with `scriptsFor(['wander', 'hello'], name)`.
+- **Species:** add a row to the matching `world-engine/src/assets/data-*.ts` table (or an `add({...})` entry in `catalog.ts`) with its asset module, params, biomes, taxonomy, diet, food tags (`tags` it *is*, `eats` it eats) and a fact. A new tree or herb is a species entry in `world-engine/src/assets/models/flora/trees.ts` or `herbs.ts` plus an `FL(...)` / `HB(...)` line in `catalog.ts`. A new rigged mammal is a preset in the mammal rig's `SPECIES_DEFS` laid out from a measured `REF` table, with its head built from a measured `HEAD` table (see the rig's header); related species can share a preset through `specOverride`.
+- **Model:** put the module in the folder of the engine it is built on (`world-engine/src/assets/models/water/` for one on the water-world kit, and so on); the loader picks it up by its path, and a catalog entry points at it with `path: P.water('<id>')` (or the family's helper).
+- **Biome:** add a template to `world-engine/src/biomes/templates.ts` with a terrain recipe or a habitat tile, environment, placements (fixed `at` or scattered `count` + `area` with `where: 'dry' | 'wet'`) and a guide. `acts: ['wander', 'hello']` names the starter scripts its animals carry (`src/code/recipes.ts`).
+
+### The World Engine
+`world-engine/` holds everything that makes a world and nothing about this app, so other apps are built on it too. Its home is the `engine/` folder of the World-Engine-Assets repository, with its documentation, tests and demo; the copy here is its full source, so the app builds and deploys on its own and the workbench edits models in place. The app imports it as `world-engine/<folder>/<file>`.
+
+```bash
+npm run engine:check
+```
+
+lists what was edited here since the copy was taken. To send those edits back to the engine, or to bring in a newer engine, give the engine's folder:
+
+```bash
+npm run engine:push -- ../World-Engine-Assets/engine
+```
+
+```bash
+npm run engine:pull -- ../World-Engine-Assets/engine
+```
+
+A file changed on both sides is named and left alone.
 
 ### Animal rigs
 - **Mammals** (`rigs/mammal-rig.mjs`, 69 species). Every quadruped is laid out from a measured reference animal (`REF`): the side and top outline of its body and neck at stations, its joints, and each leg's front and back edges and width down to the hoof or paw, in fractions of its shoulder height, read from conformation measurements, skeletons and photographs — a 1.60 m riding horse for the equids, a Holstein, a bison bull, a white-tailed deer, a lion, a wolf, a brown bear, a rabbit and two dozen more. Related species tune a table (`refLen`, `refDepth`, `refW`, `refNeck`, `foreBulkR`, `hindBulkR`): a stockier zebra, a slim gazelle, a broad Labrador. Torsos have a section shape per station (narrow withers and a keeled chest, a belly that hangs in grazers and tucks up in dogs and cats), humps and shaggy capes; legs are lofted through their measured outlines, thickened or thinned joint by joint (a cow's lean thigh, a lion's heavy forearm), and flare into the body where they leave it; hooves have a coronary band and a sloped toe wall, paws are rounded slippers with the toes across the front. Heads are measured too (`HEAD`), as the elephant's is: three dozen reference heads — a horse's, a cow's, a wolf's, a lion's, a bear's, a cat's, a capybara's… — give the top of the head, the mouth line, the jaw and throat, the width and where it is widest, from the back of the head to the nose, read from side photographs and skulls, with the jaw fitted inside the lips and the neck running into the back of the skull without a collar. Ears roll their margins over a furred conch (bare only where the species' are); a horse's mane lies on its neck with a forelock and a full tail, a lion's mane grows from behind the eyes round the face, and tufted tails end in a brush. The elephants have a builder of their own (a domed head and trunk in one loft, fan ears that flap clear of the body, pillar legs, creased skin) and their own idle, graze, alert, roar and lying-down clips; the forest elephant is smaller, with straighter, downward tusks, and the Asian elephant has an arched back, a twin-domed crown and small ears.
@@ -280,7 +306,7 @@ It opens `workbench.html` on the dev server (dev only; it is not part of the app
 
 - **Pick an animal** from the library on the left (search by name, scientific name or family; ↑ ↓ step through). It is built through the app's own builder, so what you see is what the app makes: orbit it, jump to the camera views (`1`–`7`, `8`/`9` for a close-up of the face), play and scrub its clips, see the wireframe, skeleton and bounds, change the lighting and the graphics tier, and switch between its true size and the magnified size small animals get in the app. A grid and a red marker (the way it should face) give scale and direction.
 - **Compare it with the real animal:** its photo, taxonomy, real size and description sit beside the view, and *Overlay on 3D* lays the photo over the model (drag to move, wheel to scale, flip) to match silhouettes. *Snapshot* keeps captures to compare against later; *Sheet* makes one image of the photo beside the model from several views.
-- **Params** shows the exact parameters the app builds it with, as editable code (for rigged mammals and birds, `specOverride` reaches every anatomical and colour setting of the species preset), plus controls generated from the module's own schema. Every change rebuilds the model live; edits are kept per animal until you *Save to tuning.json*, which writes the differences to `src/assets/tuning.json` for the app.
+- **Params** shows the exact parameters the app builds it with, as editable code (for rigged mammals and birds, `specOverride` reaches every anatomical and colour setting of the species preset), plus controls generated from the module's own schema. Every change rebuilds the model live; edits are kept per animal until you *Save to tuning.json*, which writes the differences to `world-engine/src/assets/tuning.json` for the app.
 - **Code** opens the source that defines it — the model module, its species preset, the family defaults it inherits, the painter that colours it, the shared kit, its catalog rows and any remap onto another rig — with buttons that jump to each part. `Ctrl`/`Cmd`+`S` writes the file; a model module is re-imported in place and the model rebuilds in under a second, without reloading the page (saving a family's `kit.mjs` reloads the page, since every module of the family imports it). *Revert to HEAD* restores the committed text.
 - **Spec** lists what the build produced (size, triangles, clips, rig pivots, colour zones, the resolved anatomy) and **Diff** shows `git diff` of this animal's files.
 - **From scripts:** the page exposes `window.wb` (select, setParams/patchParams, view, clip, capture, sheet, code.open/setText/save…), and `node tools/workbench.mjs` drives it with Playwright: `sheet --ids mammal/zebra,bird/owl --views front34,side,head --out shots/wb` saves photo-and-model sheets (`--group Mammals` for a whole library group, `--params '{"specOverride":{…}}'` to try a change without saving it), and `ui --id mammal/lion --tab code --out shots/wb.png` captures the whole workbench. It starts its own dev server, or uses one given with `--url`.
@@ -314,6 +340,6 @@ Run these with `npm run dev` stopped (the browser-based ones start their own Vit
 
 ## Licences
 
-The model modules in `src/assets/models` keep the licence stated in their headers: the mammal, bird and herp rigs and their kit, the Wildform engine, Worldflora and the app's flora library are CC0 1.0; the water-world modules and their kit, the beach finds, the aquarium modules and the field rock are MIT. Other app code in `src/` is provided under the MIT licence.
+The model modules in `world-engine/src/assets/models` keep the licence stated in their headers: the mammal, bird and herp rigs and their kit, the Wildform engine, Worldflora and the app's flora library are CC0 1.0; the water-world modules and their kit, the beach finds, the aquarium modules and the field rock are MIT. Other app code in `src/` is provided under the MIT licence.
 
 The species photos and range maps in `public/species/` are by the photographers and map makers credited on each card and in [`public/species/CREDITS.md`](public/species/CREDITS.md), used under their own licences (public domain, CC0, CC BY or CC BY-SA; resized to WebP). The species descriptions in `public/species/media.json` are adapted from Wikipedia and available under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).

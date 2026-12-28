@@ -1,18 +1,18 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Engine } from './Engine';
-import type { Terrain } from './Terrain';
+import type { Terrain } from 'world-engine/land/Terrain';
 import { Actor, type WorldQuery } from './Actor';
-import { GROUND_INDEX as G, GROUND_TYPES, createGroundMaterial, createPaintTexture, groundScores, type PaintGrid } from './ground';
-import { styleForBiome, type GroundStyle } from './landforms';
-import { CoverKit, Groundcover } from './Groundcover';
-import { WATER_FRAG, WATER_VERT } from './Water';
-import { applyWind } from './wind';
-import { Noise2D, clamp, disposeObject, lerp, rng, smoothstep, uid } from './util';
-import { EdgeContinuation, carveRiver, fieldHeight, mirrorInto } from './terrainGen';
-import { buildModel } from '../assets/builder';
-import { CATALOG } from '../assets/catalog';
-import type { AssetDef } from '../assets/types';
+import { GROUND_INDEX as G, GROUND_TYPES, createGroundMaterial, createPaintTexture, groundScores, type PaintGrid } from 'world-engine/land/ground';
+import { styleForBiome, type GroundStyle } from 'world-engine/land/landforms';
+import { CoverKit, Groundcover } from 'world-engine/cover/Groundcover';
+import { WATER_FRAG, WATER_VERT } from 'world-engine/water/Water';
+import { applyWind } from 'world-engine/core/wind';
+import { Noise2D, clamp, disposeObject, lerp, rng, smoothstep, uid } from 'world-engine/core/util';
+import { EdgeContinuation, carveRiver, fieldHeight, mirrorInto } from 'world-engine/land/terrainGen';
+import { buildModel } from 'world-engine/assets/builder';
+import { CATALOG } from 'world-engine/assets/catalog';
+import type { AssetDef } from 'world-engine/assets/types';
 
 /**
  * The endless world around a diorama, for Explore → Roam. Terrain is streamed in square chunks

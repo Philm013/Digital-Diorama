@@ -2,10 +2,10 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as Reac
 import { createPortal } from 'react-dom';
 import { clsx } from 'clsx';
 import { Volume2, X } from 'lucide-react';
-import type { AssetDef } from '../../assets/types';
-import { CATALOG } from '../../assets/catalog';
-import { ROLE_META, dietText, feedsOn, partnersOf, roleOf } from '../../assets/foodweb';
-import { BIOMES } from '../../biomes/templates';
+import type { AssetDef } from 'world-engine/assets/types';
+import { CATALOG } from 'world-engine/assets/catalog';
+import { ROLE_META, dietText, feedsOn, partnersOf, roleOf } from 'world-engine/assets/foodweb';
+import { BIOMES } from 'world-engine/biomes/templates';
 import { audio, speak, stopSpeech } from '../../code/sound';
 import { AssetThumb } from '../AssetThumb';
 import { useBackLayer } from '../backStack';

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { getDef } from '../assets/catalog';
-import { buildModel } from '../assets/builder';
+import { getDef } from 'world-engine/assets/catalog';
+import { buildModel } from 'world-engine/assets/builder';
 
 /**
  * Little 3D portraits of catalog assets for the library and field cards.

@@ -8,8 +8,8 @@
 import type { Engine } from '../engine/Engine';
 import type { ScriptRuntime } from '../code/runtime';
 import type { Mode, Season, Weather } from '../engine/types';
-import { roleOf, type Role } from '../assets/foodweb';
-import { BIOME_BY_ID } from '../biomes/templates';
+import { roleOf, type Role } from 'world-engine/assets/foodweb';
+import { BIOME_BY_ID } from 'world-engine/biomes/templates';
 import { isUnlocked, type FeatureId } from '../game/unlocks';
 import { getProfile, type Profile } from '../game/progress';
 

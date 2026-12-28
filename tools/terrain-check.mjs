@@ -1,5 +1,5 @@
 // Feet on the ground (dev tool): drives rigged mammals with the app's own Actor (src/engine/Actor.ts, which places their
-// feet with src/engine/legIK.ts) over flat ground, slopes and bumps, and measures what their feet do there.
+// feet with world-engine/src/motion/legIK.ts) over flat ground, slopes and bumps, and measures what their feet do there.
 //
 //   node tools/terrain-check.mjs                                     six species, every case, every ground
 //   node tools/terrain-check.mjs --only horse,bear --ground bumps     some species, one ground (or a list of them)
@@ -41,8 +41,8 @@ function mulberry(seed) {
 }
 
 const server = await createServer({ root: ROOT, logLevel: 'error', appType: 'custom', server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true, include: [] } });
-const { CATALOG } = await server.ssrLoadModule('/src/assets/catalog.ts');
-const { buildModel } = await server.ssrLoadModule('/src/assets/builder.ts');
+const { CATALOG } = await server.ssrLoadModule('/world-engine/src/assets/catalog.ts');
+const { buildModel } = await server.ssrLoadModule('/world-engine/src/assets/builder.ts');
 const { Actor } = await server.ssrLoadModule('/src/engine/Actor.ts');
 const rigged = CATALOG.filter((d) => d.id.startsWith('mammal/') && /mammal-rig/.test(String(d.path)));
 const ids = args.all ? rigged.map((d) => d.id.slice(7)) : String(args.only ?? 'horse,lion,elephant,rabbit,giraffe,bear').split(',');

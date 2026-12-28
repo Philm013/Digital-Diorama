@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import type { AssetDef } from '../assets/types';
-import type { BuiltModel } from '../assets/builder';
+import type { AssetDef } from 'world-engine/assets/types';
+import type { BuiltModel } from 'world-engine/assets/builder';
 import type { ActorDoc } from './types';
-import { clamp, rng, wrapAngle } from './util';
-import { turnWeights } from './turnBlend';
-import { LegIK, type FeetFrame, type LegSpec } from './legIK';
+import { clamp, rng, wrapAngle } from 'world-engine/core/util';
+import { turnWeights } from 'world-engine/motion/turnBlend';
+import { LegIK, type FeetFrame, type LegSpec } from 'world-engine/motion/legIK';
 
 export interface WorldQuery {
   groundAt(x: number, z: number): number;

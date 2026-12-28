@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { clsx } from 'clsx';
 import { ExternalLink, Globe2, Camera, BookOpen } from 'lucide-react';
-import type { AssetDef } from '../../assets/types';
-import { ROLE_META, roleOf } from '../../assets/foodweb';
+import type { AssetDef } from 'world-engine/assets/types';
+import { ROLE_META, roleOf } from 'world-engine/assets/foodweb';
 import { AssetThumb } from '../AssetThumb';
 import { Box } from '../common';
 import { mediaUrl, type MediaCredit, type RedList, type SpeciesMedia } from './media';

@@ -169,7 +169,7 @@ hunter, squeezed between its food and its hunters, gets the chain bonus instead.
 - After the last round the match is finished.
 
 ### The ecosystem tick (`stepEcosystem`)
-The board's food web comes from `buildFoodWeb` (`src/assets/foodweb.ts`, the model the rest of the app uses), and
+The board's food web comes from `buildFoodWeb` (`world-engine/src/assets/foodweb.ts`, the model the rest of the app uses), and
 only feeding links count: eating, egg-eating and scavenging. Every change below is scaled by the tick's pace.
 1. **Supply and demand.** Each species offers food in proportion to its population (×1.25 a producer, ×1.15 a
    plant-eater, ×1.05 a hunter, ×0.9 a top predator); aphids on the land plants count when an aphid-eater is on the

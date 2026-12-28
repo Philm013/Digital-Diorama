@@ -1,4 +1,4 @@
-// Build fingerprints (dev tool): builds every catalog asset through the app's own builder (src/assets/builder.ts) in
+// Build fingerprints (dev tool): builds every catalog asset through the app's own builder (world-engine/src/assets/builder.ts) in
 // Node, at each graphics tier, and hashes what comes out: hierarchy and transforms, geometry buffers, materials (with
 // their textures and shader patches), skeletons, clips, rig pivots, schema and userData, then the scene again after
 // setNight() and update(). A refactor that keeps every fingerprint changed nothing the app builds.
@@ -130,9 +130,9 @@ async function worker(shard, total) {
   const random = Math.random;
   try {
     const THREE = await import('three');
-    const { CATALOG } = await server.ssrLoadModule('/src/assets/catalog.ts');
-    const { buildModel } = await server.ssrLoadModule('/src/assets/builder.ts');
-    const { loadModule } = await server.ssrLoadModule('/src/assets/modules.ts');
+    const { CATALOG } = await server.ssrLoadModule('/world-engine/src/assets/catalog.ts');
+    const { buildModel } = await server.ssrLoadModule('/world-engine/src/assets/builder.ts');
+    const { loadModule } = await server.ssrLoadModule('/world-engine/src/assets/modules.ts');
     // import every module up front: Vite's module runner draws ids from Math.random the first time it loads one
     for (const p of new Set(CATALOG.map((d) => d.path))) if (!p.startsWith('builtin:')) await loadModule(p);
     const H = makeHasher(THREE);

@@ -431,7 +431,7 @@ try {
   page = await browser.newPage();
   await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
   const catalog = await page.evaluate(async () => {
-    const m = await import('/src/assets/catalog.ts');
+    const m = await import('/world-engine/src/assets/catalog.ts');
     return m.CATALOG.filter((d) => d.living !== false && d.category !== 'habitats').map((d) => ({ id: d.id, name: d.name, info: { scientific: d.info.scientific } }));
   });
   await page.goto('about:blank');

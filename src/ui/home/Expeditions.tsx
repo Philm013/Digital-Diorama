@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import { clsx } from 'clsx';
 import { ChevronLeft, Lock, Sparkles } from 'lucide-react';
-import { BIOMES, BIOME_BY_ID } from '../../biomes/templates';
-import type { BiomeTemplate } from '../../biomes/types';
+import { BIOMES, BIOME_BY_ID } from 'world-engine/biomes/templates';
+import type { BiomeTemplate } from 'world-engine/biomes/types';
 import { newDoc } from '../../biomes/factory';
-import { DIORAMA_SIZES, MAX_DEPTH, MAX_WIDTH, MIN_SIZE } from '../../engine/sizes';
-import { CATALOG } from '../../assets/catalog';
+import { DIORAMA_SIZES, MAX_DEPTH, MAX_WIDTH, MIN_SIZE } from 'world-engine/core/sizes';
+import { CATALOG } from 'world-engine/assets/catalog';
 import type { DioramaDoc } from '../../engine/types';
 import type { Settings } from '../../storage/projects';
 import { updateProfile } from '../../game/progress';

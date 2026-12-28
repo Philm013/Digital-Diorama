@@ -13,8 +13,8 @@ import {
   Upload,
 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { CATALOG } from '../assets/catalog';
-import { BIOMES, BIOME_BY_ID } from '../biomes/templates';
+import { CATALOG } from 'world-engine/assets/catalog';
+import { BIOMES, BIOME_BY_ID } from 'world-engine/biomes/templates';
 import type { DioramaDoc } from '../engine/types';
 import { BADGES, updateProfile, type Profile } from '../game/progress';
 import { habitatUnlocked } from '../game/unlocks';

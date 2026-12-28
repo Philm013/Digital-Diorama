@@ -15,8 +15,8 @@ const fail = (msg) => {
 };
 
 try {
-  const { BIOMES } = await vite.ssrLoadModule('/src/biomes/templates.ts');
-  const { roleOf } = await vite.ssrLoadModule('/src/assets/foodweb.ts');
+  const { BIOMES } = await vite.ssrLoadModule('/world-engine/src/biomes/templates.ts');
+  const { roleOf } = await vite.ssrLoadModule('/world-engine/src/assets/foodweb.ts');
   const {
     getBiomeSpeciesPool,
     getFoodFightDef,

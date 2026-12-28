@@ -11,11 +11,11 @@
 // walks straight; `arc` and `curl` follow the curves the turning clips are made for. Each foot's lowest point at touchdown is followed in the world while it stays down; `slip` is the
 // worst distance it strays from where it touched down, as a share of the hip height (%), and in cm. Column `walk` plays
 // only the walk at the speed its feet need (ground speed plus the sweep of the turn), as a rig without turning clips
-// would; `blend` is what the app plays (the walk, its arcs and its turns blended in step, see src/engine/turnBlend.ts).
+// would; `blend` is what the app plays (the walk, its arcs and its turns blended in step, see world-engine/src/motion/turnBlend.ts).
 import * as THREE from 'three';
-import { createAsset, createClips, species as SPECIES } from '../src/assets/models/rigs/mammal-rig.mjs';
+import { createAsset, createClips, species as SPECIES } from '../world-engine/src/assets/models/rigs/mammal-rig.mjs';
 import fs from 'node:fs';
-import { turnWeights } from '../src/engine/turnBlend.ts';
+import { turnWeights } from '../world-engine/src/motion/turnBlend.ts';
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) => { if (a.startsWith('--')) acc.push([a.slice(2), all[i + 1]?.startsWith('--') ? true : all[i + 1] ?? true]); return acc; }, []));
 const ids = args.only ? String(args.only).split(',') : Object.keys(SPECIES);

@@ -7,12 +7,12 @@ import { Btn, Chip, Fact, Segmented, Slider, ToneContext, statusColor } from './
 import { useBackLayer } from './backStack';
 import { Modal } from './Modal';
 import type { PanelId } from './Studio';
-import { ROLE_META, LINK_META, dietText, partnersOf, roleOf } from '../assets/foodweb';
+import { ROLE_META, LINK_META, dietText, partnersOf, roleOf } from 'world-engine/assets/foodweb';
 import { dioramaWeb } from '../game/ecology';
 import { FoodWebView } from './FoodWebView';
 import { Guide } from './Guide';
-import { getDef } from '../assets/catalog';
-import { BIOME_BY_ID } from '../biomes/templates';
+import { getDef } from 'world-engine/assets/catalog';
+import { BIOME_BY_ID } from 'world-engine/biomes/templates';
 import { speak, stopSpeech, audio } from '../code/sound';
 import { timeLabel } from './BuildPanels';
 import type { Actor } from '../engine/Actor';

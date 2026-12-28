@@ -1,0 +1,21 @@
+/** The World Engine: everything an app needs to build a world. Each part can also be imported by its own path. */
+export * from './core/types.ts';
+export * from './core/util.ts';
+export * from './core/sizes.ts';
+export { WIND, applyWind } from './core/wind.ts';
+export { Terrain, STRATA, MIN_HEIGHT, MAX_HEIGHT, type GridRect, type SculptTool } from './land/Terrain.ts';
+export * from './land/terrainGen.ts';
+export { GROUND_TYPES, GROUND_INDEX, GROUND_UNIFORMS, type GroundType } from './land/ground.ts';
+export { Water } from './water/Water.ts';
+export { SkyDome, skyAt, type SkyState } from './sky/Sky.ts';
+export { WeatherFX } from './sky/Weather.ts';
+export { Groundcover } from './cover/Groundcover.ts';
+export { Frame, type BackdropSetup } from './backdrop/Frame.ts';
+export { BACKDROPS, resolveBackdrop } from './backdrop/backdrops.ts';
+export { CATALOG, CATALOG_BY_ID, CATEGORY_META, getDef } from './assets/catalog.ts';
+export { buildModel, clearModelCache, exhibitScale, getSchema, type BuiltModel } from './assets/builder.ts';
+export type { AssetDef, Category, Family, Locomotion, SpeciesInfo } from './assets/types.ts';
+export type { AssetModule, ParamSpec } from './assets/modules.ts';
+export { BIOMES, BIOME_BY_ID } from './biomes/templates.ts';
+export type { BiomeGuide, BiomeTemplate, Placement } from './biomes/types.ts';
+export { DEFAULT_SIZE, landOf, populate, type BiomeLand } from './biomes/populate.ts';

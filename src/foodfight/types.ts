@@ -1,4 +1,4 @@
-import type { Role } from '../assets/foodweb';
+import type { Role } from 'world-engine/assets/foodweb';
 import type { Season, Weather } from '../engine/types';
 
 export type Ruleset = 'classic' | 'expanded';
