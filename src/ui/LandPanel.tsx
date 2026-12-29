@@ -8,7 +8,7 @@ import type { AreaSelect } from '../engine/LandEditor';
 import { Engine } from '../engine/Engine';
 import { DIORAMA_SIZES, MAX_DEPTH, MAX_WIDTH, MIN_SIZE } from 'world-engine/core/sizes';
 import type { SculptTool, Terrain } from 'world-engine/land/Terrain';
-import type { TerrainRecipe } from 'world-engine/land/terrainGen';
+import { isSeaBed, type TerrainRecipe } from 'world-engine/land/terrainGen';
 import { WATER_LOOKS, lookOf, waterFor, type WaterKind, type WaterLook } from 'world-engine/water/looks';
 import { BIOMES } from 'world-engine/biomes/templates';
 import type { BiomeTemplate } from 'world-engine/biomes/types';
@@ -262,7 +262,7 @@ function PlantTools() {
   const version = useEngineVersion();
   const profile = useProfile(), t = engine.terrain!, [sea] = useSea(), { biome } = engine.doc, { garden } = engine, b = garden.brush, armed = engine.brush.tool === 'plant';
   const mixes = useMemo(() => [
-    ...garden.gardens(sea), ...(sea ? [] : BIOMES.filter((x) => x.terrain && !x.terrain.sea && x.id !== biome && x.id !== 'blank' && habitatUnlocked(x.id, profile)).map((x) => ({ ...gardenOf(x.id), name: x.name, emoji: x.emoji }))),
+    ...garden.gardens(sea), ...(sea ? [] : BIOMES.filter((x) => x.terrain && !isSeaBed(x.terrain) && x.id !== biome && x.id !== 'blank' && habitatUnlocked(x.id, profile)).map((x) => ({ ...gardenOf(x.id), name: x.name, emoji: x.emoji }))),
   ], [garden, sea, biome, profile, version]); // eslint-disable-line react-hooks/exhaustive-deps
   const kinds = useMemo(() => plantKinds(biome, sea).filter((d) => isUnlocked('lib-all', profile) || !d.biomes.length || d.biomes.some((x) => x === biome || habitatUnlocked(x, profile))), [biome, sea, profile]);
   const [q, setQ] = useState('');
@@ -360,10 +360,10 @@ export function ReadyLandsSection() {
     engine.changed();
   };
   const own = LANDS.find((l) => l.id === (TILE_LAND[current ?? ''] ?? engine.doc.biome)) ?? LANDS[0];
-  const sea = engine.terrain ? isSeaFloor(engine.terrain) : !!own.recipe.sea, groups = [{ title: '🌊 Under the sea', list: LANDS.filter((l) => l.recipe.sea) }, { title: '⛰️ On dry land', list: LANDS.filter((l) => !l.recipe.sea) }];
+  const sea = engine.terrain ? isSeaFloor(engine.terrain) : isSeaBed(own.recipe), groups = [{ title: '🌊 Under the sea', list: LANDS.filter((l) => isSeaBed(l.recipe)) }, { title: '⛰️ On dry land', list: LANDS.filter((l) => !isSeaBed(l.recipe)) }];
   return (
     <Section title={<span className="flex items-center gap-1.5">🗺️ Ready-made lands {!open && <LockBadge />}</span>} tour="tiles-section" defaultOpen={!!current}>
-      {current && <Btn variant="solid" className="w-full" disabled={busy} data-act="shape" onClick={() => void lay(own)}><Mountain size={14} /> Turn it into {own.recipe.sea ? 'a sea floor' : 'land'} you can shape</Btn>}
+      {current && <Btn variant="solid" className="w-full" disabled={busy} data-act="shape" onClick={() => void lay(own)}><Mountain size={14} /> Turn it into {isSeaBed(own.recipe) ? 'a sea floor' : 'land'} you can shape</Btn>}
       {!open ? (
         <button type="button" onClick={() => showLocked('tiles')} className="flex w-full items-center gap-2 rounded-xl bg-black/[0.04] px-3 py-2 text-left text-[12px] font-semibold text-ink/55">
           <LockBadge /> Lay a whole new land — a reef, a drop-off, a desert, a cave — opens later on your ranger path

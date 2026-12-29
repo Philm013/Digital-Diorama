@@ -41,7 +41,7 @@ export const STAGES: Stage[] = [
   { n: 1, rank: 'Trail Scout', emoji: '🥾', habitats: ['wetland', 'savanna'], features: ['code', 'sculpt', 'weather', 'landforms-2', 'size-large'] },
   { n: 2, rank: 'Explorer', emoji: '🧭', habitats: ['desert', 'taiga', 'blank'], features: ['tour', 'seasons', 'landforms-3'] },
   { n: 3, rank: 'Field Naturalist', emoji: '🔭', habitats: ['rainforest', 'mountain'], features: ['area', 'roam', 'landforms-4', 'size-huge', 'size-custom'] },
-  { n: 4, rank: 'Habitat Expert', emoji: '🏅', habitats: ['tundra', 'shore'], features: ['lib-all', 'tiles', 'seafloor'] },
+  { n: 4, rank: 'Habitat Expert', emoji: '🏅', habitats: ['tundra', 'shore', 'headland'], features: ['lib-all', 'tiles', 'seafloor'] },
   { n: 5, rank: 'Ocean Explorer', emoji: '🐋', habitats: ['reef', 'kelp', 'deep'], features: ['xr'] },
 ];
 export const LAST_STAGE = STAGES.length - 1;

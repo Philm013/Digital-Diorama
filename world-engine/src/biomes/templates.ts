@@ -1,4 +1,8 @@
+import { scenarioById } from '../sky/forecast.ts';
 import type { BiomeTemplate } from './types.ts';
+
+/** the day of weather that passes over the headland's example */
+const FRONT = scenarioById('cold-front')!;
 
 export const BIOMES: BiomeTemplate[] = [
   {
@@ -475,6 +479,61 @@ export const BIOMES: BiomeTemplate[] = [
       threats: ['Plastic pollution and lost fishing gear', 'Oil spills', 'Trampling by visitors'],
       vocab: [['Intertidal zone', 'The shore between high and low tide'], ['Tide', 'The daily rise and fall of the sea'], ['Exoskeleton', 'A hard outer skeleton']],
       questions: ['Which beach finds are natural and which are litter?', 'How do tide-pool animals survive low tide?', 'Raise the water level by half a metre: which animals and seaweeds are under water now?'],
+    },
+  },
+  {
+    id: 'headland', name: 'Coastal Headland', emoji: '🌬️', accent: '#5a7f9c',
+    tagline: 'Sea cliffs, wind-bent trees and gorse, with a weather station and a lighthouse looking out for storms.',
+    terrain: { sea: 'headland', seed: 3, waterLevel: 0, paint: 'headland', strata: 'granite' },
+    garden: 0.7,
+    worldRecipes: ['intro'],
+    env: { backdrop: 'coast', time: 15.5, wind: 0.6, water: 'sea' },
+    example: { size: { width: 80, depth: 56 }, env: { time: FRONT.start, daySpeed: 1, forecast: { name: FRONT.name, place: FRONT.place, keys: FRONT.keys } } },
+    placements: [
+      { asset: 'weather/station', at: [1.5, -16], rotY: -0.24, note: 'Weather stations everywhere take their readings at the same moments.' },
+      { asset: 'weather/lighthouse', at: [22.2, -6], rotY: -0.96 },
+      { asset: 'weather/cottage', at: [-9.6, -6], rotY: 0.38 },
+      { asset: 'weather/mast', at: [10.7, -18], rotY: 0 },
+      { asset: 'weather/windsock', at: [7, -1.3], rotY: 0 },
+      { asset: 'weather/turbine', at: [-11, -21.5], rotY: 0 },
+      { asset: 'weather/fishing-boat', at: [31, 14], rotY: -2.06 },
+      { asset: 'weather/buoy', at: [-29, 19], rotY: 0.7 },
+      { asset: 'tree/sycamore', at: [-14.8, -11.3], rotY: 0, params: { height: 6.5, seed: 3 } },
+      { asset: 'tree/sycamore', at: [-18, -8.7], rotY: 0.35, params: { height: 5, seed: 8 } },
+      { asset: 'tree/sycamore', at: [-4.4, -22.4], rotY: 0, params: { height: 5.25, seed: 41 } },
+      { asset: 'tree/sycamore', at: [9.6, -24.2], rotY: -0.14, params: { height: 4.5, seed: 17, lean: 0.55 } },
+      { asset: 'tree/sycamore', at: [-14, -0.3], rotY: 0.4, params: { height: 4.5, seed: 33 } },
+      { asset: 'tree/shore-pine', at: [-17, -17.3], rotY: 0.09, params: { height: 8.5, seed: 21 } },
+      { asset: 'tree/shore-pine', at: [-20.4, -13.4], rotY: 0.2, params: { height: 6.75, seed: 30 } },
+      { asset: 'tree/shore-pine', at: [-14, -24.6], rotY: 0, params: { height: 6, seed: 5 } },
+      { asset: 'tree/gorse', at: [-3.3, 0], params: { height: 1.5, seed: 9 } },
+      { asset: 'tree/gorse', at: [2.2, 2.7], params: { height: 1.25, seed: 12 } },
+      { asset: 'tree/gorse', at: [9.6, 4.7], params: { height: 1.75, seed: 6 } },
+      { asset: 'tree/gorse', at: [15.2, -13], params: { height: 1.5, seed: 26 } },
+      { asset: 'bird/puffin', count: 4, area: [25, 3, 2.4], where: 'dry', lift: 0, spacing: 0.9, scale: 1.4 },
+      { asset: 'bird/seagull', at: [17, 8], lift: 9 },
+      { asset: 'bird/seagull', at: [28, -2], lift: 7 },
+      { asset: 'bird/falcon', at: [12, -8], lift: 14 },
+      { asset: 'bird/crow', at: [-5, -2.4], lift: 0 },
+      { asset: 'mammal/sheep', count: 4, area: [-3, 6.5, 5], where: 'dry', spacing: 2.2, acts: ['wander'] },
+      { asset: 'mammal/rabbit', count: 3, area: [-14, 6, 3.4], where: 'dry', spacing: 1.2 },
+      { asset: 'mammal/fox', at: [-21, -4], acts: ['wander', 'hello'], as: 'red fox' },
+      { asset: 'wild/bumblebee', count: 3, area: [2.6, 3.4, 2], lift: 1.6, spacing: 0.7, scale: 1.6 },
+      { asset: 'wild/harp-seal', at: [-30.5, 3], lift: 0, name: 'Seal' },
+      { asset: 'wild/bottlenose-dolphin', at: [20, 23], lift: 1.2 },
+      { asset: 'water/fish-school', at: [8, 24], lift: 1.2, params: { species: 'sardine', count: 50, radius: 2.6, depth: 1.4 }, name: 'Sand eels' },
+      { asset: 'wild/blue-crab', count: 2, area: [-25, 12, 2.4], spacing: 1.2, scale: 1.5 },
+      { asset: 'find/driftwood', at: [-27.6, 8.6], scale: 1.8 },
+      { asset: 'find/mussels', at: [-24, 15] },
+    ],
+    guide: {
+      summary: 'A headland is hard rock that the sea has not yet worn away: cliffs where the waves break, a beach where it is sheltered. Salt wind keeps trees low and bent, and seabirds nest where hunters cannot climb.',
+      climate: 'Mild and windy, with rain in every season. Fronts arrive from the sea, so the weather can change within an hour.',
+      where: 'Exposed coasts of the North Atlantic: Ireland, Scotland, Brittany, Iceland, Norway and Newfoundland.',
+      adaptations: ['Puffins dig burrows into the turf at the top of the cliffs.', 'Gorse has spines instead of broad leaves and loses little water to the wind.', 'Trees grow leaning away from the sea, because salt wind kills the buds on that side.', 'Heather and grasses stay low, where the wind is weaker.'],
+      threats: ['Rats and cats that people bring, which eat eggs and chicks', 'Warming seas with fewer small fish for seabirds', 'Cliffs that crumble faster as storms grow stronger'],
+      vocab: [['Prevailing wind', 'The direction the wind blows from most of the time'], ['Cold front', 'The edge of colder air pushing in under warm air, often with storms'], ['Air pressure', 'The weight of the air above; when it falls, bad weather is often on its way'], ['Erosion', 'Rock and soil being worn away by waves, wind and rain']],
+      questions: ['Watch the windsock and the trees: which way does the wind blow today, and which way does it blow most of the time?', 'Choose a forecast under 🌍 Sky & weather. What do pressure and wind do before the storm arrives?', 'Why do so many seabirds nest on cliffs?'],
     },
   },
   {

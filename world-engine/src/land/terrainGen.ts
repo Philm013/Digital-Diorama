@@ -1,6 +1,7 @@
 import { Noise2D, clamp, lerp, smoothstep, rng } from '../core/util.ts';
 import { GROUND_INDEX, Terrain } from './Terrain.ts';
 import { STYLE_BY_ID, autoPaint, waterDistance } from './landforms.ts';
+import { headland } from './headland.ts';
 import { seaBed, type SeaBed } from './seafloor.ts';
 
 export interface TerrainRecipe {
@@ -20,12 +21,12 @@ export interface TerrainRecipe {
   waterLevel?: number | null;
   strata?: string;
   paint?: PaintPreset;
-  /** a sea floor: its shape takes the place of the land's hills (`relief`: how rugged it is, 1 as it comes), and the water stands `waterLevel` metres above its sand */
-  sea?: SeaBed;
+  /** a sea floor, or a headland: its shape takes the place of the land's hills (`relief`: how rugged it is, 1 as it comes), and the water stands `waterLevel` metres above its sand */
+  sea?: SeaBed | 'headland';
 }
 
 export type PaintPreset = 'forest' | 'taiga' | 'savanna' | 'rainforest' | 'desert' | 'arctic' | 'wetland' | 'mountain' | 'meadow' | 'garden' | 'beach' | 'blank'
-  | 'reef' | 'lagoon' | 'kelp' | 'rockyshore' | 'deepsea' | 'seafloor';
+  | 'reef' | 'lagoon' | 'kelp' | 'rockyshore' | 'headland' | 'deepsea' | 'seafloor';
 /** the depth of the sea over a sea floor that does not say (m) */
 const SEA_DEPTH = 7;
 
@@ -135,6 +136,9 @@ class SegIndex {
  * above the water, so only carved features hold water. `extend` carries the river on that far
  * past the box, for land added around it.
  */
+/** a recipe's land lies under the sea (a headland stands above it) */
+export const isSeaBed = (r?: TerrainRecipe) => !!r?.sea && r.sea !== 'headland';
+
 export function makeField(r: TerrainRecipe, extend = 0) {
   const depth = r.depth ?? REF_D;
   const seed = r.seed ?? 7;
@@ -145,7 +149,8 @@ export function makeField(r: TerrainRecipe, extend = 0) {
   const rivers = path ? new SegIndex(path, rw * 1.4 + 0.5) : null;
   const waterLevel = r.waterLevel === undefined ? (r.sea ? SEA_DEPTH : r.ponds || r.river ? -0.25 : null) : r.waterLevel;
   const keepWet = waterLevel !== null && !!(r.ponds?.length || r.river);
-  const bed = r.sea ? seaBed({ bed: r.sea, level: waterLevel ?? SEA_DEPTH, sx: (r.width ?? REF_W) / REF_W, sz: depth / REF_D, seed, relief: r.relief ?? 1 }) : null;
+  const plan = { level: waterLevel ?? SEA_DEPTH, sx: (r.width ?? REF_W) / REF_W, sz: depth / REF_D, seed, relief: r.relief ?? 1 };
+  const bed = r.sea === 'headland' ? headland(plan) : r.sea ? seaBed({ bed: r.sea, ...plan }) : null;
   const raw = (x: number, z: number) => {
     let h = bed ? bed(x, z).h : relief * (N.fbm(x * scale, z * scale, 4) + 0.15 * N.noise(x * scale * 5, z * scale * 5));
     if (r.backRise) {
@@ -209,9 +214,7 @@ export function makeField(r: TerrainRecipe, extend = 0) {
     if (r.ponds) for (const p of r.ponds) d = Math.min(d, Math.hypot(x - p.x, z - p.z) - p.r);
     return d;
   };
-  /** how rocky a sea floor is there */
-  const hard = bed && ((x: number, z: number) => bed(x, z).hard);
-  return { raw, finish, wet, hard, waterLevel, riverDist, pondDist, riverWidth: rw, riverDepth: r.river?.depth ?? 0 };
+  return { raw, finish, wet, bed, waterLevel, riverDist, pondDist, riverWidth: rw, riverDepth: r.river?.depth ?? 0 };
 }
 
 /** the level a recipe is shifted by: the median of the front half of its box (a sea floor keeps its own heights, which count from its sand) */
@@ -269,9 +272,9 @@ export function applyPaint(t: Terrain, preset: PaintPreset, seed = 1) {
   const style = STYLE_BY_ID[preset];
   if (style?.sea) {
     // the recipe knows what is rock and what is sand; land made otherwise is judged by its shape
-    const hard = t.gen?.recipe.sea ? makeField(t.gen.recipe).hard : null, rocky = hard ? new Float32Array(t.nx * t.nz) : undefined;
-    if (hard) for (let j = 0; j < t.nz; j++) for (let i = 0; i < t.nx; i++) rocky![j * t.nx + i] = hard(t.xOf(i), t.zOf(j));
-    autoPaint(t, style, seed, rocky);
+    const bed = t.gen?.recipe.sea ? makeField(t.gen.recipe).bed : null, spots = bed && Array.from(t.heights, (_, k) => bed(t.xOf(k % t.nx), t.zOf(Math.floor(k / t.nx))));
+    autoPaint(t, style, seed, spots ? Float32Array.from(spots, (s) => s.hard) : undefined);
+    spots?.forEach((s, k) => { if (s.on !== undefined) t.paint[k] = s.on; });
     return;
   }
   const N = new Noise2D(seed * 13 + 1);

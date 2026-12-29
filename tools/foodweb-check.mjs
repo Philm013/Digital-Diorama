@@ -19,6 +19,7 @@ try {
     const { CASES } = await import('/tools/foodweb-cases.js');
     const { BIOMES } = await import('/world-engine/src/biomes/templates.ts');
     const { waterFor } = await import('/world-engine/src/water/looks.ts');
+    const { gardenOf } = await import('/world-engine/src/biomes/gardens.ts');
     const fails = [];
     for (const [a, b, want] of CASES) {
       const A = getDef(a), B = getDef(b);
@@ -28,8 +29,9 @@ try {
     }
     const hungry = [];
     for (const bm of BIOMES) {
-      const items = bm.placements.map((p, i) => ({ id: 'x' + i, def: getDef(p.asset), name: p.asset })).filter((x) => x.def);
-      const web = fw.buildFoodWeb(items, { water: !!bm.terrain?.ponds || !!bm.terrain?.river || !!bm.base || bm.terrain?.waterLevel !== undefined, dark: waterFor(bm.id) === 'deep' });
+      // (an example's garden is planted round what is placed in it)
+      const items = [...bm.placements, ...(bm.garden ? gardenOf(bm.id).beds : [])].map((p, i) => ({ id: 'x' + i, def: getDef(p.asset), name: p.asset })).filter((x) => x.def);
+      const web = fw.buildFoodWeb(items, { water: !!bm.terrain?.ponds || !!bm.terrain?.river || !!bm.terrain?.sea || !!bm.base || bm.terrain?.waterLevel !== undefined, dark: waterFor(bm.id) === 'deep' });
       const h = web.nodes.filter((n) => n.hungry).map((n) => n.def.id);
       hungry.push(`${bm.id.padEnd(10)} species ${String(web.nodes.filter((n) => n.def).length).padStart(2)} · links ${String(web.edges.length).padStart(3)} · longest chain ${web.maxChain}${h.length ? ' · HUNGRY: ' + h.join(', ') : ''}${web.chains[0] ? '\n             ' + web.chains[0].map((id) => web.byId.get(id).name).join(' → ') : ''}`);
     }

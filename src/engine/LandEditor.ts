@@ -45,7 +45,7 @@ const STYLE_BIOME: Record<string, string> = {
   meadow: 'grassland', forest: 'forest', taiga: 'taiga', grassland: 'grassland', savanna: 'savanna', rainforest: 'rainforest', desert: 'desert', badlands: 'desert',
   arctic: 'tundra', wetland: 'wetland', mountain: 'mountain', volcanic: 'mountain', heath: 'tundra', beach: 'shore', garden: 'garden',
 };
-const STYLE_GARDEN: Record<string, string> = { reef: 'reef', lagoon: 'lagoon', seafloor: 'lagoon', kelp: 'kelp', rockyshore: 'shore', deepsea: 'deep' };
+const STYLE_GARDEN: Record<string, string> = { reef: 'reef', lagoon: 'lagoon', seafloor: 'lagoon', kelp: 'kelp', rockyshore: 'shore', headland: 'headland', deepsea: 'deep' };
 /** what grows on a style of ground */
 export const gardenFor = (style: string): Garden => GARDEN_BY_ID[STYLE_GARDEN[style]] ?? gardenOf(STYLE_BIOME[style] ?? 'grassland');
 

@@ -3,7 +3,7 @@ import { clsx } from 'clsx';
 import { X, Crosshair, Volume2, Footprints, Earth, Tag, Network, BookOpen, Presentation, Clock, CloudSun, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Pause, Play, Video, Maximize2, Glasses, Smartphone, Move, Library, Swords } from 'lucide-react';
 import { XRMode } from '../engine/XRMode';
 import { useEngine, useEngineEvent, useEngineVersion } from './store';
-import { Btn, Chip, Fact, Segmented, Slider, ToneContext, statusColor } from './common';
+import { Btn, Chip, Fact, Segmented, Slider, ToneContext, statusColor, timeLabel } from './common';
 import { useBackLayer } from './backStack';
 import { Modal } from './Modal';
 import type { PanelId } from './Studio';
@@ -14,7 +14,7 @@ import { Guide } from './Guide';
 import { getDef } from 'world-engine/assets/catalog';
 import { BIOME_BY_ID } from 'world-engine/biomes/templates';
 import { speak, stopSpeech, audio } from '../code/sound';
-import { timeLabel } from './BuildPanels';
+import { ForecastControls } from './Forecast';
 import type { Vector3 } from 'three';
 import type { AssetDef } from 'world-engine/assets/types';
 import type { PlantHit } from 'world-engine/cover/Planting';
@@ -150,7 +150,7 @@ export function ExploreLayer({ wide, landscape, panel, webAt, onPanel, onClosePa
             ))}
           </div>
           {pop && (
-            <div ref={popRef} className="dd-hotbar dd-pop pointer-events-auto absolute bottom-[calc(100%+10px)] w-[min(92vw,360px)] rounded-3xl p-3.5 text-white short:bottom-[calc(100%+6px)] short:p-2.5" onMouseLeave={() => setPop(null)}>
+            <div ref={popRef} className="dd-hotbar dd-pop pointer-events-auto absolute bottom-[calc(100%+10px)] max-h-[calc(100dvh-160px)] w-[min(92vw,360px)] overflow-y-auto overscroll-contain rounded-3xl p-3.5 text-white short:bottom-[calc(100%+6px)] short:p-2.5" onMouseLeave={() => setPop(null)}>
               <ToneContext.Provider value="dark">
                 {pop === 'time' && <div data-tour="time-pop"><TimePop /></div>}
                 {pop === 'weather' && <div data-tour="weather-pop"><WeatherPop /></div>}
@@ -195,7 +195,8 @@ function WeatherPop() {
       {isUnlocked('seasons')
         ? <div data-tour="season-pick"><Segmented size="sm" value={engine.env.season} onChange={(s) => engine.setEnv({ season: s }, false)} options={[{ value: 'spring', label: '🌱' }, { value: 'summer', label: '☀️' }, { value: 'autumn', label: '🍂' }, { value: 'winter', label: '❄️' }]} /></div>
         : <button type="button" onClick={() => showLocked('seasons')} className="flex h-10 w-full items-center justify-center gap-2 rounded-2xl bg-white/[0.08] font-display text-[13px] font-semibold text-white/65"><LockBadge /> Seasons unlock later on your ranger path</button>}
-      <Slider label="Wind" value={engine.env.wind} min={0} max={1} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => engine.setEnv({ wind: v }, false)} />
+      {!engine.env.forecast && <Slider label="Wind" value={engine.env.wind} min={0} max={1} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => engine.setEnv({ wind: v }, false)} />}
+      <ForecastControls />
     </div>
   );
 }

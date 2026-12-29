@@ -1,6 +1,6 @@
 # Food Fight — design and plan
 
-Food Fight is Digital Diorama's turn-based food-web game for one to four players, played in any of the 15 habitats
+Food Fight is Digital Diorama's turn-based food-web game for one to four players, played in any of the 16 habitats
 or in a student's own diorama. Each player grows the food web beneath their **totem animal** on one shared ecosystem,
 and every move ripples up and down a living 3D food web.
 
@@ -123,21 +123,22 @@ water, and every habitat gets the Ranger Sanctuary with Expanded rules.
 
 | Habitat | Species | Totems | Plankton & algae | Its own Expanded Wild Cards |
 |---|---:|---:|:---:|---|
-| Temperate Forest | 84 | 49 | ✓ | Mycorrhizal Boom, Thunderstorm Squall, Sudden Blizzard, Nightfall Ambush |
-| Boreal Taiga | 33 | 14 | ✓ | Mycorrhizal Boom, Sudden Blizzard |
-| Prairie Grassland | 57 | 32 | | Thunderstorm Squall, Nightfall Ambush, Oasis Superbloom |
-| African Savanna | 23 | 17 | | Thunderstorm Squall, Nightfall Ambush, Oasis Superbloom |
-| Tropical Rainforest | 43 | 25 | ✓ | Mycorrhizal Boom, Thunderstorm Squall, Nightfall Ambush |
-| Desert | 28 | 11 | | Nightfall Ambush, Oasis Superbloom |
-| Arctic Tundra | 24 | 13 | ✓ | Sudden Blizzard |
-| Wetland Marsh | 55 | 32 | ✓ | Mycorrhizal Boom, Thunderstorm Squall |
-| Mountain Peaks | 38 | 16 | | Sudden Blizzard, Nightfall Ambush, Oasis Superbloom |
-| Coral Reef | 36 | 27 | ✓ | — |
-| Kelp Forest | 23 | 17 | ✓ | — |
-| Rocky Shore | 49 | 34 | ✓ | — |
+| Temperate Forest | 111 | 75 | ✓ | Mycorrhizal Boom, Thunderstorm Squall, Sudden Blizzard, Nightfall Ambush |
+| Boreal Taiga | 38 | 19 | ✓ | Mycorrhizal Boom, Sudden Blizzard |
+| Prairie Grassland | 93 | 68 | | Thunderstorm Squall, Nightfall Ambush, Oasis Superbloom |
+| African Savanna | 44 | 38 | | Thunderstorm Squall, Nightfall Ambush, Oasis Superbloom |
+| Tropical Rainforest | 64 | 46 | ✓ | Mycorrhizal Boom, Thunderstorm Squall, Nightfall Ambush |
+| Desert | 45 | 30 | | Nightfall Ambush, Oasis Superbloom |
+| Arctic Tundra | 26 | 15 | ✓ | Sudden Blizzard |
+| Wetland Marsh | 62 | 39 | ✓ | Mycorrhizal Boom, Thunderstorm Squall |
+| Mountain Peaks | 51 | 29 | | Sudden Blizzard, Nightfall Ambush, Oasis Superbloom |
+| Coral Reef | 50 | 39 | ✓ | — |
+| Kelp Forest | 29 | 18 | ✓ | — |
+| Rocky Shore | 56 | 35 | ✓ | — |
+| Coastal Headland | 54 | 30 | ✓ | Thunderstorm Squall |
 | Deep-Sea Vents | 17 | 8 | bacteria | — |
-| Backyard Habitat | 82 | 48 | ✓ | Mycorrhizal Boom, Thunderstorm Squall, Nightfall Ambush |
-| Blank Diorama | 301 | 163 | | Mycorrhizal Boom, Thunderstorm Squall, Sudden Blizzard, Nightfall Ambush |
+| Backyard Habitat | 93 | 56 | ✓ | Mycorrhizal Boom, Thunderstorm Squall, Nightfall Ambush |
+| Blank Diorama | 416 | 251 | | Mycorrhizal Boom, Thunderstorm Squall, Sudden Blizzard, Nightfall Ambush |
 
 ## 3. The turn (`engine.ts`)
 

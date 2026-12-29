@@ -1,13 +1,13 @@
 /*
  * COASTAL TREE (High Detail)
- * Pine, broadleaf or gorse with smooth displaced crowns and a wind-shaped lean.
+ * Pine, broadleaf or gorse with smooth displaced crowns and a wind-shaped lean; the broadleaf turns with the seasons.
  * A parametric low-poly model for three.js: one import, no loader, no textures.
  *
  * QUICK START
  *   import { createAsset } from './coastal-tree.mjs';
  *   scene.add(createAsset({ species: 'pine', height: 7, seed: 4, mergeForProduction: true }));
  *
- * OPTIONS mergeForProduction, colorway, species, height, spread, lean, seed, colours
+ * OPTIONS mergeForProduction, colorway, species, height, spread, lean, seed, season, colours
  * SPECS   1,792 triangles, 2 merged draw calls (incl. rig parts), 5.2 x 6.3 x 5.0 m (real-world scale).
  * PARTS   animate: crown (z)
  *         detach:  crown
@@ -32,6 +32,7 @@ export const params = {
   spread: { type: 'range', default: 1, min: 0.6, max: 1.6, step: 0.05, label: 'Spread', affects: 'geometry', describe: 'Crown width multiplier; blobs are re-laid, not scaled.' },
   lean: { type: 'range', default: 0.25, min: 0, max: 1, step: 0.05, label: 'Wind-shaped lean', affects: 'geometry', describe: 'Permanent bend from the prevailing wind, towards +x.' },
   seed: { type: 'range', default: 3, min: 1, max: 60, step: 1, label: 'Seed', affects: 'geometry', describe: 'Random seed for the crown.' },
+  season: { type: 'choice', default: 'summer', options: ['spring', 'summer', 'autumn', 'winter'], label: 'Season', affects: 'geometry', describe: 'The broadleaf turns in autumn and stands bare in winter.' },
   leaf: tint('leaf', 'Leaf'), leafLight: tint('leafLight', 'Leaf highlight'), bark: tint('bark', 'Bark')
 };
 export const rig = { crown: { axis: 'z', range: [0, -9], driver: 'wind-sway', describe: 'Crown sways downwind' } };
@@ -43,8 +44,11 @@ const { resolveParams } = bindModule({ BASE, COLORWAYS, params, ZONE_KEYS });
 function tint(zone, label) {
   return { type: 'color', default: BASE[zone], label, affects: 'colors', describe: `Albedo of the ${zone} zone.` };
 }
+/** the leaves of a broadleaf in spring and autumn, unless it has a theme or a colour of its own */
+const TURNED = { spring: { leaf: '#7fa84e', leafLight: '#9cbf62', leafDark: '#5f8b45' }, autumn: COLORWAYS.autumn };
 export function createAsset(userParams = {}) {
-  const { p, C } = resolveParams(userParams);
+  const turned = (userParams.species ?? 'broadleaf') === 'broadleaf' && (userParams.colorway ?? 'default') === 'default' && TURNED[userParams.season];
+  const { p, C } = resolveParams(turned ? { ...turned, ...Object.fromEntries(Object.entries(userParams).filter(([, v]) => v !== undefined)) } : userParams);
   const merge = p.mergeForProduction;
   const g = new THREE.Group();
   g.name = 'coastal-tree';
@@ -87,12 +91,22 @@ export function createAsset(userParams = {}) {
   } else {
     const th = H * 0.42;
     trunk.push({ g: shape(new THREE.LatheGeometry([[0.5, -0.8], [0.34, 0], [0.22, 0.35], [0.18, th], [0.1, H * 0.7]].map(([r, y]) => new THREE.Vector2(r * H / 6, y)), 9), 0, 0), c: C.bark });
-    const n = 9, cr = H * 0.27 * p.spread;
+    const n = 9, cr = H * 0.27 * p.spread, bare = p.season === 'winter';
     for (let i = 0; i < n; i++) {
       const a = i * 2.399 + R() * 0.7, v = i / (n - 1), q = i === n - 1 ? 0 : cr * (0.95 - v * 0.55), r = H * (0.17 + R() * 0.06) * (0.85 + 0.15 * p.spread);
       const x = Math.cos(a) * q, z = Math.sin(a) * q, y = H * 0.5 + v * H * 0.33;
       if (i < 5) { const m = [bend(th * 0.85), th * 0.8, 0]; addWire(trunk, m, [x * 0.8 + bend(y), y, z * 0.8], C.bark, 0.045 * H / 5, 5); }
-      crown.push({ g: shape(new THREE.IcosahedronGeometry(r, 2).scale(1.12, 0.9, 1.12).translate(x, y, z), 0.13, R() * 6), c: v > 0.6 ? C.leafLight : v < 0.25 ? C.leafDark : C.leaf });
+      const phase = R() * 6;
+      if (!bare) { crown.push({ g: shape(new THREE.IcosahedronGeometry(r, 2).scale(1.12, 0.9, 1.12).translate(x, y, z), 0.13, phase), c: v > 0.6 ? C.leafLight : v < 0.25 ? C.leafDark : C.leaf }); continue; }
+      // in winter the limb goes on into twigs as long as the leaves reached
+      const root = [x * 0.8 + bend(y), y, z * 0.8];
+      if (i >= 5) addWire(crown, [bend(th * 1.3), th * 1.3, 0], root, C.bark, 0.03 * H / 5, 4);
+      for (let k = 0; k < 7; k++) {
+        const b = (k / 7) * Math.PI * 2 + phase, up = 0.15 + 0.75 * ((k * 0.618 + v) % 1), q2 = Math.sqrt(1 - up * up) * r * 1.05, tip = [x + Math.cos(b) * q2, y + up * r * 0.95, z + Math.sin(b) * q2];
+        const mid = [root[0] + (tip[0] + bend(tip[1]) - root[0]) * 0.5, root[1] + (tip[1] - root[1]) * 0.62, root[2] + (tip[2] - root[2]) * 0.5];
+        addWire(crown, root, mid, C.bark, 0.02 * H / 5, 3); addWire(crown, mid, [tip[0] + bend(tip[1]), tip[1], tip[2]], C.bark, 0.011 * H / 5, 3);
+        addWire(crown, mid, [mid[0] * 2 - root[0] + r * 0.25 * Math.cos(b + 1), tip[1] * 0.96, mid[2] * 2 - root[2] + r * 0.25 * Math.sin(b + 1)], C.bark, 0.011 * H / 5, 3);
+      }
     }
   }
   g.add(finish(trunk, MAT, 'trunk', merge));

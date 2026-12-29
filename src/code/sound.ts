@@ -186,7 +186,7 @@ export class Ambience {
     if (this.rain > 0.5) return;
     if (day) {
       if (['forest', 'garden', 'rainforest', 'taiga', 'wetland', 'grassland', 'mountain'].includes(b) && Math.random() < 0.7) playSoft(Math.random() < 0.5 ? 'chirp' : 'tweet', 0.25);
-      if (b === 'shore' && Math.random() < 0.4) playSoft('caw', 0.2);
+      if ((b === 'shore' || b === 'headland') && Math.random() < 0.4) playSoft('caw', 0.2);
       if (b === 'rainforest' && Math.random() < 0.25) playSoft('caw', 0.15);
       if ((b === 'wetland' || this.water) && Math.random() < 0.2) playSoft('quack', 0.15);
     } else {

@@ -13,7 +13,8 @@ import type { FrameStyle, Season, Weather } from '../engine/types';
 import { BIOME_BY_ID } from 'world-engine/biomes/templates';
 import { STAMPS } from 'world-engine/land/landforms';
 import { useEngine, useEngineVersion, useEngineEvent } from './store';
-import { Btn, Chip, IconBtn, Section, Segmented, Slider, Toggle, statusColor } from './common';
+import { Btn, Chip, IconBtn, Section, Segmented, Slider, Toggle, statusColor, timeLabel } from './common';
+import { ForecastControls } from './Forecast';
 import { AssetThumb } from './AssetThumb';
 import { useProfile } from './game/useGame';
 import { notePlaced } from '../game/progress';
@@ -549,11 +550,6 @@ const WEATHERS: { value: Weather; label: string }[] = [{ value: 'clear', label: 
 const SEASONS: { value: Season; label: string }[] = [{ value: 'spring', label: '🌱 Spring' }, { value: 'summer', label: '☀️ Summer' }, { value: 'autumn', label: '🍂 Autumn' }, { value: 'winter', label: '❄️ Winter' }];
 const FRAMES: { value: FrameStyle; label: string }[] = [{ value: 'shoebox', label: '📦 Shoebox' }, { value: 'museum', label: '🏛️ Museum' }, { value: 'island', label: '🏝️ Floating' }];
 
-export function timeLabel(h: number) {
-  const hh = Math.floor(h), mm = Math.round((h - hh) * 60) % 60;
-  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
-}
-
 function LockedRow({ what, text }: { what: FeatureId; text: string }) {
   return <button type="button" onClick={() => showLocked(what)} className="flex h-10 w-full items-center gap-2 rounded-xl bg-black/[0.04] px-3 text-left text-[12px] font-semibold text-ink/55"><LockBadge /> {text}</button>;
 }
@@ -569,7 +565,9 @@ export function EnvironmentControls() {
       <Slider label="Day–night cycle speed" value={env.daySpeed} min={0} max={12} step={0.5} format={(v) => (v === 0 ? 'paused' : `${v} h / min`)} onChange={(v) => engine.setEnv({ daySpeed: v }, false)} />
       <div><div className="mb-1 text-[13px] font-semibold text-ink/80">Weather</div>{isUnlocked('weather', profile) ? <Segmented value={env.weather} onChange={(w) => engine.setEnv({ weather: w })} options={WEATHERS} /> : <LockedRow what="weather" text="Weather unlocks with your next completed expedition" />}</div>
       <div><div className="mb-1 text-[13px] font-semibold text-ink/80">Season</div>{isUnlocked('seasons', profile) ? <Segmented size="sm" value={env.season} onChange={(s) => engine.setEnv({ season: s })} options={SEASONS} /> : <LockedRow what="seasons" text="Seasons unlock later on your ranger path" />}</div>
-      <Slider label="Wind" value={env.wind} min={0} max={1} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => engine.setEnv({ wind: v }, false)} onCommit={() => engine.changed()} />
+      {/* (a forecast brings its own wind) */}
+      {!env.forecast && <Slider label="Wind" value={env.wind} min={0} max={1} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => engine.setEnv({ wind: v }, false)} onCommit={() => engine.changed()} />}
+      {isUnlocked('weather', profile) && <ForecastControls edit />}
       <Slider label="Mist" value={env.fog} min={0} max={1} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => engine.setEnv({ fog: v }, false)} onCommit={() => engine.changed()} />
     </>
   );

@@ -75,9 +75,31 @@ export const GARDENS: Garden[] = [
     { asset: 'plant/seagrass', n: 14, on: { seagrass: 1 }, deep: [0.4, 10], s: [0.6, 1.2] },
     { asset: 'rock/seaweed-boulders', n: 1.2, on: { shingle: 0.6, kelpbed: 0.5, seabed: 0.2 }, deep: [0.4, 12], steep: [0, 0.7], s: [0.5, 1.1] },
     { asset: 'rock/boulder', n: 1.4, on: { shingle: 1, sand: 0.12, rock: 0.4 }, deep: [-4, 0.2], s: [0.25, 0.6], clump: 0.4 },
-    { asset: 'plant/red-oat-grass', n: 40, on: { dry: 1, sand: 0.05, grass: 0.1 }, deep: [-9, -0.7], s: [0.55, 0.9], clump: 0.35 },
+    { asset: 'plant/marram-grass', n: 40, on: { dry: 1, sand: 0.2, grass: 0.1 }, deep: [-9, -0.7], s: [0.7, 1.1], clump: 0.35 },
     { asset: 'plant/heather', n: 16, on: { heath: 1 }, deep: [-12, -0.9], s: [0.7, 1.1], clump: 0.3 },
     { asset: 'plant/daisies', n: 5, on: { meadow: 1, grass: 0.3 }, deep: [-12, -0.9], s: [0.6, 1], clump: 0.6 },
+  ] },
+  { id: 'headland', name: 'Sea cliffs', emoji: '🌬️', beds: [
+    { asset: 'tree/shore-pine', n: 0.5, on: { grass: 1, meadow: 0.5, heath: 0.4 }, deep: [-99, -2.2], steep: [0, 0.5], s: [0.7, 1.15], clump: 0.95 },
+    { asset: 'tree/sycamore', n: 0.45, on: { grass: 1, meadow: 1 }, deep: [-99, -2.2], steep: [0, 0.5], s: [0.75, 1.2], clump: 0.9 },
+    { asset: 'tree/shrub', n: 0.35, on: { grass: 1, heath: 0.4 }, deep: [-99, -2], steep: [0, 0.7], s: [0.6, 1], clump: 0.7 },
+    { asset: 'tree/gorse', n: 3.4, on: { heath: 1, grass: 0.4 }, deep: [-99, -1.6], steep: [0, 0.9], s: [0.6, 1.3], clump: 0.75 },
+    { asset: 'plant/heather', n: 17, on: { heath: 1, rock: 0.15 }, deep: [-99, -1.5], s: [0.7, 1.15], clump: 0.35 },
+    { asset: 'plant/bracken', n: 5, on: { grass: 0.7, heath: 0.6 }, deep: [-99, -1.8], s: [0.7, 1.1], clump: 0.85 },
+    { asset: 'tree/blueberry', n: 3, on: { heath: 1 }, deep: [-99, -1.6], s: [0.6, 1], clump: 0.7 },
+    { asset: 'plant/marram-grass', n: 34, on: { sand: 1, shingle: 0.1, grass: 0.08 }, deep: [-4, -0.95], s: [0.7, 1.15], clump: 0.6 },
+    { asset: 'plant/daisies', n: 6, on: { meadow: 1, grass: 0.4 }, deep: [-99, -1.5], s: [0.7, 1.1], clump: 0.6 },
+    { asset: 'plant/clover', n: 5, on: { meadow: 1, grass: 0.6 }, deep: [-99, -1.5], s: [0.7, 1.1], clump: 0.6 },
+    { asset: 'plant/dandelions', n: 3, on: { meadow: 1, grass: 0.6, track: 0.1 }, deep: [-99, -1.5], s: [0.8, 1.1], clump: 0.5 },
+    { asset: 'plant/foxglove', n: 1.6, on: { grass: 1, heath: 0.3 }, deep: [-99, -1.8], s: [0.8, 1.1], clump: 0.85 },
+    { asset: 'fungi/puffball', n: 0.7, on: { meadow: 1, grass: 1 }, deep: [-99, -1.5], clump: 0.8 },
+    { asset: 'plant/rockweed', n: 70, on: TIDE, deep: [-0.6, 1], steep: [0, 3], s: [0.6, 1.2], clump: 0.3 },
+    { asset: 'plant/sea-lettuce', n: 16, on: { algae: 1, kelpbed: 0.4, mussels: 0.3 }, deep: [0.05, 3], s: [0.6, 1.1], clump: 0.4 },
+    { asset: 'plant/red-seaweed', n: 16, on: { coralline: 1, kelpbed: 0.6, algae: 0.6 }, deep: [0.2, 14], steep: [0, 4], s: [0.6, 1.2], clump: 0.35 },
+    { asset: 'plant/sugar-kelp', n: 24, on: { ...KELP, shingle: 0.3 }, deep: [0.9, 14], s: [0.7, 1.3], clump: 0.4 },
+    { asset: 'plant/seagrass', n: 14, on: { seagrass: 1 }, deep: [0.4, 10], s: [0.6, 1.2] },
+    { asset: 'rock/seaweed-boulders', n: 1, on: { shingle: 0.6, kelpbed: 0.5, seabed: 0.1 }, deep: [0.4, 12], steep: [0, 0.7], s: [0.5, 1.1] },
+    { asset: 'rock/boulder', n: 0.8, on: { shingle: 1, sand: 0.08, rock: 0.5, heath: 0.1 }, deep: [-99, 0.3], s: [0.25, 0.7], clump: 0.4 },
   ] },
   { id: 'deep', name: 'Deep-sea vents', emoji: '🌋', beds: [
     { asset: 'rock/vent-chimney', n: 2.4, on: { vent: 1 }, deep: [2, 200], steep: [0, 1], s: [0.6, 1.5], clump: 0.6 },
@@ -98,7 +120,7 @@ const BARE = new Set(['rock', 'cliff', 'scree', 'snow', 'ice', 'road', 'crop', '
 
 /** the garden of a biome: the sea's own, or for dry land its trees, shrubs, herbs, fungi and stones, as thick as a wood or a meadow of its kind */
 export function gardenOf(biome: string): Garden {
-  const own = { reef: 'reef', kelp: 'kelp', shore: 'shore', deep: 'deep' }[biome];
+  const own = { reef: 'reef', kelp: 'kelp', shore: 'shore', headland: 'headland', deep: 'deep' }[biome];
   if (own) return GARDEN_BY_ID[own];
   const on = Object.fromEntries(GROUND_TYPES.filter((g) => !g.sea && !BARE.has(g.id)).map((g) => [g.id, g.id === 'mud' || g.id === 'sand' || g.id === 'gravel' ? 0.25 : 1]));
   const open = ['savanna', 'desert', 'tundra', 'grassland', 'garden'].includes(biome), beds: Bed[] = [];
@@ -153,7 +175,7 @@ export function growGarden(land: GardenLand, beds: Bed[], { seed, pattern = seed
   };
   const area = ((x1 - x0) * (z1 - z0)) / 100;
   for (const [q, b] of beds.map((b, i) => [i, b] as const).sort((a, b) => wideOf(b[1].asset) - wideOf(a[1].asset))) {
-    const wide = wideOf(b.asset), tall = tallOf(b.asset), [least, large] = b.s ?? [0.85, 1.2], [flat, steep] = b.steep ?? [0, 1.3], wants = b.n * area * amount, tries = Math.floor(wants) + (R() < wants % 1 ? 1 : 0), clump = b.clump ?? 0, own = Object.keys(b.on).length > 0, across = 3 + wide * 2.2, off = q * 37.1 + 11;
+    const wide = wideOf(b.asset), tall = tallOf(b.asset), bent = getDef(b.asset)?.windswept, [least, large] = b.s ?? [0.85, 1.2], [flat, steep] = b.steep ?? [0, 1.3], wants = b.n * area * amount, tries = Math.floor(wants) + (R() < wants % 1 ? 1 : 0), clump = b.clump ?? 0, own = Object.keys(b.on).length > 0, across = 3 + wide * 2.2, off = q * 37.1 + 11;
     for (let t = 0; t < tries && out.length < most; t++) {
       const x = x0 + R() * (x1 - x0), z = z0 + R() * (z1 - z0), chance = R();
       if (within && within(x, z) < 0.35 + 0.65 * R()) continue;
@@ -169,7 +191,8 @@ export function growGarden(land: GardenLand, beds: Bed[], { seed, pattern = seed
       if (crowded(x, z, r)) continue;
       stand({ x, z, r });
       const hue = b.colours && b.colours[clamp(Math.floor(b.colours.length * (0.5 + 0.7 * N.noise(x / 9 + off, z / 9)) + (R() - 0.5) * 0.7), 0, b.colours.length - 1)];
-      out.push({ asset: b.asset, params: hue ? { ...b.params, colour: hue } : b.params, x, z, turn: R() * Math.PI * 2, size, tone: clamp(0.5 + 0.3 * N.noise(x / 11, z / 11) + (R() - 0.5) * 0.35, 0, 1) });
+      const spin = R();
+      out.push({ asset: b.asset, params: hue ? { ...b.params, colour: hue } : b.params, x, z, turn: bent ? (spin - 0.5) * 0.7 : spin * Math.PI * 2, size, tone: clamp(0.5 + 0.3 * N.noise(x / 11, z / 11) + (R() - 0.5) * 0.35, 0, 1) });
     }
   }
   return out;

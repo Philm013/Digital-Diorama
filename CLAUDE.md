@@ -28,7 +28,7 @@ world-engine/          this app's copy of the World Engine: everything that make
                        them, in a worker)
   src/cover/           grass, reeds and flowers scattered over the ground
   src/motion/          legIK.ts (plants a rigged mammal's feet and fits it to the ground), turnBlend.ts
-  src/biomes/          the 15 habitat templates (templates.ts), what grows on each kind of ground (gardens.ts) and what lays their plants and animals out (populate.ts)
+  src/biomes/          the 16 habitat templates (templates.ts), what grows on each kind of ground (gardens.ts) and what lays their plants and animals out (populate.ts)
   world-engine/src/assets/          what the library holds and how it is built
     catalog.ts         every library entry (AssetDef): id, module path, params, biomes, taxonomy, diet, food tags
     data-*.ts          species tables (mammals, birds, reptiles, Wildform), diets and body masses, remaps
@@ -138,7 +138,7 @@ Chromium installed on the machine.
 | bird rig | `node tools/bird-check.mjs` |
 | fish, bug or sea rig | the fingerprint compare, then look at the species and its clips: `node tools/review-assets.mjs --query "ids=<id>&clip=swim&t=0.4" --out shots/check` (clips: idle, swim or walk, alert, peck, and flap / glide for flyers) |
 | catalog diets, food tags, foodweb.ts | `node tools/foodweb-check.mjs`, then `node tools/foodfight-check.mjs` (Food Fight deals its hands from the food web) |
-| Food Fight rules, deck, Wild Cards, bots (`src/foodfight/`) | `node tools/foodfight-check.mjs` (≈30 s: every habitat's hands, 140 bot matches with replays, the bots' ladder); then play a match in the app (`#fight=savanna`) on a phone, a phone held sideways and a desktop; `FOOD_FIGHT_PLAN.md` gives the rules with their numbers, so change it with them |
+| Food Fight rules, deck, Wild Cards, bots (`src/foodfight/`) | `node tools/foodfight-check.mjs` (≈30 s: every habitat's hands, 160 bot matches with replays, the bots' ladder); then play a match in the app (`#fight=savanna`) on a phone, a phone held sideways and a desktop; `FOOD_FIGHT_PLAN.md` gives the rules with their numbers, so change it with them |
 | backdrop painter or presets (`world-engine/src/backdrop/backdrops.ts`, `backdropPainter.ts`) | `node tools/backdrop-preview.mjs --out shots/backdrops` (seconds; `--ids`, `--season`, `--snow`, `--side`), then look in the app at a few times of day: the shader in `Frame.ts` adds the sky, the light and everything that moves |
 | UI, panels, navigation | `node tools/ui-check.mjs --out shots/ui-check`, `node tools/home-check.mjs --out shots/home-check` |
 | lessons, coach, anything a lesson drives | `node tools/learn-check.mjs --out shots/learn-check --suite first,tips,more` |

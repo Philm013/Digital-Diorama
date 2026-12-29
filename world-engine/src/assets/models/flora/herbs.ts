@@ -268,6 +268,21 @@ S['red-oat-grass'] = {
     });
   },
 };
+S['marram-grass'] = {
+  label: 'Marram grass', height: [0.5, 0.9, 1.3],
+  build: (ctx) => {
+    tussock(ctx, {
+      // stiff leaves, rolled up lengthways against the salt wind
+      blades: 42, len: 0.95, width: 0.0085, cols: greens(ctx, ['#8da07a', '#a1b088', '#7d936c'], ['#c4b688', '#b5a777']), tip: rgb('#cdc196'), heads: 5, headLen: 0.15, stemCol: rgb('#b0ac7c'), clumps: 4, spread: 0.45,
+      head: (c, pts) => {
+        if (c.season === 'winter' || c.season === 'spring') return;
+        // one dense, pale spike
+        const top = pts[pts.length - 1], d = top.clone().sub(pts[pts.length - 2]).normalize(), side = sideOf(d), col = jitter(rgb('#d8cba0'), c.R, 0.08);
+        for (const s of [side, V().crossVectors(d, side)]) leaf(c.leaf, top.clone().addScaledVector(d, -0.02), d, s, 0.15, 0.02, { shape: LEAF.lance, segs: 3, color: col });
+      },
+    });
+  },
+};
 S['cotton-grass'] = {
   label: 'Cotton grass', height: [0.2, 0.4, 0.7],
   build: (ctx) => {

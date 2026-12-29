@@ -227,7 +227,7 @@ export const WILDCARDS: readonly WildcardDef[] = [
     name: 'Thunderstorm Squall',
     emoji: '⛈️',
     classic: false,
-    biomes: ['forest', 'rainforest', 'grassland', 'savanna', 'wetland', 'garden', 'blank'],
+    biomes: ['forest', 'rainforest', 'grassland', 'savanna', 'wetland', 'headland', 'garden', 'blank'],
     summary: 'Lightning storm waters Producers (+3) while grounding aerial predators (-1).',
     apply: (state, seatId) => {
       let gained = 0;

@@ -14,7 +14,7 @@ import { scriptsFor } from '../code/recipes';
 export interface NewOptions { title?: string; author?: string; size?: { width: number; depth: number }; model?: boolean; plants?: boolean; land?: string }
 export function newDoc(biome: BiomeTemplate, quality: Quality, opts: NewOptions = {}): DioramaDoc {
   const now = Date.now();
-  const land = landOf(biome, opts.size, biome.lands?.find((l) => l.id === opts.land)?.terrain);
+  const example = opts.model ? biome.example : undefined, land = landOf(biome, opts.size ?? example?.size, biome.lands?.find((l) => l.id === opts.land)?.terrain);
   const labelled = new Set<string>();
   const actors = (opts.model ? populate(biome, land, quality) : []).map(({ item, placement: pl }): ActorDoc => ({
     ...item,
@@ -28,7 +28,7 @@ export function newDoc(biome: BiomeTemplate, quality: Quality, opts: NewOptions 
     format: 'digital-diorama', version: 1, id: uid('d'),
     title: opts.title ?? biome.name, author: opts.author ?? '', description: opts.model ? biome.tagline : `A new ${biome.name.toLowerCase()} diorama.`,
     biome: biome.id, kind: opts.model ? 'model' : 'starter', created: now, updated: now, base: land.base,
-    env: { ...DEFAULT_ENV, ...biome.env, frame: biome.env.frame ?? 'shoebox' },
+    env: { ...DEFAULT_ENV, ...biome.env, ...example?.env, frame: biome.env.frame ?? 'shoebox' },
     actors,
     worldScripts: opts.model && biome.worldRecipes?.length ? scriptsFor(biome.worldRecipes, opts.title ?? biome.name) : undefined,
   };

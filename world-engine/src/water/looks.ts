@@ -31,7 +31,7 @@ export const WATER_LOOKS = {
 export type WaterKind = keyof typeof WATER_LOOKS;
 
 const BY_BIOME: Record<string, WaterKind> = {
-  forest: 'lake', taiga: 'peat', grassland: 'lake', savanna: 'silt', rainforest: 'silt', desert: 'green', tundra: 'clear', wetland: 'peat', mountain: 'glacier', garden: 'green', shore: 'sea', reef: 'lagoon', kelp: 'sea', deep: 'deep',
+  forest: 'lake', taiga: 'peat', grassland: 'lake', savanna: 'silt', rainforest: 'silt', desert: 'green', tundra: 'clear', wetland: 'peat', mountain: 'glacier', garden: 'green', shore: 'sea', headland: 'sea', reef: 'lagoon', kelp: 'sea', deep: 'deep',
 };
 export const waterFor = (biome?: string): WaterKind => BY_BIOME[biome ?? ''] ?? 'lake';
 export const lookOf = (kind: string | undefined, biome: WaterKind): WaterLook => WATER_LOOKS[kind as WaterKind] ?? WATER_LOOKS[biome] ?? WATER_LOOKS.lake;

@@ -17,7 +17,7 @@ import { loadSpeciesMedia } from '../species/media';
 
 const LIVING = CATALOG.filter((d) => d.living !== false && d.category !== 'habitats');
 /** "Savanna" for "African Savanna": a habitat's name short enough for a tile */
-const SHORT_BIOME = Object.fromEntries(BIOMES.map((b) => [b.id, b.name.replace(/^(African|Tropical|Temperate|Prairie|Arctic|Boreal|Rocky|Coral|Wetland|Backyard|Deep-Sea) /, '')]));
+const SHORT_BIOME = Object.fromEntries(BIOMES.map((b) => [b.id, b.name.replace(/^(African|Tropical|Temperate|Prairie|Arctic|Boreal|Rocky|Coastal|Coral|Wetland|Backyard|Deep-Sea) /, '')]));
 
 export interface RangerStat { value: number; of: number; label: string; onClick?: () => void }
 

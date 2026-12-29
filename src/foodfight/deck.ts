@@ -16,7 +16,7 @@ export const VIRTUAL_SPECIES: Record<string, AssetDef> = {
     path: '',
     params: {},
     loco: 'sessile',
-    biomes: ['reef', 'kelp', 'shore', 'tundra', 'wetland'],
+    biomes: ['reef', 'kelp', 'shore', 'headland', 'tundra', 'wetland'],
     water: 'column',
     living: true,
     realLength: 0.02,
@@ -40,7 +40,7 @@ export const VIRTUAL_SPECIES: Record<string, AssetDef> = {
     path: '',
     params: {},
     loco: 'sessile',
-    biomes: ['reef', 'kelp', 'shore', 'tundra', 'wetland'],
+    biomes: ['reef', 'kelp', 'shore', 'headland', 'tundra', 'wetland'],
     water: 'bed',
     living: true,
     realLength: 0.15,
@@ -80,7 +80,7 @@ export const VIRTUAL_SPECIES: Record<string, AssetDef> = {
   },
 };
 
-const AQUATIC_PRODUCER_BIOMES = new Set(['reef', 'kelp', 'shore', 'tundra', 'wetland']);
+const AQUATIC_PRODUCER_BIOMES = new Set(['reef', 'kelp', 'shore', 'headland', 'tundra', 'wetland']);
 
 export function getFoodFightDef(id: string): AssetDef | undefined {
   return VIRTUAL_SPECIES[id] ?? getDef(id);

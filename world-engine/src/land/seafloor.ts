@@ -61,7 +61,7 @@ const ledges = (h: number, step: number, sharp = 0.7) => { const s = h / step, i
 export type SeaBed = 'reef' | 'lagoon' | 'kelp' | 'shore' | 'dropoff' | 'vents' | 'sand';
 /** what a sea floor is made for: how deep the sea is, the size of its box against one of 40 × 28 m, and how rugged it is */
 export interface SeaPlan { bed: SeaBed; level: number; sx: number; sz: number; seed: number; relief: number }
-interface Spot { h: number; /** 0 sand and mud … 1 rock and reef */ hard: number }
+export interface Spot { h: number; /** 0 sand and mud … 1 rock and reef */ hard: number; /** the ground it has there whatever its style (a path) */ on?: number }
 type Shape = (x: number, z: number, px: number, pz: number, N: Noise2D, p: SeaPlan) => Spot;
 
 /**
@@ -178,6 +178,12 @@ export const SEA_STYLES: GroundStyle[] = [
     if (c.over < -0.6) return c.hard > 0.2 ? G.shingle : c.n1 > 0.5 ? G.seagrass : G.seabed;
     return c.hard > 0.2 || c.n2 > 0.62 ? G.shingle : c.n1 > 0.5 && c.n2 > 0.2 ? G.shells : G.sand;
   } },
+  { id: 'headland', name: 'Sea cliffs', emoji: '🌬️', sea: true, pick: (c) => {
+    if (c.over < -0.7) return c.hard > 0.5 ? tideRock(c) : c.hard > 0.15 ? G.shingle : c.n1 > 0.5 ? G.seagrass : G.seabed;
+    if (c.slope > 0.85 || (c.hard > 0.5 && c.over < 1.5)) return c.over < 1.5 ? tideRock(c) : c.slope > 1.2 ? G.cliff : G.rock;
+    if (c.over < 1.25 + 0.25 * c.n2) return c.hard > 0.15 || c.n2 > 0.62 ? G.shingle : c.n1 > 0.5 && c.n2 > 0.2 ? G.shells : G.sand;
+    return c.n1 + 0.3 * c.n2 > 0.26 ? G.heath : c.n1 + 0.3 * c.n2 < -0.3 ? G.meadow : G.grass;
+  } },
   { id: 'deepsea', name: 'Deep sea', emoji: '🌑', sea: true, pick: (c) => (c.over > 0.3 ? (c.slope > 0.9 ? G.cliff : G.ash) : c.hard > 0.45 ? G.vent : c.hard > 0.2 && c.n2 > 0 ? G.gravel : G.ooze) },
   { id: 'seafloor', name: 'Sandy sea floor', emoji: '🐚', sea: true, pick: (c) => {
     if (c.over > 0.1) return cay(c);
@@ -186,7 +192,7 @@ export const SEA_STYLES: GroundStyle[] = [
   } },
 ];
 /** the sea floor that suits a diorama's biome */
-export const SEA_STYLE_OF: Record<string, string> = { reef: 'reef', kelp: 'kelp', shore: 'rockyshore', deep: 'deepsea' };
+export const SEA_STYLE_OF: Record<string, string> = { reef: 'reef', kelp: 'kelp', shore: 'rockyshore', headland: 'headland', deep: 'deepsea' };
 
 /* ============================== landforms ============================== */
 /** the tops of reefs and banks stay a little under the waves, where there is water over them */

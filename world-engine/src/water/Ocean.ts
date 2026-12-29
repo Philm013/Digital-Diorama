@@ -129,6 +129,8 @@ export class Ocean {
   private pDisp: Pass;
   private pDeriv: Pass;
   private stale = true;
+  /** has a frame's folds to go on from (foam fades from where the last frame left it) */
+  private begun = false;
   private flip = 0;
   private stages: number;
 
@@ -224,7 +226,8 @@ export class Ocean {
     }
     const prev = this.disp[this.flip], next = this.disp[1 - this.flip], m = this.pDisp.uniforms;
     this.flip = 1 - this.flip;
-    m.uA.value = src.textures[0]; m.uB.value = src.textures[1]; m.uPrev.value = prev.texture; m.uLambda.value = this.state.choppy; m.uDt.value = dt;
+    m.uA.value = src.textures[0]; m.uB.value = src.textures[1]; m.uPrev.value = prev.texture; m.uLambda.value = this.state.choppy; m.uDt.value = this.begun ? dt : 10;
+    this.begun = true;
     for (let c = 0; c < 3; c++) {
       m.uC.value = c;
       autoMips(next, c === 2);

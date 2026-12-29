@@ -11,7 +11,7 @@ import { Nearby } from './Nearby';
 import { GROUND_UNIFORMS } from 'world-engine/land/ground';
 import type { PlantHit } from 'world-engine/cover/Planting';
 import { autoPaintBrush, isSeaFloor, landLay, styleForBiome } from 'world-engine/land/landforms';
-import { inferGen, resampleTerrain, type TerrainGen, type TerrainRecipe } from 'world-engine/land/terrainGen';
+import { inferGen, isSeaBed, resampleTerrain, type TerrainGen, type TerrainRecipe } from 'world-engine/land/terrainGen';
 import { cellFor } from 'world-engine/core/sizes';
 import { Scenery } from 'world-engine/world/Scenery';
 import { waterFor } from 'world-engine/water/looks';
@@ -348,7 +348,8 @@ export class Engine {
   /** lets the weather at a model, and the wind or the swell at a plant */
   private decorate(actor: Actor) {
     const d = actor.def, m = actor.model!;
-    const under = d.water === 'bed', strength = d.sway ?? (d.category !== 'plants' || d.family === 'water' ? 0 : under ? 1 : d.family === 'plant' ? 0.6 : 0.35);
+    // (a tree whose model has a crown of its own to move is moved by the drivers)
+    const under = d.water === 'bed', strength = d.sway ?? (m.rig.some((r) => r.driver === 'wind-sway') || d.category !== 'plants' || d.family === 'water' ? 0 : under ? 1 : d.family === 'plant' ? 0.6 : 0.35);
     this.scenery.adopt(m.object, d.category === 'animals' ? 'skin' : 'solid', { sway: strength ? { height: m.height / (m.exhibitScale || 1), strength, under } : undefined, bleaches: d.bleaches });
   }
 
@@ -491,7 +492,7 @@ export class Engine {
     const p = at ?? this.findSpot(def);
     const doc: ActorDoc = {
       id: uid('a'), asset: def.id, name: this.uniqueName(def.name), params: {},
-      pos: [p.x, p.y, p.z], rotY: (Math.random() - 0.5) * 1.6, scale: 1,
+      pos: [p.x, p.y, p.z], rotY: (Math.random() - 0.5) * (def.windswept ? 0.7 : 1.6), scale: 1,
       lift: this.defaultLift(def), grounded: true, label: { show: def.category !== 'furniture' }, ...opts,
     };
     const actor = await this.spawn(doc, def);
@@ -1060,7 +1061,7 @@ export class Engine {
     if (!t) return undefined;
     if (t.gen) return t.gen;
     // (a sea habitat's land need not be a sea floor: it may have been made into dry land)
-    const own = Engine.recipeFor(this.doc.biome), r = own && !(own.sea && !isSeaFloor(t)) ? own : Engine.recipeFor('blank');
+    const own = Engine.recipeFor(this.doc.biome), r = own && !(isSeaBed(own) && !isSeaFloor(t)) ? own : Engine.recipeFor('blank');
     if (!r) return undefined;
     t.gen = inferGen({ ...r, seed: t.seed }, t.width, t.depth);
     return t.gen;

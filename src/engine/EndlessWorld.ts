@@ -44,6 +44,7 @@ const PROFILES: Record<string, Partial<Profile>> = {
   mountain: { relief: 5, ridges: 7, mountains: 34, lakes: 0.3 },
   garden: { relief: 1.2, ridges: 0.4, mountains: 6, lakes: 0.25 },
   shore: { relief: 1.6, ridges: 0.6, mountains: 8, lakes: 0.75 },
+  headland: { relief: 2.4, ridges: 1.2, mountains: 10, lakes: 0.5 },
 };
 const BIOME_OF_STYLE: Record<string, string> = { meadow: 'grassland', beach: 'shore', arctic: 'tundra', badlands: 'desert', volcanic: 'mountain', heath: 'tundra' };
 /** how many chunks away plants still grow: small ones, and the tall ones of a sea floor (those of the land grow as far as one can see) */
@@ -152,7 +153,7 @@ export class EndlessWorld {
     const t = this.terrain, cont = this.cont!;
     const hw = t.width / 2, hd = t.depth / 2;
     if (x >= -hw && x <= hw && z >= -hd && z <= hd) return t.heightAt(x, z);
-    if (this.sea) return cont.height(x, z); // (the shapes of the sea floor are made to go on for ever)
+    if (this.sea || this.field!.bed) return cont.height(x, z); // (the shapes of the sea floor and its coasts are made to go on for ever)
     const d = cont.outside(x, z);
     const a = smoothstep(NEAR, NEAR + BLEND, d);
     let h = a < 1 ? cont.height(x, z) : 0;
@@ -202,7 +203,7 @@ export class EndlessWorld {
     const above = h - this.base;
     return this.style.pick({
       x, z, h, above, rel: clamp(above / Math.max(4, this.profile.mountains * 0.6), 0, 1), slope,
-      wet: wl === null ? 99 : h < wl ? h - wl : this.shoreDist(x, z, out) * 0.2, over: wl === null ? 99 : h - wl, hard: this.field?.hard?.(x, z) ?? 0,
+      wet: wl === null ? 99 : h < wl ? h - wl : this.shoreDist(x, z, out) * 0.2, over: wl === null ? 99 : h - wl, hard: this.field?.bed?.(x, z).hard ?? 0,
       n1: N.fbm(x * 0.08, z * 0.08, 3), n2: N.noise(x * 0.3, z * 0.3),
     });
   }
@@ -511,13 +512,13 @@ export class EndlessWorld {
   private slopeOf = (x: number, z: number) => { const e = 0.6; return Math.hypot(this.drawnAt(x + e, z) - this.drawnAt(x - e, z), this.drawnAt(x, z + e) - this.drawnAt(x, z - e)) / (2 * e); };
 
   /**
-   * What grows out here. On a sea floor it is the garden of its kind of bed; on land the diorama's own plants and
+   * What grows out here. On a sea floor and its coasts it is the garden of its kind; on land the diorama's own plants and
    * stones, as thick as they stand in it, or its habitat's if there are too few to make a landscape.
    */
   private whatGrows(): { tall: Bed[]; low: Bed[] } {
     const { e, terrain: t } = this, garden = this.sea ? gardenFor(this.style.id) : gardenOf(this.biome);
     let { beds } = garden;
-    if (!this.sea) {
+    if (!this.sea && !this.field!.bed) {
       const counts = new Map<string, { def: AssetDef; n: number }>();
       const count = (def: AssetDef, n: number) => { if (!def.water && ['plants', 'fungi', 'land'].includes(def.category) && ['flora', 'garden', 'deciduous', 'rock', 'plant'].includes(def.family)) counts.set(def.id, { def, n: n + (counts.get(def.id)?.n ?? 0) }); };
       for (const a of e.actorList) if (!a.isClone) count(a.def, 1);

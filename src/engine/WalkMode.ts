@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Engine } from './Engine';
+import { isSeaFloor } from 'world-engine/land/landforms';
 import { clamp } from 'world-engine/core/util';
 
 export class WalkMode {
@@ -40,6 +41,7 @@ export class WalkMode {
       const p = sel.root.position;
       this.pos.set(clamp(p.x, b.minX + 0.5, b.maxX - 0.5), 0, clamp(p.z + Math.max(2, sel.radius * 4 + eye * 2), b.minZ + 0.5, b.maxZ - 0.5));
     }
+    this.ashore();
     this.pos.y = this.groundY(this.pos.x, this.pos.z) + eye;
     this.yaw = 0;
     this.pitch = eye < 0.5 ? 0.05 : this.flying ? -0.3 : -0.05;
@@ -54,6 +56,19 @@ export class WalkMode {
     document.addEventListener('mousemove', this.onMouse);
     this.onChange?.();
     e.changed(false);
+  }
+
+  /** a walk on a coast begins on the land, at the dry and fairly level spot nearest to where it would start in the water */
+  private ashore() {
+    const e = this.engine, t = e.terrain, { x, z } = this.pos;
+    if (!t || isSeaFloor(t) || e.waterAt(x, z) === null) return;
+    let least = Infinity;
+    for (let i = 4; i < t.nx - 4; i += 3) for (let j = 4; j < t.nz - 4; j += 3) {
+      const px = t.xOf(i), pz = t.zOf(j), h = t.h(i, j), d = Math.hypot(px - x, pz - z), round = [t.h(i - 4, j), t.h(i + 4, j), t.h(i, j - 4), t.h(i, j + 4)];
+      if (d >= least || (t.waterLevel !== null && Math.min(h, ...round) < t.waterLevel + 0.1) || round.some((r) => Math.abs(r - h) > 4 * t.dx * 0.6)) continue;
+      least = d;
+      this.pos.set(px, 0, pz);
+    }
   }
 
   /** see from another animal's eye height without leaving the spot */

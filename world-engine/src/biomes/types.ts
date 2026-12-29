@@ -49,6 +49,8 @@ export interface BiomeTemplate {
   placements: Placement[];
   /** the finished example also grows its garden (gardens.ts) among what is placed: how thickly, 1 as the garden says */
   garden?: number;
+  /** the finished example, where it differs: the box it needs, its weather */
+  example?: { size?: { width: number; depth: number }; env?: Partial<EnvDoc> };
   /** other lands of the same habitat a new world can start on */
   lands?: { id: string; name: string; emoji: string; terrain: TerrainRecipe }[];
   guide: BiomeGuide;
