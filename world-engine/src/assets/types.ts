@@ -5,7 +5,7 @@ export type Diet = 'herbivore' | 'carnivore' | 'omnivore' | 'insectivore' | 'pis
 
 export interface SpeciesInfo {
   scientific?: string;
-  kingdom?: 'Animalia' | 'Plantae' | 'Fungi' | 'Chromista' | 'Protista';
+  kingdom?: 'Animalia' | 'Plantae' | 'Fungi' | 'Chromista' | 'Protista' | 'Bacteria';
   phylum?: string;
   class?: string;
   order?: string;

@@ -160,7 +160,7 @@ function connectorPath(a: NodePos, b: NodePos, r: number): { d: string; endX: nu
   };
 }
 
-/** Crisp inline SVG artwork for Phytoplankton & Marine Algae virtual producer cards/nodes. */
+/** Crisp inline SVG artwork for the virtual producer cards/nodes: phytoplankton, marine algae and vent bacteria. */
 export function VirtualProducerArt({ id, size = 38 }: { id: string; size?: number }) {
   if (id === 'ff:plankton') {
     return (
@@ -170,6 +170,17 @@ export function VirtualProducerArt({ id, size = 38 }: { id: string; size?: numbe
         <circle cx="30" cy="17" r="3.8" fill="#a3e635" stroke="#365314" strokeWidth="1.5" />
         <ellipse cx="26" cy="30" rx="6.5" ry="4" fill="#2dd4bf" stroke="#115e59" strokeWidth="1.5" />
         <circle cx="16" cy="31" r="2.5" fill="#fde047" />
+      </svg>
+    );
+  }
+  if (id === 'ff:bacteria') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+        <circle cx="24" cy="24" r="18" fill="#7c2d12" fillOpacity="0.18" stroke="#fb923c" strokeWidth="2" />
+        <rect x="11" y="16" width="14" height="6.5" rx="3.2" fill="#fdba74" stroke="#9a3412" strokeWidth="1.5" transform="rotate(-24 18 19)" />
+        <rect x="24" y="12" width="12" height="6" rx="3" fill="#fef3c7" stroke="#a16207" strokeWidth="1.5" transform="rotate(38 30 15)" />
+        <rect x="21" y="28" width="15" height="6.5" rx="3.2" fill="#fed7aa" stroke="#9a3412" strokeWidth="1.5" transform="rotate(12 28 31)" />
+        <circle cx="16" cy="32" r="3" fill="#fde68a" stroke="#a16207" strokeWidth="1.3" />
       </svg>
     );
   }

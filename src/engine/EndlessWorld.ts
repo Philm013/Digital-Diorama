@@ -1,26 +1,28 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Engine } from './Engine';
 import type { Terrain } from 'world-engine/land/Terrain';
 import { Actor, type WorldQuery } from './Actor';
 import { GROUND_INDEX as G, GROUND_TYPES, createGroundMaterial, createPaintTexture, groundScores, type PaintGrid } from 'world-engine/land/ground';
-import { styleForBiome, type GroundStyle } from 'world-engine/land/landforms';
+import { STYLE_BY_ID, isSeaFloor, styleForBiome, type GroundStyle } from 'world-engine/land/landforms';
 import { CoverKit, Groundcover } from 'world-engine/cover/Groundcover';
 import { waterMaterial } from 'world-engine/water/Water';
-import { applyWind } from 'world-engine/core/wind';
-import { weathered } from 'world-engine/sky/surface';
+import { Planting, type NewPlant } from 'world-engine/cover/Planting';
 import { Noise2D, clamp, disposeObject, lerp, rng, smoothstep, uid } from 'world-engine/core/util';
+import { gardenOf, growGarden, type Bed } from 'world-engine/biomes/gardens';
+import { boxOf } from 'world-engine/assets/sizes';
 import { EdgeContinuation, carveRiver, fieldHeight, mirrorInto } from 'world-engine/land/terrainGen';
 import { buildModel } from 'world-engine/assets/builder';
-import { CATALOG, getDef } from 'world-engine/assets/catalog';
+import { CATALOG } from 'world-engine/assets/catalog';
 import type { AssetDef } from 'world-engine/assets/types';
+import { gardenFor } from './LandEditor';
 
 /**
  * The endless world around a diorama, for Explore → Roam. Terrain is streamed in square chunks
  * around the walker (finer close by, coarser far away), continuing the diorama's habitat: its
- * edges flow out into rolling land, with lakes, rivers and — further off — big mountains. Plants
- * from the diorama grow across it (instanced, swaying in the wind), its animals roam it, and
- * grass, flowers and pebbles carpet the ground near the walker. Nothing here is saved.
+ * edges flow out into rolling land, with lakes, rivers and — further off — big mountains; a sea
+ * floor goes on as the reef, the forest of kelp or the sand it is. Plants from the diorama grow
+ * across it, its animals roam it, and grass, flowers and pebbles (or shells and tufts of weed)
+ * carpet the ground near the walker. Nothing here is saved.
  */
 
 const CHUNK = 32;
@@ -44,31 +46,19 @@ const PROFILES: Record<string, Partial<Profile>> = {
   shore: { relief: 1.6, ridges: 0.6, mountains: 8, lakes: 0.75 },
 };
 const BIOME_OF_STYLE: Record<string, string> = { meadow: 'grassland', beach: 'shore', arctic: 'tundra', badlands: 'desert', volcanic: 'mountain', heath: 'tundra' };
-/** grounds plants don't grow on */
-const BARE = new Set([G.rock, G.cliff, G.snow, G.ice, G.salt, G.ash, G.scree, G.gravel, G.shingle]);
+/** how many chunks away plants still grow: small ones, and the tall ones of a sea floor (those of the land grow as far as one can see) */
+const LOW = 2, TALL_AT_SEA = 3;
+/** a plant is tall from this height on (m) */
+const TALL = 2.4;
 
-interface Plants { x: number; y: number; z: number; rot: number; scale: number }
 interface Chunk {
   key: string; cx: number; cz: number; segs: number;
   mesh: THREE.Mesh; water: THREE.Mesh | null; cover: Groundcover | null;
   paint: Uint8Array; grid: PaintGrid;
-  /** plant placements per species */
-  plants: Plants[][];
-}
-interface Species {
-  def: AssetDef;
-  /** instances per m² */
-  density: number;
-  /** how far away it is still drawn (m) */
-  reach: number;
-  cap: number;
-  parts: { geo: THREE.BufferGeometry; mat: THREE.Material | THREE.Material[] }[];
-  meshes: THREE.InstancedMesh[];
-  shadow: boolean;
+  /** its heights, on a grid one vertex wider all round than its ground */
+  heights: Float32Array;
 }
 interface Roamer { actor: Actor; home: THREE.Vector3 }
-
-const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3(), tmpP = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 
 export class EndlessWorld {
   active = false;
@@ -89,16 +79,21 @@ export class EndlessWorld {
   private near = 40;
   private waterMat: THREE.ShaderMaterial | null = null;
   private kit: CoverKit | null = null;
-  private species: Species[] = [];
-  private speciesReady = false;
-  private instancesDirty = true;
-  private instancesAt = 0;
+  /** the land lies under the sea, and so does all of its world */
+  private sea = false;
+  private plants: Planting | null = null;
+  /** what grows, tall and low, and the chunks each of them is planted on */
+  private beds: { tall: Bed[]; low: Bed[] } = { tall: [], low: [] };
+  private sown = { tall: new Set<string>(), low: new Set<string>() };
+  /** the chunks have changed since they were planted */
+  private wild = true;
+  private sowing = false;
+  private sownAt = 0;
   private roamers: Roamer[] = [];
   private animalDefs: AssetDef[] = [];
   private spawnTimer = 0;
   private spawning = false;
   private runId = 0;
-  private lastPos = new THREE.Vector3();
   /** the diorama's own land carried on outward (its generator, joined to its real edge) */
   private cont: EdgeContinuation | null = null;
   private field: ReturnType<typeof fieldHeight> | null = null;
@@ -157,6 +152,7 @@ export class EndlessWorld {
     const t = this.terrain, cont = this.cont!;
     const hw = t.width / 2, hd = t.depth / 2;
     if (x >= -hw && x <= hw && z >= -hd && z <= hd) return t.heightAt(x, z);
+    if (this.sea) return cont.height(x, z); // (the shapes of the sea floor are made to go on for ever)
     const d = cont.outside(x, z);
     const a = smoothstep(NEAR, NEAR + BLEND, d);
     let h = a < 1 ? cont.height(x, z) : 0;
@@ -230,9 +226,11 @@ export class EndlessWorld {
     if (!t || this.active) return;
     this.terrain = t;
     this.runId++;
-    const biome = e.doc.biome;
-    this.style = styleForBiome(biome);
-    this.biome = biome === 'blank' ? 'grassland' : (PROFILES[biome] ? biome : BIOME_OF_STYLE[this.style.id] ?? 'grassland');
+    const biome = e.doc.biome, gen = e.terrainGen() ?? { recipe: { seed: t.seed, relief: 0.4, width: t.width, depth: t.depth }, norm: 0 };
+    this.sea = isSeaFloor(t);
+    const own = STYLE_BY_ID[gen.recipe.paint ?? ''];
+    this.style = this.sea && own?.sea ? own : styleForBiome(biome);
+    this.biome = biome === 'blank' ? (this.sea ? 'reef' : 'grassland') : this.sea ? biome : (PROFILES[biome] ? biome : BIOME_OF_STYLE[this.style.id] ?? 'grassland');
     this.profile = { relief: 1.6, scale: 1 / 45, ridges: 0.8, mountains: 12, dunes: 0, lakes: 0.3, ...PROFILES[this.biome] } as Profile;
     this.N = new Noise2D(t.seed * 7 + 101);
     // settle the world at the height of the diorama's edges
@@ -244,7 +242,6 @@ export class EndlessWorld {
     this.waterLevel = t.waterLevel ?? (this.profile.lakes > 0.05 ? this.base - 0.5 : null);
     this.near = Math.max(t.width, t.depth) * 0.6 + NEAR;
     // the diorama's own land, carried on outward (its creek too, for hundreds of metres)
-    const gen = e.terrainGen() ?? { recipe: { seed: t.seed, relief: 0.4, width: t.width, depth: t.depth }, norm: 0 };
     this.field = fieldHeight(gen, 700);
     this.cont = new EdgeContinuation(t, this.field.height);
     this.radius = e.quality === 'high' ? 6 : e.quality === 'medium' ? 5 : 4;
@@ -254,7 +251,11 @@ export class EndlessWorld {
     this.active = true;
     this.centre = { cx: 1e9, cz: 1e9 };
     e.scene.add(this.group);
-    void this.prepareSpecies(this.runId);
+    this.beds = this.whatGrows();
+    this.plants = new Planting(e.renderer, e.quality);
+    this.plants.on({ width: 1e6, depth: 1e6, waterLevel: this.waterLevel, heightAt: this.drawnAt }, snowy ? 'winter' : e.env.season);
+    this.group.add(this.plants.group);
+    this.wild = true;
     this.prepareAnimals();
   }
 
@@ -265,10 +266,9 @@ export class EndlessWorld {
     for (const c of this.chunks.values()) this.disposeChunk(c);
     this.chunks.clear();
     this.building.clear();
-    for (const s of this.species) for (const m of s.meshes) { this.group.remove(m); m.dispose(); }
-    for (const s of this.species) for (const p of s.parts) { p.geo.dispose(); for (const m of Array.isArray(p.mat) ? p.mat : [p.mat]) m.dispose(); }
-    this.species = [];
-    this.speciesReady = false;
+    this.plants?.dispose();
+    this.plants = null;
+    this.sown.tall.clear(); this.sown.low.clear();
     for (const r of this.roamers) this.dropRoamer(r);
     this.roamers = [];
     this.kit?.dispose();
@@ -300,8 +300,8 @@ export class EndlessWorld {
       if (!job) break;
       job();
     }
-    if (this.instancesDirty && this.speciesReady && performance.now() - this.instancesAt > 400) this.layoutPlants(pos);
-    else if (this.speciesReady && pos.distanceToSquared(this.lastPos) > 64) this.layoutPlants(pos);
+    if (this.wild && !this.sowing && performance.now() - this.sownAt > 400) void this.plant(this.runId);
+    this.plants?.update(this.e.camera);
     this.updateRoamers(dt, pos);
   }
 
@@ -322,7 +322,8 @@ export class EndlessWorld {
   private refreshChunks(first: boolean) {
     const want = this.wanted();
     const keep = new Set(want.map((w) => w.key));
-    for (const [k, c] of this.chunks) if (!keep.has(k)) { this.disposeChunk(c); this.chunks.delete(k); this.instancesDirty = true; }
+    for (const [k, c] of this.chunks) if (!keep.has(k)) { this.disposeChunk(c); this.chunks.delete(k); }
+    this.wild = true;
     this.queue = want.filter((w) => { const c = this.chunks.get(w.key); return !c || c.segs !== w.segs || (!c.cover && w.ring <= 1) || (c.cover && w.ring > 1); });
     // the ground under the walker's feet is built straight away
     if (first) for (const w of this.queue.filter((q) => q.ring === 0)) this.buildChunk(w);
@@ -419,15 +420,15 @@ export class EndlessWorld {
     const old = this.chunks.get(w.key);
     const chunk: Chunk = {
       key: w.key, cx: w.cx, cz: w.cz, segs, mesh, water, cover: null, paint,
-      grid: { paint, nx: P, nz: P, x0: x0 - step, z0: z0 - step, dx: step, dz: step },
-      plants: old?.plants ?? this.placePlants(w.cx, w.cz),
+      grid: { paint, nx: P, nz: P, x0: x0 - step, z0: z0 - step, dx: step, dz: step }, heights: H,
     };
-    if (old) { old.plants = []; this.disposeChunk(old); }
+    if (old) this.disposeChunk(old);
     this.chunks.set(w.key, chunk);
+    if (old) this.plants?.follow(x0, x0 + CHUNK, z0, z0 + CHUNK); // (its plants stand on the finer or coarser ground)
     this.group.add(mesh);
     if (water) this.group.add(water);
     if (w.ring <= 1) this.coverChunk(chunk);
-    this.instancesDirty = true;
+    this.wild = true;
   }
 
   /** water over the cells of a chunk that dip below the water level (not over the diorama: it has its own) */
@@ -498,164 +499,66 @@ export class EndlessWorld {
   }
 
   /* ======================= plants ======================= */
-  /** the diorama's plants (and its habitat's, if it has few) as instanced meshes */
-  private async prepareSpecies(run: number) {
-    const e = this.e;
-    const counts = new Map<string, { def: AssetDef; n: number }>();
-    for (const a of e.actorList) {
-      const d = a.def;
-      if (a.isClone || d.water || !['plants', 'fungi', 'land'].includes(d.category)) continue;
-      if (!['flora', 'deciduous', 'rock', 'plant'].includes(d.family)) continue;
-      const c = counts.get(d.id) ?? { def: d, n: 0 };
-      c.n++;
-      counts.set(d.id, c);
-    }
-    // (on a large land most plants are not objects of their own)
-    const { kinds, plants } = e.scenery.plants, some = new Map<string, number>();
-    for (const p of plants) { const id = kinds[p.kind].asset; some.set(id, (some.get(id) ?? 0) + 1); }
-    for (const [id, n] of [...some].sort((a, b) => b[1] - a[1])) { const d = getDef(id); if (d && ['flora', 'deciduous', 'rock', 'plant'].includes(d.family) && !d.water) counts.set(id, { def: d, n: n + (counts.get(id)?.n ?? 0) }); }
-    // too few to make a landscape: borrow plants of the habitat
-    if ([...counts.values()].filter((c) => c.def.category === 'plants').length < 3) {
-      const pool = CATALOG.filter((d) => d.category === 'plants' && ['flora', 'deciduous'].includes(d.family) && !d.water && d.biomes.includes(this.biome));
-      const R = rng(this.terrain.seed * 13 + 1);
-      for (let k = 0; k < 5 && pool.length; k++) {
-        const d = pool.splice(Math.floor(R() * pool.length), 1)[0];
-        if (!counts.has(d.id)) counts.set(d.id, { def: d, n: d.group === 'Trees' ? 3 : 4 });
+  /** the height of the ground as it is drawn: coarser, far from the walker, than the land it stands for */
+  private drawnAt = (x: number, z: number) => {
+    const c = this.chunks.get(`${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`);
+    if (!c) return this.heightAt(x, z);
+    const { segs, heights: h } = c, P = segs + 3, u = ((x - c.cx * CHUNK) / CHUNK) * segs, v = ((z - c.cz * CHUNK) / CHUNK) * segs, i = Math.min(segs - 1, Math.floor(u)), j = Math.min(segs - 1, Math.floor(v));
+    // (a cell is two triangles, which meet along the line from its near left to its far right corner)
+    const a = u - i, b = v - j, k = (j + 1) * P + i + 1;
+    return a + b < 1 ? h[k] + (h[k + 1] - h[k]) * a + (h[k + P] - h[k]) * b : h[k + P + 1] + (h[k + P] - h[k + P + 1]) * (1 - a) + (h[k + 1] - h[k + P + 1]) * (1 - b);
+  };
+  private slopeOf = (x: number, z: number) => { const e = 0.6; return Math.hypot(this.drawnAt(x + e, z) - this.drawnAt(x - e, z), this.drawnAt(x, z + e) - this.drawnAt(x, z - e)) / (2 * e); };
+
+  /**
+   * What grows out here. On a sea floor it is the garden of its kind of bed; on land the diorama's own plants and
+   * stones, as thick as they stand in it, or its habitat's if there are too few to make a landscape.
+   */
+  private whatGrows(): { tall: Bed[]; low: Bed[] } {
+    const { e, terrain: t } = this, garden = this.sea ? gardenFor(this.style.id) : gardenOf(this.biome);
+    let { beds } = garden;
+    if (!this.sea) {
+      const counts = new Map<string, { def: AssetDef; n: number }>();
+      const count = (def: AssetDef, n: number) => { if (!def.water && ['plants', 'fungi', 'land'].includes(def.category) && ['flora', 'deciduous', 'rock', 'plant'].includes(def.family)) counts.set(def.id, { def, n: n + (counts.get(def.id)?.n ?? 0) }); };
+      for (const a of e.actorList) if (!a.isClone) count(a.def, 1);
+      for (const p of e.planted) count(p.def, p.n);
+      const { on } = beds.find((b) => !b.on.rock) ?? { on: {} }, area = Math.max(200, t.width * t.depth) / 100;
+      if ([...counts.values()].filter((c) => c.def.category === 'plants').length >= 3) {
+        beds = [...counts.values()].sort((a, b) => b.n - a.n).slice(0, 14).map(({ def, n }) => ({ asset: def.id, n: Math.min(3, n / area), on: def.category === 'land' ? { ...on, rock: 1, scree: 1, gravel: 1 } : on, deep: [-99, -0.15], steep: [0, 0.65], s: [0.75, 1.25], clump: 0.5 }));
       }
     }
-    const area = Math.max(200, this.terrain.width * this.terrain.depth);
-    const budget = e.quality === 'high' ? 1_400_000 : e.quality === 'medium' ? 700_000 : 300_000;
-    const list = [...counts.values()].slice(0, 10);
-    const perSpecies = budget / Math.max(1, list.length);
-    for (const { def, n } of list) {
-      if (run !== this.runId) return;
-      try {
-        const model = await buildModel(def, {}, 'low', e.env.trueScale, true);
-        if (run !== this.runId) return;
-        const sp = this.speciesFrom(def, model, Math.min(0.03, (n / area) * 0.9), perSpecies);
-        if (sp) { this.species.push(sp); for (const m of sp.meshes) this.group.add(m); }
-      } catch (err) { console.warn('endless: could not build', def.id, err); }
-      await new Promise((r) => requestAnimationFrame(r));
-    }
-    if (run !== this.runId) return;
-    // chunks built before the species were known get their plants now
-    for (const c of this.chunks.values()) c.plants = this.placePlants(c.cx, c.cz);
-    this.speciesReady = true;
-    this.instancesDirty = true;
+    const tall = (b: Bed) => { const box = boxOf(b.asset); return !!b.reach || (!!box && box[4] > TALL); };
+    // (one colour of each kind will do for a slow device)
+    if (e.quality === 'low') beds = beds.map((b) => ({ ...b, colours: undefined }));
+    return { tall: beds.filter(tall), low: beds.filter((b) => !tall(b)) };
   }
 
-  private speciesFrom(def: AssetDef, model: Awaited<ReturnType<typeof buildModel>>, density: number, triBudget: number): Species | null {
-    model.object.position.set(0, 0, 0);
-    model.object.updateMatrixWorld(true);
-    const byMat = new Map<THREE.Material | THREE.Material[], THREE.BufferGeometry[]>();
-    let tris = 0;
-    model.object.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (!m.isMesh || (m as THREE.SkinnedMesh).isSkinnedMesh || !m.visible) return;
-      const g = m.geometry.clone();
-      for (const k of Object.keys(g.morphAttributes)) delete (g.morphAttributes as Record<string, unknown>)[k];
-      g.applyMatrix4(m.matrixWorld);
-      tris += (g.index ? g.index.count : g.attributes.position.count) / 3;
-      const list = byMat.get(m.material) ?? [];
-      list.push(g);
-      byMat.set(m.material, list);
-    });
-    if (!byMat.size) return null;
-    const h = model.height / (model.exhibitScale || 1);
-    const parts: Species['parts'] = [];
-    for (const [mat, geos] of byMat) {
-      let geo: THREE.BufferGeometry | null = null;
-      if (geos.length > 1 && !Array.isArray(mat)) {
-        const names = Object.keys(geos[0].attributes).filter((k) => geos.every((g) => k in g.attributes));
-        const ok = geos.every((g) => !!g.index) || geos.every((g) => !g.index);
-        if (ok) {
-          for (const g of geos) for (const k of Object.keys(g.attributes)) if (!names.includes(k)) g.deleteAttribute(k);
-          geo = mergeGeometries(geos, false);
-        }
-      }
-      if (geo) { for (const g of geos) g.dispose(); parts.push({ geo, mat: this.windMaterial(mat, h, def) }); }
-      else for (const g of geos) parts.push({ geo: g, mat: this.windMaterial(mat, h, def) });
-    }
-    const big = h > 2.5;
-    const cap = Math.max(4, Math.min(big ? 220 : 420, Math.floor(triBudget / Math.max(50, tris))));
-    const meshes = parts.map((p) => {
-      const im = new THREE.InstancedMesh(p.geo, p.mat, cap);
-      im.count = 0;
-      im.castShadow = big;
-      im.receiveShadow = true;
-      im.frustumCulled = false;
-      im.name = 'endless-' + def.id;
-      return im;
-    });
-    return { def, density, reach: big ? Math.min(this.viewDistance * 0.9, 150) : h > 0.8 ? 70 : 42, cap, parts, meshes, shadow: big };
-  }
-
-  private windMaterial(mat: THREE.Material | THREE.Material[], h: number, def: AssetDef): THREE.Material | THREE.Material[] {
-    const one = (m: THREE.Material) => {
-      const c = m.clone();
-      c.userData = { ...c.userData, wind: false };
-      if (def.category === 'plants') applyWind(c, h, def.family === 'plant' ? 0.6 : 0.35, true);
-      weathered(c);
-      return c;
+  /** plants the chunks the walker has come near to and clears those left behind */
+  private async plant(run: number) {
+    const plants = this.plants, { centre, chunks, sown, terrain: t } = this;
+    if (!plants) return;
+    this.wild = false; this.sowing = true;
+    const ring = (key: string) => { const [x, z] = key.split(',').map(Number); return Math.max(Math.abs(x - centre.cx), Math.abs(z - centre.cz)); };
+    const reach = { tall: this.sea ? TALL_AT_SEA : this.radius, low: LOW }, add: NewPlant[] = [], isTall = new Set(this.beds.tall.map((b) => b.asset));
+    const land = {
+      width: 1e6, depth: 1e6, waterLevel: this.waterLevel, heightAt: this.drawnAt, slopeAt: this.slopeOf,
+      groundAt: (x: number, z: number) => { const c = chunks.get(`${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`); return GROUND_TYPES[c ? dominant(c.grid, x, z) : 0]; },
     };
-    return Array.isArray(mat) ? mat.map(one) : one(mat);
-  }
-
-  /** where each species grows in a chunk (seeded, so a chunk always looks the same) */
-  private placePlants(cx: number, cz: number): Plants[][] {
-    if (!this.species.length) return [];
-    const x0 = cx * CHUNK, z0 = cz * CHUNK;
-    const N = this.N, wl = this.waterLevel;
-    return this.species.map((sp, si) => {
-      const R = rng((cx * 73856093) ^ (cz * 19349663) ^ (si * 83492791) ^ this.terrain.seed);
-      const out: Plants[] = [];
-      const expect = sp.density * CHUNK * CHUNK * 1.6;
-      let n = Math.floor(expect) + (R() < expect % 1 ? 1 : 0);
-      while (n-- > 0) {
-        const x = x0 + R() * CHUNK, z = z0 + R() * CHUNK;
-        if (this.inDiorama(x, z, 1.5)) continue;
-        // plants grow in patches: groves and clearings
-        if (N.fbm(x * 0.025 + si * 3.1, z * 0.025 - si, 2) < -0.15 + (R() - 0.5) * 0.5) continue;
-        const y = this.heightAt(x, z);
-        if (wl !== null && y < wl + 0.15) continue;
-        const e = 0.6;
-        const slope = Math.hypot(this.heightAt(x + e, z) - this.heightAt(x - e, z), this.heightAt(x, z + e) - this.heightAt(x, z - e)) / (2 * e);
-        if (slope > 0.65) continue;
-        const c = this.chunks.get(`${cx},${cz}`);
-        const ground = c ? dominant(c.grid, x, z) : this.groundFor(x, z, y, slope, N);
-        if (BARE.has(ground) && sp.def.category === 'plants') continue;
-        out.push({ x, y: y - 0.04, z, rot: R() * Math.PI * 2, scale: 0.75 + R() * 0.5 });
+    for (const what of ['tall', 'low'] as const) {
+      // (what was planted stays a little longer than it takes to plant it, for a walker who turns back)
+      for (const key of [...sown[what]]) if (!chunks.has(key) || ring(key) > reach[what] + 1) sown[what].delete(key);
+      if (!this.beds[what].length) continue;
+      for (const [key, c] of chunks) {
+        if (sown[what].has(key) || ring(key) > reach[what]) continue;
+        sown[what].add(key);
+        const minX = c.cx * CHUNK, minZ = c.cz * CHUNK, seed = Math.abs((c.cx * 73856093) ^ (c.cz * 19349663) ^ (t.seed * 83492791)) % 1e6;
+        add.push(...growGarden(land, this.beds[what], { seed: seed + (what === 'tall' ? 0 : 7), pattern: t.seed, rect: { minX, maxX: minX + CHUNK, minZ, maxZ: minZ + CHUNK }, within: (x, z) => (this.inDiorama(x, z, 1.5) ? 0 : 1) }));
       }
-      return out;
-    });
-  }
-
-  /** fill the instanced meshes with the plants nearest the walker */
-  private layoutPlants(pos: THREE.Vector3) {
-    this.instancesDirty = false;
-    this.instancesAt = performance.now();
-    this.lastPos.copy(pos);
-    const chunks = [...this.chunks.values()].sort((a, b) => dist2(a, pos) - dist2(b, pos));
-    this.species.forEach((sp, si) => {
-      let n = 0;
-      const r2 = sp.reach * sp.reach;
-      for (const c of chunks) {
-        if (n >= sp.cap) break;
-        if (Math.sqrt(dist2(c, pos)) - CHUNK * 0.72 > sp.reach) break;
-        for (const p of c.plants[si] ?? []) {
-          if (n >= sp.cap) break;
-          const dx = p.x - pos.x, dz = p.z - pos.z;
-          if (dx * dx + dz * dz > r2) continue;
-          tmpP.set(p.x, p.y, p.z);
-          tmpQ.setFromAxisAngle(UP, p.rot);
-          tmpS.setScalar(p.scale);
-          tmpM.compose(tmpP, tmpQ, tmpS);
-          for (const m of sp.meshes) m.setMatrixAt(n, tmpM);
-          n++;
-        }
-      }
-      for (const m of sp.meshes) { m.count = n; m.instanceMatrix.needsUpdate = true; }
-    });
+    }
+    const gone = new Set<number>();
+    plants.plants.forEach((p, i) => { if (!sown[isTall.has(plants.kinds[p.kind].asset) ? 'tall' : 'low'].has(`${Math.floor(p.x / CHUNK)},${Math.floor(p.z / CHUNK)}`)) gone.add(i); });
+    if (add.length || gone.size) await plants.change(add, gone);
+    if (run === this.runId) { this.sowing = false; this.sownAt = performance.now(); }
   }
 
   /* ======================= animals ======================= */
@@ -670,7 +573,7 @@ export class EndlessWorld {
     }
     let defs = [...seen.values()];
     if (defs.length < 2) {
-      const pool = CATALOG.filter((d) => d.category === 'animals' && d.biomes.includes(this.biome) && (d.family === 'mammal' || d.family === 'bird') && d.loco !== 'swim');
+      const pool = CATALOG.filter((d) => d.category === 'animals' && d.biomes.includes(this.biome) && (this.sea ? d.loco === 'swim' && (d.realLength ?? 1) > 0.05 : (d.family === 'mammal' || d.family === 'bird') && d.loco !== 'swim'));
       const R = rng(this.terrain.seed * 5 + 3);
       while (defs.length < 3 && pool.length) defs.push(pool.splice(Math.floor(R() * pool.length), 1)[0]);
     }
@@ -719,7 +622,7 @@ export class EndlessWorld {
       if (!spot) return;
       const model = await buildModel(def, {}, this.e.quality, this.e.env.trueScale);
       if (run !== this.runId || !this.active) return;
-      const lift = def.loco === 'fly' ? 3 + R() * 5 : swims ? 1 : 0;
+      const deep = Math.max(0, (this.waterLevel ?? spot.y) - spot.y - 1.5), lift = def.loco === 'fly' ? 3 + R() * 5 : def.loco === 'swim' ? Math.min(deep, 0.6 + R() * 5) : 0;
       const actor = new Actor({ id: uid('roam'), asset: def.id, name: def.name, params: {}, pos: [spot.x, spot.y, spot.z], rotY: R() * Math.PI * 2, scale: 1, lift, grounded: true }, def);
       actor.setModel(model);
       model.setNight?.(this.e.skyState.night);
@@ -744,10 +647,6 @@ export class EndlessWorld {
   setNight(v: number) { for (const r of this.roamers) r.actor.model?.setNight?.(v); }
 }
 
-function dist2(c: { cx: number; cz: number }, p: THREE.Vector3) {
-  const x = (c.cx + 0.5) * CHUNK - p.x, z = (c.cz + 0.5) * CHUNK - p.z;
-  return x * x + z * z;
-}
 const _types = [0, 0, 0, 0], _scores = [0, 0, 0, 0];
 function dominant(g: PaintGrid, x: number, z: number) {
   const n = groundScores(g, x, z, _types, _scores);

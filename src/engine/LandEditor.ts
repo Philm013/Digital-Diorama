@@ -46,7 +46,8 @@ const STYLE_BIOME: Record<string, string> = {
   arctic: 'tundra', wetland: 'wetland', mountain: 'mountain', volcanic: 'mountain', heath: 'tundra', beach: 'shore', garden: 'garden',
 };
 const STYLE_GARDEN: Record<string, string> = { reef: 'reef', lagoon: 'lagoon', seafloor: 'lagoon', kelp: 'kelp', rockyshore: 'shore', deepsea: 'deep' };
-const gardenFor = (style: string): Garden => GARDEN_BY_ID[STYLE_GARDEN[style]] ?? gardenOf(STYLE_BIOME[style] ?? 'grassland');
+/** what grows on a style of ground */
+export const gardenFor = (style: string): Garden => GARDEN_BY_ID[STYLE_GARDEN[style]] ?? gardenOf(STYLE_BIOME[style] ?? 'grassland');
 
 /**
  * Build-mode land editing beyond the brushes: landform stamps (with a see-through preview of

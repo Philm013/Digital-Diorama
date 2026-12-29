@@ -1,4 +1,4 @@
-// Food Fight ecological simulation & 14-biome deck verification harness:
+// Food Fight ecological simulation & deck verification harness, for every habitat:
 //   node tools/foodfight-check.mjs
 import { createServer } from 'vite';
 
@@ -29,7 +29,7 @@ try {
   const { chooseBotAction } = await vite.ssrLoadModule('/src/foodfight/ai.ts');
   const { makeRng } = await vite.ssrLoadModule('/src/foodfight/types.ts');
 
-  console.log('=== 1. Checking 14-Biome Totem Pools & 14-Card Tray Food Chains ===');
+  console.log('=== 1. Checking every habitat: totem pools & 14-Card Tray Food Chains ===');
   for (const bm of BIOMES) {
     const pool = getBiomeSpeciesPool(bm.id);
     const totems = getTotemCandidates(pool, bm.id);

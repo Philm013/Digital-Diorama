@@ -496,8 +496,8 @@ export const BIOMES: BiomeTemplate[] = [
       { asset: 'wild/sea-cucumber', count: 3, area: [-6, 8, 3.4], spacing: 1.6, scale: 1.6 },
       { asset: 'wild/lamp-shell', count: 2, area: [1.4, 6.4, 1.4], spacing: 0.6, scale: 2 },
       { asset: 'wild/nautilus', at: [-1.6, 6.4], lift: 2.6, scale: 1.6 },
-      { asset: 'wild/sea-walnut', count: 2, area: [3, 8, 3], lift: 5, scale: 2 },
       { asset: 'wild/moon-jellyfish', count: 2, area: [-8, 4, 3], lift: 7 },
+      { asset: 'wild/moon-jellyfish', at: [4.6, 8], lift: 5, scale: 0.8 },
     ],
     guide: {
       summary: 'Where the ocean floor cracks open, sea water sinks in, is heated by magma and streams back out carrying minerals. In total darkness, whole communities live here on energy from chemicals instead of sunlight.',

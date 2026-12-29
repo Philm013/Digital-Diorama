@@ -10,7 +10,8 @@
  *
  * The web also has food that is in every habitat without being placed: dead matter (fallen
  * leaves, droppings and remains, which decomposers recycle into nutrients for plants) and, in
- * water, drifting plankton and algae on the rocks. Sunlight powers the producers.
+ * water, drifting plankton and algae on the rocks. Sunlight powers the producers, except in the
+ * dark of the deep sea: there it is bacteria that make food, from the chemicals of hot vents.
  *
  * Everything — the diagram, the info card, ecosystem health, quests and the code blocks — uses
  * this one model, so they always agree.
@@ -30,7 +31,7 @@ export const FOOD_LABEL: Record<string, string> = {
   urchin: 'sea urchins & stars', anemone: 'sea anemones', sponge: 'sponges', micro: 'tiny animals', plankton: 'plankton', fish: 'fish', amphibian: 'frogs & salamanders',
   reptile: 'reptiles', bird: 'birds', 'small-bird': 'small birds', mammal: 'mammals', 'small-mammal': 'small mammals',
   'large-herbivore': 'big grazing animals', megaherbivore: 'giant plant-eaters', seal: 'seals', whale: 'whales', egg: 'eggs',
-  carrion: 'dead animals', detritus: 'dead leaves & remains', clam: 'clams & mussels', crab: 'crabs & shrimp', aphids: 'aphids',
+  carrion: 'dead animals', bacteria: 'bacteria', detritus: 'dead leaves & remains', clam: 'clams & mussels', crab: 'crabs & shrimp', aphids: 'aphids',
 };
 /** foods that come from plants, algae and plankton */
 const PLANT_FOODS = new Set(['grass', 'leaves', 'fruit', 'seeds', 'nectar', 'bark', 'algae', 'aquatic-plants', 'cactus', 'lichen', 'plankton']);
@@ -172,10 +173,11 @@ export function dietText(d: AssetDef, max = 5) {
 /*  food that is there without being placed                                 */
 /* ======================================================================== */
 export interface Source { id: string; food: string; name: string; emoji: string; blurb: string }
-export const SOURCES: Record<'plankton' | 'algae' | 'detritus' | 'aphids', Source> = {
+export const SOURCES: Record<'plankton' | 'algae' | 'bacteria' | 'detritus' | 'aphids', Source> = {
   aphids: { id: 'src:aphids', food: 'aphids', name: 'Aphids', emoji: '🐜', blurb: 'Tiny sap-sucking insects found on almost every plant. Too small to place, but a feast for ladybirds.' },
   plankton: { id: 'src:plankton', food: 'plankton', name: 'Plankton', emoji: '🦠', blurb: 'Tiny algae and animals drifting in the water. Phytoplankton make food from sunlight, like plants.' },
   algae: { id: 'src:algae', food: 'algae', name: 'Algae', emoji: '🟢', blurb: 'Green films and seaweeds growing on rocks and plants under water.' },
+  bacteria: { id: 'src:bacteria', food: 'bacteria', name: 'Vent bacteria', emoji: '🦠', blurb: 'Microbes that make food from chemicals in the hot water of a vent, with no sunlight at all. They drift in the water and grow in mats on the rocks: the start of the food chains of the deep.' },
   detritus: { id: 'src:detritus', food: 'detritus', name: 'Dead matter', emoji: '🍂', blurb: 'Fallen leaves, droppings and the remains of everything that dies. Decomposers turn it back into nutrients that plants take up.' },
 };
 export const isSourceId = (id: string) => id.startsWith('src:');
@@ -222,9 +224,10 @@ const FEEDS: LinkKind[] = ['eats', 'eggs', 'scavenges', 'parasite'];
 
 /**
  * The food web of a set of placed organisms: one node per species (with a count), plus dead
- * matter and — when there is water — plankton and algae. Edges run from the food to the eater.
+ * matter and — when there is water — plankton and algae, or bacteria where no light reaches (`dark`). Edges run from
+ * the food to the eater.
  */
-export function buildFoodWeb(items: Item[], opts: { water?: boolean } = {}): FoodWeb {
+export function buildFoodWeb(items: Item[], opts: { water?: boolean; dark?: boolean } = {}): FoodWeb {
   const bySpecies = new Map<string, { id: string; def: AssetDef; name: string; ids: string[]; n: number }>();
   for (const i of items) {
     if (i.def.living === false && i.def.category !== 'fungi') continue;
@@ -255,7 +258,9 @@ export function buildFoodWeb(items: Item[], opts: { water?: boolean } = {}): Foo
     add(SOURCES.detritus, want('detritus'), 'recycles');
     // aphids live on land plants
     if (living.some((s) => s.def.category === 'plants' && s.def.water === undefined && !(s.def.info.tags ?? []).every((t) => t === 'aquatic-plants' || t === 'algae'))) add(SOURCES.aphids, want('aphids'), 'eats');
-    if (opts.water) {
+    // what strains plankton from sunlit water strains bacteria from the water round a vent, and what grazes algae grazes their mats
+    if (opts.water && opts.dark) add(SOURCES.bacteria, living.filter((s) => (s.def.info.eats ?? []).some((f) => f === 'plankton' || f === 'algae')), 'eats');
+    else if (opts.water) {
       add(SOURCES.plankton, want('plankton'), 'eats');
       add(SOURCES.algae, want('algae'), 'eats');
     }

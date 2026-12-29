@@ -4,7 +4,7 @@ import type { AssetDef } from 'world-engine/assets/types';
 import { BIOME_BY_ID } from 'world-engine/biomes/templates';
 import { makeRng, ROLE_TUNING, type BoardSpecies, type CardSlot, type Ruleset } from './types';
 
-/** Playable primary-producer cards representing microscopic/film marine productivity in aquatic habitats. */
+/** Playable primary-producer cards for what is too small to place: the plankton and films of sunlit water, and the bacteria that feed the deep sea. */
 export const VIRTUAL_SPECIES: Record<string, AssetDef> = {
   'ff:plankton': {
     id: 'ff:plankton',
@@ -52,6 +52,30 @@ export const VIRTUAL_SPECIES: Record<string, AssetDef> = {
       tags: ['algae', 'aquatic-plants'],
       fact: 'Turf and crustose algae grow rapidly in sunlit shallows, feeding reef fish, snails, crabs, and sea urchins.',
       blurb: 'Photosynthetic seaweeds and rock-coating films grazed by aquatic herbivores.',
+    },
+  },
+  'ff:bacteria': {
+    id: 'ff:bacteria',
+    name: 'Vent Bacteria',
+    emoji: '🦠',
+    category: 'plants',
+    group: 'Aquatic flora',
+    family: 'water',
+    path: '',
+    params: {},
+    loco: 'sessile',
+    biomes: ['deep'],
+    water: 'column',
+    living: true,
+    realLength: 0.02,
+    info: {
+      scientific: 'Chemosynthetic bacteria',
+      kingdom: 'Bacteria',
+      diet: 'producer',
+      habitat: 'Hot, mineral-rich water around deep-sea vents',
+      tags: ['plankton', 'algae'],
+      fact: 'Vent bacteria make food from hydrogen sulphide, a chemical in the hot water, with no sunlight at all.',
+      blurb: 'Microbes that drift around the vents and grow in mats on the rocks, feeding a whole community in the dark.',
     },
   },
 };
@@ -106,7 +130,8 @@ export function getBiomeSpeciesPool(biomeId: string, opts: { customAssetIds?: st
     AQUATIC_PRODUCER_BIOMES.has(biomeId) ||
     (water && [...byId.values()].some((d) => (d.info.eats ?? []).some((e) => e === 'plankton' || e === 'algae')));
 
-  if (needsAquaticProducers) {
+  if (biomeId === 'deep') byId.set('ff:bacteria', VIRTUAL_SPECIES['ff:bacteria']); // (no light, so neither plankton nor algae)
+  else if (needsAquaticProducers) {
     byId.set('ff:plankton', VIRTUAL_SPECIES['ff:plankton']);
     byId.set('ff:algae', VIRTUAL_SPECIES['ff:algae']);
   }
@@ -240,7 +265,7 @@ export function toCardSlot(def: AssetDef): CardSlot {
   const t = ROLE_TUNING[role];
   const dietSummary =
     role === 'producer'
-      ? 'Makes food from sunlight'
+      ? def.biomes[0] === 'deep' ? 'Makes food from vent chemicals' : 'Makes food from sunlight'
       : role === 'decomposer'
         ? 'Recycles remains into soil nutrients'
         : `Eats ${dietText(def, 3) || 'smaller organisms'}`;

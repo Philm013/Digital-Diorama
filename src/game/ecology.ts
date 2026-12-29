@@ -1,6 +1,7 @@
 import type { Engine } from '../engine/Engine';
 import { buildFoodWeb, dietText, roleOf, type FoodWeb, type Role } from 'world-engine/assets/foodweb';
 import { BIOME_BY_ID } from 'world-engine/biomes/templates';
+import { waterFor } from 'world-engine/water/looks';
 import { isDiscovered } from './progress';
 import { isUnlocked } from './unlocks';
 
@@ -29,10 +30,13 @@ export function hasWater(e: Engine) {
   return e.terrain ? e.terrain.waterLevel !== null && e.terrain.minHeight() < e.terrain.waterLevel : e.doc.base.kind === 'asset' || e.actorList.some((a) => a.def.category === 'water');
 }
 
-/** the food web of a diorama's living things (with plankton and algae when it has water) */
+/** the deep sea, where no sunlight reaches */
+export const inTheDark = (e: Engine) => hasWater(e) && (e.env.water ?? waterFor(e.doc.biome)) === 'deep';
+
+/** the food web of a diorama's living things (with plankton and algae when it has water, or the bacteria of the deep sea) */
 export function dioramaWeb(e: Engine): FoodWeb {
   const placed = e.actorList.filter((a) => !a.isClone).map((a) => ({ id: a.id, def: a.def, name: a.name }));
-  return buildFoodWeb([...placed, ...planted(e).map(({ def, n }) => ({ id: PLANTED + def.id, def, name: def.name, n }))], { water: hasWater(e) || !!e.env.underwater });
+  return buildFoodWeb([...placed, ...planted(e).map(({ def, n }) => ({ id: PLANTED + def.id, def, name: def.name, n }))], { water: hasWater(e) || !!e.env.underwater, dark: inTheDark(e) });
 }
 
 /**
@@ -59,10 +63,10 @@ export function ecosystemHealth(e: Engine): Health {
   if (species < 8) tips.push(`Add more kinds of living things — you have ${species} species.`);
   // every role
   let rolePts = 0;
-  if (roles.producer) rolePts += 8; else tips.push('Add producers — plants or algae make the food everything else needs.');
-  if (roles.primary) rolePts += 6; else tips.push('Add a plant-eater (primary consumer), like a rabbit, deer or snail.');
+  if (roles.producer) rolePts += 8; else tips.push(inTheDark(e) ? 'Add producers — down here it is giant tube worms, fed by the bacteria inside them.' : 'Add producers — plants or algae make the food everything else needs.');
+  if (roles.primary) rolePts += 6; else tips.push(inTheDark(e) ? 'Add a primary consumer that lives on the bacteria, like a sponge or a lamp shell.' : 'Add a plant-eater (primary consumer), like a rabbit, deer or snail.');
   if (roles.secondary + roles.tertiary) rolePts += 6; else tips.push('Add a predator to keep plant-eaters in check.');
-  if (roles.decomposer) rolePts += 5; else tips.push('Add a decomposer — mushrooms, a rotting log or earthworms recycle nutrients.');
+  if (roles.decomposer) rolePts += 5; else tips.push(e.env.underwater ? 'Add a decomposer — sea cucumbers and other animals that clean up the sea floor recycle nutrients.' : 'Add a decomposer — mushrooms, a rotting log or earthworms recycle nutrients.');
   parts.push({ name: 'Producers, consumers & decomposers', got: rolePts, max: 25 });
   // food for every consumer
   // every consumer needs something it can really eat here (the right food, small enough to catch)
@@ -120,7 +124,7 @@ export function quests(e: Engine, health?: Health): Quest[] {
   return [
     Q('title', '✏️', 'Name your diorama', 'Tap the title in the top bar and give it your own name.', e.doc.title.trim() && e.doc.title.trim() !== biome?.name ? 1 : 0, 1, 20),
     Q('discover', '🔎', 'Discover 5 species', 'Explore mode: tap living things to read their field card.', seen, 5, 40),
-    Q('producers', '🌱', 'Plant 3 producers', 'Plants and algae make food from sunlight. Add them one by one, or plant many with Build → Land tools → Plant.', r.producer, 3),
+    Q('producers', '🌱', 'Plant 3 producers', `${inTheDark(e) ? 'No sunlight reaches the deep sea: giant tube worms make food from the chemicals of a vent.' : 'Plants and algae make food from sunlight.'} Add them one by one, or plant many with Build → Land tools → Plant.`, r.producer, 3),
     Q('herbivores', '🐇', 'Add 2 plant-eaters', 'Herbivores are primary consumers.', r.primary, 2),
     Q('predator', '🦊', 'Add a predator', 'Secondary and top consumers eat other animals.', r.secondary + r.tertiary, 1),
     Q('decomposer', '🍄', 'Add a decomposer', 'Mushrooms, earthworms or a rotting log.', r.decomposer, 1),

@@ -360,7 +360,7 @@ export class FoodFightStage3D {
 
   private resolveVisualAssetId(speciesId: string): string | null {
     if (!isVirtualSpecies(speciesId)) return speciesId;
-    const under = !!this.engine.env.underwater || this.engine.doc?.biome === 'reef' || this.engine.doc?.biome === 'kelp';
+    const under = !!this.engine.env.underwater;
     if (speciesId === 'ff:algae') return under ? 'plant/seagrass' : 'water/water-lilies';
     if (speciesId === 'ff:plankton') return under ? 'plant/seagrass' : null;
     return null;

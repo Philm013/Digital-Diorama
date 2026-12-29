@@ -122,6 +122,8 @@ export interface GardenLand { width: number; depth: number; waterLevel: number |
 export interface Planted { asset: string; params?: Record<string, unknown>; x: number; z: number; turn: number; size: number; tone: number }
 export interface Sowing {
   seed: number;
+  /** what the patches of each kind follow (left out: `seed`): plots side by side with one pattern grow into each other */
+  pattern?: number;
   /** how thickly: 1 as the garden says */
   amount?: number;
   /** the part of the land to plant … */
@@ -135,8 +137,8 @@ export interface Sowing {
 }
 
 /** Plants a garden: every kind where it would grow, the large ones first, each with room to stand. */
-export function growGarden(land: GardenLand, beds: Bed[], { seed, amount = 1, rect, within, taken = [], most = 2400 }: Sowing): Planted[] {
-  const R = rng(seed * 131 + 7), N = new Noise2D(seed * 59 + 3), { waterLevel: wl } = land, out: Planted[] = [], cell = 2.5, near = new Map<number, { x: number; z: number; r: number }[]>();
+export function growGarden(land: GardenLand, beds: Bed[], { seed, pattern = seed, amount = 1, rect, within, taken = [], most = 2400 }: Sowing): Planted[] {
+  const R = rng(seed * 131 + 7), N = new Noise2D(pattern * 59 + 3), { waterLevel: wl } = land, out: Planted[] = [], cell = 2.5, near = new Map<number, { x: number; z: number; r: number }[]>();
   const x0 = Math.max(-land.width / 2 + 0.25, rect?.minX ?? -Infinity), x1 = Math.min(land.width / 2 - 0.25, rect?.maxX ?? Infinity), z0 = Math.max(-land.depth / 2 + 0.25, rect?.minZ ?? -Infinity), z1 = Math.min(land.depth / 2 - 0.25, rect?.maxZ ?? Infinity);
   if (x1 <= x0 || z1 <= z0) return out;
   const at = (x: number, z: number) => Math.floor((x + 5000) / cell) * 8192 + Math.floor((z + 5000) / cell), stand = (o: { x: number; z: number; r: number }) => { const c = at(o.x, o.z); if (near.has(c)) near.get(c)!.push(o); else near.set(c, [o]); };
