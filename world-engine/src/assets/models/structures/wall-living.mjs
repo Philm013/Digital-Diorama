@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import {
   addBeam, addBlob, addExtrusion, addLathe, addTube, addWire, assemble, BASE, bindPart, COLORWAYS, core, insetPoly,
-  MAT, METAL, rectPoly, ring, rng, skin, span, zonesFor,
+  MAT, METAL, NOW, rectPoly, ring, rng, skin, span, zonesFor,
 } from './kit.mjs';
 import { Leaves } from './lib/green.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
@@ -246,9 +246,9 @@ export function createAsset(userParams = {}) {
         const q = rectPoly(-w2 + a * i + 0.02, -w2 + a * (i + 1) - 0.02, b * j + 0.02, b * (j + 1) - 0.02);
         ring(S, q, insetPoly(q, 0.022), 0, 0.07, C.clad);
         span(S, q[0][0], q[1][0], q[0][1], q[2][1], 0, 0.02, C.leaf2);
-        const n = Math.round(26 * p.density + 8);
+        const few = { high: 1, medium: 0.6, low: 0.35, far: 0.12 }[NOW.detail], n = Math.round((26 * p.density + 8) * few);
         for (let k = 0; k < n; k++) {
-          const r = 0.045 + R() * 0.09;
+          const r = (0.045 + R() * 0.09) / Math.sqrt(few);
           addBlob(Lf, r, 1, q[0][0] + r + R() * (a - 0.04 - 2 * r), q[0][1] + r + R() * (b - 0.04 - 2 * r), 0.02, leaf(), 1, 1, 0.55);
         }
       }

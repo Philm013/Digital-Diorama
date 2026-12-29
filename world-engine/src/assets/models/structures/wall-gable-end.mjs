@@ -181,10 +181,10 @@ export const params = {
   opening: {
     type: 'choice',
     default: 'rect',
-    options: ['none', 'loftDoor', ...OPENING_SHAPES],
+    options: ['none', 'loftDoor', 'glazed', ...OPENING_SHAPES],
     label: 'Upper Opening',
     affects: 'geometry',
-    describe: 'Opening in the gable.',
+    describe: 'Opening in the gable; “glazed” is glass from the floor to the roof.',
   },
   groundOpening: {
     type: 'choice',
@@ -444,9 +444,11 @@ export function createAsset(userParams = {}) {
     ratio = { circle: 1, octagon: 1, loftDoor: 1.25, pointedArch: 1.7, roundArch: 1.5 }[p.opening] || 1.2;
   const h2 = Math.min(s * ratio, p.rise * 0.72),
     y0 = E + (E < 0.5 ? 0.25 : p.profile === 'stepped' || p.profile === 'dutchCurve' ? p.rise * 0.22 : -0.15);
-  if (p.opening !== 'none')
-    add(openingPoly(p.opening === 'loftDoor' ? 'rect' : p.opening, peakX, s, y0, y0 + h2), p.opening === 'loftDoor' ? 'loft' : 'window');
-  if (E >= 2.2) {
+  const glazed = p.opening === 'glazed' && outlines.length === 1;
+  if (glazed) add(tidy(clipTo(insetPoly(outlines[0], 0.26), rectPoly(-r, r, 0.1, A))), 'glazed');
+  else if (p.opening !== 'none')
+    add(openingPoly(p.opening === 'loftDoor' || p.opening === 'glazed' ? 'rect' : p.opening, peakX, s, y0, y0 + h2), p.opening === 'loftDoor' ? 'loft' : 'window');
+  if (E >= 2.2 && !glazed) {
     const dh = Math.min(E - 0.15, 2.3);
     if (p.groundOpening === 'door') add(openingPoly('rect', 0, 1, 0, Math.min(dh, 2.1)), 'door', true);
     if (p.groundOpening === 'archDoor')
@@ -482,6 +484,17 @@ export function createAsset(userParams = {}) {
       mid = (a + b) / 2;
     ring(L.frames, insetPoly(poly, -0.074, door), inner, -T / 2 - 0.012, T / 2 + 0.015, C.frame, door);
     if (kind === 'window') glaze(L.frames, L.glass, inner, { ...g, fw: 0.04 });
+    if (kind === 'glazed') {
+      // posts, a beam over a pair of doors in the middle, and a sheet of glass in every bay between them
+      const n = Math.max(3, Math.round((b - a) / 1.5) | 1), w = (b - a) / n, rows = [lo, Math.min(2.25, hi - 0.4), ...(hi > 5.2 ? [4.6] : []), hi];
+      for (let i = 0; i < n; i++) for (let j = 0; j < rows.length - 1; j++) {
+        const q = clipTo(inner, rectPoly(a + w * i + (i ? 0.045 : 0), a + w * (i + 1) - (i < n - 1 ? 0.045 : 0), rows[j] + (j ? 0.06 : 0), rows[j + 1]));
+        if (q && areaOf(q) > 0.02) glaze(L.frames, L.glass, tidy(q), { ...g, bars: 'frameless', fw: i === n >> 1 && !j ? 0.07 : 0.035 });
+      }
+      for (let i = 1; i < n; i++) { const q = clipTo(inner, rectPoly(a + w * i - 0.045, a + w * i + 0.045, lo, hi)); if (q) prism(L.frames, q, -T / 2 + 0.02, T / 2 + 0.02, C.frame); }
+      for (const y of rows.slice(1, -1)) { const q = clipTo(inner, rectPoly(a, b, y, y + 0.06)); if (q) prism(L.frames, q, -T / 2 + 0.03, T / 2 + 0.01, C.frame); }
+      for (const s of [-1, 1]) for (const z of [-0.07, 0.07]) addWire(L.metal, [s * 0.09, 0.95, z], [s * 0.09, 1.25, z], C.metal, 0.013);
+    }
     const board = (key, hx, q) => {
       const S = [],
         piv = pivot(key, [hx, 0, kind === 'loft' ? T / 2 : 0]),

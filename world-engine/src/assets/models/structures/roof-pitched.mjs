@@ -140,6 +140,7 @@ export const params = {
     affects: 'geometry',
     describe: 'Real cuts through the front slope.',
   },
+  ends: { type: 'choice', default: 'verge', options: ['verge', 'valley', 'hip'], label: 'Shed Ends', affects: 'geometry', describe: 'Shed form only. Square ends, or ends cut to meet the next roof at a corner: valley round a court, hip round a house. The width is that of the high side.' },
   gableInfill: {
     type: 'toggle',
     default: true,
@@ -551,21 +552,22 @@ export function createAsset(userParams = {}) {
     ]);
   }
   if (form === 'shed') {
-    const f = d2 + oh,
+    const f = d2 + oh, way = { verge: 0, valley: -1, hip: 1 }[p.ends], xf = way ? w2 + way * (D + oh) : X, xb = way ? w2 - way * oh : X,
       yf = lift - oh * tan,
       yb = lift + (D + oh) * tan,
       F = [
-        [-X, yf, f],
-        [X, yf, f],
-        [X, yb, -f],
-        [-X, yb, -f],
+        [-xf, yf, f],
+        [xf, yf, f],
+        [xb, yb, -f],
+        [-xb, yb, -f],
       ];
     slope(F, lights(F, Math.hypot(D + 2 * oh, yb - yf)));
-    rafterRow(-X, X, yf, f, yb, -f);
-    fascia(yf, f);
-    span(Tr, -X, X, yb - th - 0.08, yb, -f - 0.03, -f, C.trim);
-    gutter(yf - 0.06, f, 1);
-    verges(f, yf, -f, yb);
+    rafterRow(-Math.min(xf, xb), Math.min(xf, xb), yf, f, yb, -f);
+    fascia(yf, f, -xf, xf);
+    span(Tr, -xb, xb, yb - th - 0.08, yb, -f - 0.03, -f, C.trim);
+    gutter(yf - 0.06, f, 1, -xf, xf);
+    if (!way) verges(f, yf, -f, yb);
+    else for (const s of [-1, 1]) if (way > 0) cap([s * xf, yf, f], [s * xb, yb, -f], 0.07); else addBeam(M, [s * xf, yf + 0.045, f], [s * xb, yb + 0.045, -f], 0.26, 0.012, C.metal);
     infill([
       [-d2, 0],
       [d2, 0],
@@ -786,10 +788,11 @@ export function createAsset(userParams = {}) {
       root.add(hold);
     }
     facet(Co, De, So, pts, p.covering, tone, { ...opt, t: 0.22, holes: hs.map(h => insetPoly(h, -0.05)) });
-    const q = rectPoly(-w2, w2, -d2, d2),
+    // the parapet stands a finger's width proud of the deck, whose edges would otherwise lie in its face
+    const q = rectPoly(-w2 - 0.012, w2 + 0.012, -d2 - 0.012, d2 + 0.012),
       k = Tr.length,
       k2 = Ga.length;
-    ring(Ga, q, insetPoly(q, 0.2), 0, 0.62, C.clad);
+    ring(Ga, q, insetPoly(q, 0.212), 0, 0.62, C.clad);
     ring(Tr, insetPoly(q, -0.05), insetPoly(q, 0.25), 0.62, 0.68, C.trim);
     const lay = new THREE.Matrix4().makeRotationX(-Math.PI / 2);
     moved(Tr, lay, k);

@@ -6,8 +6,8 @@
  */
 import * as THREE from 'three';
 import {
-  addCylinder, addExtrusion, addLathe, addTube, assemble, BASE, bindPart, box, COLORWAYS, insetPoly, MAT, METAL,
-  rectPoly, ring, SMOOTH, span, sweepX, zonesFor,
+  addCylinder, addExtrusion, addLathe, addTube, assemble, BASE, bindPart, box, COLORWAYS, core, covered, insetPoly, MAT,
+  METAL, rectPoly, ring, SMOOTH, span, sweepX, zonesFor,
 } from './kit.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
 
@@ -29,6 +29,7 @@ export const VARIANTS = {
   'crown-interior': { label: 'Interior crown', params: { profile: 'crown', colorway: 'heritage-brick' } },
   skirting: { label: 'Skirting and dado', params: { profile: 'skirting', colorway: 'coastal' } },
   'metal-coping': { label: 'Metal coping', params: { profile: 'coping', colorway: 'monochrome' } },
+  battlement: { label: 'Battlement', params: { profile: 'battlement', colorway: 'limestone' } },
 };
 export const params = {
   mergeForProduction: {
@@ -49,10 +50,10 @@ export const params = {
   profile: {
     type: 'choice',
     default: 'modillion',
-    options: ['modillion', 'dentil', 'corbel', 'parapet', 'bracketed', 'string', 'gutter', 'crown', 'skirting', 'coping'],
+    options: ['modillion', 'dentil', 'corbel', 'parapet', 'bracketed', 'string', 'gutter', 'crown', 'skirting', 'coping', 'battlement'],
     label: 'Profile',
     affects: 'geometry',
-    describe: 'Profile.',
+    describe: 'The moulding, the parapet or the crenellation.',
   },
   length: { type: 'range', default: 3, min: 0.5, max: 16, step: 0.25, label: 'Length (m)', affects: 'geometry', describe: 'Length (m).' },
   scale: {
@@ -531,6 +532,13 @@ export function createAsset(userParams = {}) {
       const q = rectPoly(x - w * 0.42, x + w * 0.42, 0.26 * k, 0.83 * k);
       ring(O2, q, insetPoly(q, 0.025), 0, 0.016, C.lining);
     });
+  }
+  if (f === 'battlement') {
+    // a wall top with merlons, each under a sloped cap; its outer face is flush with the wall below
+    const th = 0.32, h = 0.5 * k, m = 0.62 * k, wall = covered('ashlar', C.stone), n = Math.max(2, Math.round((L + 0.42) / 1.05)), gap = (L - n * 0.6) / (n - 1), cap = (x0, x1, y) => sweepX(A, [[-th - 0.05, y], [0.05, y], [0.05, y + 0.05], [-th / 2, y + 0.13], [-th - 0.05, y + 0.05]], x0, x1, C.quoin);
+    core(A, [rectPoly(-l2, l2, 0, h)], [], -th, 0, wall);
+    for (let i = 0; i < n; i++) { const x = -l2 + i * (0.6 + gap); core(A, [rectPoly(x, x + 0.6, h, h + m)], [], -th, 0, wall); cap(x - 0.03, x + 0.63, h + m); if (i) span(A, x - gap, x, h, h + 0.05, -th - 0.02, 0.02, C.quoin); }
+    run([[0, -0.16], [0.09, -0.06], [0.09, 0], [0, 0.04]], C.quoin);
   }
   if (f === 'coping') {
     run(

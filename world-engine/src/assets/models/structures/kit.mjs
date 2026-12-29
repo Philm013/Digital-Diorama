@@ -87,13 +87,15 @@ const BRICKS = ['brick-red', 'brick-old', 'brick-orange', 'brick-flemish', 'bric
 const COVER = {
   brick: { laid: brick }, exposedBrick: { laid: brick }, brickStack: { laid: brick }, brickBanded: { laid: brick, bands: 1 }, brickFlemish: { laid: of('brick-flemish', 'brick-old', 'brick-yellow', 'brick-mixed', 'brick-dark') }, brickEnglish: { laid: brick },
   herringbone: { laid: () => 'paving-brick' }, basketweave: { laid: () => 'paving-brick' }, blockwork: { laid: () => 'stone-brick' }, adobe: { laid: () => 'earth-adobe' },
-  ashlar: { laid: of('stone-ashlar', 'stone-blocks', 'stone-lichen', 'stone-rockface', 'stone-squared') }, ledgestone: { laid: of('stone-ledge', 'stone-slate', 'stone-dry') }, rubble: { laid: rubble }, cyclopean: { laid: of('stone-grey', 'stone-rockface', 'stone-boulder', 'stone-squared') },
+  ashlar: { laid: of('stone-ashlar', 'stone-blocks', 'stone-lichen', 'stone-rockface', 'stone-squared') }, dressedStone: { laid: () => 'stone-ashlar' }, ledgestone: { laid: of('stone-ledge', 'stone-slate', 'stone-dry') }, rubble: { laid: rubble }, cyclopean: { laid: of('stone-grey', 'stone-rockface', 'stone-boulder', 'stone-squared') },
   verticalWood: { piece: timber }, clapboard: { piece: timber }, shiplap: { piece: timber }, diagonalBoards: { piece: timber }, slatScreen: { piece: timber }, woodSlats: { piece: timber }, beadboard: { piece: timber }, paneling: { piece: timber }, wainscot: { piece: timber }, plywood: { piece: () => 'wood-plywood' },
   logSiding: { laid: of('wood-logs', 'wood-halflogs') }, shingle: { laid: of('roof-shingle', 'roof-shake') }, fishScale: { laid: () => 'roof-fishscale' },
   concrete: { piece: () => 'concrete-smooth' }, boardFormed: { laid: () => 'concrete-board' }, ribbedConcrete: { piece: () => 'concrete-brushed' }, rammedEarth: { piece: () => 'plaster-clay' }, concreteTile: { piece: () => 'concrete-brushed' },
   metalPanel: { piece: sheet }, cassette: { piece: sheet }, standingSeam: { piece: sheet }, corrugated: { laid: of('metal-corrugated', 'metal-corrugated-blue', 'metal-corrugated-old', 'metal-profile', 'metal-profile-green') },
   drywall: { plain: () => 'plaster-smooth' }, plaster: { plain: () => 'plaster-painted' }, terraCotta: { piece: () => 'plaster-fan' }, squareTile: { laid: () => 'tile-white' }, subwayTile: { laid: () => 'tile-white' }, hexTile: { laid: () => 'paving-hex' },
   slate: { laid: of('roof-slate', 'roof-slate-rough', 'roof-clay', 'roof-plain', 'roof-shake') }, pantile: { laid: of('roof-pantile', 'roof-pantile-moss', 'roof-barrel', 'roof-interlocking') }, thatch: { laid: of('roof-thatch', 'roof-thatch-old', 'roof-thatch-fine'), t: 0.24 }, planted: { laid: of('grass-meadow', 'grass-dry', 'moss'), t: 0.09 },
+  floorBoards: { laid: of('wood-floor', 'wood-floor-dark', 'wood-floor-red') }, parquet: { laid: () => 'wood-parquet' }, floorTile: { laid: of('tile-terracotta', 'tile-quarry', 'tile-travertine', 'paving-granite') }, checkerTile: { laid: of('tile-checker', 'tile-checker-marble') }, flagstones: { laid: of('paving-monastery', 'paving-sandstone', 'paving-slabs', 'paving-slate') },
+  terrazzo: { laid: () => 'tile-terrazzo' }, carpet: { laid: () => 'carpet' }, setts: { laid: of('paving-setts', 'paving-cobbles', 'paving-granite', 'paving-dark') }, grass: { laid: of('grass-lawn', 'grass-meadow', 'grass-dry') }, gravel: { laid: of('gravel', 'gravel-grey', 'sand-gravelly') }, soil: { laid: of('soil-farm', 'soil-forest', 'soil-red') }, sand: { laid: of('sand', 'sand-firm', 'sand-red') },
 };
 
 /** The tones of a palette's zones. `clad2`, `clad3` … are the darker and lighter pieces of the same thing. */
@@ -127,6 +129,16 @@ const solid = (m) => m === MAT || m === SMOOTH || m === METAL;
 /** the grid that finds the shade (cells along the longest side), and how faces are cut to show it (see Weld.light) */
 export const FINE = { high: [84, [2.4, 0.3, 0.06]], medium: [60, [3.6, 0.5, 0.09]], low: [40, [7, 1, 0.14]], far: [0, []] };
 
+/** What a coarser level of detail leaves out: the pieces thinner than this (m), and part of the sides of round things. */
+const LESS = { medium: [0.006, 0.75], low: [0.04, 0.5], far: [0.2, 0.34] };
+export const least = () => LESS[NOW.detail]?.[0] ?? 0;
+export const round = (n) => { const k = LESS[NOW.detail]?.[1]; return !k || n < 5 ? n : Math.max(n > 8 ? 6 : 4, Math.round(n * k)); };
+/** the pieces of a list that are drawn at this level of detail: small ones go by the second longest of their sides */
+export function worth(list) {
+  const thin = least(); if (!thin) return list;
+  return list.filter(({ g }) => { if (!g.boundingBox) g.computeBoundingBox(); const { min, max } = g.boundingBox, d = [max.x - min.x, max.y - min.y, max.z - min.z].sort((a, b) => a - b); return d[1] >= thin; });
+}
+
 export function meshOf(w, material, name) {
   const m = new THREE.Mesh(w.geometry(), material);
   m.name = name;
@@ -135,10 +147,10 @@ export function meshOf(w, material, name) {
 }
 /** Makes a part's layers ([name, pieces, material]) into meshes: one for each material, or one for each layer. */
 export function assemble(root, layers, merge) {
-  layers = layers.filter((l) => l[1].length);
+  layers = layers.map(([name, list, m]) => [name, worth(list), m]).filter((l) => l[1].length);
   if (NOW.collect) { (root.userData.layers ??= []).push(...layers); return root; }
   const [fine, cut] = FINE[NOW.detail] ?? FINE.high, all = layers.filter((l) => solid(l[2]));
-  const groups = merge ? [['solid', all]] : all.map((l) => [l[0], [l]]), welds = groups.filter((g) => g[1].length).map(([name, g]) => [name, weld(g.map((l) => [l[1], l[2] === METAL]))]);
+  const groups = merge ? [['solid', all]] : all.map((l) => [l[0], [l]]), welds = groups.filter((g) => g[1].length).map(([name, g]) => [name, weld(g.map((l) => [l[1], l[2] === METAL]), least())]);
   const shade = fine && welds.length ? new Shade(welds.map((w) => w[1]), { fine, age: NOW.age }) : null;
   for (const [name, w] of welds) { if (shade) w.light(shade, null, cut); root.add(meshOf(w, SOLID, name)); }
   for (const m of new Set(layers.map((l) => l[2]).filter((m) => !solid(m)))) root.add(meshOf(weld([[layers.filter((l) => l[2] === m).flatMap((l) => l[1])]]), m, m.name));
@@ -154,7 +166,7 @@ export function span(list, x0, x1, y0, y1, z0, z1, c) {
 }
 
 export function addCylinder(list, rTop, rBot, h, seg, x, y, z, c, rx = 0, ry = 0, rz = 0) {
-  const g = new THREE.CylinderGeometry(rTop, rBot, h, seg);
+  const g = new THREE.CylinderGeometry(rTop, rBot, h, round(seg));
   if (rx) g.rotateX(rx);
   if (ry) g.rotateY(ry);
   if (rz) g.rotateZ(rz);
@@ -172,7 +184,7 @@ export const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 export function addWire(list, a, b, c, r = 0.01, seg = 8) {
   const d = dist(a, b);
-  if (d > 1e-5) list.push({ g: aligned(new THREE.CylinderGeometry(r, r, d, seg), a, b), c });
+  if (d > 1e-5) list.push({ g: aligned(new THREE.CylinderGeometry(r, r, d, round(seg)), a, b), c });
 }
 
 // Rectangular bar between two points lying in a plane of constant z, x or any mix.
@@ -195,9 +207,9 @@ export function addTube(list, pts, r, c, seg = 24, radial = 8, closed = false) {
         pts.map(p => new THREE.Vector3(...p)),
         closed,
       ),
-      seg,
+      round(seg),
       r,
-      radial,
+      round(radial),
       closed,
     ),
     c,
@@ -208,7 +220,7 @@ export function addLathe(list, profile, seg, x, y, z, c, a0 = 0, a1 = Math.PI * 
   list.push({
     g: new THREE.LatheGeometry(
       profile.map(([r, h]) => new THREE.Vector2(r, h)),
-      seg,
+      round(seg),
       a0,
       a1,
     ).translate(x, y, z),
@@ -217,7 +229,7 @@ export function addLathe(list, profile, seg, x, y, z, c, a0 = 0, a1 = Math.PI * 
 }
 
 export function addBlob(list, r, detail, x, y, z, c, sx = 1, sy = 1, sz = 1) {
-  list.push({ g: new THREE.IcosahedronGeometry(r, detail).scale(sx, sy, sz).translate(x, y, z), c });
+  list.push({ g: new THREE.IcosahedronGeometry(r, NOW.detail === 'high' || (NOW.detail === 'medium' && r > 0.15) ? detail : Math.max(0, detail - 1)).scale(sx, sy, sz).translate(x, y, z), c });
 }
 
 // Extrude an [x,y] outline along +z from z0 to z1.
@@ -227,6 +239,26 @@ export function addExtrusion(list, outline, z0, z1, c, mtx = null) {
     bevelEnabled: false,
   }).translate(0, 0, z0);
   if (mtx) g.applyMatrix4(mtx);
+  list.push({ g, c });
+}
+
+/**
+ * A curved sheet through rows of points, seen from the side its rows run round anticlockwise (row by row to the left of
+ * the way along them). `uv(p, i, j)` gives a point's place on its face; without it that is how far along and across it is.
+ */
+export function addSheet(list, rows, c, uv) {
+  const n = rows[0].length, m = rows.length, P = [], N = [], U = [], I = [], at = (j, i) => rows[Math.max(0, Math.min(m - 1, j))][Math.max(0, Math.min(n - 1, i))], far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), mid = n >> 1, up = [0];
+  for (let j = 1; j < m; j++) up.push(up[j - 1] + far(rows[j][mid], rows[j - 1][mid]));
+  for (let j = 0; j < m; j++) {
+    let along = 0;
+    for (let i = 0; i < n; i++) {
+      const q = rows[j][i], a = at(j, i - 1), b = at(j, i + 1), d = at(j - 1, i), e = at(j + 1, i), ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = e[0] - d[0], vy = e[1] - d[1], vz = e[2] - d[2];
+      let x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; const l = Math.hypot(x, y, z) || 1; if (i) along += far(q, rows[j][i - 1]);
+      P.push(...q); N.push(x / l, y / l, z / l); U.push(...(uv ? uv(q, i, j, up[j]) : [along, up[j]]));
+      if (i < n - 1 && j < m - 1) { const k = j * n + i; if (far(q, rows[j][i + 1]) > 1e-5) I.push(k, k + 1, k + n + 1); if (far(rows[j + 1][i], rows[j + 1][i + 1]) > 1e-5) I.push(k, k + n + 1, k + n); }
+    }
+  }
+  const g = new THREE.BufferGeometry(); g.type = 'Sheet'; g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I);
   list.push({ g, c });
 }
 
@@ -498,10 +530,20 @@ export function glaze(F, G, poly, { z = 0, fw = 0.05, depth = 0.07, bars = 'fram
     h = y1 - y0;
   if (w < 0.03 || h < 0.03) return;
   ring(F, poly, inner, z - depth / 2, z + depth / 2, c);
+  if (bars === 'louvred') { // sloping boards that let the sound of bells out and keep the rain from coming in
+    const n = Math.max(2, Math.round(h / 0.19)), s = h / n;
+    for (let i = 0; i < n; i++) { const k = clipTo(rectPoly(x0, x1, y0 + s * i, y0 + s * (i + 1.12)), inner); if (k) prism(F, k, z - 0.13, (x, y) => z + 0.1 - ((y - y0 - s * i) / s) * 0.2, c, 1, { unit: k }); }
+    for (let i = 1; i < Math.round(w / 0.9); i++) { const x = x0 + (w * i) / Math.round(w / 0.9), k = clipTo(rectPoly(x - 0.035, x + 0.035, y0, y1), inner); if (k) prism(F, k, z - 0.12, z + 0.12, c, 2, { unit: k }); }
+    return;
+  }
   G.push(pane(inner, z, glass));
+  // the ends of a bar are let into the frame; from further off its sides are not seen either
   const put = (q, t = 0.042) => {
     const k = clipTo(q, inner);
-    if (k) prism(F, k, z - t / 2, z + t / 2, c);
+    if (!k) return;
+    const mid = k.map((a, i) => [a, k[(i + 1) % k.length]]).sort((a, b) => Math.hypot(b[0][0] - b[1][0], b[0][1] - b[1][1]) - Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]));
+    k.sides = NOW.detail === 'high' ? mid.slice(0, 2) : [];
+    prism(F, k, z - t / 2, z + t / 2, c, 2, { unit: k });
   };
   const vert = x => put(rectPoly(x - bar / 2, x + bar / 2, y0, y1)),
     horiz = y => put(rectPoly(x0, x1, y - bar / 2, y + bar / 2), 0.038);
@@ -549,6 +591,7 @@ export function glaze(F, G, poly, { z = 0, fw = 0.05, depth = 0.07, bars = 'fram
 }
 
 export const MASONRY = new Set([
+  'dressedStone',
   'brick',
   'brickFlemish',
   'brickEnglish',
@@ -659,6 +702,9 @@ export function unitsFor(style, x0, x1, y0, y1, tone, u, R) {
     }
     case 'blockwork':
       bond(0.4 * u, 0.2 * u, 0.006, 0.026, 0.5);
+      break;
+    case 'dressedStone':
+      bond(1.1 * u, 0.44 * u, 0.0035, 0.03, 0.5);
       break;
     case 'adobe':
       rows(0.13 * u, (j, lo, hi) =>
@@ -952,10 +998,10 @@ export function skin(list, style, side, z, outlines, holes, tone, u = 1, seed = 
     }
   }
 }
-/** tones with their material; boards painted together are nearly one colour */
+/** tones with their material: the first three are shades of one thing, so they share it, and boards painted together are nearly one colour */
 function dressedIn(find, tone) {
   if (!find) return tone.map((c) => c & 0xffffff);
-  const ids = tone.map(find), mix = (a, b, k) => [65536, 256, 1].reduce((o, m) => o + Math.round((Math.floor(a / m) & 255) * (1 - k) + (Math.floor(b / m) & 255) * k) * m, 0), painted = NOW.real && ids[0].includes('painted');
+  const same = find(tone[0]), ids = tone.map((c, i) => (i < 3 ? same : find(c))), mix = (a, b, k) => [65536, 256, 1].reduce((o, m) => o + Math.round((Math.floor(a / m) & 255) * (1 - k) + (Math.floor(b / m) & 255) * k) * m, 0), painted = NOW.real && ids[0].includes('painted');
   return tone.map((c, i) => as(painted && i < 3 ? mix(c & 0xffffff, tone[0] & 0xffffff, 0.7) : c, ids[i]));
 }
 /** a covering seen as one picture: a single slab, or bands of another colour */
@@ -967,6 +1013,9 @@ function slabsFor({ t = 0.03, bands }, x0, x1, y0, y1, tone) {
 }
 /** a tone in a covering's material, for a surface that is not flat */
 export const covered = (style, c) => { const f = NOW.real ? (COVER[style]?.laid ?? COVER[style]?.piece) : COVER[style]?.piece; return f ? as(c, f(c)) : c; };
+
+/** the upper face alone of a flat piece: a board or a tile that lies close to its neighbours */
+export const top = (list, poly, z, c, seed) => list.push({ g: new Slab(poly, z, z, 1, { sheet: true, unit: poly, seed }), c, s: seed });
 
 // Outlines made of several strips: every edge except the joints between strips.
 export const rimOf = (o, x0, x1) =>
@@ -1105,7 +1154,7 @@ export function addText(list, str, size, cx, y, z, c, thick = 0.03, weight = 0.1
 
 export const OPENING_SHAPES = ['rect', 'roundArch', 'segmentalArch', 'pointedArch', 'circle', 'octagon'];
 
-export const GLAZING = ['frameless', 'singleDivider', 'cross', 'georgian', 'industrial', 'transom', 'diamond', 'prairie'];
+export const GLAZING = ['frameless', 'singleDivider', 'cross', 'georgian', 'industrial', 'transom', 'diamond', 'prairie', 'louvred'];
 
 export const CLADDINGS = [
   'verticalWood',
@@ -1126,6 +1175,7 @@ export const CLADDINGS = [
   'blockwork',
   'adobe',
   'ashlar',
+  'dressedStone',
   'ledgestone',
   'rubble',
   'cyclopean',

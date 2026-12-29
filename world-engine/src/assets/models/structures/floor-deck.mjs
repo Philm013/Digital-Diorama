@@ -6,8 +6,8 @@
  */
 import * as THREE from 'three';
 import {
-  assemble, BASE, bindPart, clipTo, COLORWAYS, core, cut, insetPoly, MAT, METAL, moved, openingPoly, prism, rectPoly,
-  ring, rng, unitsFor, zonesFor,
+  assemble, BASE, bindPart, clipTo, COLORWAYS, core, covered, cut, insetPoly, MAT, METAL, moved, NOW, openingPoly, prism,
+  rectPoly, ring, rng, top, unitsFor, zonesFor,
 } from './kit.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
 
@@ -66,11 +66,17 @@ export const params = {
       'concrete',
       'terrazzo',
       'carpet',
+      'setts',
+      'gravel',
+      'lawn',
+      'soil',
+      'sand',
     ],
     label: 'Finish',
     affects: 'geometry',
-    describe: 'Finish.',
+    describe: 'What you walk on: boards, tiles, stone or carpet; or, out of doors, setts, gravel, lawn, soil or sand.',
   },
+  shape: { type: 'choice', default: 'rect', options: ['rect', 'round'], label: 'Shape', affects: 'geometry', describe: 'Rectangular, or round for towers and rings.' },
   structure: {
     type: 'choice',
     default: 'joists',
@@ -207,7 +213,7 @@ export function createAsset(userParams = {}) {
     M = [],
     Ce = [],
     ft = 0.045,
-    o = [rectPoly(-w2, w2, -d2, d2)],
+    o = [p.shape === 'round' ? openingPoly('circle', 0, Math.min(W, D), -Math.min(w2, d2), Math.min(w2, d2)) : rectPoly(-w2, w2, -d2, d2)],
     holes = [];
   // Plan coordinates are [x, -z]; everything is modelled flat and laid down in one step.
   const vx = THREE.MathUtils.clamp(p.voidX, -w2 + p.voidWidth / 2 + 0.1, Math.max(-w2 + p.voidWidth / 2 + 0.1, w2 - p.voidWidth / 2 - 0.1)),
@@ -226,14 +232,13 @@ export function createAsset(userParams = {}) {
     );
   }
   if (p.voidType === 'side') holes.push(rectPoly(-w2 - 1, w2 + 1, d2 - Math.min(D * 0.5, p.voidDepth), d2 + 1));
-  const tone =
-    p.finish === 'flagstone' || p.finish === 'concrete' || p.finish === 'terrazzo'
-      ? [C.stone, C.stone2, C.stone3, C.trim]
-      : p.finish === 'carpet'
-        ? [C.clad, C.clad, C.clad, C.trim]
-        : [C.floor, C.floor2, C.floor3, C.trim];
+  const TONES = { lawn: [C.leaf], soil: [C.soil], sand: [0xd8c39a], carpet: [C.clad, C.clad, C.clad, C.trim] }, stony = ['flagstone', 'concrete', 'terrazzo', 'setts', 'gravel'].includes(p.finish);
+  const tone = TONES[p.finish] ?? (stony ? [C.stone, C.stone2, C.stone3, C.trim] : [C.floor, C.floor2, C.floor3, C.trim]);
   const wood = ['boards', 'deckBoards', 'herringbone', 'basketweave'].includes(p.finish);
-  if (p.finish === 'deckBoards') {
+  // a photograph shows a whole floor at once; without one its boards and tiles are laid singly
+  const laid = NOW.real && { boards: 'floorBoards', herringbone: 'parquet', basketweave: 'parquet', squareTile: 'floorTile', checker: 'checkerTile', hexTile: 'hexTile', flagstone: 'flagstones', terrazzo: 'terrazzo', carpet: 'carpet', setts: 'setts', gravel: 'gravel', lawn: 'grass', soil: 'soil', sand: 'sand' }[p.finish];
+  if (laid) core(Fi, o, holes, -ft, 0, covered(laid, tone[p.finish === 'checker' ? 3 : 0]));
+  else if (p.finish === 'deckBoards') {
     const n = Math.round(D / 0.145);
     for (let i = 0; i < n; i++)
       for (const a of [clipTo(rectPoly(-w2, w2, -d2 + (D * i) / n + 0.005, -d2 + (D * (i + 1)) / n - 0.005), o[0])])
@@ -245,7 +250,7 @@ export function createAsset(userParams = {}) {
       for (let i = Math.floor(-w2 / s); i * s < w2; i++)
         for (let j = Math.floor(-d2 / s); j * s < d2; j++) {
           const q = clipTo(rectPoly(i * s + 0.002, (i + 1) * s - 0.002, j * s + 0.002, (j + 1) * s - 0.002), o[0]);
-          if (q) for (const k of cut(q, holes)) prism(Fi, k, -0.026, 0, (i + j) & 1 ? C.lining3 : C.stone2, 1);
+          if (q) for (const k of cut(q, holes)) top(Fi, k, 0, (i + j) & 1 ? C.lining3 : C.stone2);
         }
     } else if (p.finish === 'boards') {
       const s = 0.15 * p.unitScale,
@@ -255,7 +260,7 @@ export function createAsset(userParams = {}) {
         while (x < w2) {
           const l = 1.2 + r() * 1.4,
             q = clipTo(rectPoly(x + 0.0015, x + l - 0.0015, j * s + 0.0015, (j + 1) * s - 0.0015), o[0]);
-          if (q) for (const k of cut(q, holes)) prism(Fi, k, -0.026, 0, tone[Math.floor(r() * 3)], 1);
+          if (q) for (const k of cut(q, holes)) top(Fi, k, 0, tone[Math.floor(r() * 3)], r());
           x += l;
         }
       }
@@ -266,12 +271,13 @@ export function createAsset(userParams = {}) {
           squareTile: 'squareTile',
           hexTile: 'hexTile',
           flagstone: 'cyclopean',
+          setts: 'blockwork',
         }[p.finish],
         tmp = [];
       if (st) {
-        for (const u of unitsFor(st, -w2, w2, -d2, d2, tone, p.unitScale * (p.finish === 'squareTile' ? 2 : 1), rng(p.seed))) {
+        for (const u of unitsFor(st, -w2, w2, -d2, d2, tone, p.unitScale * ({ squareTile: 2, setts: 0.6 }[p.finish] ?? 1), rng(p.seed))) {
           const q = clipTo(u.p, o[0]);
-          if (q) for (const k of cut(q, holes)) prism(tmp, k, -0.026, p.finish === 'flagstone' ? -0.008 + (u.t - 0.022) * 0.4 : 0, u.c, 1);
+          if (q) for (const k of cut(q, holes)) p.finish === 'flagstone' ? prism(tmp, k, -0.026, -0.008 + (u.t - 0.022) * 0.4, u.c, 1) : top(tmp, k, 0, u.c);
         }
       } else core(tmp, o, holes, -0.026, 0, tone[0]);
       Fi.push(...tmp);
@@ -301,14 +307,17 @@ export function createAsset(userParams = {}) {
       n = Math.max(1, Math.round(W / 0.42));
     for (let i = 0; i <= n; i++) {
       const x = THREE.MathUtils.clamp(-w2 + (W * i) / n, -w2 + 0.0225, w2 - 0.0225);
-      for (const q of cut(rectPoly(x - 0.0225, x + 0.0225, -d2, d2), holes)) prism(S, q, -ft - dp, -ft, C.beam);
+      const joist = clipTo(rectPoly(x - 0.0225, x + 0.0225, -d2, d2), o[0]);
+      if (joist) for (const q of cut(joist, holes)) prism(S, q, -ft - dp, -ft, C.beam);
     }
+    if (p.shape === 'round') ring(S, o[0], insetPoly(o[0], 0.045), -ft - dp, -ft, C.beam);
+    else
     for (const s of [-1, 1])
       for (const q of cut(rectPoly(-w2, w2, s < 0 ? -d2 : d2 - 0.045, s < 0 ? -d2 + 0.045 : d2), holes)) prism(S, q, -ft - dp, -ft, C.beam);
     for (const h of holes) if (p.voidType !== 'side') ring(S, insetPoly(h, -0.05), h, -ft - dp, -ft, C.beam);
     const m = Math.max(1, Math.round(D / 1.6));
     for (let j = 1; j < m; j++)
-      for (const q of cut(rectPoly(-w2, w2, -d2 + (D * j) / m - 0.02, -d2 + (D * j) / m + 0.02), holes))
+      for (const q of cut(clipTo(rectPoly(-w2, w2, -d2 + (D * j) / m - 0.02, -d2 + (D * j) / m + 0.02), o[0]), holes))
         prism(S, q, -ft - dp + 0.02, -ft - 0.02, C.trim);
     under -= dp;
   }

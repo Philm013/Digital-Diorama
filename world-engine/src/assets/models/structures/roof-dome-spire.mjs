@@ -7,7 +7,8 @@
 import * as THREE from 'three';
 import {
   addBeam, addBlob, addCylinder, addExtrusion, addLathe, addTube, addWire, assemble, BASE, bindPart, COLORWAYS, core,
-  covered, GLASS, glaze, insetPoly, MAT, METAL, moved, NOW, openingPoly, rectPoly, ring, SMOOTH, span, zonesFor,
+  covered, GLASS, glaze, insetPoly, MAT, METAL, moved, NOW, openingPoly, rectPoly, ring, shade, SMOOTH, span,
+  zonesFor,
 } from './kit.mjs';
 import { nearest } from '../../../materials/find.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
@@ -28,6 +29,7 @@ export const VARIANTS = {
   'glass-dome': { label: 'Glass dome', params: { type: 'glass', radius: 3, drum: 0.5, colorway: 'nordic-timber' } },
   geodesic: { label: 'Geodesic shell', params: { type: 'geodesic', radius: 3.5, drum: 0, colorway: 'monochrome' } },
   'tent-pavilion': { label: 'Swept tent roof', params: { type: 'tent', radius: 3, drum: 0, colorway: 'coastal' } },
+  observatory: { label: 'Observatory', params: { type: 'observatory', radius: 3, drum: 0.6, finial: false, roof: '#dfe4e6', colorway: 'monochrome' } },
   'pagoda-tiers': { label: 'Tiered pagoda', params: { type: 'pagoda', radius: 2.6, drum: 0, colorway: 'forest-cabin' } },
 };
 export const params = {
@@ -49,7 +51,7 @@ export const params = {
   type: {
     type: 'choice',
     default: 'dome',
-    options: ['dome', 'onion', 'cone', 'spire', 'cupola', 'glass', 'geodesic', 'tent', 'pagoda'],
+    options: ['dome', 'onion', 'cone', 'spire', 'cupola', 'glass', 'geodesic', 'tent', 'pagoda', 'observatory'],
     label: 'Type',
     affects: 'geometry',
     describe: 'Type.',
@@ -75,7 +77,8 @@ export const params = {
     affects: 'geometry',
     describe: 'Windowed ring below the roof.',
   },
-  sides: { type: 'range', default: 12, min: 6, max: 32, step: 1, label: 'Ribs', affects: 'geometry', describe: 'Ribs.' },
+  surface: { type: 'choice', default: 'metal', options: ['metal', 'plaster', 'stone', 'tile'], label: 'Surface', affects: 'geometry', describe: 'Dome and onion types only. Sheets of metal between ribs, or one smooth shell of plaster, stone or tiles.' },
+  sides: { type: 'range', default: 12, min: 4, max: 32, step: 1, label: 'Ribs', affects: 'geometry', describe: 'Ribs.' },
   half: { type: 'toggle', default: false, label: 'Half Cone', affects: 'geometry', describe: 'Cone type only. Keeps the back half, to roof an apse against a wall.' },
   finial: { type: 'toggle', default: true, label: 'Finial', affects: 'geometry', describe: 'Finial.' },
   roof: {
@@ -277,8 +280,12 @@ export function createAsset(userParams = {}) {
     y0 += 0.04;
   }
   const arc = (N, f) => Array.from({ length: N + 1 }, (_, i) => f(i / N)),
-    tones = [C.roof, C.roof, C.roof2, C.roof3], sheets = tones.map((c) => covered('metalPanel', c));
-  if (t === 'dome') {
+    tones = [C.roof, C.roof, C.roof2, C.roof3], sheets = [1, 0.965, 1.03, 0.99].map((k) => shade(covered('metalPanel', C.roof), k));
+  const smooth = p.surface !== 'metal' && (t === 'dome' || t === 'onion'), face = covered({ plaster: 'stucco', stone: 'dressedStone', tile: 'fishScale', metal: 'metalPanel' }[p.surface], C.roof);
+  /** one shell, thick at its foot and closed at its top */
+  const turned = (prof) => { addLathe(Sm, [[prof[0][0] - 0.14, 0], ...prof, [0.001, prof.at(-1)[1] + 0.01]].map(([r, h]) => [r, y0 + h]), 48, 0, 0, 0, face); addLathe(Sm, [...prof].reverse().map(([r, h]) => [Math.max(0.001, r - 0.14), y0 + h * 0.97]), 32, 0, 0, 0, C.lining); };
+  if (t === 'dome' && smooth) { turned(arc(16, q => [R0 * Math.cos((q * Math.PI) / 2), R0 * k * Math.sin((q * Math.PI) / 2)])); ringBand(R0 - 0.02, y0 - 0.06, 0.16, 0.1, C.trim); top = y0 + R0 * k; }
+  if (t === 'dome' && !smooth) {
     const prof = arc(10, q => [R0 * Math.cos(((q * Math.PI) / 2) * 0.94), R0 * k * Math.sin(((q * Math.PI) / 2) * 0.94)]);
     shell(S, prof, n * 2, y0, sheets, 1);
     ribs(
@@ -323,8 +330,7 @@ export function createAsset(userParams = {}) {
         [0.03, 2.4],
       ].map(([r, h]) => new THREE.Vector2(r * R0, h * R0 * 0.85 * k)),
       prof = new THREE.SplineCurve(pts).getPoints(22).map(v => [Math.max(0.01, v.x), v.y]);
-    shell(S, prof, n * 2, y0, [sheets[0], sheets[2]], 1);
-    ribs(prof, 0.022, C.trim, n);
+    if (smooth) turned(prof); else { shell(S, prof, n * 2, y0, [sheets[0], sheets[2]], 1); ribs(prof, 0.022, C.trim, n); }
     top = y0 + 2.4 * R0 * 0.85 * k;
   }
   if (t === 'cone') {
@@ -633,7 +639,7 @@ export function createAsset(userParams = {}) {
   }
   if (t === 'tent' || t === 'pagoda') {
     const tiers = t === 'pagoda' ? 3 : 1,
-      sides = t === 'pagoda' ? 4 : 8;
+      sides = t === 'pagoda' ? 4 : Math.min(8, n);
     let y = y0;
     for (let q = 0; q < tiers; q++) {
       const r = R0 * (1 - q * 0.25),
@@ -690,7 +696,16 @@ export function createAsset(userParams = {}) {
     }
     top = y - 0.02;
   }
-  if (p.finial && t !== 'geodesic') orb(top - 0.03, Math.max(0.6, R0 * 0.42));
+  if (t === 'observatory') {
+    // a dome with a slot from its rim to past its top, shutters drawn aside, and the telescope looking out of it
+    const gap = 0.17, skin = covered('metalPanel', C.roof), prof = arc(16, (q) => [R0 * Math.cos((q * Math.PI) / 2), R0 * Math.sin((q * Math.PI) / 2)]), wide = R0 * Math.sin(gap), lay = (list, c, inner) => addLathe(list, (inner ? [...prof].reverse().map(([r, h]) => [r - 0.08, h * 0.98]) : prof).map(([r, h]) => [Math.max(0.001, r), y0 + h]), 40, 0, 0, 0, c, gap, 2 * Math.PI - 2 * gap);
+    lay(Sm, skin); lay(Sm, C.lining, 1); ringBand(R0 - 0.02, y0 - 0.1, 0.2, 0.12, C.trim);
+    const path = Array.from({ length: 13 }, (_, i) => { const a = (i / 12) * Math.PI * 0.62; return [Math.cos(a), Math.sin(a)]; });
+    for (const s of [-1, 1]) for (let i = 0; i < 12; i++) { const [[z0, h0], [z1, h1]] = [path[i], path[i + 1]], r = R0 * 1.01; addBeam(S, [s * wide, y0 + h0 * r, z0 * r], [s * wide, y0 + h1 * r, z1 * r], 0.07, 0.16, C.trim); const g = new THREE.BufferGeometry(), x0 = s * wide * 1.02, x1 = s * wide * 2.3, k0 = R0 * 1.035, y = (x, h, z) => { const l = Math.hypot(x / R0, h, z) || 1; return [x / l, y0 + (h * k0) / l, (z * k0) / l]; }, A = y(x0, h0, z0), B = y(x1, h0, z0), D = y(x1, h1, z1), E = y(x0, h1, z1); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([...A, ...B, ...D, ...A, ...D, ...E, ...A, ...D, ...B, ...A, ...E, ...D]), 3)); S.push({ g, c: shade(skin, 0.94) }); }
+    const aim = [0, Math.sin(0.86), Math.cos(0.86)], at = (d) => [0, y0 + 0.2 + aim[1] * d, aim[2] * d - 0.1]; addWire(Sm, at(-0.75), at(R0 * 0.78), 0xeef1f0, R0 * 0.13, 20); addWire(Sm, at(R0 * 0.78), at(R0 * 0.92), 0x24282a, R0 * 0.142, 20); addWire(M, at(-1.05), at(-0.75), C.metal, R0 * 0.05, 12); addWire(Sm, [wide * 0.55, y0 + 0.5, 0], [wide * 0.55, y0 + 0.9 + R0 * 0.16, R0 * 0.2], 0xeef1f0, 0.05, 10); addCylinder(Sm, 0.22, 0.34, Math.max(0.5, y0 + 0.1), 16, 0, (y0 + 0.1) / 2, -0.1, C.stone);
+    top = y0 + R0;
+  }
+  if (p.finial && t !== 'geodesic' && t !== 'observatory') orb(top - 0.03, Math.max(0.6, R0 * 0.42));
   assemble(
     root,
     [

@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import {
   assemble, BASE, bend, bindPart, boundsOf, CLADDINGS, clipTo, COLORWAYS, core, GLASS, glaze, GLAZING, insetPoly, LININGS,
-  MASONRY, MAT, OPENING_SHAPES, openingPoly, prism, rectPoly, ring, skin, zonesFor,
+  MASONRY, MAT, NOW, OPENING_SHAPES, openingPoly, prism, rectPoly, ring, skin, zonesFor,
 } from './kit.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
 
@@ -351,7 +351,7 @@ export function createAsset(userParams = {}) {
     voids = holes.map(h => h.poly),
     cased = holes.map(h => insetPoly(h.poly, -0.045, h.door)),
     ext = [C.clad, C.clad2, C.clad3, C.trim];
-  core(L.core, outline, voids, -cz, cz, MASONRY.has(p.exteriorCladding) ? C.mortar : C.reveal);
+  if (NOW.detail !== 'far') core(L.core, outline, voids, -cz, cz, MASONRY.has(p.exteriorCladding) ? C.mortar : C.reveal);
   skin(L.cladding, p.exteriorCladding, 1, cz, outline, cased, ext, p.unitScale, p.seed);
   skin(
     L.lining,

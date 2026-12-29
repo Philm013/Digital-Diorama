@@ -113,7 +113,7 @@ export const params = {
     type: 'range',
     default: 40,
     min: 15,
-    max: 65,
+    max: 75,
     step: 1,
     label: 'Main Roof Pitch (deg)',
     affects: 'geometry',

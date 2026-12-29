@@ -161,7 +161,7 @@ export function createAsset(userParams = {}) {
     addLathe(K, [[0.26, H - 0.62], [0.2, H - 0.3], [0.07, H - 0.25], [0.18, H - 0.1], [0.12, H + 0.06], [0.001, H + 0.1]], 14, 0, 0, 0, C.fabric);
     const z = hw - 0.02;
     span(S, -0.75, 0.75, 0, 2.2, z - 0.3, z + 0.2, C.fabric); S.push({ g: new THREE.CylinderGeometry(0.75, 0.75, 0.5, 18, 1, false, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2).translate(0, 2.2, z - 0.05), c: C.fabric });
-    span(S, -0.45, 0.45, 0, 2, z + 0.2, z + 0.23, C.door); for (let i = 0; i < 4; i++) span(S, -0.45 + i * 0.225 + 0.01, -0.45 + (i + 1) * 0.225 - 0.01, 0.02, 1.98, z + 0.23, z + 0.25, i % 2 ? C.door : C.painted);
+    span(S, -0.45, 0.45, 0, 2, z + 0.2, z + 0.23, C.door); for (let i = 0; i < 4; i++) span(S, -0.45 + i * 0.225 + 0.01, -0.45 + (i + 1) * 0.225 - 0.01, 0.02, 1.98, z + 0.23, z + 0.25, shade(C.door, 0.92 + (i % 3) * 0.08)); addWire(M, [0.32, 0.98, z + 0.25], [0.32, 1.12, z + 0.29], C.metal, 0.012, 6);
     for (const s of [-1, 1]) { const a = s * 1.15; S.push({ g: new THREE.BoxGeometry(0.55, 0.65, 0.1).translate(0, wall * 0.6, hw - 0.02).rotateY(a), c: C.trim }); { const q = pane([[-0.21, wall * 0.6 - 0.26], [0.21, wall * 0.6 - 0.26], [0.21, wall * 0.6 + 0.26], [-0.21, wall * 0.6 + 0.26]], hw + 0.04, C.glass); q.g.rotateY(a); Q.push(q); } }
   } else mound();
   return assemble(root, [['cloth', K, SMOOTH], ['solid', S, MAT], ['poles', F, MAT], ['metal', M, METAL], ['glass', G, GLASS], ['pane', Q, PANE], ['lamp', E, EMIT]], p.mergeForProduction);

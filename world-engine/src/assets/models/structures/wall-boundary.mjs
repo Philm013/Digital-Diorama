@@ -1,13 +1,13 @@
 /*
- * Fence & Garden Wall: boundaries for the plot: pickets, panels, ranch rail, wrought iron, wattle, bamboo, dry stone,
+ * Fence & Garden Wall: boundaries for the plot: pickets, panels, ranch rail, wrought iron, wattle, bamboo, palisades, dry stone,
  * brick piers, gabions and hedges, each with an optional working gate.
  *
  * License: MIT.
  */
 import * as THREE from 'three';
 import {
-  addBeam, addBlob, addCylinder, addExtrusion, addTube, addWire, assemble, BASE, bindPart, box, COLORWAYS, core, GLASS,
-  MAT, METAL, moved, place, prism, rectPoly, rng, skin, SMOOTH, span, zonesFor,
+  addBeam, addBlob, addCylinder, addExtrusion, addTube, addWire, as, assemble, BASE, bindPart, box, COLORWAYS, core, GLASS,
+  MAT, METAL, moved, NOW, place, prism, rectPoly, rng, round, shade, skin, SMOOTH, span, zonesFor,
 } from './kit.mjs';
 import { addSprigs } from './lib/green.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
@@ -17,7 +17,7 @@ export const meta = {
   name: 'Fence & Garden Wall',
   category: 'Site',
   summary:
-    'Boundaries for the plot: pickets, panels, ranch rail, wrought iron, wattle, bamboo, dry stone, brick piers, gabions and hedges, each with an optional working gate.',
+    'Boundaries for the plot: pickets, panels, ranch rail, wrought iron, wattle, bamboo, palisades, dry stone, brick piers, gabions and hedges, each with an optional working gate.',
 };
 export const VARIANTS = {
   'white-picket': { label: 'Picket fence', params: { colorway: 'coastal', clad: '#f7f7f1', gate: 'pedestrian' } },
@@ -32,6 +32,7 @@ export const VARIANTS = {
   'mesh-security': { label: 'Security mesh', params: { style: 'mesh', height: 2.2, width: 6, colorway: 'industrial-loft' } },
   'wattle-hurdle': { label: 'Wattle hurdle', params: { style: 'wattle', height: 1.4, colorway: 'cottage' } },
   'bamboo-screen': { label: 'Bamboo screen', params: { style: 'bamboo', height: 1.9, colorway: 'limestone' } },
+  palisade: { label: 'Palisade', params: { style: 'palisade', height: 3, colorway: 'forest-cabin' } },
   'dry-stone': { label: 'Dry stone wall', params: { style: 'dryStone', height: 1.2, colorway: 'cottage' } },
   'brick-piers': {
     label: 'Brick wall and piers',
@@ -74,6 +75,7 @@ export const params = {
       'mesh',
       'wattle',
       'bamboo',
+      'palisade',
       'dryStone',
       'brickPier',
       'render',
@@ -94,7 +96,7 @@ export const params = {
     describe: 'Centres a gate of 1 m or 3 m.',
   },
   width: { type: 'range', default: 5, min: 1, max: 20, step: 0.25, label: 'Length (m)', affects: 'geometry', describe: 'Length (m).' },
-  height: { type: 'range', default: 1.1, min: 0.5, max: 3, step: 0.05, label: 'Height (m)', affects: 'geometry', describe: 'Height (m).' },
+  height: { type: 'range', default: 1.1, min: 0.5, max: 5, step: 0.05, label: 'Height (m)', affects: 'geometry', describe: 'Height (m).' },
   bay: {
     type: 'range',
     default: 1.8,
@@ -326,24 +328,19 @@ export function createAsset(userParams = {}) {
         addWire(M, [x0, 0.05 + ((H - 0.06) * j) / m, 0.006], [x1, 0.05 + ((H - 0.06) * j) / m, 0.006], C.metal, 0.005, 4);
     }
     if (st === 'wattle') {
-      const n = Math.max(3, Math.round(w / 0.3)),
-        rows = Math.round(H / 0.055);
+      // hazel rods woven through stakes; photographed, the weave is one sheet that bends round them under a few real rods
+      const n = Math.max(3, Math.round(w / 0.3)), step = NOW.detail === 'high' ? 0.055 : 0.085, rows = Math.round(H / step), rod = (y, d, c) => addTube(SM, Array.from({ length: n * 2 + 1 }, (_, i) => [x0 + (w * i) / (n * 2), y + (R() - 0.5) * 0.012, i % 2 ? 0 : d * (i % 4 ? 1 : -1) * 0.028]), step * 0.38, c, n * 2, NOW.real ? 5 : 3);
       for (let i = 1; i < n; i++) addCylinder(SM, 0.014, 0.018, H + 0.06, 6, x0 + (w * i) / n, H / 2, 0, C.beam);
-      for (let j = 0; j < rows; j++) {
-        const d = j & 1 ? 1 : -1;
-        addTube(
-          SM,
-          Array.from({ length: n * 2 + 1 }, (_, i) => [
-            x0 + (w * i) / (n * 2),
-            0.05 + ((H - 0.05) * (j + 0.5)) / rows + (R() - 0.5) * 0.012,
-            i % 2 ? 0 : d * (i % 4 ? 1 : -1) * 0.028,
-          ]),
-          0.021,
-          tone[j % 3],
-          n * 4,
-          5,
-        );
-      }
+      if (NOW.real) {
+        const g = new THREE.BoxGeometry(w, H - 0.09, 0.05, n * 4, 1, 1).translate((x0 + x1) / 2, H / 2 - 0.01, 0), a = g.attributes.position;
+        for (let i = 0; i < a.count; i++) a.setZ(i, a.getZ(i) + Math.sin(((a.getX(i) - x0) / w) * n * Math.PI) * 0.014);
+        const hazel = as(0x94734d, 'wicker'); SM.push({ g, c: hazel }); for (const [y, d] of [[0.035, 1], [H - 0.045, -1], [H - 0.015, 1]]) rod(y, d, as(0x94734d, 'bark-ash'));
+      } else for (let j = 0; j < rows; j++) rod(0.05 + ((H - 0.05) * (j + 0.5)) / rows, j & 1 ? 1 : -1, tone[j % 3]);
+    }
+    if (st === 'palisade') { // trunks set side by side in the ground, their tops cut to points, with rails along the back
+      const n = Math.max(2, Math.round(w / 0.24)), one = w / n, bark = as(C.beam, 'bark-ash');
+      for (let i = 0; i < n; i++) { const x = x0 + one * (i + 0.5), r = one * (0.47 + R() * 0.06), h = H * (0.93 + R() * 0.12), c = shade(R() < 0.3 ? bark : C.beam, 0.86 + R() * 0.26); addCylinder(SM, r * 0.94, r, h, 9, x, h / 2, 0, c); SM.push({ g: new THREE.CylinderGeometry(0.012, r * 0.94, 0.34, round(9)).translate(x, h + 0.17, 0), c: shade(c, 1.25) }); }
+      for (const y of [H * 0.3, H * 0.74]) addWire(SM, [x0, y, -one * 0.75], [x1, y, -one * 0.75], shade(C.beam, 0.9), 0.07, 8);
     }
     if (st === 'bamboo') {
       const n = Math.round(w / 0.055);

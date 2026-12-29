@@ -54,7 +54,7 @@ export const params = {
   finish: {
     type: 'choice',
     default: 'concrete',
-    options: ['concrete', 'rubble', 'ashlar', 'brick', 'blockwork', 'ledgestone', 'stucco'],
+    options: ['concrete', 'rubble', 'ashlar', 'dressedStone', 'brick', 'blockwork', 'ledgestone', 'stucco'],
     label: 'Face Finish',
     affects: 'geometry',
     describe: 'Face Finish.',

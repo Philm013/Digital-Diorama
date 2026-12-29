@@ -1,7 +1,7 @@
 /** Buildings and the parts they are made of: [id, name, emoji, params, a fact]. Their size is measured in footprints.ts. */
 type Row = [id: string, name: string, emoji: string, params: Record<string, unknown>, fact: string];
 
-/** whole buildings, by their plan in models/structures/plans.mjs */
+/** whole buildings, by their plan in models/structures/plans/ */
 export const BUILDINGS: Row[] = [
   ['house', 'House', '🏠', {}, 'Houses follow their country: stone where rock is near, timber beside forests, thick earth walls where days are hot.'],
   ['cottage', 'Thatched cottage', '🏡', {}, 'Thatch is dried reed or straw. A thick roof of it keeps out rain for decades and shelters sparrows and bats.'],

@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import {
-  addExtrusion, addLathe, assemble, BASE, bindPart, CLADDINGS, clipTo, COLORWAYS, core, insetPoly, MASONRY, MAT,
+  addExtrusion, addLathe, assemble, BASE, bindPart, CLADDINGS, clipTo, COLORWAYS, core, covered, insetPoly, MASONRY, MAT,
   openingPoly, prism, rectPoly, skin, SMOOTH, span, zonesFor,
 } from './kit.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
@@ -144,12 +144,12 @@ export const params = {
     affects: 'geometry',
     describe: 'Raised when needed to clear the arch.',
   },
-  depth: { type: 'range', default: 0.45, min: 0.25, max: 2, step: 0.05, label: 'Depth (m)', affects: 'geometry', describe: 'Depth (m).' },
+  depth: { type: 'range', default: 0.45, min: 0.25, max: 6, step: 0.05, label: 'Depth (m)', affects: 'geometry', describe: 'Depth (m).' },
   columnWidth: {
     type: 'range',
     default: 0.36,
     min: 0.2,
-    max: 1.2,
+    max: 3,
     step: 0.02,
     label: 'Support Width (m)',
     affects: 'geometry',
@@ -233,7 +233,8 @@ export function createAsset(userParams = {}) {
     Co = [],
     Ba = [],
     tone = [C.clad, C.clad2, C.clad3, C.trim],
-    pier = p.column === 'pier';
+    pier = p.column === 'pier',
+    under = MASONRY.has(p.cladding) ? covered(p.cladding, C.clad2) : C.lining;
   const arches = Array.from({ length: n }, (_, i) =>
       openingPoly(p.archShape, -W / 2 + cw + ow / 2 + pitch * i, ow, S - (rise ? 0.6 : 0.6), S + rise),
     ),
@@ -261,8 +262,8 @@ export function createAsset(userParams = {}) {
     for (let i = 1; i < h.length; i++) {
       const j = (i + 1) % h.length;
       if (Math.min(h[i][1], h[j][1]) >= base - 0.01 || (i > 1 && i < h.length - 1))
-        prism(V, [h[i], h[j], inn[j], inn[i]], -D / 2, D / 2, C.lining);
-      else for (const q of [clipTo([h[i], h[j], inn[j], inn[i]], rectPoly(-99, 99, base, 99))]) if (q) prism(V, q, -D / 2, D / 2, C.lining);
+        prism(V, [h[i], h[j], inn[j], inn[i]], -D / 2, D / 2, under);
+      else for (const q of [clipTo([h[i], h[j], inn[j], inn[i]], rectPoly(-99, 99, base, 99))]) if (q) prism(V, q, -D / 2, D / 2, under);
     }
   }
   function clipToUnion(h, inner, y) {

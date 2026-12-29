@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import {
   addBlob, addExtrusion, addLathe, addWire, assemble, BASE, bindPart, clipTo, COLORWAYS, core, EMIT, GLASS, glaze,
-  insetPoly, MAT, METAL, moved, openingPoly, place, prism, rectPoly, ring, rng, span, zonesFor,
+  insetPoly, MAT, METAL, moved, NOW, openingPoly, place, prism, rectPoly, ring, rng, span, zonesFor,
 } from './kit.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
 
@@ -342,11 +342,15 @@ export function createAsset(userParams = {}) {
         }
         let x = x0 + 0.035;
         const end = x1 - 0.035 - R() * (x1 - x0) * 0.35;
+        // only what shows of a book: its spine, its top, and close up its sides
+        const near = NOW.detail === 'high', wide = near ? 1 : NOW.detail === 'medium' ? 1.7 : 4;
         while (x < end) {
-          const bwd = 0.022 + R() * 0.03,
+          const bwd = (0.022 + R() * 0.03) * wide,
             bh = rh * (0.55 + R() * 0.28);
           if (x + bwd > x1 - 0.03) break;
-          span(bk, x, x + bwd - 0.002, y, y + bh, -0.09, 0.09 + R() * 0.02, books[Math.floor(R() * 6)]);
+          const q = rectPoly(x, x + bwd - 0.002, y, y + bh);
+          q.sides = near ? [[q[1], q[2]], [q[2], q[3]], [q[3], q[0]]] : [[q[2], q[3]]];
+          prism(bk, q, -0.09, 0.09 + R() * 0.02, books[Math.floor(R() * 6)], 1, { unit: q });
           x += bwd;
         }
       }

@@ -23,7 +23,7 @@ export class Leaves {
     const mid = add(at, dir(pitch - droop * broad * 0.5), long * broad), tip = add(mid, dir(pitch - droop * (0.5 + broad * 0.5)), long * (1 - broad)), up = unit(cross(side, dir(pitch - droop * 0.5))).map((v) => -v), top = up[1] < 0 ? up.map((v) => -v) : up;
     const l = add(add(mid, side, wide / 2), top, wide * 0.14), r = add(add(mid, side, -wide / 2), top, wide * 0.14), o = this.p.length / 3, soft = (s) => unit(add(add(top, side, s * 0.35), UP, 0.5));
     for (const s of [1, -1]) for (const [q, m] of [[at, soft(0)], [l, soft(-1)], [mid, soft(0)], [r, soft(1)], [tip, soft(0)]]) { this.p.push(...q); this.n.push(...(s > 0 ? m : [-m[0], -m[1] * 0.4 + 0.3, -m[2]])); }
-    const F = NOW.detail === 'high' && wide > 0.05 ? [0, 2, 1, 0, 3, 2, 1, 2, 4, 2, 3, 4] : [0, 3, 1, 1, 3, 4], out = cross(add(l, at, -1), add(mid, at, -1)), face = out[0] * top[0] + out[1] * top[1] + out[2] * top[2] < 0;
+    const F = NOW.detail === 'high' && wide > 0.12 ? [0, 2, 1, 0, 3, 2, 1, 2, 4, 2, 3, 4] : [0, 3, 1, 1, 3, 4], out = cross(add(l, at, -1), add(mid, at, -1)), face = out[0] * top[0] + out[1] * top[1] + out[2] * top[2] < 0;
     for (let k = 0; k < F.length; k += 3) { const [a, b, c] = [F[k], F[k + 1], F[k + 2]]; this.i.push(...(face ? [o + a, o + b, o + c, o + 5 + a, o + 5 + c, o + 5 + b] : [o + a, o + c, o + b, o + 5 + a, o + 5 + b, o + 5 + c])); }
     return this;
   }

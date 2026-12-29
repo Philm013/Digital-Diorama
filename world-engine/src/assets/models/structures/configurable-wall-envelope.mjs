@@ -397,6 +397,7 @@ export const params = {
       'screenWall',
       'passThrough',
       'openFrame',
+      'emptyOpening',
       'halfWall',
     ],
     label: 'Panel Type',
@@ -460,7 +461,7 @@ export const params = {
     describe: 'Trim casing or wedge-shaped arch stones set into the cladding.',
   },
   width: { type: 'range', default: 4, min: 1, max: 12, step: 0.25, label: 'Width (m)', affects: 'geometry', describe: 'Width (m).' },
-  height: { type: 'range', default: 3.5, min: 2.4, max: 8, step: 0.1, label: 'Height (m)', affects: 'geometry', describe: 'Height (m).' },
+  height: { type: 'range', default: 3.5, min: 0.6, max: 8, step: 0.1, label: 'Height (m)', affects: 'geometry', describe: 'Height (m).' },
   thickness: {
     type: 'range',
     default: 0.26,
@@ -704,7 +705,7 @@ export function createAsset(userParams = {}) {
   };
   const doorHead = Math.min(head, 2.75),
     leafW = Math.min(1.05, W - 0.4);
-  if (type === 'window' || type === 'sashWindow' || type === 'glassBlock' || type === 'passThrough') repeat(sill, head, type);
+  if (type === 'window' || type === 'sashWindow' || type === 'glassBlock' || type === 'passThrough' || type === 'emptyOpening') repeat(sill, head, type);
   if (type === 'clerestory') repeat(Math.min(head - 0.3, Math.max(1.6, p.sillHeight)), head, 'window');
   if (type === 'ribbonWindow') hole(0, ow, sill, head, 'curtainWall');
   if (type === 'curtainWall') hole(0, p.openingScale > 0.55 ? W - 0.16 : ow, 0, H - 0.14, type);
@@ -911,6 +912,7 @@ export function createAsset(userParams = {}) {
       fw = Math.min(0.05, w * 0.1),
       inner = insetPoly(o.poly, fw, o.door),
       [a, b, lo, hi] = boundsOf(inner);
+    if (o.fill === 'emptyOpening') { ring(F, insetPoly(o.poly, -0.012, o.door), insetPoly(o.poly, 0.004, o.door), -T / 2 - 0.004, T / 2 + 0.004, C.reveal, o.door); continue; }
     ring(
       F,
       insetPoly(o.poly, -0.012, o.door),
