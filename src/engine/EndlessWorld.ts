@@ -206,7 +206,7 @@ export class EndlessWorld {
     const above = h - this.base;
     return this.style.pick({
       x, z, h, above, rel: clamp(above / Math.max(4, this.profile.mountains * 0.6), 0, 1), slope,
-      wet: wl === null ? 99 : h < wl ? h - wl : this.shoreDist(x, z, out) * 0.2,
+      wet: wl === null ? 99 : h < wl ? h - wl : this.shoreDist(x, z, out) * 0.2, over: wl === null ? 99 : h - wl, hard: this.field?.hard?.(x, z) ?? 0,
       n1: N.fbm(x * 0.08, z * 0.08, 3), n2: N.noise(x * 0.3, z * 0.3),
     });
   }

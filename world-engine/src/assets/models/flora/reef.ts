@@ -41,7 +41,6 @@ export function getSchema(cfg: { species?: string } = {}) {
   } as Record<string, ParamSpec>;
 }
 /** the colours each species comes in */
-export const COLOURS: Record<string, string[]> = {};
 export function createAsset(p: Record<string, unknown> = {}) {
   const name = S[String(p.species)] ? String(p.species) : 'staghorn-thicket', sp = S[name], P = defaults(params, { height: sp.height[1], colour: sp.colours[0], ...p, species: name });
   if (!/^#?[0-9a-f]{6}$/i.test(String(P.colour))) P.colour = sp.colours[0];
@@ -641,4 +640,3 @@ S['tube-worms'] = {
 };
 
 params.species.options = Object.keys(S);
-for (const [k, v] of Object.entries(S)) COLOURS[k] = v.colours;

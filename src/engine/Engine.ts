@@ -7,7 +7,7 @@ import { LandEditor } from './LandEditor';
 import { EndlessWorld } from './EndlessWorld';
 import { Nearby } from './Nearby';
 import { GROUND_UNIFORMS } from 'world-engine/land/ground';
-import { autoPaintBrush, styleForBiome, terrainLevels, waterDistance } from 'world-engine/land/landforms';
+import { autoPaintBrush, landLay, styleForBiome } from 'world-engine/land/landforms';
 import { inferGen, resampleTerrain, type TerrainGen, type TerrainRecipe } from 'world-engine/land/terrainGen';
 import { cellFor } from 'world-engine/core/sizes';
 import { Scenery } from 'world-engine/world/Scenery';
@@ -748,12 +748,12 @@ export class Engine {
 
   /* ================= terrain tools ================= */
   private flattenTo = 0;
-  private strokeAuto: { levels: { base: number; H: number }; dist: Float32Array } | null = null;
+  private strokeAuto: ReturnType<typeof landLay> | null = null;
   beginStroke(p: THREE.Vector3) {
     this.pushUndo();
     this.flattenTo = p.y;
     // ✨ Auto paint reads the shape of the land; work out what it needs once per stroke
-    this.strokeAuto = this.terrain && this.brush.tool === 'paint' && this.brush.ground < 0 ? { levels: terrainLevels(this.terrain), dist: waterDistance(this.terrain) } : null;
+    this.strokeAuto = this.terrain && this.brush.tool === 'paint' && this.brush.ground < 0 ? landLay(this.terrain, styleForBiome(this.doc.biome)) : null;
   }
   /**
    * Apply the brush for `dt` seconds at a point. The viewport calls this every frame while the
@@ -768,7 +768,7 @@ export class Engine {
     let rect: GridRect;
     if (tool === 'paint') {
       rect = this.brush.ground < 0 && this.strokeAuto
-        ? autoPaintBrush(t, styleForBiome(this.doc.biome), p.x, p.z, r, this.strokeAuto.levels, this.strokeAuto.dist, t.seed)
+        ? autoPaintBrush(t, styleForBiome(this.doc.biome), p.x, p.z, r, this.strokeAuto, t.seed)
         : t.paintAt(Math.max(0, this.brush.ground), p.x, p.z, r);
     } else rect = t.sculpt(tool, p.x, p.z, r, this.brush.strength * dt * 16, this.flattenTo);
     t.rebuild(rect);
@@ -871,7 +871,7 @@ export class Engine {
     // env
     const envChanged = JSON.stringify(s.env) !== JSON.stringify(this.doc.env);
     // these are spelled out: the snapshot is JSON, which drops them when they were unset
-    if (envChanged) this.setEnv({ ...s.env, backdropOpts: s.env.backdropOpts, forecast: s.env.forecast, water: s.env.water }, false);
+    if (envChanged) this.setEnv({ ...s.env, backdropOpts: s.env.backdropOpts, forecast: s.env.forecast, water: s.env.water, waves: s.env.waves, clarity: s.env.clarity, flow: s.env.flow, bleach: s.env.bleach }, false);
     // actors: reconcile
     const want = new Map(s.actors.map((a) => [a.id, a]));
     for (const a of [...this.actors.values()]) if (!want.has(a.id) && !a.isClone) this.removeActor(a.id, false);

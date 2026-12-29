@@ -1,5 +1,6 @@
-import { Noise2D, clamp, smoothstep, lerp, rng } from '../core/util.ts';
+import { Noise2D, clamp, dome, lerp, rng, smax, smin, smoothstep } from '../core/util.ts';
 import { GROUND_INDEX as G } from './ground.ts';
+import { SEA_AREAS, SEA_STAMPS, SEA_STYLES, SEA_STYLE_OF, seaArea, type SeaKind } from './seafloor.ts';
 import { MAX_HEIGHT, MIN_HEIGHT, type GridRect, type Terrain } from './Terrain.ts';
 import type { AreaField } from './areaShape.ts';
 
@@ -12,15 +13,12 @@ export type { AreaRect } from './areaShape.ts';
  *  - stamps: a single landform placed at a point (hill, volcano, canyon, lake…);
  *  - area generators: a whole landscape grown inside a selected area (a box, an oval, or any
  *    shape drawn with the lasso or painted with the selection brush), built from the same stamps.
+ * The styles, stamps and areas of the sea floor (`sea`) come from seafloor.ts and work the same way.
  * Every edit fades into the land around it (smooth height blends, ragged noisy rims), so new
  * landforms sit in the diorama instead of on top of it.
  */
 
 /* ============================== helpers ============================== */
-/** smooth maximum / minimum: no crease where two surfaces meet */
-const smax = (a: number, b: number, k: number) => (a + b + Math.sqrt((a - b) * (a - b) + k * k)) / 2;
-const smin = (a: number, b: number, k: number) => (a + b - Math.sqrt((a - b) * (a - b) + k * k)) / 2;
-const dome = (r: number) => (r >= 1 ? 0 : Math.pow(Math.cos(r * Math.PI * 0.5), 2));
 /** layered rock: a different kind of ground every `thick` metres of height (canyon & mesa walls) */
 const band = (h: number, n: number, list: number[], thick = 0.55) => list[((Math.floor((h + 60 + n * 0.3) / thick) % list.length) + list.length) % list.length];
 /** steps with steep risers: canyon terraces */
@@ -52,6 +50,37 @@ export function waterDistance(t: Terrain): Float32Array {
   return d;
 }
 
+/** the lowest value within r cells of each place along a line of n values, `step` apart from `at` on */
+function lowest(from: Float32Array, to: Float32Array, at: number, n: number, step: number, r: number, queue: Int32Array) {
+  let head = 0, tail = 0;
+  for (let i = 0; i < n + r; i++) {
+    if (i < n) { const v = from[at + i * step]; while (tail > head && from[at + queue[tail - 1] * step] >= v) tail--; queue[tail++] = i; }
+    if (i >= r) { while (queue[head] < i - 2 * r) head++; to[at + (i - r) * step] = from[at + queue[head] * step]; }
+  }
+}
+/**
+ * How far each point stands out of the ground round it: 0 lying flat, like sand and mud … 1 standing up, as only rock and
+ * reef do. The styles of the sea floor choose their ground by it.
+ */
+export function rockiness(t: Terrain, reach = 3.5): Float32Array {
+  const { nx, nz, heights } = t, r = Math.max(2, Math.round(reach / t.dx)), n = nx * nz, a = new Float32Array(n), b = new Float32Array(n), queue = new Int32Array(Math.max(nx, nz) + r + 1);
+  for (let j = 0; j < nz; j++) lowest(heights, a, j * nx, nx, 1, r, queue);
+  for (let i = 0; i < nx; i++) lowest(a, b, i, nz, nx, r, queue);
+  // (smoothed, so that the edge of a reef is not drawn a second time round it)
+  const w = Math.max(1, r >> 1), smooth = (from: Float32Array, to: Float32Array, at: number, len: number, step: number) => {
+    let sum = 0;
+    for (let i = -w; i <= w; i++) sum += from[at + clamp(i, 0, len - 1) * step];
+    for (let i = 0; i < len; i++) { to[at + i * step] = sum / (2 * w + 1); sum += from[at + Math.min(len - 1, i + w + 1) * step] - from[at + Math.max(0, i - w) * step]; }
+  };
+  for (let j = 0; j < nz; j++) smooth(b, a, j * nx, nx, 1);
+  for (let i = 0; i < nx; i++) smooth(a, b, i, nz, nx);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const k = j * nx + i, slope = Math.hypot((t.h(i + 1, j) - t.h(i - 1, j)) / (2 * t.dx), (t.h(i, j + 1) - t.h(i, j - 1)) / (2 * t.dz));
+    a[k] = Math.max(smoothstep(0.28, 0.8, heights[k] - b[k]), smoothstep(0.55, 0.95, slope));
+  }
+  return a;
+}
+
 /* ============================== ground styles ============================== */
 export interface GroundCtx {
   x: number; z: number; h: number;
@@ -63,10 +92,14 @@ export interface GroundCtx {
   slope: number;
   /** < 0: depth under water; otherwise 0.2 per metre to the nearest water (99 = no water) */
   wet: number;
+  /** metres above the water's surface, negative under it (99 = no water) */
+  over: number;
+  /** 0 sand and mud … 1 rock and reef (see `rockiness`; worked out for the styles of the sea floor) */
+  hard: number;
   /** smooth noise, large and small scale (−1…1) */
   n1: number; n2: number;
 }
-export interface GroundStyle { id: string; name: string; emoji: string; pick(c: GroundCtx): number }
+export interface GroundStyle { id: string; name: string; emoji: string; /** for the sea floor */ sea?: boolean; pick(c: GroundCtx): number }
 
 const steepRock = (c: GroundCtx, g: number, at = 0.9) => (c.slope > at * 1.65 ? G.cliff : c.slope > at ? G.rock : g);
 
@@ -157,11 +190,12 @@ export const GROUND_STYLES: GroundStyle[] = [
     if (c.wet < 0.2) g = G.gravel;
     return steepRock(c, g);
   } },
+  ...SEA_STYLES,
 ];
 export const STYLE_BY_ID: Record<string, GroundStyle> = Object.fromEntries(GROUND_STYLES.map((s) => [s.id, s]));
 /** the ground style that suits a diorama's biome */
 export function styleForBiome(biome: string): GroundStyle {
-  const id = ({ forest: 'forest', taiga: 'taiga', grassland: 'grassland', savanna: 'savanna', rainforest: 'rainforest', desert: 'desert', tundra: 'arctic', wetland: 'wetland', mountain: 'mountain', garden: 'garden', shore: 'beach', reef: 'beach', kelp: 'beach' } as Record<string, string>)[biome] ?? 'meadow';
+  const id = ({ forest: 'forest', taiga: 'taiga', grassland: 'grassland', savanna: 'savanna', rainforest: 'rainforest', desert: 'desert', tundra: 'arctic', wetland: 'wetland', mountain: 'mountain', garden: 'garden', ...SEA_STYLE_OF } as Record<string, string>)[biome] ?? 'meadow';
   return STYLE_BY_ID[id];
 }
 
@@ -171,8 +205,9 @@ interface PaintPass {
   base: number;
   H: number;
   seed: number;
-  /** distances to water, if already known */
+  /** distances to water, and how rocky the land is, if already known */
   dist?: Float32Array;
+  hard?: Float32Array;
   /** 0…1 per vertex: how strongly to repaint (the edges fade out raggedly) */
   weight: (k: number, x: number, z: number) => number;
   /** a landform's own choice of ground; null falls back to the style */
@@ -183,6 +218,7 @@ interface PaintPass {
 function paintRect(t: Terrain, r: GridRect, p: PaintPass) {
   const N = new Noise2D(p.seed * 13 + 1);
   const dist = p.dist ?? waterDistance(t);
+  const hard = p.hard ?? (p.style.sea ? rockiness(t) : null);
   const wl = t.waterLevel;
   const { nx } = t;
   for (let j = r.j0; j <= r.j1; j++) for (let i = r.i0; i <= r.i1; i++) {
@@ -196,7 +232,7 @@ function paintRect(t: Terrain, r: GridRect, p: PaintPass) {
     const c: GroundCtx = {
       x, z, h, above: h - p.base, rel: p.H > 0.05 ? clamp((h - p.base) / p.H, 0, 1) : 0,
       slope: Math.hypot(hx / (2 * t.dx), hz / (2 * t.dz)),
-      wet: wl === null ? 99 : h < wl ? h - wl : dist[k] * 0.2,
+      wet: wl === null ? 99 : h < wl ? h - wl : dist[k] * 0.2, over: wl === null ? 99 : h - wl, hard: hard ? hard[k] : 0,
       n1: N.fbm(x * 0.08, z * 0.08, 3), n2: N.noise(x * 0.3, z * 0.3),
     };
     t.paint[k] = p.override?.(c, k) ?? p.style.pick(c);
@@ -209,17 +245,23 @@ export function terrainLevels(t: Terrain) {
   const base = sorted[Math.floor(sorted.length / 2)];
   return { base, H: Math.max(1, sorted[sorted.length - 1] - base) };
 }
+/** how deep the water stands over the typical ground of a diorama (0: it is dry land) */
+export const depthOver = (t: Terrain) => (t.waterLevel === null ? 0 : Math.max(0, t.waterLevel - terrainLevels(t).base));
+/** most of the land lies under the sea: its tools put the sea's landforms first */
+export const isSeaFloor = (t: Terrain) => depthOver(t) > 1;
 
-/** repaint a whole diorama to match its shape */
-export function autoPaint(t: Terrain, style: GroundStyle, seed = 1) {
+/** repaint a whole diorama to match its shape (`hard`: how rocky each point is, when more is known than the shape tells) */
+export function autoPaint(t: Terrain, style: GroundStyle, seed = 1, hard?: Float32Array) {
   const { base, H } = terrainLevels(t);
-  paintRect(t, { i0: 0, i1: t.nx - 1, j0: 0, j1: t.nz - 1 }, { style, base, H, seed, weight: () => 1 });
+  paintRect(t, { i0: 0, i1: t.nx - 1, j0: 0, j1: t.nz - 1 }, { style, base, H, seed, hard, weight: () => 1 });
 }
 
-/** paint with a style under a round brush (the ✨ Auto ground); `levels` and `dist` are worked out once per stroke */
-export function autoPaintBrush(t: Terrain, style: GroundStyle, x: number, z: number, radius: number, levels: { base: number; H: number }, dist: Float32Array, seed = 1): GridRect {
+/** what the ✨ Auto ground needs to know of the land, worked out once per stroke */
+export const landLay = (t: Terrain, style: GroundStyle) => ({ ...terrainLevels(t), dist: waterDistance(t), hard: style.sea ? rockiness(t) : undefined });
+/** paint with a style under a round brush (the ✨ Auto ground) */
+export function autoPaintBrush(t: Terrain, style: GroundStyle, x: number, z: number, radius: number, lay: ReturnType<typeof landLay>, seed = 1): GridRect {
   const r = t.rectFor(x - radius, z - radius, x + radius, z + radius);
-  paintRect(t, r, { style, base: levels.base, H: levels.H, seed, dist, weight: (_k, px, pz) => {
+  paintRect(t, r, { style, base: lay.base, H: lay.H, seed, dist: lay.dist, hard: lay.hard, weight: (_k, px, pz) => {
     const d = Math.hypot(px - x, pz - z) / radius;
     return d > 1 ? 0 : d < 0.7 ? 1 : 1 - (d - 0.7) / 0.3;
   } });
@@ -238,6 +280,8 @@ export interface StampCtx {
   wl: number;
   /** smooth noise (−1…1) and ridged noise (0…1) at this spot */
   n: number; ridge: number;
+  /** the spot, the middle of the landform, and noise for whatever else its shape needs */
+  x: number; z: number; cx: number; cz: number; N: Noise2D;
 }
 export interface StampDef {
   id: string;
@@ -248,10 +292,16 @@ export interface StampDef {
   radius: number;
   height: number;
   maxHeight: number;
+  /** under water its height starts out as this share of the water's depth */
+  fills?: number;
   /** length ÷ width: stretched landforms can be turned */
   aspect?: number;
   /** creates water if the diorama has none */
   water?: boolean;
+  /** it is dug: its ground counts down from 0 at the rim to −1 at the bottom (`rel`) */
+  digs?: boolean;
+  /** a landform of the sea floor */
+  sea?: boolean;
   /** how far beyond the rim (r = 1) the landform reaches */
   reach?: number;
   shape(c: StampCtx): number;
@@ -345,7 +395,7 @@ export const STAMPS: StampDef[] = [
     ground: (c) => (c.slope > 1.1 ? G.cliff : c.slope > 0.5 ? G.rock : c.v > 0 && c.v < 0.35 && c.rel < 0.15 && c.n2 > -0.3 ? G.scree : null),
   },
   {
-    id: 'canyon', name: 'Canyon', emoji: '🏜️', hint: 'A deep gorge with terraced walls', radius: 4, height: 3, maxHeight: 12, aspect: 3.5,
+    id: 'canyon', name: 'Canyon', emoji: '🏜️', hint: 'A deep gorge with terraced walls', radius: 4, height: 3, maxHeight: 12, aspect: 3.5, digs: true,
     shape: (c) => {
       const av = Math.abs(c.v + 0.08 * c.n);
       const floor = 0.2, rim = 0.55;
@@ -360,7 +410,7 @@ export const STAMPS: StampDef[] = [
     },
   },
   {
-    id: 'valley', name: 'Valley', emoji: '🏞️', hint: 'A wide, gentle valley — drag to point it', radius: 5, height: 2, maxHeight: 10, aspect: 2.5,
+    id: 'valley', name: 'Valley', emoji: '🏞️', hint: 'A wide, gentle valley — drag to point it', radius: 5, height: 2, maxHeight: 10, aspect: 2.5, digs: true,
     shape: (c) => {
       const across = dome(Math.abs(c.v));
       const along = Math.max(0, 1 - Math.pow(Math.abs(c.u), 3));
@@ -414,10 +464,17 @@ export const STAMPS: StampDef[] = [
     },
     ground: (c, style) => (c.rel > 0.04 ? (style.id === 'desert' || style.id === 'badlands' ? G.redsand : G.sand) : null),
   },
+  ...SEA_STAMPS,
 ];
 export const STAMP_BY_ID: Record<string, StampDef> = Object.fromEntries(STAMPS.map((s) => [s.id, s]));
 
 export interface StampOpts { id: string; x: number; z: number; radius: number; height: number; angle: number; paint: boolean; style: GroundStyle; seed: number }
+
+/** the ground a landform chooses for a point of it (null: as it was). A hill of the dry land that is stamped into the sea is covered by what grows on the rocks there. */
+function stampGround(d: StampDef, c: GroundCtx & StampCtx, style: GroundStyle): number | null {
+  if (style.sea && !d.sea && !d.water && d.id !== 'dune' && c.over < -0.2) return c.slope > 0.5 || Math.abs(c.rel) > 0.12 ? style.pick({ ...c, hard: 1 }) : null;
+  return d.ground?.(c, style) ?? null;
+}
 
 /** footprint geometry shared by stamping and its preview */
 function footprint(d: StampDef, o: StampOpts) {
@@ -480,7 +537,7 @@ function stampCtxFactory(d: StampDef, o: StampOpts, base: number, wl: number) {
     const r = Math.hypot(u, v) / wob;
     if (r > f.reach * 1.05) return null;
     const sc = 1.6 / Math.max(1.5, Math.min(f.ru, f.rv));
-    return { u, v, r, h0, base, H: o.height, wl, n: N.fbm(x * 0.35, z * 0.35, 3), ridge: clamp(N.ridged(lu * sc * 0.7 + 11, lv * sc * 0.7 + 3, 4) * 1.5, 0, 1) };
+    return { u, v, r, h0, base, H: o.height, wl, n: N.fbm(x * 0.35, z * 0.35, 3), ridge: clamp(N.ridged(lu * sc * 0.7 + 11, lv * sc * 0.7 + 3, 4) * 1.5, 0, 1), x, z, cx: o.x, cz: o.z, N };
   };
 }
 
@@ -505,17 +562,16 @@ export function applyStamp(t: Terrain, o: StampOpts): { rect: GridRect; waterLev
     h = lerp(c.h0, h, smoothstep(f.reach * 1.05, f.reach * 0.9, c.r));
     t.heights[k] = clamp(h, MIN_HEIGHT, MAX_HEIGHT);
   }
-  if (o.paint && d.ground) {
+  if (o.paint && (d.ground || o.style.sea)) {
     let q = 0;
     const byKey = new Map<number, StampCtx>();
     for (let j = rect.j0; j <= rect.j1; j++) for (let i = rect.i0; i <= rect.i1; i++) { const c = ctxs[q++]; if (c) byKey.set(j * nx + i, c); }
     const H = Math.max(0.1, Math.abs(o.height));
-    const digs = d.id === 'canyon' || d.id === 'valley';
     paintRect(t, rect, {
       style: o.style, base, H, seed: o.seed,
       weight: (k) => { const c = byKey.get(k); return c ? smoothstep(f.reach, f.reach * 0.82, c.r) : 0; },
       // landforms that dig get a negative `rel`: −1 at the bottom of the canyon
-      override: (g, k) => { const c = byKey.get(k)!; const rel = (g.h - base) / H; return d.ground!({ ...g, ...c, rel: digs ? Math.min(0, rel) : clamp(rel, 0, 1) }, o.style) ?? t.paint[k]; },
+      override: (g, k) => { const c = byKey.get(k)!; const rel = (g.h - base) / H; return stampGround(d, { ...g, ...c, rel: d.digs ? Math.min(0, rel) : clamp(rel, 0, 1) }, o.style) ?? t.paint[k]; },
     });
   }
   return { rect, waterLevel: wl };
@@ -547,7 +603,7 @@ export function previewStamp(t: Terrain, o: StampOpts, res = 44) {
 }
 
 /* ============================== area generation ============================== */
-export type AreaKind = 'mountains' | 'hills' | 'plains' | 'dunes' | 'canyons' | 'mesas' | 'volcanic' | 'lake' | 'river' | 'marsh' | 'islands' | 'coast';
+export type AreaKind = 'mountains' | 'hills' | 'plains' | 'dunes' | 'canyons' | 'mesas' | 'volcanic' | 'lake' | 'river' | 'marsh' | 'islands' | 'coast' | SeaKind;
 export interface AreaKindDef {
   id: AreaKind; name: string; emoji: string; hint: string;
   /** default ground style ('biome' = the diorama's own) */
@@ -555,8 +611,10 @@ export interface AreaKindDef {
   /** with ✨ Suits the landform, only the landforms are painted (as stamps do); the rest of the ground stays as it is */
   keep?: boolean;
   water?: boolean;
-  /** default relief (m) for an area whose widest part is `s` metres across */
-  relief(s: number): number;
+  /** for the sea floor */
+  sea?: boolean;
+  /** default relief (m) for an area whose widest part is `s` metres across, under `deep` metres of water */
+  relief(s: number, deep: number): number;
 }
 export const AREA_KINDS: AreaKindDef[] = [
   { id: 'mountains', name: 'Mountains', emoji: '🏔️', hint: 'A range of rocky peaks', style: 'mountain', keep: true, relief: (s) => clamp(s * 0.5, 2.5, 18) },
@@ -571,6 +629,7 @@ export const AREA_KINDS: AreaKindDef[] = [
   { id: 'marsh', name: 'Marsh', emoji: '🦩', hint: 'Soggy ground with pools and reeds', style: 'wetland', water: true, relief: () => 0.3 },
   { id: 'islands', name: 'Islands', emoji: '🏝️', hint: 'Islands in open water', style: 'beach', water: true, relief: (s) => clamp(s * 0.06, 0.8, 3) },
   { id: 'coast', name: 'Coast', emoji: '🌊', hint: 'A beach sloping into the sea', style: 'beach', water: true, relief: (s) => clamp(s * 0.05, 0.6, 2) },
+  ...SEA_AREAS,
 ];
 export const AREA_BY_ID: Record<string, AreaKindDef> = Object.fromEntries(AREA_KINDS.map((a) => [a.id, a]));
 
@@ -742,11 +801,11 @@ function featureGround(t: Terrain, feats: Feature[], owner: Int16Array, style: G
     const fi = owner[k];
     if (fi < 0) return rest(k);
     const f = feats[fi], d = STAMP_BY_ID[f.id];
-    const c = d.ground && f.ctxAt ? f.ctxAt(g.x, g.z, g.h) : null;
+    const c = f.ctxAt ? f.ctxAt(g.x, g.z, g.h) : null;
     if (!c) return rest(k);
     // a mountain range shares one snow line; other landforms are painted by their own height
     const H = rangeH ?? Math.max(0.1, f.h);
-    return d.ground!({ ...g, ...c, H: rangeH ?? c.H, rel: clamp((g.h - (f.base ?? 0)) / H, 0, 1) }, style) ?? rest(k);
+    return stampGround(d, { ...g, ...c, H: rangeH ?? c.H, rel: clamp((g.h - (f.base ?? 0)) / H, 0, 1) }, style) ?? rest(k);
   };
 }
 
@@ -944,10 +1003,12 @@ function meander(line: PathPt[], amp: (p: PathPt) => number, lam: number, N: Noi
   return [{ x: h.x + hx * ext, z: h.z + hz * ext, half: h.half }, ...res, { x: e.x + ex * ext, z: e.z + ez * ext, half: e.half }];
 }
 
-/** distance from each vertex to a line (within `reach`), and the nearest point of the line */
+/** a value given at each point of a line, `q` points along it */
+const along = (list: number[], q: number) => { const i = Math.min(list.length - 1, Math.floor(q)); return lerp(list[i], list[Math.min(list.length - 1, i + 1)], q - i); };
+/** distance from each vertex to a line (within `reach`), and how many of its points along the line it is nearest to it */
 function lineDistance(t: Terrain, rect: GridRect, line: PathPt[], reach: number) {
   const n = t.nx * t.nz;
-  const dist = new Float32Array(n).fill(Infinity), near = new Int32Array(n).fill(-1);
+  const dist = new Float32Array(n).fill(Infinity), near = new Float32Array(n).fill(-1);
   for (let a = 0; a < line.length - 1; a++) {
     const p = line[a], q = line[a + 1];
     const r = t.rectFor(Math.min(p.x, q.x) - reach, Math.min(p.z, q.z) - reach, Math.max(p.x, q.x) + reach, Math.max(p.z, q.z) + reach);
@@ -958,7 +1019,7 @@ function lineDistance(t: Terrain, rect: GridRect, line: PathPt[], reach: number)
       const s = clamp(((x - p.x) * ex + (z - p.z) * ez) / el, 0, 1);
       const d = Math.hypot(x - p.x - ex * s, z - p.z - ez * s);
       const k = j * t.nx + i;
-      if (d < dist[k]) { dist[k] = d; near[k] = s < 0.5 ? a : a + 1; }
+      if (d < dist[k]) { dist[k] = d; near[k] = a + s; }
     }
   }
   return { dist, near };
@@ -972,7 +1033,7 @@ const softTerrace = (x: number, steps: number, riser: number) => { const s = x *
  * dunes are made of the same landforms the Landforms tool stamps — laid out to fill the area,
  * shaped and painted by the stamps' own rules — so an area looks like a group of stamps rather
  * than something different. Canyons and rivers follow a line along the area; lakes, marshes,
- * plains and coasts are shaped by how far each point is from the area's outline.
+ * plains, coasts and most of the sea floor are shaped by how far each point is from the area's outline.
  */
 export function generateArea(t: Terrain, o: AreaOpts): { rect: GridRect; waterLevel: number | null } {
   const def = AREA_BY_ID[o.kind];
@@ -1001,6 +1062,14 @@ export function generateArea(t: Terrain, o: AreaOpts): { rect: GridRect; waterLe
   let mode: 'union' | 'add' | 'max' = 'union';
   let rangeH: number | null = null;
   let ground: ((g: GroundCtx, k: number) => number | null) | null = null;
+  /** how rocky each point is, where the shape knows it */
+  let hard: Float32Array | undefined;
+  // the open sea lies toward the nearest edge of the diorama: 0 on the landward side of the area … 1 at its seaward edge
+  const toEdge = [B.minX + t.width / 2, t.width / 2 - B.maxX, B.minZ + t.depth / 2, t.depth / 2 - B.maxZ], nearest = Math.min(...toEdge);
+  // (a sea floor is seen through the front of its box, so a drop-off faces that way unless another edge is nearer)
+  const seaSide = def.sea && toEdge[3] < nearest + 1 ? 3 : toEdge.indexOf(nearest);
+  const wide = Math.max(0.5, B.maxX - B.minX), deep = Math.max(0.5, B.maxZ - B.minZ);
+  const seaward = (x: number, z: number) => (seaSide === 0 ? (B.maxX - x) / wide : seaSide === 1 ? (x - B.minX) / wide : seaSide === 2 ? (B.maxZ - z) / deep : (z - B.minZ) / deep);
   const feat = (id: string, d: Disc, h: number, i: number, extra: Partial<Feature> = {}): Feature => ({ id, x: d.x, z: d.z, r: d.r, h, angle: R() * Math.PI * 2, seed: o.seed * 31 + i * 17 + 5, ...extra });
   // rugged areas get more, smaller landforms; long or big areas room for more of them
   const many = (lo: number, hi: number, first?: number) => Math.round(lerp(lo, hi, rough) * (first ? clamp(F.size / (Math.PI * first * first) / 3, 1, 5) : 1));
@@ -1066,7 +1135,8 @@ export function generateArea(t: Terrain, o: AreaOpts): { rect: GridRect; waterLe
       mode = 'add';
       break;
     }
-    case 'canyons': {
+    case 'canyons': case 'trenches': {
+      const trench = o.kind === 'trenches';
       const spine = areaSpine(t, F, areaSpots(t, F, R), R);
       if (spine.length < 2) break;
       // the gorge is about half as wide as the area, and winds within it
@@ -1083,18 +1153,21 @@ export function generateArea(t: Terrain, o: AreaOpts): { rect: GridRect; waterLe
       const open0 = atEdge(line[1]), open1 = atEdge(line[line.length - 2]);
       const taper = line.map((p, i) => Math.min(open0 ? 1 : smoothstep(ext, ext + rvOf(p.half) * 1.4, at[i]), open1 ? 1 : smoothstep(ext, ext + rvOf(p.half) * 1.4, total - at[i])));
       const floor = 0.2, rim = 0.55;
+      // (the area narrows quickly toward its ends: the gorge does so gently)
+      let widths = line.map((p) => rvOf(p.half));
+      for (let q = 0; q < 14; q++) widths = widths.map((v, i) => (widths[Math.max(0, i - 1)] + 2 * v + widths[Math.min(widths.length - 1, i + 1)]) / 4);
       gen = (x, z, h0, k) => {
         if (L.dist[k] > reach) return h0;
-        const p = L.near[k], rv = rvOf(line[p].half);
+        const p = L.near[k], rv = along(widths, p);
         const av = L.dist[k] / rv + (0.04 + 0.06 * rough) * N.fbm(x * 0.3, z * 0.3, 2);
-        // three terraces down the walls; their risers stay at least a few grid cells wide
+        // three terraces down a canyon's walls, their risers at least a few grid cells wide; a trench narrows to its floor
         const riser = clamp(1 - (2.5 * cell) / (((rim - floor) * rv) / 3), 0.3, 0.72);
-        const prof = av < floor ? 1 : av < rim ? softTerrace(1 - (av - floor) / (rim - floor), 3, riser) : 0;
-        return Math.min(h0, lerp(h0, base - H, prof * taper[p]));
+        const prof = trench ? Math.pow(clamp(1 - av / (rim * 1.15), 0, 1), 1.2) : av < floor ? 1 : av < rim ? softTerrace(1 - (av - floor) / (rim - floor), 3, riser) : 0;
+        return Math.min(h0, lerp(h0, base - H, prof * along(taper, p)));
       };
-      const canyon = STAMP_BY_ID.canyon, keep = !!o.keepGround;
+      const cut = STAMP_BY_ID[trench ? 'trench' : 'canyon'], keep = !!o.keepGround;
       ground = (g, k) => (L.dist[k] > reach ? (keep ? t.paint[k] : null)
-        : canyon.ground!({ ...g, u: 0, v: 0, r: 0, h0: g.h, base, H, wl: W, n: 0, ridge: 0, rel: Math.min(0, (g.h - base) / Math.max(0.1, H)) }, o.style) ?? (keep ? t.paint[k] : null));
+        : stampGround(cut, { ...g, u: 0, v: 0, r: 0, h0: g.h, base, H, wl: W, n: 0, ridge: 0, cx: g.x, cz: g.z, N, rel: Math.min(0, (g.h - base) / Math.max(0.1, H)) }, o.style) ?? (keep ? t.paint[k] : null));
       break;
     }
     case 'river': {
@@ -1131,13 +1204,8 @@ export function generateArea(t: Terrain, o: AreaOpts): { rect: GridRect; waterLe
       gen = (x, z) => base + H * (N.fbm(x * 0.07 + 5, z * 0.07, 3) * (0.4 + rough) + 0.25 * rough * N.fbm(x * 0.3, z * 0.3, 2));
       break;
     case 'coast': {
-      // the sea lies toward the nearest edge of the diorama
-      const cx = (B.minX + B.maxX) / 2, cz = (B.minZ + B.maxZ) / 2, w = Math.max(0.5, B.maxX - B.minX), d = Math.max(0.5, B.maxZ - B.minZ);
-      const toEdge = [B.minX + t.width / 2, t.width / 2 - B.maxX, B.minZ + t.depth / 2, t.depth / 2 - B.maxZ];
-      const seaSide = toEdge.indexOf(Math.min(...toEdge));
       gen = (x, z) => {
-        // 0 on the landward side … 1 at the seaward edge
-        const tt = seaSide === 0 ? (cx + w / 2 - x) / w : seaSide === 1 ? (x - (cx - w / 2)) / w : seaSide === 2 ? (cz + d / 2 - z) / d : (z - (cz - d / 2)) / d;
+        const tt = seaward(x, z);
         const shore = 0.5 + 0.1 * N.fbm(x * 0.12, z * 0.12, 2);
         if (tt < shore) {
           // a beach that rises slowly, then the land behind it
@@ -1147,6 +1215,25 @@ export function generateArea(t: Terrain, o: AreaOpts): { rect: GridRect; waterLe
         return W + 0.04 - ((tt - shore) / (1 - shore)) * Math.max(1.2, H * 1.5);
       };
       break;
+    }
+    case 'seamounts': {
+      const first = Math.min(F.depth * 0.75, Math.max(2.5, H / 0.8));
+      const discs = pack(areaSpots(t, F, R), R, { first, min: Math.max(1.6, first * 0.34), sep: 0.78, count: many(2, 8, first), next: [0.4, 0.85] });
+      feats = discs.map((d, i) => feat('seamount', d, Math.min(d.r * 1.1, i ? H * (0.35 + 0.5 * R()) : H), i));
+      break;
+    }
+    case 'vents': {
+      const first = Math.min(F.depth, Math.max(2.4, Math.min(5.5, H * 2.4)));
+      const discs = pack(areaSpots(t, F, R), R, { first, min: Math.max(1.6, first * 0.5), sep: 0.84, count: many(4, 12, first), next: [0.6, 1], fit: 1.05 });
+      gen = (x, z, h0) => h0 + 0.12 * H * N.fbm(x * 0.12, z * 0.12, 3);
+      feats = discs.map((d, i) => feat('ventfield', d, H * (0.6 + 0.4 * R()), i));
+      break;
+    }
+    default: {
+      const bed = seaArea(o.kind, { H, rough, base, wl: W, reach: F.depth, wet: wl !== null && wl > base + 0.8, seed: o.seed * 7, N, seaward });
+      if (!bed) break;
+      const rocky = (hard = new Float32Array(t.heights.length));
+      gen = (x, z, _h0, k) => { const b = bed(x, z, -F.sd(x, z)); rocky[k] = b.hard; return b.h; };
     }
   }
 
@@ -1163,7 +1250,7 @@ export function generateArea(t: Terrain, o: AreaOpts): { rect: GridRect; waterLe
   });
   if (o.paint) {
     const relBase = o.kind === 'canyons' ? base - H : o.kind === 'islands' || o.kind === 'coast' ? W : base;
-    paintRect(t, rect, { style: o.style, base: relBase, H: Math.max(0.5, H), seed: o.seed, weight: (_k, x, z) => mask(x, z), override: ground ?? undefined });
+    paintRect(t, rect, { style: o.style, base: relBase, H: Math.max(0.5, H), seed: o.seed, hard, weight: (_k, x, z) => mask(x, z), override: ground ?? undefined });
   }
   return { rect, waterLevel: wl };
 }

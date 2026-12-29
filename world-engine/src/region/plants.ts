@@ -20,6 +20,18 @@ export function packPlants(kinds: PlantsDoc['kinds'], plants: Plant[], width: nu
   return { kinds, data: bytesToB64(b) };
 }
 
+/** plants that each name their own model, as a document */
+export function plantsDoc(list: { asset: string; params?: Record<string, unknown>; x: number; z: number; turn: number; size: number; tone: number }[], width: number, depth: number): PlantsDoc {
+  const kinds: PlantsDoc['kinds'] = [], at = new Map<string, number>(), plants: Plant[] = [];
+  for (const { asset, params, ...p } of list) {
+    const key = JSON.stringify([asset, params ?? null]);
+    let kind = at.get(key);
+    if (kind === undefined) { if (kinds.length > 254) continue; kind = kinds.length; at.set(key, kind); kinds.push(params ? { asset, params } : { asset }); }
+    plants.push({ ...p, kind });
+  }
+  return packPlants(kinds, plants, width, depth);
+}
+
 export function unpackPlants(b: Uint8Array, width: number, depth: number): Plant[] {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength), out: Plant[] = [];
   for (let i = 0; i + 8 <= b.length; i += 8) out.push({ x: (v.getUint16(i, true) / 65535 - 0.5) * width, z: (v.getUint16(i + 2, true) / 65535 - 0.5) * depth, kind: b[i + 4], turn: (b[i + 5] / 256) * Math.PI * 2, size: byteSize(b[i + 6]), tone: b[i + 7] / 255 });

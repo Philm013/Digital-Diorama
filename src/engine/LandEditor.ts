@@ -6,7 +6,7 @@ import type { Engine } from './Engine';
 import { EMPTY_SELECTION, GROUND_UNIFORMS, createSelectionTexture } from 'world-engine/land/ground';
 import type { GridRect, Terrain } from 'world-engine/land/Terrain';
 import {
-  AREA_BY_ID, STAMP_BY_ID, STYLE_BY_ID, applyStamp, areaMask, autoPaint, generateArea, previewStamp, repaintArea, styleForBiome,
+  AREA_BY_ID, STAMP_BY_ID, STYLE_BY_ID, applyStamp, areaMask, autoPaint, depthOver, generateArea, previewStamp, repaintArea, styleForBiome,
   type AreaKind, type GroundStyle,
 } from 'world-engine/land/landforms';
 import { areaField, brushCover, clipRect, coverBounds, coverSdf, lassoCover, toCover, type AreaField, type AreaRect, type AreaShape } from 'world-engine/land/areaShape';
@@ -90,8 +90,8 @@ export class LandEditor {
   defaultsFor(id: string) {
     const d = STAMP_BY_ID[id];
     const t = this.e.terrain;
-    const k = t ? clamp(Math.min(t.width, t.depth * 1.4) / 40, 0.5, 3) : 1;
-    return { radius: +(d.radius * k).toFixed(1), height: +Math.min(d.maxHeight, d.height * Math.sqrt(k)).toFixed(1) };
+    const k = t ? clamp(Math.min(t.width, t.depth * 1.4) / 40, 0.5, 3) : 1, deep = t && d.fills ? depthOver(t) : 0;
+    return { radius: +(d.radius * k).toFixed(1), height: +clamp(deep > 1 ? deep * d.fills! : d.height * Math.sqrt(k), 0.2, d.maxHeight).toFixed(1) };
   }
   /** length ÷ width of the chosen stamp (stretched landforms can be pointed) */
   get aspect() { return STAMP_BY_ID[this.stamp.id]?.aspect ?? 1; }
@@ -347,7 +347,7 @@ export class LandEditor {
   /** the landform's natural relief for the selected area (m) */
   areaRelief() {
     const F = this.field();
-    return F ? AREA_BY_ID[this.area.kind].relief(F.depth * 2) * this.area.relief : 0;
+    return F ? AREA_BY_ID[this.area.kind].relief(F.depth * 2, this.e.terrain ? depthOver(this.e.terrain) : 0) * this.area.relief : 0;
   }
 
   get canRetry() { return !!this.lastGen && !!this.area.shape && this.lastGen.version === this.areaVersion; }

@@ -21,6 +21,12 @@ export const smoothstep = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
+/** the larger (the smaller) of two numbers, without a crease where they meet; `k`: how far apart they still blend */
+export const smax = (a: number, b: number, k: number) => (a + b + Math.sqrt((a - b) * (a - b) + k * k)) / 2;
+export const smin = (a: number, b: number, k: number) => (a + b - Math.sqrt((a - b) * (a - b) + k * k)) / 2;
+/** a round hill: 1 in the middle, 0 from r = 1 on */
+export const dome = (r: number) => (r >= 1 ? 0 : Math.pow(Math.cos(r * Math.PI * 0.5), 2));
+
 /* ---------- 2D simplex noise (Stefan Gustavson, public domain) ---------- */
 const F2 = 0.5 * (Math.sqrt(3) - 1);
 const G2 = (3 - Math.sqrt(3)) / 6;

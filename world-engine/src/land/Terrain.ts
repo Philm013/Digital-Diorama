@@ -15,6 +15,9 @@ export const STRATA: Record<string, StrataStyle> = {
   polar: { id: 'polar', name: 'Snow & permafrost', soil: ['#f0f5f8', '#cfdce5'], layers: ['#8d9399', '#6f777e', '#9ca3a8', '#5f666c', '#7c848a'], bottom: '#3e4448' },
   peat: { id: 'peat', name: 'Peat & clay', soil: ['#2a2016', '#3b2e1e'], layers: ['#5f604f', '#757260', '#565345', '#6b6a5a', '#4d4b3f'], bottom: '#2c2a24' },
   laterite: { id: 'laterite', name: 'Red laterite', soil: ['#3a2a18', '#7a4325'], layers: ['#a55a31', '#b8784a', '#8c5233', '#c48a5a', '#7a4a32'], bottom: '#4a2c1e' },
+  coral: { id: 'coral', name: 'Sand over coral limestone', soil: ['#e8dcbc', '#d3c194'], layers: ['#cbbd9c', '#b9ab8c', '#d6cbb0', '#a99c82', '#c4b594', '#b2a68c'], bottom: '#7d735e' },
+  seabed: { id: 'seabed', name: 'Shell sand over slate', soil: ['#a59c82', '#827a66'], layers: ['#6d6f6c', '#5a5f61', '#7b7c76', '#4f5558', '#666a69'], bottom: '#33383a' },
+  basalt: { id: 'basalt', name: 'Ooze over basalt', soil: ['#6b6153', '#4d453b'], layers: ['#3d3a38', '#4a4643', '#332f2e', '#565049', '#3f3b38'], bottom: '#211e1d' },
   granite: { id: 'granite', name: 'Granite', soil: ['#3e3527', '#5f5545'], layers: ['#8b8a86', '#9c9890', '#7b7a76', '#a7a39b', '#6c6b68'], bottom: '#45443f' },
 };
 

@@ -1,6 +1,7 @@
 import { Noise2D, clamp, lerp, smoothstep, rng } from '../core/util.ts';
 import { GROUND_INDEX, Terrain } from './Terrain.ts';
-import { waterDistance } from './landforms.ts';
+import { STYLE_BY_ID, autoPaint, waterDistance } from './landforms.ts';
+import { seaBed, type SeaBed } from './seafloor.ts';
 
 export interface TerrainRecipe {
   width?: number;
@@ -19,9 +20,14 @@ export interface TerrainRecipe {
   waterLevel?: number | null;
   strata?: string;
   paint?: PaintPreset;
+  /** a sea floor: its shape takes the place of the land's hills (`relief`: how rugged it is, 1 as it comes), and the water stands `waterLevel` metres above its sand */
+  sea?: SeaBed;
 }
 
-export type PaintPreset = 'forest' | 'taiga' | 'savanna' | 'rainforest' | 'desert' | 'arctic' | 'wetland' | 'mountain' | 'meadow' | 'garden' | 'beach' | 'blank';
+export type PaintPreset = 'forest' | 'taiga' | 'savanna' | 'rainforest' | 'desert' | 'arctic' | 'wetland' | 'mountain' | 'meadow' | 'garden' | 'beach' | 'blank'
+  | 'reef' | 'lagoon' | 'kelp' | 'rockyshore' | 'deepsea' | 'seafloor';
+/** the depth of the sea over a sea floor that does not say (m) */
+const SEA_DEPTH = 7;
 
 function distToSegment(px: number, pz: number, ax: number, az: number, bx: number, bz: number) {
   const vx = bx - ax, vz = bz - az, wx = px - ax, wz = pz - az;
@@ -137,11 +143,11 @@ export function makeField(r: TerrainRecipe, extend = 0) {
   const path = r.river ? smoothPath(extendRiver(r.river.points, extend, seed)) : null;
   const rw = r.river?.width ?? 0;
   const rivers = path ? new SegIndex(path, rw * 1.4 + 0.5) : null;
-  const waterLevel = r.waterLevel === undefined ? (r.ponds || r.river ? -0.25 : null) : r.waterLevel;
+  const waterLevel = r.waterLevel === undefined ? (r.sea ? SEA_DEPTH : r.ponds || r.river ? -0.25 : null) : r.waterLevel;
   const keepWet = waterLevel !== null && !!(r.ponds?.length || r.river);
+  const bed = r.sea ? seaBed({ bed: r.sea, level: waterLevel ?? SEA_DEPTH, sx: (r.width ?? REF_W) / REF_W, sz: depth / REF_D, seed, relief: r.relief ?? 1 }) : null;
   const raw = (x: number, z: number) => {
-    let h = relief * N.fbm(x * scale, z * scale, 4);
-    h += relief * 0.15 * N.noise(x * scale * 5, z * scale * 5);
+    let h = bed ? bed(x, z).h : relief * (N.fbm(x * scale, z * scale, 4) + 0.15 * N.noise(x * scale * 5, z * scale * 5));
     if (r.backRise) {
       const t = smoothstep(depth * 0.1, -depth / 2, z);
       h += r.backRise * t * t * (0.65 + 0.35 * N.ridged(x * 0.05 + 3, z * 0.05, 4) + 0.25 * N.noise(x * 0.12, 7));
@@ -203,11 +209,14 @@ export function makeField(r: TerrainRecipe, extend = 0) {
     if (r.ponds) for (const p of r.ponds) d = Math.min(d, Math.hypot(x - p.x, z - p.z) - p.r);
     return d;
   };
-  return { raw, finish, wet, waterLevel, riverDist, pondDist, riverWidth: rw, riverDepth: r.river?.depth ?? 0 };
+  /** how rocky a sea floor is there */
+  const hard = bed && ((x: number, z: number) => bed(x, z).hard);
+  return { raw, finish, wet, hard, waterLevel, riverDist, pondDist, riverWidth: rw, riverDepth: r.river?.depth ?? 0 };
 }
 
-/** the level a recipe is shifted by: the median of the front half of its box */
+/** the level a recipe is shifted by: the median of the front half of its box (a sea floor keeps its own heights, which count from its sand) */
 function levelOf(r: TerrainRecipe, raw: (x: number, z: number) => number, stride: number) {
+  if (r.sea) return 0;
   const width = r.width ?? REF_W, depth = r.depth ?? REF_D;
   const sample: number[] = [];
   for (let z = 0; z <= depth / 2 + 1e-6; z += stride) for (let x = -width / 2; x <= width / 2 + 1e-6; x += stride) sample.push(raw(x, z));
@@ -244,7 +253,7 @@ export function generateTerrain(r: TerrainRecipe): Terrain {
   for (let j = Math.floor(nz * 0.5); j < nz; j += 3) for (let i = 0; i < nx; i += 3) sample.push(heights[j * nx + i]);
   sample.sort((a, b) => a - b);
   const median = sample[Math.floor(sample.length / 2)] ?? 0;
-  const norm = r.ponds?.length || r.river ? Math.max(0, median) * 0.5 : median;
+  const norm = r.sea ? 0 : r.ponds?.length || r.river ? Math.max(0, median) * 0.5 : median;
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const k = j * nx + i;
     heights[k] = f.finish(heights[k] - norm, xOf(i), zOf(j));
@@ -257,6 +266,14 @@ export function generateTerrain(r: TerrainRecipe): Terrain {
 }
 
 export function applyPaint(t: Terrain, preset: PaintPreset, seed = 1) {
+  const style = STYLE_BY_ID[preset];
+  if (style?.sea) {
+    // the recipe knows what is rock and what is sand; land made otherwise is judged by its shape
+    const hard = t.gen?.recipe.sea ? makeField(t.gen.recipe).hard : null, rocky = hard ? new Float32Array(t.nx * t.nz) : undefined;
+    if (hard) for (let j = 0; j < t.nz; j++) for (let i = 0; i < t.nx; i++) rocky![j * t.nx + i] = hard(t.xOf(i), t.zOf(j));
+    autoPaint(t, style, seed, rocky);
+    return;
+  }
   const N = new Noise2D(seed * 13 + 1);
   const R = rng(seed);
   const G = GROUND_INDEX;
