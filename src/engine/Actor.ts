@@ -85,6 +85,8 @@ export class Actor {
   // motion bookkeeping
   velocity = new THREE.Vector3();
   private lastPos = new THREE.Vector3();
+  /** where it was, and how turned and how large, when what stands on it was last brought along (see Placing) */
+  readonly stood = { p: new THREE.Vector3(), yaw: 0, s: 1 };
   speedSmoothed = 0;
   /** a quicker speed estimate, for gait playback rates */
   private speedFast = 0;
@@ -221,7 +223,10 @@ export class Actor {
     this.home.copy(this.root.position);
     this.lastPos.copy(this.root.position);
     this.root.visible = !d.hidden;
+    this.stand();
   }
+  /** from here on what stands on it goes along with it */
+  stand() { this.stood.p.copy(this.root.position); this.stood.yaw = this.root.rotation.y; this.stood.s = this.root.scale.x; }
 
   setModel(m: BuiltModel) {
     if (this.model) {
@@ -888,7 +893,7 @@ export class Actor {
     const p = this.root.position;
     const loco = this.def.loco;
     this.standing = false;
-    if (this.doc.grounded === false && !this.scripted && this.ambient === 'idle' && loco !== 'fly') return;
+    if (this.doc.grounded === false && !this.scripted && this.ambient === 'idle' && (loco !== 'fly' || this.lift < 0.05)) return;
     const g = world.groundAt(p.x, p.z);
     const w = world.waterAt(p.x, p.z);
     const h = this.height;
@@ -1086,6 +1091,7 @@ export class Actor {
     _v.subVectors(this.root.position, this.lastPos).setY(0);
     if (this.placedAnew(_v.length(), wrapAngle(this.root.rotation.y - this.lastYaw))) this.feet?.reset();
     this.home.copy(this.root.position); this.lastPos.copy(this.root.position); this.lastYaw = this.root.rotation.y;
+    this.stand();
     this.ambient = 'idle'; this.moveV = 0; this.turnV = 0; this.lookHeading = null; this.glance = 0;
   }
 

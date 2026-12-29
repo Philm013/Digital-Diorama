@@ -172,7 +172,7 @@ function qualityParams(def: AssetDef, q: Quality): Record<string, unknown> {
     case 'structure': return { detail: q };
     case 'vehicle': return { detail: q, mergeForProduction: true };
     case 'weather': return { mergeForProduction: true };
-    case 'garden': return { detail: q, mergeForProduction: true };
+    case 'garden': case 'furniture': return { detail: q, mergeForProduction: true };
     case 'added': return { detail: q, mergeForProduction: true };
     // Worldflora plants are very detailed; trim plumes/flowers/foliage on lower tiers
     case 'plant': return q === 'high' ? {} : q === 'medium'
@@ -196,7 +196,7 @@ const protoCache = new Map<string, Promise<Proto>>();
 /** families built on the rig kit: skinned, with clips */
 const RIGGED = new Set(['mammal', 'bird', 'reptile', 'fish', 'bug', 'sea']);
 /** families whose settings depend on what is built: a species, or a building's plan */
-const BY_PARAMS = new Set(['flora', 'structure']);
+const BY_PARAMS = new Set(['flora', 'structure', 'furniture']);
 /** families whose objects carry their own update closures — never cloned */
 const UNIQUE = new Set(['water', 'aquarium', 'builtin']);
 /** added assets found to do the same */
@@ -307,8 +307,8 @@ export async function buildModel(def: AssetDef, userParams: Record<string, unkno
       if (simple && simple !== skin.geometry) far = { skin, full: skin.geometry, simple };
     }
     if (m.isMesh) {
-      // small potted-scale plants skip the shadow pass (they are the heaviest meshes)
-      m.castShadow = def.family === 'plant' || def.family === 'aquarium' ? false : m.castShadow || def.category !== 'habitats';
+      // small potted-scale plants skip the shadow pass (they are the heaviest meshes), and light goes through glass
+      m.castShadow = def.family !== 'plant' && def.family !== 'aquarium' && (m.castShadow || def.category !== 'habitats') && ![m.material].flat().every((t) => t.transparent && t.opacity < 0.6);
       m.receiveShadow = true;
       const g = m.geometry;
       tris += (g.index ? g.index.count : g.attributes.position?.count ?? 0) / 3;

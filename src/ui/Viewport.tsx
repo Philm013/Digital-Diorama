@@ -90,7 +90,7 @@ export function Viewport({ mode, playing, toast }: { mode: Mode; playing: boolea
       d.armed = true;
       engine.controls.enabled = false;
       const g = engine.pickGround(e.clientX, e.clientY);
-      d.offset = g ? actor.root.position.clone().sub(g.point).setY(0) : new THREE.Vector3();
+      d.offset = g && actor.doc.grounded !== false ? actor.root.position.clone().sub(g.point).setY(0) : new THREE.Vector3();
       if (engine.selectedId !== actor.id) engine.select(actor.id);
     };
 
@@ -238,18 +238,8 @@ export function Viewport({ mode, playing, toast }: { mode: Mode; playing: boolea
       if (!down.armed) { if (dist > 10) clearTimeout(longTimer); return; }
       if (!down.dragging && dist > 5) { down.dragging = true; engine.pushUndo(); dragEvent(true); }
       if (down.dragging) {
-        const a = down.actor;
-        const perchable = a.def.category === 'animals';
-        const g = engine.pickGround(e.clientX, e.clientY, perchable);
-        if (!g) return;
-        const p = g.point.clone();
-        if (!g.actor) p.add(down.offset ?? new THREE.Vector3());
-        const b = engine.bounds;
-        p.x = THREE.MathUtils.clamp(p.x, b.minX + 0.2, b.maxX - 0.2);
-        p.z = THREE.MathUtils.clamp(p.z, b.minZ + 0.2, b.maxZ - 0.2);
-        a.root.position.x = p.x; a.root.position.z = p.z;
-        if (g.actor && g.actor !== a) { a.doc.grounded = false; a.root.position.y = g.point.y; a.lift = 0; }
-        else { a.doc.grounded = true; a.followGround(engine.worldQuery); }
+        const spot = engine.placing.at(down.actor.def, e.clientX, e.clientY, down.actor);
+        if (spot) engine.placing.put(down.actor, spot, down.offset);
       }
     };
     const onUp = (e: PointerEvent) => {
@@ -329,14 +319,12 @@ export function Viewport({ mode, playing, toast }: { mode: Mode; playing: boolea
       const id = e.dataTransfer?.getData('text/x-dd-asset');
       if (!id) return;
       e.preventDefault();
-      const g = engine.pickGround(e.clientX, e.clientY, true);
-      if (!g) { toast('Drop it onto the diorama ground'); return; }
-      const perched = !!g.actor;
+      const def = getDef(id), spot = def && engine.placing.at(def, e.clientX, e.clientY, undefined, true);
+      if (!spot) { toast('Drop it onto the diorama ground'); return; }
       uiSound('place');
       confetti(e.clientX, e.clientY, 22);
-      const a = await engine.addActor(id, g.point, perched ? { grounded: false, lift: 0 } : {});
+      const a = await engine.place(id, spot);
       if (a) {
-        if (perched) a.root.position.y = g.point.y;
         engine.select(a.id);
         if (a.def.living !== false) notePlaced(a.def.id, a.def.name);
       }

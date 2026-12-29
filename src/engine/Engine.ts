@@ -5,6 +5,7 @@ import { Actor, type WorldQuery } from './Actor';
 import { Terrain, GROUND_TYPES, type GridRect, type SculptTool } from 'world-engine/land/Terrain';
 import { LandEditor } from './LandEditor';
 import { Gardener } from './Gardener';
+import { Placing, type Spot } from './Placing';
 import { EndlessWorld } from './EndlessWorld';
 import { Nearby } from './Nearby';
 import { GROUND_UNIFORMS } from 'world-engine/land/ground';
@@ -15,6 +16,7 @@ import { cellFor } from 'world-engine/core/sizes';
 import { Scenery } from 'world-engine/world/Scenery';
 import { waterFor } from 'world-engine/water/looks';
 import { DEFAULT_ENV, type ActorDoc, type BaseDoc, type DioramaDoc, type EnvDoc, type Mode, type Quality, type TerrainDoc } from './types';
+import { boxOf } from 'world-engine/assets/sizes';
 import { getDef } from 'world-engine/assets/catalog';
 import type { BuiltModel } from 'world-engine/assets/builder';
 import { footprintOf, isCovered } from 'world-engine/assets/footprint';
@@ -109,6 +111,8 @@ export class Engine {
   land: LandEditor;
   /** what is planted: the planting brush, and single plants picked by hand */
   garden: Gardener;
+  /** where objects go that are put down, and what they carry */
+  placing: Placing;
   /** Build mode's map-like view straight down */
   topView = false;
   /** the endless world around the diorama (Explore → Roam) */
@@ -143,7 +147,7 @@ export class Engine {
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
     this.controls.maxPolarAngle = Math.PI * 0.495;
-    this.controls.minDistance = 1.5;
+    this.controls.minDistance = 0.6;
     this.controls.maxDistance = 160;
     this.controls.screenSpacePanning = true;
     this.controls.zoomToCursor = true;
@@ -152,8 +156,8 @@ export class Engine {
     this.scenery = new Scenery({ renderer: this.renderer, scene: this.scene, camera: this.camera, quality, staged: true });
     this.scenery.target = this.controls.target;
     this.scenery.calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    // (snow and rain fall through a small plant)
-    this.scenery.solids = () => [...this.actors.values()].filter((a) => a.def.category !== 'animals' && a.def.category !== 'sky' && !(a.def.category === 'plants' && a.height < 2.5)).map((a) => a.root);
+    // (snow and rain fall through a small plant and past small things)
+    this.scenery.solids = () => [...this.actors.values()].filter((a) => a.def.category !== 'animals' && a.def.category !== 'sky' && !(a.def.category === 'plants' && a.height < 2.5) && !(a.def.category === 'furniture' && a.radius < 0.4)).map((a) => a.root);
     this.scenery.standing = () => [...this.actors.values()].filter((a) => a.def.category !== 'animals' && a.def.category !== 'sky' && a.def.water !== 'surface').map((a) => a.root);
     this.scenery.covers = () => this.coveredSpots();
     this.scenery.onNight = (lamps) => { for (const a of this.actors.values()) a.model?.setNight?.(lamps); this.endless?.setNight(lamps); };
@@ -161,6 +165,7 @@ export class Engine {
     this.scenery.onWeather = (weather) => { this.doc.env.weather = weather; this.changed(false); };
     this.land = new LandEditor(this);
     this.garden = new Gardener(this);
+    this.placing = new Placing(this);
 
     window.addEventListener('resize', this.resize);
     // panels opening/closing change the viewport without a window resize
@@ -432,7 +437,7 @@ export class Engine {
       const { category, family } = a.def, m = a.model, { x: ax, z: az } = a.root.position;
       let r = a.radius * 0.8, on: (x: number, z: number) => boolean;
       if (!m || category === 'animals') continue;
-      if (family === 'structure') {
+      if (family === 'structure' || family === 'furniture') {
         // (bridges and jetties stand clear of the ground)
         if (a.doc.grounded === false) continue;
         const f = footprintOf(m), c = Math.cos(a.root.rotation.y), s = Math.sin(a.root.rotation.y), k = 1 / (a.root.scale.x || 1);
@@ -456,7 +461,7 @@ export class Engine {
   }
 
   defaultLift(def: AssetDef) {
-    if (def.family === 'vehicle') return 0;
+    if (def.family === 'vehicle' || def.category === 'furniture') return 0;
     if (def.loco === 'fly') return def.family === 'bird' || (def.realLength ?? 1) > 0.15 ? 3.5 : 0.9;
     if (def.loco === 'swim' || def.water === 'column') return 1.2;
     return 0;
@@ -465,16 +470,16 @@ export class Engine {
   /** find a dry (or wet, for swimmers) free spot near a point */
   findSpot(def: AssetDef, near?: THREE.Vector3): THREE.Vector3 {
     const b = this.bounds;
-    const wantWet = def.loco === 'swim' || !!def.water;
-    let best: THREE.Vector3 | null = null;
-    for (let k = 0; k < 40; k++) {
+    const wantWet = def.loco === 'swim' || !!def.water, size = boxOf(def.id), need = size ? Math.min(6, Math.max(size[3] - size[0], size[5] - size[2]) * 0.45) : 0.4;
+    let best: THREE.Vector3 | null = null, fits = false;
+    for (let k = 0; k < 60; k++) {
       const r = near ? 1 + k * 0.4 : 0;
       const x = near ? near.x + (Math.random() - 0.5) * r * 2 : b.minX + 2 + Math.random() * (b.maxX - b.minX - 4);
       const z = near ? near.z + (Math.random() - 0.5) * r * 2 : b.minZ + 2 + Math.random() * (b.maxZ - b.minZ - 4) * 0.8 + (b.maxZ - b.minZ) * 0.1;
       const cx = clamp(x, b.minX + 1, b.maxX - 1), cz = clamp(z, b.minZ + 1, b.maxZ - 1);
-      const wet = this.waterAt(cx, cz) !== null;
-      if (wet === wantWet || (def.water === 'surface' && wet)) { best = new THREE.Vector3(cx, this.groundAt(cx, cz), cz); break; }
-      if (!best) best = new THREE.Vector3(cx, this.groundAt(cx, cz), cz);
+      const wet = this.waterAt(cx, cz) !== null, right = wet === wantWet || (def.water === 'surface' && wet), free = right && this.placing.free(cx, cz, need);
+      if (!best || free || (right && !fits)) { best = new THREE.Vector3(cx, this.groundAt(cx, cz), cz); fits = right; }
+      if (free) break;
     }
     return best!;
   }
@@ -487,7 +492,7 @@ export class Engine {
     const doc: ActorDoc = {
       id: uid('a'), asset: def.id, name: this.uniqueName(def.name), params: {},
       pos: [p.x, p.y, p.z], rotY: (Math.random() - 0.5) * 1.6, scale: 1,
-      lift: this.defaultLift(def), grounded: true, label: { show: true }, ...opts,
+      lift: this.defaultLift(def), grounded: true, label: { show: def.category !== 'furniture' }, ...opts,
     };
     const actor = await this.spawn(doc, def);
     this.rebuildGroundcover();
@@ -496,11 +501,22 @@ export class Engine {
     return actor;
   }
 
+  /** adds something at a spot found for it (see Placing) */
+  async place(assetId: string, spot: Spot): Promise<Actor | null> {
+    const def = getDef(assetId);
+    if (!def) return null;
+    const { pos, rotY, ...rest } = this.placing.pose(def, spot), p = new THREE.Vector3(...pos), quarter = Math.PI / 2;
+    // (what belongs in a room stands square to it, facing the viewer)
+    const turn = rotY ?? (def.category === 'furniture' ? Math.round(Math.atan2(this.camera.position.x - p.x, this.camera.position.z - p.z) / quarter) * quarter : undefined);
+    return this.addActor(assetId, p, turn === undefined ? rest : { ...rest, rotY: turn });
+  }
+
   removeActor(id: string, record = true) {
     const a = this.actors.get(id);
     if (!a) return;
     if (record && !a.isClone) this.pushUndo();
     if (this.selectedId === id) this.select(null);
+    for (const b of [...this.placing.ridersOf(a)]) { this.placing.drop(b); this.commitTransform(b); }
     a.dispose();
     disposeObject(a.root, false);
     this.actors.delete(id);
@@ -510,10 +526,11 @@ export class Engine {
   async duplicateActor(id: string) {
     const a = this.actors.get(id);
     if (!a) return null;
-    const p = a.root.position.clone().add(new THREE.Vector3(a.radius * 2 + 0.4, 0, 0.3));
+    const beside = this.placing.beside(a), { pos, rotY, ...rest } = beside ? this.placing.pose(a.def, beside, a.root.scale.x) : { pos: null, rotY: undefined };
+    const p = pos ? new THREE.Vector3(...pos) : a.root.position.clone().add(new THREE.Vector3(a.radius * 2 + 0.4, 0, a.def.category === 'furniture' ? 0 : 0.3));
     p.x = clamp(p.x, this.bounds.minX + 0.5, this.bounds.maxX - 0.5);
     const doc = JSON.parse(JSON.stringify(a.doc)) as ActorDoc;
-    const copy = await this.addActor(a.def.id, p, { params: doc.params, scale: doc.scale, lift: doc.lift, rotY: doc.rotY, scripts: doc.scripts, label: doc.label, note: doc.note });
+    const copy = await this.addActor(a.def.id, p, { params: doc.params, scale: doc.scale, lift: doc.lift, rotY: rotY ?? doc.rotY, scripts: doc.scripts, label: doc.label, note: doc.note, ...rest });
     if (copy) this.select(copy.id);
     return copy;
   }
@@ -546,10 +563,12 @@ export class Engine {
 
   /** write the live transform back into the document */
   commitTransform(a: Actor) {
+    this.placing.carry(a);
     a.doc.pos = [a.root.position.x, a.root.position.y, a.root.position.z];
     a.doc.rotY = a.root.rotation.y;
     a.doc.scale = a.root.scale.x;
     a.setHome();
+    for (const b of this.placing.ridersOf(a)) this.commitTransform(b);
   }
 
   syncActorLabel(a: Actor) {
@@ -604,6 +623,8 @@ export class Engine {
     const r = this.renderer.domElement.getBoundingClientRect();
     return new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
   }
+  /** the ray from the camera through a point of the screen */
+  rayAt(clientX: number, clientY: number) { this.raycaster.setFromCamera(this.ndc(clientX, clientY), this.camera); return this.raycaster; }
 
   /**
    * Hit-tests visible toothpick `.dd-flag` labels and `.dd-bubble` speech bubbles so tapping or clicking
@@ -698,8 +719,7 @@ export class Engine {
     const visibleActors = [...this.actors.values()].filter((a) => a.root.visible && a.model);
     const roots = visibleActors.map((a) => a.root);
     const cast = (x: number, y: number) => {
-      this.raycaster.setFromCamera(this.ndc(x, y), this.camera);
-      const hits = this.raycaster.intersectObjects(roots, true);
+      const hits = this.rayAt(x, y).intersectObjects(roots, true);
       for (const h of hits) {
         if (h.object.name === 'selection-ring' || h.object.name === 'halo') continue;
         let o: THREE.Object3D | null = h.object;
@@ -741,31 +761,23 @@ export class Engine {
   pickPlanted(clientX: number, clientY: number, most = Infinity): PlantHit | null {
     const { plants } = this.scenery;
     if (!plants.count || !this.terrain || this.endless?.active) return null;
-    this.raycaster.setFromCamera(this.ndc(clientX, clientY), this.camera);
-    const land = this.raycaster.intersectObject(this.terrain.surface, true)[0];
-    return plants.pick(this.raycaster.ray, Math.min(most, land ? land.distance + 0.4 : Infinity));
+    const ray = this.rayAt(clientX, clientY), land = ray.intersectObject(this.terrain.surface, true)[0];
+    return plants.pick(ray.ray, Math.min(most, land ? land.distance + 0.4 : Infinity));
   }
   /** what is planted, by kind */
   get planted(): { def: AssetDef; n: number }[] { return [...this.scenery.plants.tally()].flatMap(([id, n]) => { const def = getDef(id); return def ? [{ def, n }] : []; }); }
   /** point on the ground (terrain or habitat tile) under the cursor */
-  pickGround(clientX: number, clientY: number, includeActors = false): { point: THREE.Vector3; actor?: Actor } | null {
-    this.raycaster.setFromCamera(this.ndc(clientX, clientY), this.camera);
+  pickGround(clientX: number, clientY: number): { point: THREE.Vector3 } | null {
+    const ray = this.rayAt(clientX, clientY);
     const targets: THREE.Object3D[] = [];
     if (this.terrain) targets.push(this.terrain.surface);
     if (this.base) targets.push(this.base.root);
-    if (includeActors) for (const a of this.actors.values()) if (a.def.category === 'plants' || a.def.category === 'land' || a.def.category === 'fungi') targets.push(a.root);
-    const hits = this.raycaster.intersectObjects(targets, true).filter((h) => (h.object as THREE.Mesh).isMesh && !/water|surface|sea/i.test(((h.object as THREE.Mesh).material as THREE.Material)?.name ?? ''));
-    if (hits.length) {
-      const h = hits[0];
-      let o: THREE.Object3D | null = h.object;
-      while (o && !o.userData.actorId) o = o.parent;
-      const actor = o?.userData.actorId && o.userData.actorId !== 'base' ? this.actors.get(o.userData.actorId) : undefined;
-      return { point: h.point.clone(), actor };
-    }
+    const hit = ray.intersectObjects(targets, true).find((h) => (h.object as THREE.Mesh).isMesh && !/water|surface|sea/i.test(((h.object as THREE.Mesh).material as THREE.Material)?.name ?? ''));
+    if (hit) return { point: hit.point.clone() };
     // fall back to a horizontal plane at ground level
     const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(this.seaLevel ?? 0));
     const p = new THREE.Vector3();
-    if (this.raycaster.ray.intersectPlane(plane, p)) {
+    if (ray.ray.intersectPlane(plane, p)) {
       const b = this.bounds;
       if (p.x > b.minX && p.x < b.maxX && p.z > b.minZ && p.z < b.maxZ) { p.y = this.groundAt(p.x, p.z); return { point: p }; }
     }
@@ -965,7 +977,8 @@ export class Engine {
     const dir = this.camera.position.clone().sub(this.controls.target).normalize();
     if (dir.y < 0.25) dir.y = 0.25;
     dir.normalize();
-    const dist = clamp(r * 4.2 + 1.5, 2.5, 40);
+    // (a cup is looked at from closer by than a fox)
+    const dist = clamp(r * 4.2 + Math.min(1.5, r * 3 + 0.4), 0.9, 40);
     this.flyTo(target.clone().addScaledVector(dir, dist), target, dur, done);
   }
 
@@ -1110,6 +1123,7 @@ export class Engine {
         this.nearby.look(t);
         for (const a of this.actors.values()) { const by = this.nearby.step(a, dt, slot++); if (by) a.update(by, t, q, live); }
       } else for (const a of this.actors.values()) a.update(dt, t, q, live);
+      this.placing.update();
       for (const fn of this.onTick) fn(dt, t);
     }
     if (this.flight) {

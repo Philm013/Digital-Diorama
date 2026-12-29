@@ -87,6 +87,8 @@ export interface ItemDoc {
   lift: number;
   /** y follows the ground + lift; false when perched on another object */
   grounded: boolean;
+  /** the id of the item it stands or hangs on, which takes it along when it is moved */
+  on?: string;
   hidden?: boolean;
 }
 

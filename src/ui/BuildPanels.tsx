@@ -23,10 +23,9 @@ import { habitatUnlocked, isUnlocked, showLocked, type FeatureId } from '../game
 import { LockBadge } from './game/Locked';
 
 // (the land itself is shaped in World & land: its landforms, rocks, water features and ready-made lands are there)
-const CATS: readonly string[] = ['animals', 'plants', 'fungi', 'sky', 'finds', 'human'];
+const CATS: readonly string[] = ['animals', 'plants', 'fungi', 'sky', 'finds', 'human', 'vehicles', 'furniture'];
 
 /* =============================== Library (inventory) =============================== */
-const CAT_ICON: Record<string, string> = { animals: '🦊', plants: '🌿', fungi: '🍄', sky: '🌦️', finds: '🐚', human: '🏠' };
 export function LibraryPanel({ compact, onAdded, onCollapse, onOpenLand }: { compact?: boolean; onAdded?: () => void; onCollapse?: () => void; onOpenLand?: () => void }) {
   const engine = useEngine();
   useEngineVersion();
@@ -38,6 +37,8 @@ export function LibraryPanel({ compact, onAdded, onCollapse, onOpenLand }: { com
     return CATS.includes(c) ? c : 'animals';
   });
   const [fits, setFits] = useState(true);
+  const [heading, setHeading] = useState<string | null>(null);
+  const shelves = usePressedInView(cat);
   useEffect(() => { try { localStorage.setItem('dd-lib-cat', cat); } catch { /* ignore */ } }, [cat]);
   const biome = engine.doc?.biome ?? 'blank';
   const inScene = useMemo(() => new Set([...engine.actorList, ...engine.planted].map((a) => a.def.id)), [engine, engine.version]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -53,7 +54,7 @@ export function LibraryPanel({ compact, onAdded, onCollapse, onOpenLand }: { com
     const s = q.trim().toLowerCase();
     return CATALOG.filter((d) => {
       if (!allowed(d)) return false;
-      if (s) return (d.name + ' ' + (d.info.scientific ?? '') + ' ' + d.group + ' ' + (d.info.class ?? '') + ' ' + (d.info.phylum ?? '')).toLowerCase().includes(s);
+      if (s) return (d.name + ' ' + (d.info.scientific ?? '') + ' ' + d.group + ' ' + (d.info.class ?? '') + ' ' + (d.info.phylum ?? '') + ' ' + (d.words ?? '')).toLowerCase().includes(s);
       if (d.category !== cat) return false;
       if (fits && biome !== 'blank' && homeOf(d).length && !homeOf(d).includes(biome)) return false;
       return true;
@@ -64,6 +65,8 @@ export function LibraryPanel({ compact, onAdded, onCollapse, onOpenLand }: { com
     for (const d of items) { if (!m.has(d.group)) m.set(d.group, []); m.get(d.group)!.push(d); }
     return [...m.entries()];
   }, [items]);
+  // a long shelf can be narrowed down to one of its headings
+  const headings = !q && groups.length > 5 ? groups.map(([g]) => g) : [], only = heading && headings.includes(heading) ? heading : null;
   const counts = useMemo(() => Object.fromEntries(CATS.map((c) => [c, CATALOG.filter((d) => d.category === c && allowed(d) && (!fits || biome === 'blank' || !homeOf(d).length || homeOf(d).includes(biome))).length])), [fits, biome, allowed]);
   // landforms and habitat tiles are part of the land, not the inventory, so searching for one shows the way to it
   const landHits = useMemo(() => {
@@ -78,8 +81,7 @@ export function LibraryPanel({ compact, onAdded, onCollapse, onOpenLand }: { com
     haptic(12);
     if (e) confetti(e.clientX, e.clientY, 18);
     const t = engine.controls.target;
-    const spot = engine.findSpot(d, t.clone());
-    const a = await engine.addActor(d.id, spot);
+    const a = await engine.place(d.id, engine.placing.near(d, t.clone()));
     if (a) {
       engine.select(a.id);
       engine.focusActor(a.id, 0.9);
@@ -107,15 +109,16 @@ export function LibraryPanel({ compact, onAdded, onCollapse, onOpenLand }: { com
           )}
         </div>
         {!q && (
-          <div className="dd-scroll-x -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+          <div ref={shelves} className="dd-scroll-x -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
             {CATS.map((c) => (
-              <button key={c} data-tour={`inv-cat-${c}`} aria-pressed={cat === c} onClick={() => { setCat(c); uiSound('tick'); }} className={clsx('relative flex shrink-0 items-center gap-1.5 rounded-2xl px-3 font-display text-[13.5px] font-semibold transition', compact ? 'h-9' : 'h-10', cat === c ? 'dd-3d bg-ink text-white [--edge:#000]' : 'bg-white text-ink/75 ring-1 ring-black/10 hover:bg-black/5')}>
-                <span className="text-base">{CAT_ICON[c]}</span>{CATEGORY_META[c].label}
+              <button key={c} data-tour={`inv-cat-${c}`} aria-pressed={cat === c} onClick={() => { setCat(c); setHeading(null); uiSound('tick'); }} className={clsx('relative flex shrink-0 items-center gap-1.5 rounded-2xl px-3 font-display text-[13.5px] font-semibold transition', compact ? 'h-9' : 'h-10', cat === c ? 'dd-3d bg-ink text-white [--edge:#000]' : 'bg-white text-ink/75 ring-1 ring-black/10 hover:bg-black/5')}>
+                <span className="text-base">{CATEGORY_META[c].emoji}</span>{CATEGORY_META[c].label}
                 <span className={clsx('rounded-full px-1.5 text-[10.5px] tabular-nums', cat === c ? 'bg-white/20' : 'bg-black/5 text-ink/45')}>{counts[c]}</span>
               </button>
             ))}
           </div>
         )}
+        {!compact && <Headings list={headings} value={only} onChange={setHeading} />}
         {!compact && !q && biome !== 'blank' && ['animals', 'plants', 'fungi'].includes(cat) && (
           <button onClick={() => setFits(!fits)} className={clsx('flex w-full items-center gap-2 rounded-2xl px-3 py-2 text-left text-[13px] font-semibold transition', fits ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200' : 'bg-black/[0.04] text-ink/60')}>
             <span className={clsx('grid h-5 w-5 place-items-center rounded-md text-[11px] text-white', fits ? 'bg-emerald-600' : 'bg-black/20')}>{fits ? '✓' : ''}</span>
@@ -124,6 +127,7 @@ export function LibraryPanel({ compact, onAdded, onCollapse, onOpenLand }: { com
         )}
       </div>
       <div className={clsx('min-h-0 flex-1 overflow-y-auto overscroll-contain', compact ? 'px-2.5 pb-3 pt-2' : 'p-3')} data-tour={q ? 'inv-grid-search' : `inv-grid-${cat}`}>
+        {compact && headings.length > 0 && <div className="mb-2"><Headings list={headings} value={only} onChange={setHeading} /></div>}
         {(landHits.forms.length > 0 || landHits.tiles.length > 0) && (
           <div className="mb-3 space-y-1 rounded-2xl bg-sky-50 px-3 py-2 text-[12px] font-semibold text-sky-900 ring-1 ring-sky-200" data-tour="inv-land-hint">
             {landHits.forms.length > 0 && <p>{landHits.forms.join(', ')}: {engine.terrain ? 'a landform, stamped right onto the land from 🌍 World & land → Landforms.' : 'a landform, which needs sculptable land (this diorama is a habitat tile).'}</p>}
@@ -137,7 +141,7 @@ export function LibraryPanel({ compact, onAdded, onCollapse, onOpenLand }: { com
             <LockBadge /> {hidden} more species live in habitats you haven’t unlocked yet.
           </button>
         )}
-        {groups.map(([g, list]) => (
+        {groups.filter(([g]) => !only || g === only).map(([g, list]) => (
           <div key={g} className="mb-4">
             <div className="mb-1.5 flex items-center gap-1.5 text-[11.5px] font-bold uppercase tracking-wider text-ink/45">{g} <span className="font-semibold text-ink/30">{list.length}</span></div>
             <div className={clsx('grid gap-2', compact ? 'grid-cols-3 min-[480px]:grid-cols-4' : 'grid-cols-3')}>
@@ -163,6 +167,27 @@ export function LibraryPanel({ compact, onAdded, onCollapse, onOpenLand }: { com
         ))}
         <p className="pb-2 text-center text-[11px] text-ink/45">Tap to add near the middle of your view{compact ? '' : ' — or drag onto the diorama'}.</p>
       </div>
+    </div>
+  );
+}
+
+/** keeps the chosen button of a row that scrolls sideways in sight */
+function usePressedInView(chosen: unknown) {
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => { row.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center' }); }, [chosen]);
+  return row;
+}
+
+/** the headings of a long shelf in one row, to see only what is under one of them */
+function Headings({ list, value, onChange }: { list: string[]; value: string | null; onChange: (h: string | null) => void }) {
+  const row = usePressedInView(value);
+  if (!list.length) return null;
+  return (
+    <div ref={row} className="dd-scroll-x -mx-1 flex gap-1 overflow-x-auto px-1 pb-0.5" data-tour="inv-headings">
+      {[null, ...list].map((h) => (
+        <button key={h ?? ''} aria-pressed={value === h} onClick={() => { onChange(h); uiSound('tick'); }}
+          className={clsx('h-7 shrink-0 whitespace-nowrap rounded-full px-2.5 text-[12px] font-semibold transition', value === h ? 'bg-ink/80 text-white' : 'bg-black/[0.05] text-ink/65 hover:bg-black/10')}>{h ?? 'All'}</button>
+      ))}
     </div>
   );
 }
@@ -231,6 +256,8 @@ function ActorInspector({ id, onCollapse, compact }: { id: string; onCollapse?: 
   const role = roleOf(def);
   const rm = ROLE_META[role];
   const canFly = def.loco === 'fly' || def.loco === 'swim' || def.water === 'column';
+  // (it stands or hangs on something)
+  const perched = a.doc.grounded === false, ground = perched ? engine.groundAt(a.root.position.x, a.root.position.z) : 0;
   const setTransform = (fn: () => void) => { fn(); engine.commitTransform(a); engine.changed(); bump((x) => x + 1); };
   const deg = Math.round(((180 - (a.root.rotation.y * 180) / Math.PI) % 360 + 360) % 360);
 
@@ -393,11 +420,11 @@ function ActorInspector({ id, onCollapse, compact }: { id: string; onCollapse?: 
               </div>
               <input type="range" min={0.25} max={4} step={0.05} value={a.root.scale.x} onChange={(e) => setTransform(() => { a.root.scale.setScalar(Number(e.target.value)); a.syncLabel(); a.updateRing(); })} className="dd-range mt-1 w-full" />
             </div>
-            {(canFly || a.doc.grounded === false) && (
-              <Slider label={def.loco === 'fly' ? 'Flying height' : a.doc.grounded === false ? 'Perch height' : 'Swimming height'} value={a.doc.grounded === false ? a.root.position.y : a.lift} min={0} max={a.doc.grounded === false ? 15 : 12} step={0.05} unit="m"
-                onChange={(v) => setTransform(() => { if (a.doc.grounded === false) a.root.position.y = v; else { a.lift = v; a.doc.lift = v; a.followGround(engine.worldQuery); } a.syncLabel(); })} />
+            {(canFly || perched || def.category === 'furniture') && (
+              <Slider label={perched || def.category === 'furniture' ? 'Height above the ground' : def.loco === 'fly' ? 'Flying height' : 'Swimming height'} value={perched ? a.root.position.y - ground : a.lift} min={0} max={perched ? Math.max(15, Math.ceil(a.root.position.y - ground)) : 12} step={0.05} unit="m"
+                onChange={(v) => setTransform(() => { if (perched) a.root.position.y = ground + v; else { a.lift = v; a.doc.lift = v; a.followGround(engine.worldQuery); } a.syncLabel(); })} />
             )}
-            {a.doc.grounded === false && <Btn size="sm" onClick={() => setTransform(() => { a.doc.grounded = true; a.followGround(engine.worldQuery); })}><ArrowDown size={14} /> Put back on the ground</Btn>}
+            {perched && <Btn size="sm" onClick={() => setTransform(() => engine.placing.drop(a))}><ArrowDown size={14} /> Put back on the ground</Btn>}
             {a.moves && <Toggle label="Moves around on its own" checked={a.roams} onChange={(v) => { a.doc.ambient = v; engine.changed(); bump((x) => x + 1); }} hint="Ambient life in Explore mode" />}
             {a.clipNames.length > 0 && (
               <div>

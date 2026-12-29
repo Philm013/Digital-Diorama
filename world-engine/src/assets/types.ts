@@ -1,7 +1,7 @@
-export type Family = 'mammal' | 'bird' | 'wildform' | 'reptile' | 'fish' | 'bug' | 'sea' | 'plant' | 'deciduous' | 'rock' | 'water' | 'beach' | 'aquarium' | 'builtin' | 'flora' | 'structure' | 'vehicle' | 'weather' | 'garden' | 'added';
+export type Family = 'mammal' | 'bird' | 'wildform' | 'reptile' | 'fish' | 'bug' | 'sea' | 'plant' | 'deciduous' | 'rock' | 'water' | 'beach' | 'aquarium' | 'builtin' | 'flora' | 'structure' | 'vehicle' | 'weather' | 'garden' | 'furniture' | 'added';
 /** how it gets about; `drive` is what moves only when someone drives it (on wheels, tracks or water), `scenery` what never does */
 export type Locomotion = 'walk' | 'fly' | 'swim' | 'slither' | 'hop' | 'crawl' | 'drive' | 'sessile' | 'scenery';
-export type Category = 'animals' | 'plants' | 'fungi' | 'habitats' | 'water' | 'land' | 'sky' | 'human' | 'finds';
+export type Category = 'animals' | 'plants' | 'fungi' | 'habitats' | 'water' | 'land' | 'sky' | 'human' | 'vehicles' | 'furniture' | 'finds';
 export type Diet = 'herbivore' | 'carnivore' | 'omnivore' | 'insectivore' | 'piscivore' | 'filter feeder' | 'detritivore' | 'decomposer' | 'producer' | 'nectarivore' | 'frugivore' | 'scavenger' | 'parasite' | 'carnivorous plant' | 'none';
 
 export interface SpeciesInfo {
@@ -29,6 +29,8 @@ export interface AssetDef {
   emoji: string;
   category: Category;
   group: string;
+  /** other words to find it by */
+  words?: string;
   family: Family;
   path: string;
   params: Record<string, unknown>;
@@ -46,8 +48,11 @@ export interface AssetDef {
   info: SpeciesInfo;
   /** yaw (radians) that turns the raw model to face +Z */
   yaw?: number;
-  /** default height above the ground (flyers) or below the water surface (swimmers) */
+  /** default height above the ground (flyers, and what hangs on a wall or from a ceiling) or below the water surface (swimmers) */
   lift?: number;
+  /** where it belongs when that is not simply the ground: on `top` of something such as a table, against a `wall` (its back is at
+   *  z = 0), or hanging from a `ceiling` */
+  rests?: 'top' | 'wall' | 'ceiling';
   /** real-world body length (m) used for the exhibit-scale magnification */
   realLength?: number;
   /** explicit display scale, overrides the exhibit formula */

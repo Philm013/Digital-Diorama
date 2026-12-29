@@ -1,5 +1,6 @@
 import { BUILDINGS, PARTS, THINGS } from './data-structures.ts';
 import { AFLOAT, VEHICLES } from './data-vehicles.ts';
+import { FURNITURE } from './data-furniture.ts';
 import { ANIMALS as WILDFORM } from './models/wildform/species.ts';
 import type { AssetDef, Locomotion, SpeciesInfo } from './types.ts';
 import { MODULE_PATHS as P } from './modules.ts';
@@ -267,14 +268,6 @@ add({ id: 'sky/rainbow', name: 'Rainbow', emoji: '🌈', category: 'sky', group:
 add({ id: 'sky/fog-bank', name: 'Fog bank', emoji: '🌫️', category: 'sky', group: 'Weather', family: 'water', path: P.water('fog-bank'), params: { width: 30, depth: 20, height: 2.5, mergeForProduction: true }, hidden: ['mergeForProduction'], loco: 'scenery', biomes: [], living: false, info: { blurb: 'A cloud that touches the ground.', fact: 'Coast redwoods drink fog — up to a third of their water comes from it.' } });
 
 /* ---------------- human features ---------------- */
-const HUM = (id: string, name: string, emoji: string, params: Record<string, unknown>, blurb: string, water?: 'surface') =>
-  add({ id: `human/${id}`, name, emoji, category: 'human', group: 'Buildings & boats', family: 'water', path: P.water(id), params: { mergeForProduction: true, ...params }, hidden: ['mergeForProduction', 'diorama', 'waterPatch'], loco: 'scenery', biomes: [], living: false, water, info: { blurb } });
-HUM('water-well', 'Village well', '🪣', {}, 'People have dug wells to reach groundwater for thousands of years.');
-HUM('hand-pump-trough', 'Hand pump', '🚰', {}, 'A hand pump lifts groundwater using a piston and valves.');
-HUM('rowboat', 'Rowboat', '🚣', { waterPatch: false }, 'Boats let people fish and travel on water.', 'surface');
-HUM('kayak', 'Sea kayak', '🛶', { waterPatch: false }, 'Kayaks were invented by Arctic peoples for hunting.', 'surface');
-HUM('wooden-pier', 'Wooden pier', '🌉', {}, 'Piers and docks change shorelines — and their pilings become homes for mussels and barnacles.');
-HUM('lighthouse', 'Lighthouse', '🗼', {}, 'Lighthouses warn ships away from dangerous coasts.');
 // buildings, what stands between them, and the parts they are made of
 for (const [group, rows] of Object.entries(BUILDINGS)) for (const [id, name, emoji, params, fact] of rows) add({
   id: `building/${id}`, name, emoji, category: 'human', group, family: 'structure', path: P.structure('building'), params: { plan: id, ...params },
@@ -288,9 +281,23 @@ for (const [id, name, emoji, params, fact] of PARTS) add({
 });
 // (they are built facing -x)
 for (const [group, rows] of Object.entries(VEHICLES)) for (const [id, name, emoji, module, params, speed, fact] of rows) add({
-  id: `vehicle/${id}`, name, emoji, category: 'human', group, family: 'vehicle', path: P.vehicle(module), params, hidden: ['mergeForProduction', 'smoothShading'], yaw: Math.PI / 2, biomes: [], info: { fact }, heavy: true,
+  id: `vehicle/${id}`, name, emoji, category: 'vehicles', group, family: 'vehicle', path: P.vehicle(module), params, hidden: ['mergeForProduction', 'smoothShading'], yaw: Math.PI / 2, biomes: [], info: { fact }, heavy: true,
   ...(speed ? { speed, loco: module.startsWith('air-') ? 'fly' as const : 'drive' as const } : { loco: 'scenery' as const }), ...(AFLOAT.has(id) ? { water: 'surface' as const } : {}),
 });
+for (const [group, rows] of Object.entries(FURNITURE)) for (const [id, name, emoji, of, fact, words, { scientific, ...where } = {}] of rows) {
+  const [module, piece] = of.split('/');
+  add({ id: `furniture/${id}`, name, emoji, category: 'furniture', group, words, family: 'furniture', path: P.furniture(module), params: { piece }, hidden: ['piece'], loco: 'scenery', biomes: [], info: { fact, scientific }, ...where });
+}
+const HUM = (id: string, name: string, emoji: string, group: string, params: Record<string, unknown>, blurb: string, rest: Partial<AssetDef> = {}) =>
+  add({ id: `human/${id}`, name, emoji, category: 'human', group, family: 'water', path: P.water(id), params: { mergeForProduction: true, ...params }, hidden: ['mergeForProduction', 'diorama', 'waterPatch'], loco: 'scenery', biomes: [], living: false, info: { blurb }, ...rest });
+const BOAT = { category: 'vehicles', water: 'surface' } as const;
+HUM('water-well', 'Village well', '🪣', 'Farmyard things', {}, 'People have dug wells to reach groundwater for thousands of years.');
+HUM('hand-pump-trough', 'Hand pump', '🚰', 'Farmyard things', {}, 'A hand pump lifts groundwater using a piston and valves.');
+HUM('rowboat', 'Rowboat', '🚣', 'Boats', { waterPatch: false }, 'Boats let people fish and travel on water.', BOAT);
+HUM('kayak', 'Sea kayak', '🛶', 'Boats', { waterPatch: false }, 'Kayaks were invented by Arctic peoples for hunting.', BOAT);
+HUM('wooden-pier', 'Wooden pier', '🌉', 'Coast & harbour', {}, 'Piers and docks change shorelines — and their pilings become homes for mussels and barnacles.');
+HUM('lighthouse', 'Lighthouse', '🗼', 'Coast & harbour', {}, 'Lighthouses warn ships away from dangerous coasts.');
+HUM('water-mill', 'Water mill', '⚙️', 'Work & industry', {}, 'Flowing water turns the wheel to grind grain — renewable energy from long ago.');
 // (a weather station by the sea, and what stands round it)
 const COAST = (id: string, name: string, emoji: string, group: string, module: string, fact: string, rest: Partial<AssetDef> = {}) => add({
   id: `weather/${id}`, name, emoji, category: 'human', group, family: 'weather', path: P.weather(module), hidden: ['mergeForProduction', 'species'], loco: 'scenery', biomes: [], params: {}, info: { fact }, ...rest,
@@ -302,8 +309,7 @@ COAST('buoy', 'Weather buoy', '🟡', 'Weather & wind', 'weather-buoy', 'Buoys r
 COAST('turbine', 'Wind turbine', '🌬️', 'Weather & wind', 'wind-turbine', 'When the wind blows twice as fast it carries eight times the power.', { heavy: true });
 COAST('lighthouse', 'Harbour lighthouse', '🗼', 'Coast & harbour', 'lighthouse', 'Every lighthouse flashes in a rhythm of its own, so that sailors can tell which one they see.', { heavy: true });
 COAST('cottage', 'Lighthouse keeper’s cottage', '🏠', 'Coast & harbour', 'cottage', 'Keepers lived beside their lighthouse to light the lamp each evening and trim its wick through the night.', { heavy: true });
-COAST('fishing-boat', 'Fishing boat', '🎣', 'Boats', 'fishing-boat', 'Fishing leaves the most fish for next year when enough grown ones stay in the sea to breed.', { water: 'surface', loco: 'drive', speed: 3, heavy: true });
-HUM('water-mill', 'Water mill', '⚙️', {}, 'Flowing water turns the wheel to grind grain — renewable energy from long ago.');
+COAST('fishing-boat', 'Fishing boat', '🎣', 'Boats', 'fishing-boat', 'Fishing leaves the most fish for next year when enough grown ones stay in the sea to breed.', { category: 'vehicles', water: 'surface', loco: 'drive', speed: 3, heavy: true });
 
 /* ---------------- beach finds ---------------- */
 const FIND = (id: string, name: string, emoji: string, module: string, params: Record<string, unknown>, blurb: string, info: SpeciesInfo = {}) =>
@@ -379,5 +385,7 @@ export const CATEGORY_META: Record<string, { label: string; emoji: string }> = {
   sky: { label: 'Sky', emoji: '🌦️' },
   finds: { label: 'Beach finds', emoji: '🐚' },
   human: { label: 'Structures', emoji: '🏠' },
+  vehicles: { label: 'Vehicles', emoji: '🚜' },
+  furniture: { label: 'Furniture', emoji: '🛋️' },
   habitats: { label: 'Habitat tiles', emoji: '🗺️' },
 };
