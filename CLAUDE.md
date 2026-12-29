@@ -116,7 +116,8 @@ without a bundler.
 - Keep each family's shared code in its `kit.mjs`; do not copy helpers into modules.
 - Style: match the surrounding code (dense, long lines up to about 120 columns, two-space indent, single quotes).
   There is no formatter or linter; `npm run typecheck` is the gate for TypeScript.
-- When a model's shape changes, bump `VERSION` in `src/ui/thumbs3d.ts` so cached library thumbnails re-render.
+- When a model's shape changes, draw its library picture again (`tools/assets.mjs pictures --only <id>` in the World
+  Engine's repository, with `--into` this copy; see the engine's `docs/assets.md`).
 - The workbench's dev server writes only under `world-engine/src/assets/` and only for requests from this machine. Saving a model
   module there hot-swaps it; saving a `kit.mjs` reloads the page (every module of the family imports it).
 
@@ -129,7 +130,7 @@ Chromium installed on the machine.
 |---|---|
 | anything | `npm run typecheck`, `npm run build` |
 | a refactor of models, kits or the builder that should change nothing | `node tools/fingerprint-check.mjs --save /tmp/before.json` before, `--compare /tmp/before.json` after |
-| a model change meant to change shapes | the fingerprint compare (it lists what changed), then look: `node tools/review-assets.mjs --query "ids=<id>,<id>" --out shots/check` or workbench sheets (`node tools/workbench.mjs sheet --ids <id> --out shots/wb`); bump the thumbnail `VERSION` |
+| a model change meant to change shapes | the fingerprint compare (it lists what changed), then look: `node tools/review-assets.mjs --query "ids=<id>,<id>" --out shots/check` or workbench sheets (`node tools/workbench.mjs sheet --ids <id> --out shots/wb`); draw the library picture again |
 | mammal rig | `node tools/gait-check.mjs --save /tmp/gait.json` before, `--compare` after (≈4 min; `--only horse,lion` for a few) |
 | mammal turning clips, or how the Actor steers and blends them (`Actor.steerTo`, `world-engine/src/motion/turnBlend.ts`) | `node tools/turn-check.mjs --save /tmp/turn.json` before, `--compare` after (≈9 min; `--only horse,lion,rabbit` for a few): planted feet through pivots and curves |
 | how the Actor places a mammal's feet or fits it to the ground (`world-engine/src/motion/legIK.ts`, `Actor.placeFeet`), or a mammal rig change that moves its feet | `node tools/terrain-check.mjs --save /tmp/terrain.json` before, `--compare` after (≈12 min; `--only horse,bear --ground bumps` for a few, `--log` lists each stance that slips): slip, depth and height of planted feet setting off, turning, lying down and wandering on flat ground, slopes, bumps and a hill |

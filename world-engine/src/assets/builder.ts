@@ -128,6 +128,7 @@ function qualityParams(def: AssetDef, q: Quality): Record<string, unknown> {
     case 'flora': return { detail: q };
     case 'water': return q === 'low' ? { resolution: 'low' } : {};
     case 'structure': return { detail: q };
+    case 'added': return { detail: q, mergeForProduction: true };
     // Worldflora plants are very detailed; trim plumes/flowers/foliage on lower tiers
     case 'plant': return q === 'high' ? {} : q === 'medium'
       ? { grassPlumeFullness: 0.3, flowerDensity: 0.35, foliageCharacter: 0.45, branchingDensity: 0.35, flowering: 0.25 }
@@ -144,6 +145,8 @@ const RIGGED = new Set(['mammal', 'bird', 'reptile', 'fish', 'bug', 'sea']);
 const BY_PARAMS = new Set(['flora', 'structure']);
 /** families whose objects carry their own update closures — never cloned */
 const UNIQUE = new Set(['water', 'aquarium', 'builtin']);
+/** added assets found to do the same */
+const alive = new Set<string>();
 
 async function buildRaw(def: AssetDef, params: Record<string, unknown>): Promise<Proto> {
   if (def.path.startsWith('builtin:')) {
@@ -179,7 +182,7 @@ export async function buildModel(def: AssetDef, userParams: Record<string, unkno
   const key = def.id + '|' + JSON.stringify(params);
   let proto: Proto;
   let raw: THREE.Object3D;
-  if (UNIQUE.has(def.family) || !cache) {
+  if (UNIQUE.has(def.family) || alive.has(def.id) || !cache) {
     proto = await buildRaw(def, params);
     raw = proto.raw;
   } else {
@@ -188,8 +191,11 @@ export async function buildModel(def: AssetDef, userParams: Record<string, unkno
     proto = await pp;
     let skinned = false;
     proto.raw.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) skinned = true; });
-    raw = skinned ? skeletonClone(proto.raw) : proto.raw.clone(true);
-    raw.userData = { ...proto.raw.userData };
+    if (def.family === 'added' && typeof proto.raw.userData.update === 'function') { alive.add(def.id); protoCache.delete(key); raw = proto.raw; }
+    else {
+      raw = skinned ? skeletonClone(proto.raw) : proto.raw.clone(true);
+      raw.userData = { ...proto.raw.userData };
+    }
   }
   if (def.stripWater) {
     const drop: THREE.Object3D[] = [];
@@ -244,7 +250,7 @@ export async function buildModel(def: AssetDef, userParams: Record<string, unkno
       if (!node || !spec || !Array.isArray(spec.range)) continue;
       const axis = (['x', 'y', 'z'].includes(spec.axis) ? spec.axis : 'y') as 'x' | 'y' | 'z';
       const isScale = spec.type === 'scale' || spec.axis === 'scale', slide = !!spec.slide || spec.mode === 'slide' || spec.mode === 'track';
-      const driver = spec.driver ?? (def.family === 'structure' ? 'door' : undefined);
+      const driver = spec.driver ?? (def.family === 'structure' || (def.family === 'added' && def.category !== 'animals') ? 'door' : undefined);
       rig.push({
         name, node, axis, min: spec.range[0], max: spec.range[1], speed: spec.speed ?? 0.6, phase: spec.phase ?? Math.random() * 6,
         scale: isScale, role: roleOf(name), base: isScale ? node.scale[axis] : slide ? node.position[axis] : node.rotation[axis], hold: null,

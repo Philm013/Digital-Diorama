@@ -33,7 +33,7 @@ async function filesOf(engine, form) {
   if (form === 'source') put(join(engine, 'src'), 'src/');
   else {
     const { build } = await import(pathToFileURL(join(engine, 'tools/build.mjs')).href);
-    put(build(join(tmpdir(), `world-engine-${process.pid}`)), '', (r) => /\.m?js$/.test(r));
+    put(build(join(tmpdir(), `world-engine-${process.pid}`)), '', (r) => /\.(m?js|webp|md)$/.test(r));
   }
   out['sync.mjs'] = join(engine, 'tools/sync.mjs');
   out['README.md'] = join(engine, 'tools/copy-readme.md');

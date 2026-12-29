@@ -1,6 +1,6 @@
 /**
  * Everything people build: whole buildings (by their plan in models/structures/plans/), the things that stand between
- * them, and the parts they are made of. Their sizes are measured in footprints.ts (tools/footprints.mjs writes it).
+ * them, and the parts they are made of. Their sizes are in sizes.json (the engine's tools/assets.mjs measures them).
  */
 type Params = Record<string, unknown>;
 /** [id, name, emoji, params, a fact]; a building's plan is its id unless its params name another */

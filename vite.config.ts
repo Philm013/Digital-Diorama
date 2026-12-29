@@ -18,6 +18,8 @@ export default defineConfig({
   build: {
     target: 'es2020',
     chunkSizeWarningLimit: 3000,
+    // pictures stay files of their own: hundreds of small ones would swell the script that everyone downloads
+    assetsInlineLimit: (file) => (file.endsWith('.webp') ? false : undefined),
     rollupOptions: {
       output: {
         manualChunks(id) {

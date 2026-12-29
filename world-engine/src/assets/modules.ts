@@ -52,6 +52,7 @@ export const MODULE_PATHS = {
   aquarium: (id: string) => `aquarium/${id}.mjs`,
   flora: (id: 'trees' | 'herbs') => `flora/${id}.ts`,
   structure: (id: string) => `structures/${id}.mjs`,
+  added: (id: string) => `added/${id}.mjs`,
 } as const;
 
 // The engine's own models in TypeScript are named one by one, because their file extension changes when they are

@@ -8,6 +8,7 @@ import { REPTILES } from './data-reptiles.ts';
 import { WILDFORM_AUG, WILDFORM_FACTS, WILDFORM_STATUS, wildformGroup } from './data-wildform.ts';
 import { WILDFORM_REMAP } from './data-remap.ts';
 import { DIET_FIX, MASS, massFromLength } from './data-diet.ts';
+import ADDED_JSON from './added.json';
 import TUNING_JSON from './tuning.json';
 
 const defs: AssetDef[] = [];
@@ -304,6 +305,10 @@ BASE('frozen-lake', 'Frozen lake', '🧊', { size: 40 }, ['tundra', 'taiga'], 'A
 BASE('lake-pond', 'Lake & pond', '🏞️', { size: 40, jetty: false }, ['wetland', 'forest'], 'A freshwater lake with lilies, reeds and leaping fish.');
 BASE('cave-pool', 'Cave & drip pool', '🕳️', {}, ['mountain'], 'A limestone cave with stalactites, crystals and glow-worms.');
 BASE('groundwater-cutaway', 'Groundwater cut-away', '💧', {}, [], 'A cross-section showing how rain soaks into aquifers underground.');
+
+/* ---------------- added with the engine's tools/assets.mjs, which writes added.json ---------------- */
+type Added = Omit<AssetDef, 'family' | 'path' | 'info'> & { module: string; fact?: string };
+for (const { module, fact, ...row } of ADDED_JSON as unknown as Added[]) add({ ...row, family: 'added', path: P.added(module), info: fact ? { fact } : {} });
 
 /* ---------------- diets: corrections, and body size for who can catch whom ---------------- */
 for (const d of defs) {
