@@ -1,4 +1,4 @@
-import { rng } from '../core/util.ts';
+import { rng } from '../core/math.ts';
 import type { Season } from '../core/types.ts';
 import type { BackdropLayer, CloudKind, Cover, TreeKind } from './backdrops.ts';
 

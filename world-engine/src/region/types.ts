@@ -1,0 +1,101 @@
+import type { TerrainDoc } from '../core/types.ts';
+
+/** the form of a region's land */
+export type Landform = 'valley' | 'hills' | 'mountains' | 'plains' | 'canyon' | 'dunes' | 'coast' | 'island' | 'wetland';
+
+/** something put on the map by hand: the land, the rivers and the people keep to it */
+export type Mark = AreaMark | LineMark | PlaceMark;
+export interface AreaMark { kind: 'mountain' | 'hill' | 'hollow' | 'plateau' | 'lake' | 'wood' | 'clearing' | 'field'; x: number; z: number; r: number; h?: number }
+export interface LineMark { kind: 'river' | 'road'; path: [number, number][] }
+export interface PlaceMark { kind: 'village' | 'farm' | 'landmark'; x: number; z: number; /** a landmark's building */ asset?: string }
+
+/** What a large environment is made from. Everything in it follows from these few choices, the same way every time. */
+export interface RegionPlan {
+  /** the kind of country (places.ts): its climate, plants, animals and buildings */
+  place: string;
+  seed: number;
+  /** metres */
+  width: number;
+  depth: number;
+  land: Landform;
+  /** metres from the lowest land to the highest */
+  height: number;
+  /** 0 soft and rounded … 1 steep and craggy */
+  rugged: number;
+  /** the river that crosses the region: 0 none, 1 a stream, 2 a river, 3 a great river */
+  river: number;
+  /** 0..1 */
+  lakes: number;
+  woods: number;
+  flowers: number;
+  rocks: number;
+  wildlife: number;
+  /** 0 nobody, 1 a farmstead or camp, 2 a hamlet, 3 a village, 4 a small town */
+  people: number;
+  /** 0..1 how much of the good ground is farmed */
+  farming: number;
+  marks: Mark[];
+}
+
+/** a stretch of running water, from its head to where it ends */
+export interface River {
+  /** x, z, half width, water level, depth of the bed below it, for every point along it */
+  path: [number, number, number, number, number][];
+  /** the ground it drains where it ends (m²) */
+  area: number;
+  /** the bed of a river that only runs after rain */
+  dry: boolean;
+}
+export interface Lake { x: number; z: number; /** about how far its shore is from there */ r: number; level: number; area: number }
+
+export type RoadKind = 'road' | 'lane' | 'path';
+export interface Road {
+  kind: RoadKind;
+  /** x, z and the height of its surface */
+  path: [number, number, number][];
+  width: number;
+  bridges: { x: number; z: number; y: number; turn: number; span: number; drop: number }[];
+}
+
+/** plants (and rocks) drawn by the thousand: which kinds, and where each one stands */
+export interface PlantsDoc {
+  kinds: { asset: string; params?: Record<string, unknown> }[];
+  /** base64: 8 bytes a plant (see Planting.ts) */
+  data: string;
+}
+
+/** a thing the region wants placed */
+export interface RegionItem {
+  asset: string;
+  name?: string;
+  params?: Record<string, unknown>;
+  x: number;
+  z: number;
+  /** the height it stands at (left out: on the ground) */
+  y?: number;
+  rotY: number;
+  scale?: number;
+  lift?: number;
+  /** what part it plays, for the review: a home, a landmark, a farm building, an animal … */
+  role: 'home' | 'landmark' | 'farm' | 'work' | 'yard' | 'bridge' | 'animal' | 'rock';
+}
+
+/** what each point of a region is like, on a coarser grid than its land */
+export interface ZoneMap {
+  nx: number;
+  nz: number;
+  cell: number;
+  /** the communities, in the order the grid counts them */
+  names: { id: string; name: string; colour: string }[];
+  /** base64: one byte a vertex */
+  grid: string;
+}
+
+export interface Region {
+  plan: RegionPlan;
+  terrain: TerrainDoc;
+  plants: PlantsDoc;
+  zones: ZoneMap;
+  items: RegionItem[];
+  roads: Road[];
+}
