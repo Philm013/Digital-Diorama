@@ -31,6 +31,9 @@ export interface RigNode {
   top?: number;
   /** how far a door stands open now (0..1) */
   open?: number;
+  /** a joint its model moves itself, with all that follows it, and where it is now */
+  pose?: (v: number) => void;
+  at?: number;
 }
 
 export interface BuiltModel {
@@ -39,6 +42,9 @@ export interface BuiltModel {
   raw: THREE.Object3D;
   clips: THREE.AnimationClip[];
   rig: RigNode[];
+  /** the joints it has; a machine is built `whole`, as one mesh without them, unless `mergeForProduction` is off */
+  joints: string[];
+  whole: boolean;
   update?: (t: number) => void;
   setNight?: (v: number) => void;
   height: number;
@@ -122,6 +128,37 @@ export function consolidate(root: THREE.Object3D) {
   }
 }
 
+/** One mesh for each material of a whole model, as it is posed (what is hidden is left out). */
+function flatten(root: THREE.Object3D) {
+  root.updateMatrixWorld(true);
+  const flat = new THREE.Group(), toRoot = root.matrixWorld.clone().invert();
+  const visit = (o: THREE.Object3D) => {
+    if (!o.visible) return;
+    const m = o as THREE.Mesh;
+    if (m.isMesh) { const copy = new THREE.Mesh(m.geometry, m.material); copy.applyMatrix4(toRoot.clone().multiply(m.matrixWorld)); copy.castShadow = m.castShadow; copy.renderOrder = m.renderOrder; flat.add(copy); }
+    o.children.forEach(visit);
+  };
+  visit(root);
+  consolidate(flat);
+  root.clear();
+  root.add(...flat.children);
+}
+
+/** the models whose joints are set in their settings (`joint:door`) and moved by scripts: machines, not animals */
+const jointed = (def: AssetDef, mod: AssetModule) => !!mod.setPose && !!mod.rig && (def.family === 'vehicle' || (def.family === 'added' && def.category !== 'animals'));
+const JOINT = 'joint:';
+const inWords = (k: string) => k.replace(/([A-Z])/g, (c) => ' ' + c.toLowerCase()).replace(/^./, (c) => c.toUpperCase());
+/** a slider for each joint someone would set by hand (not the ones that turn as it drives) */
+function jointSettings(rig: Record<string, RigSpec>) {
+  const out: Record<string, import('./modules.ts').ParamSpec> = {};
+  for (const [k, r] of Object.entries(rig)) {
+    if (r.driver && !['steer', 'gear'].includes(r.driver)) continue;
+    const metres = r.motion === 'slide' || r.motion === 'shutter', [a, b] = r.range;
+    out[JOINT + k] = { type: 'range', label: inWords(k), group: 'Moving parts', default: 0, min: Math.min(a, b), max: Math.max(a, b), step: metres ? 0.01 : 1, unit: metres ? 'm' : '°', affects: 'pose', describe: r.describe };
+  }
+  return out;
+}
+
 function qualityParams(def: AssetDef, q: Quality): Record<string, unknown> {
   switch (def.family) {
     case 'mammal': return { detail: q === 'high' ? 'Fast' : q === 'medium' ? 'Light' : 'Low' };
@@ -133,6 +170,7 @@ function qualityParams(def: AssetDef, q: Quality): Record<string, unknown> {
     case 'flora': return { detail: q };
     case 'water': return q === 'low' ? { resolution: 'low' } : {};
     case 'structure': return { detail: q };
+    case 'vehicle': return { detail: q, mergeForProduction: true };
     case 'added': return { detail: q, mergeForProduction: true };
     // Worldflora plants are very detailed; trim plumes/flowers/foliage on lower tiers
     case 'plant': return q === 'high' ? {} : q === 'medium'
@@ -147,6 +185,8 @@ interface Proto {
   clips: THREE.AnimationClip[];
   schema: Record<string, import('./modules.ts').ParamSpec>;
   rigSpec: Record<string, RigSpec>;
+  /** for a model with joints: moves them, where they are now, and whether it was built without them */
+  joints?: { move: NonNullable<AssetModule['setPose']>; pose: Record<string, number>; whole: boolean };
   /** the space it takes up, turned to face +z (every copy of it is the same) */
   box?: THREE.Box3;
 }
@@ -173,7 +213,17 @@ async function buildRaw(def: AssetDef, params: Record<string, unknown>): Promise
     p.__animal = cfg;
     if (mod.getSchema) schema = mod.getSchema(cfg);
   } else if (BY_PARAMS.has(def.family) && mod.getSchema) schema = mod.getSchema(p);
+  let joints: Proto['joints'];
+  if (jointed(def, mod)) {
+    const pose: Record<string, number> = {};
+    for (const k of Object.keys(p)) if (k.startsWith(JOINT)) { if (Number(p[k])) pose[k.slice(JOINT.length)] = Number(p[k]); delete p[k]; }
+    joints = { move: mod.setPose!, pose, whole: p.mergeForProduction !== false };
+    // (posed, it is built in its parts, and put together after)
+    if (Object.keys(pose).length) p.mergeForProduction = false;
+    schema = { ...schema, ...jointSettings(mod.rig!) };
+  }
   const raw = mod.createAsset(p);
+  if (joints && p.mergeForProduction === false) { joints.move(raw, joints.pose); if (joints.whole) flatten(raw); else consolidate(raw); }
   if (def.family === 'wildform') {
     // some Wildform plans are built at the wrong real size (see WILDFORM_SIZE_FIX); scale about the origin and
     // scale the ground offset with it, so the model still stands on y = 0
@@ -186,7 +236,7 @@ async function buildRaw(def: AssetDef, params: Record<string, unknown>): Promise
   let rigSpec = (mod.rig ?? {}) as Proto['rigSpec'];
   if (raw.userData.rig && !raw.userData.rigKey) rigSpec = raw.userData.rig as Proto['rigSpec'];
   if (def.family === 'wildform' || def.family === 'reptile') consolidate(raw);
-  return { raw, clips, schema, rigSpec };
+  return { raw, clips, schema, rigSpec, joints };
 }
 
 export async function buildModel(def: AssetDef, userParams: Record<string, unknown>, quality: Quality, trueScale: boolean, cache = true): Promise<BuiltModel> {
@@ -263,8 +313,13 @@ export async function buildModel(def: AssetDef, userParams: Record<string, unkno
     }
   });
   // rig nodes for procedural idle / gait animation
-  const rig: RigNode[] = [];
-  if (!skinned) {
+  const rig: RigNode[] = [], { joints } = proto;
+  if (joints) {
+    if (!joints.whole) for (const [name, spec] of Object.entries(proto.rigSpec)) rig.push({
+      name, node: raw.getObjectByName(name) ?? raw, axis: spec.axis as 'x' | 'y' | 'z', min: Math.min(...spec.range), max: Math.max(...spec.range), speed: 0, phase: 0, scale: false, role: 'other', base: joints.pose[name] ?? 0, hold: null,
+      driver: spec.driver ?? 'held', gain: spec.gain ?? 1, top: spec.max, at: joints.pose[name] ?? 0, pose: (v) => joints.move(raw, { [name]: v }),
+    });
+  } else if (!skinned) {
     for (const [name, spec] of Object.entries(proto.rigSpec ?? {})) {
       const node = raw.getObjectByName(name);
       if (!node || !spec || !Array.isArray(spec.range)) continue;
@@ -280,7 +335,7 @@ export async function buildModel(def: AssetDef, userParams: Record<string, unkno
   }
   const ud = raw.userData as { update?: (t: number) => void; setNight?: (v: number) => void };
   return {
-    object, raw, clips: proto.clips, rig, legStroke: legStrokeOf(object, rig, ex),
+    object, raw, clips: proto.clips, rig, joints: joints ? Object.keys(proto.rigSpec) : rig.map((r) => r.name), whole: !!joints?.whole, legStroke: legStrokeOf(object, rig, ex),
     update: typeof ud.update === 'function' ? ud.update.bind(ud) : undefined,
     setNight: typeof ud.setNight === 'function' ? ud.setNight.bind(ud) : undefined,
     height: Math.max(0.05, box.max.y * ex), radius: Math.max(0.05, (length / 2) * ex), halfWidth: Math.max(0.03, (size.x / 2) * ex), length: length * ex,
@@ -329,8 +384,8 @@ export function drawSimply(m: BuiltModel, simply: boolean) {
   return true;
 }
 
-/** buildings have a simple shell, without rooms and small parts, for when they are far off */
-export const hasShell = (def: AssetDef) => def.id.startsWith('building/');
+/** buildings and vehicles have a simple shell, without rooms and small parts, for when they are far off */
+export const hasShell = (def: AssetDef) => def.id.startsWith('building/') || def.family === 'vehicle';
 export const buildShell = (def: AssetDef, params: Record<string, unknown>, trueScale: boolean) => buildModel(def, { ...params, detail: 'far' }, 'low', trueScale);
 /** how near (m, from its walls) someone must be before a building of this radius is drawn in full */
 export const fullWithin = (radius: number, q: Quality) => Math.min(70, Math.max(18, radius * 5)) * (q === 'low' ? 0.6 : q === 'high' ? 1.4 : 1);
@@ -340,6 +395,7 @@ export async function getSchema(def: AssetDef) {
   const mod = await loadModule(def.path);
   if (def.family === 'wildform' && mod.getSchema) return mod.getSchema(WILD_BY_ID[String(def.params.__animal)]);
   if (BY_PARAMS.has(def.family) && mod.getSchema) return mod.getSchema(def.params);
+  if (jointed(def, mod)) return { ...mod.params, ...jointSettings(mod.rig!) };
   return mod.params ?? {};
 }
 

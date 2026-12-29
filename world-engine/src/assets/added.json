@@ -1,1 +1,3 @@
-[]
+[
+ {"id":"vehicle/vector","name":"Vector hypercar","category":"human","group":"Cars","emoji":"🏎️","module":"auto-hypercar","loco":"drive","biomes":[],"yaw":1.5708,"living":false,"licence":"MIT","by":"Omni-Transit contributors","fact":"Its engine sits behind the seats, close to the middle, so the car turns quickly.","params":{}}
+]

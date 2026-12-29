@@ -1,4 +1,5 @@
 import { BUILDINGS, PARTS, THINGS } from './data-structures.ts';
+import { AFLOAT, VEHICLES } from './data-vehicles.ts';
 import { ANIMALS as WILDFORM } from './models/wildform/species.ts';
 import type { AssetDef, Locomotion, SpeciesInfo } from './types.ts';
 import { MODULE_PATHS as P } from './modules.ts';
@@ -274,6 +275,11 @@ for (const [group, rows] of Object.entries(THINGS)) for (const [id, name, emoji,
 });
 for (const [id, name, emoji, params, fact] of PARTS) add({
   id: `part/${id}`, name, emoji, category: 'human', group: 'Building parts', family: 'structure', path: P.structure(id), params, hidden: ['mergeForProduction'], loco: 'scenery', biomes: [], info: { fact },
+});
+// (they are built facing -x)
+for (const [group, rows] of Object.entries(VEHICLES)) for (const [id, name, emoji, module, params, speed, fact] of rows) add({
+  id: `vehicle/${id}`, name, emoji, category: 'human', group, family: 'vehicle', path: P.vehicle(module), params, hidden: ['mergeForProduction', 'smoothShading'], yaw: Math.PI / 2, biomes: [], info: { fact }, heavy: true,
+  ...(speed ? { speed, loco: module.startsWith('air-') ? 'fly' as const : 'drive' as const } : { loco: 'scenery' as const }), ...(AFLOAT.has(id) ? { water: 'surface' as const } : {}),
 });
 HUM('water-mill', 'Water mill', '⚙️', {}, 'Flowing water turns the wheel to grind grain — renewable energy from long ago.');
 

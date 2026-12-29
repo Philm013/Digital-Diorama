@@ -303,7 +303,7 @@ export class Engine {
   }
 
   /** an actor's settings with what its season adds to them (that part is never saved) */
-  paramsFor(a: ActorDoc, def: AssetDef) { return { ...seasonParams(def, this.env.season), ...a.params }; }
+  paramsFor(a: ActorDoc, def: AssetDef) { return { ...seasonParams(def, this.env.season), ...(this.actors.get(a.id)?.driven && def.family === 'vehicle' ? { mergeForProduction: false } : {}), ...a.params }; }
 
   private async spawn(a: ActorDoc, def: AssetDef) {
     const actor = new Actor(a, def);
@@ -455,6 +455,7 @@ export class Engine {
   }
 
   defaultLift(def: AssetDef) {
+    if (def.family === 'vehicle') return 0;
     if (def.loco === 'fly') return def.family === 'bird' || (def.realLength ?? 1) > 0.15 ? 3.5 : 0.9;
     if (def.loco === 'swim' || def.water === 'column') return 1.2;
     return 0;

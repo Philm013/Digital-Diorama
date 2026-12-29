@@ -23,12 +23,16 @@ export interface RigSpec {
   slide?: boolean;
   /** what moves it, when that is not the model's own life (see motion/drivers.ts) */
   driver?: string; gain?: number; max?: number;
+  /** what its numbers are, for a model with a setPose: metres for `slide` and `shutter`, degrees for the rest */
+  motion?: string;
 }
 export interface AssetModule {
   createAsset: (p?: Record<string, unknown>) => THREE.Object3D;
   params?: Record<string, ParamSpec>;
   rig?: Record<string, RigSpec>;
   createClips?: (asset: THREE.Object3D) => THREE.AnimationClip[];
+  /** moves the joints of a model built in parts: { door: 60 } */
+  setPose?: (asset: THREE.Object3D, pose: Record<string, number>) => void;
   getSchema?: (config: unknown) => Record<string, ParamSpec>;
   getRig?: (config: unknown) => Record<string, { axis: string; range: [number, number] }>;
   info?: Record<string, string>;
@@ -52,6 +56,7 @@ export const MODULE_PATHS = {
   aquarium: (id: string) => `aquarium/${id}.mjs`,
   flora: (id: 'trees' | 'herbs' | 'reef') => `flora/${id}.ts`,
   structure: (id: string) => `structures/${id}.mjs`,
+  vehicle: (id: string) => `vehicles/${id}.mjs`,
   added: (id: string) => `added/${id}.mjs`,
 } as const;
 

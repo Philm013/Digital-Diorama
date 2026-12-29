@@ -103,6 +103,8 @@ export class Actor {
   yawRate = 0;
   private yawFast = 0;
   private lastYaw = 0;
+  /** how far it went the way it faces since the last frame, in metres at its real size: its wheels roll by it */
+  private ahead = 0;
   /** world heading the head turns toward: where it is walking, what a script watches, a glance aside (null: ahead) */
   private lookHeading: number | null = null;
   /** seconds left of a glance aside while idle */
@@ -182,6 +184,10 @@ export class Actor {
   /** in water deep enough to swim (swimmers only; set as the actor follows the ground) */
   wet = false;
   get moves() { return this.def.loco !== 'sessile' && this.def.loco !== 'scenery'; }
+  /** goes about by itself: what lives does unless it is told not to, a vehicle on the ground only if it is told to */
+  get roams() { return this.moves && (this.def.family === 'vehicle' && !((this.doc.lift ?? 0) > 0.3) ? this.doc.ambient === true : this.doc.ambient !== false); }
+  /** needs joints of its own, to turn its wheels or its rotor: someone steers it, or it goes about */
+  get driven() { return !!this.doc.scripts || this.isClone || (this.def.family === 'vehicle' && this.roams); }
   /** the model's length at its real size (model units: metres for the rigs), for the pace of its turns */
   private get realLength() { const m = this.model; return m ? Math.max(0.02, m.length / m.exhibitScale) : 1; }
   /**
@@ -191,6 +197,7 @@ export class Actor {
    */
   get pivotRate() {
     const ts = this.turnSet;
+    if (this.def.loco === 'drive') return 0.8;
     if (ts) return (1.3 * ts.angle) / ts.L.turn.getClip().duration;
     return clamp(0.6 * Math.sqrt(9.81 / this.realLength), 0.6, 6);
   }
@@ -199,8 +206,8 @@ export class Actor {
     const walk = this.def.speed === undefined ? this.gaitMeta('walk')?.speed : undefined;
     return this.def.speed ?? (walk ? 1.8 * walk * Math.sqrt(this.model!.exhibitScale) : 1);
   }
-  /** the tightest circle it walks round (world units): about half its body length */
-  get turnRadius() { return Math.max(0.05, this.radius); }
+  /** the tightest circle it walks round (world units): about half its body length, more for what steers with its wheels */
+  get turnRadius() { return Math.max(0.05, this.radius * (this.def.loco === 'drive' ? 1.3 : 1)); }
 
   applyDocTransform() {
     const d = this.doc;
@@ -439,7 +446,7 @@ export class Actor {
   }
   get rigNames(): string[] {
     const names = new Set<string>();
-    for (const r of this.model?.rig ?? []) names.add(r.name);
+    for (const n of this.model?.joints ?? []) names.add(n);
     if (this.model?.skinned) {
       this.model.raw.traverse((o) => { if ((o as THREE.Bone).isBone && /^(Head|Neck1|Jaw|Tail1?|Tail|EarL|EarR|HumerusL|HumerusR|ArmL|ArmR|Trunk1|ThighL|ThighR|Chest|Hips)$/.test(o.name)) names.add(o.name); });
     }
@@ -451,9 +458,9 @@ export class Actor {
     const m = this.model;
     if (!m) return;
     // ambient life (only when nothing else steers us)
-    if (live && this.ambientEnabled && !this.scripted && this.doc.ambient !== false) {
-      if (this.moves) this.runAmbient(dt, world);
-      else this.runSessile(dt);
+    if (live && this.ambientEnabled && !this.scripted) {
+      if (this.roams) this.runAmbient(dt, world);
+      else if (!this.moves && this.doc.ambient !== false) this.runSessile(dt);
     }
     if (this.scripted && this.resting) this.resting = 0;
     // ground following
@@ -461,7 +468,8 @@ export class Actor {
     // velocity estimate → automatic gait
     _v.subVectors(this.root.position, this.lastPos);
     _v.y = 0;
-    const sp = dt > 0 ? _v.length() / dt : 0;
+    const sp = dt > 0 ? _v.length() / dt : 0, heading = this.root.rotation.y;
+    this.ahead = _v.length() > Math.max(1.2, 2 * this.radius) ? 0 : (_v.x * Math.sin(heading) + _v.z * Math.cos(heading)) / Math.max(1e-3, this.root.scale.x * m.exhibitScale);
     this.speedSmoothed += (sp - this.speedSmoothed) * Math.min(1, dt * 6);
     // The playback rate follows a quicker estimate of the speed (about 50 ms behind) than the gait choice does (about
     // 170 ms), so planted feet don't slide as an animal sets off or stops.
@@ -676,7 +684,9 @@ export class Actor {
   private lieAlongGround(dt: number, world: WorldQuery) {
     const m = this.model!, loco = this.def.loco;
     let pitch = 0, roll = 0;
-    if (this.standing && this.def.family !== 'bird' && (loco === 'walk' || loco === 'crawl' || loco === 'slither' || loco === 'hop')) {
+    // (what floats tips with the water: see float)
+    if (this.def.water === 'surface') return;
+    if (this.standing && this.def.family !== 'bird' && (loco === 'walk' || loco === 'crawl' || loco === 'slither' || loco === 'hop' || loco === 'drive')) {
       const p = this.root.position, h = this.root.rotation.y, a = 0.4 * m.length * this.root.scale.x, b = 0.5 * a;
       const fx = Math.sin(h), fz = Math.cos(h), lx = fz, lz = -fx;
       pitch = clamp(Math.atan2(world.groundAt(p.x + fx * a, p.z + fz * a) - world.groundAt(p.x - fx * a, p.z - fz * a), 2 * a), -0.7, 0.7);
@@ -836,12 +846,15 @@ export class Actor {
     // 2-30 rad/s), so short legs don't skid; hoppers keep a fixed beat.
     const cadence = stroke && this.def.loco !== 'hop' ? clamp((Math.PI * rel) / stroke, 2, 30) : 6 + rel * 4;
     this.gaitPhase += dt * (moving ? cadence : 0);
-    const flying = this.airborne || (this.isFlyer && moving);
+    const flying = this.airborne || (this.isFlyer && moving), v = dt > 0 ? this.ahead / dt : 0;
+    // (its front wheels point along the circle it is on, its rear wheels about 0.6 of its length behind them)
+    const ride = this.def.family === 'vehicle' ? { ahead: this.ahead, bend: Math.atan2(0.6 * this.realLength * this.yawFast, Math.max(0.3, Math.abs(v))) / DEG * (v < 0 ? -1 : 1), going: moving, aloft: this.airborne } : undefined;
     for (const r of this.model!.rig) {
       let u: number;
       let speed = r.speed;
-      if (this.holds.has(r.name)) { setNode(r, this.holds.get(r.name)!); continue; }
-      if (r.driver) { drive(r, dt, { yaw: this.root.rotation.y, phase: this.circlePhase, x: this.root.position.x, z: this.root.position.z, walker: world.walker }); continue; }
+      if (r.pose) r.hold = this.holds.get(r.name) ?? null;
+      else if (this.holds.has(r.name)) { setNode(r, this.holds.get(r.name)!); continue; }
+      if (r.driver) { drive(r, dt, { yaw: this.root.rotation.y, phase: this.circlePhase, x: this.root.position.x, z: this.root.position.z, walker: world.walker, ride }); continue; }
       switch (r.role) {
         case 'wing':
           u = flying ? (Math.sin(t * 18) * (/right|R$/.test(r.name) ? -1 : 1) + 1) / 2 : 0.35 + 0.3 * (Math.sin(t * speed * 1.6 + r.phase) + 1) / 2;
@@ -866,7 +879,7 @@ export class Actor {
       setNode(r, r.min + (r.max - r.min) * u);
     }
     // a little body bob while walking for models without leg rigs
-    if (moving && this.moves && !this.model!.rig.some((r) => r.role === 'leg') && !flying && this.def.loco !== 'swim') {
+    if (moving && this.moves && !this.model!.rig.some((r) => r.role === 'leg') && !flying && this.def.loco !== 'swim' && this.def.family !== 'vehicle') {
       this.model!.object.position.y = Math.abs(Math.sin(this.gaitPhase)) * 0.04 * (this.model!.height);
     } else this.model!.object.position.y *= 0.8;
   }
@@ -904,7 +917,7 @@ export class Actor {
     }
     this.airborne = false;
     // walkers wade, then swim with head above water
-    if (w !== null && w - g > h * 0.55) p.y = w - h * 0.55;
+    if (loco !== 'drive' && w !== null && w - g > h * 0.55) p.y = w - h * 0.55;
     else { p.y = g + Math.max(0, this.lift); this.standing = this.lift < 0.02; }
     this.disturb(world, w);
   }

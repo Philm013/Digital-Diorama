@@ -689,7 +689,7 @@ function InfoCard({
             {d.loco !== 'sessile' && d.loco !== 'scenery' && (
               <Fact
                 k="Moves by"
-                v={{ walk: 'walking', fly: 'flying', swim: 'swimming', slither: 'slithering', hop: 'hopping', crawl: 'crawling' }[d.loco] ?? d.loco}
+                v={{ walk: 'walking', fly: 'flying', swim: 'swimming', slither: 'slithering', hop: 'hopping', crawl: 'crawling', drive: d.water ? 'boat' : 'being driven' }[d.loco] ?? d.loco}
               />
             )}
           </div>

@@ -7,7 +7,8 @@ const DEG = Math.PI / 180;
 
 /** puts a part of a model where it should be: `v` degrees from how it was built, `v` metres along, or `v` times as large */
 export function setNode(r: RigNode, v: number) {
-  if (r.scale) r.node.scale[r.axis] = v;
+  if (r.pose) { if (r.at !== v) { r.at = v; r.pose(v); } }
+  else if (r.scale) r.node.scale[r.axis] = v;
   else if (r.slide) r.node.position[r.axis] = r.base + v;
   else r.node.rotation[r.axis] = r.base + v * DEG;
 }
@@ -21,16 +22,41 @@ export interface Setting {
   x: number; z: number;
   /** whoever walks about: a door opens for them */
   walker?: THREE.Vector3 | null;
+  /** how it is being driven: how far it went ahead since the last frame (m, real size), which way it bends (degrees, left is positive), whether it is under way and off the ground */
+  ride?: { ahead: number; bend: number; going: boolean; aloft: boolean };
+}
+
+/** what turns, steers or shows while a vehicle is driven; a joint with nothing to do goes back to where it was set */
+function ride(r: RigNode, dt: number, { ahead, bend, going, aloft }: NonNullable<Setting['ride']>) {
+  const at = r.at ?? 0, gain = r.gain ?? 1, near = (to: number, pace: number) => { const v = at + (to - at) * (1 - Math.exp(-dt * pace)); setNode(r, Math.abs(to - v) < 0.01 ? to : v); };
+  if (r.hold !== null) { near(r.hold, 6); return; }
+  switch (r.driver) {
+    case 'roll': if (ahead) setNode(r, at + ahead * gain); return;
+    case 'steer': near(going ? clamp(bend, r.min, r.max) : r.base, 7); return;
+    // (an engine runs up as it is about to go, and down once it stands)
+    case 'rotor': {
+      const to = going || aloft ? r.top ?? 1100 : 0;
+      r.speed += (to - r.speed) * (1 - Math.exp(-dt * (to ? 1.6 : 0.7)));
+      if (r.speed > 1) setNode(r, (at + r.speed * dt) % 360);
+      return;
+    }
+    case 'gear': near(aloft ? (Math.abs(r.max) > Math.abs(r.min) ? r.max : r.min) : r.base, 1.4); return;
+    case 'trail': if (going) setNode(r, r.max * (0.45 + 0.25 * Math.sin(WEATHER_NOW.time * 23 + r.max))); else if (at) setNode(r, 0); return;
+    default: near(r.base, 6);
+  }
 }
 
 const ease = (r: RigNode, to: number, dt: number, pace: number) => { r.node.rotation[r.axis] += wrapAngle(to - r.node.rotation[r.axis]) * (1 - Math.exp(-dt * pace)); };
 
 /**
  * Moves a part of a model that something outside it moves: the wind turns a vane, fills a windsock and drives the sails
- * of a mill, a sign or a bell swings in it, a door opens for whoever comes near. (What lives moves by itself.)
+ * of a mill, a sign or a bell swings in it, a door opens for whoever comes near; the wheels of a vehicle turn as it is
+ * driven. (What lives moves by itself.)
  */
 export function drive(r: RigNode, dt: number, at: Setting) {
   const { time: t, wind, gust, heading, swell } = WEATHER_NOW, gain = r.gain ?? 1, kt = wind * 1.944;
+  if (r.pose && r.driver === 'spin') { setNode(r, ((r.at ?? 0) + 60 * gain * dt) % 360); return; }
+  if (r.pose && at.ride) { ride(r, dt, at.ride); return; }
   switch (r.driver) {
     case 'spin': r.node.rotation[r.axis] += gain * dt; return;
     case 'wind-speed': r.node.rotation[r.axis] += Math.min(r.top ?? 16, gust * gain) * dt; return;

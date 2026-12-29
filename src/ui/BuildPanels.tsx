@@ -398,7 +398,7 @@ function ActorInspector({ id, onCollapse, compact }: { id: string; onCollapse?: 
                 onChange={(v) => setTransform(() => { if (a.doc.grounded === false) a.root.position.y = v; else { a.lift = v; a.doc.lift = v; a.followGround(engine.worldQuery); } a.syncLabel(); })} />
             )}
             {a.doc.grounded === false && <Btn size="sm" onClick={() => setTransform(() => { a.doc.grounded = true; a.followGround(engine.worldQuery); })}><ArrowDown size={14} /> Put back on the ground</Btn>}
-            {a.moves && <Toggle label="Moves around on its own" checked={a.doc.ambient !== false} onChange={(v) => { a.doc.ambient = v; engine.changed(); bump((x) => x + 1); }} hint="Ambient life in Explore mode" />}
+            {a.moves && <Toggle label="Moves around on its own" checked={a.roams} onChange={(v) => { a.doc.ambient = v; engine.changed(); bump((x) => x + 1); }} hint="Ambient life in Explore mode" />}
             {a.clipNames.length > 0 && (
               <div>
                 <div className="mb-1.5 text-[13px] font-semibold text-ink/80">Animation</div>
@@ -454,7 +454,8 @@ export function ParamControls({ def, schema, values, onCommit }: { def: AssetDef
   const [local, setLocal] = useState<Record<string, unknown>>({});
   const hidden = new Set([...(def.hidden ?? []), ...ALWAYS_HIDE]);
   const entries = Object.entries(schema).filter(([k, s]) => !hidden.has(k) && s && s.type);
-  const main = entries.filter(([, s]) => s.type !== 'color');
+  const main = entries.filter(([, s]) => s.type !== 'color' && s.group !== 'Moving parts');
+  const joints = entries.filter(([, s]) => s.group === 'Moving parts');
   const colors = entries.filter(([, s]) => s.type === 'color');
   const val = (k: string, s: ParamSpec) => (k in local ? local[k] : k in values ? values[k] : k in def.params ? def.params[k] : s.default);
   const set = (k: string, v: unknown, commit = true) => { setLocal((l) => ({ ...l, [k]: v })); if (commit) onCommit({ [k]: v }); };
@@ -475,6 +476,14 @@ export function ParamControls({ def, schema, values, onCommit }: { def: AssetDef
         if (s.type === 'text') return <label key={k} className="block text-[13px]"><span className="font-semibold text-ink/80">{label(k, s)}</span><input className="dd-input mt-1" defaultValue={String(v ?? '')} onBlur={(e) => set(k, e.target.value)} /></label>;
         return null;
       })}
+      {joints.length > 0 && (
+        <details className="rounded-xl bg-black/[0.03] p-2">
+          <summary className="cursor-pointer text-[13px] font-semibold text-ink/70">🔧 Moving parts ({joints.length})</summary>
+          <div className="mt-2 space-y-3">
+            {joints.map(([k, s]) => <Slider key={k} label={label(k, s)} value={Number(val(k, s))} min={s.min ?? 0} max={s.max ?? 1} step={s.step ?? 1} unit={s.unit} onChange={(x) => set(k, x, false)} onCommit={(x) => set(k, x)} />)}
+          </div>
+        </details>
+      )}
       {colors.length > 0 && (
         <details className="rounded-xl bg-black/[0.03] p-2">
           <summary className="cursor-pointer text-[13px] font-semibold text-ink/70">🎨 Colour zones ({colors.length})</summary>
@@ -489,7 +498,7 @@ export function ParamControls({ def, schema, values, onCommit }: { def: AssetDef
           <Btn size="sm" className="mt-2" onClick={() => { const patch: Record<string, unknown> = {}; for (const [k] of colors) patch[k] = undefined; setLocal({}); onCommit(patch); }}>Reset colours</Btn>
         </details>
       )}
-      {main.length === 0 && colors.length === 0 && <div className="text-sm text-ink/50">This model has no adjustable settings.</div>}
+      {entries.length === 0 && <div className="text-sm text-ink/50">This model has no adjustable settings.</div>}
     </div>
   );
 }
