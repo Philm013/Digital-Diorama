@@ -36,10 +36,10 @@ function menuBlock(type: string, field: string, gen: () => Opt[], output: string
 
 const KEYS: Opt[] = [['space', ' '], ['↑ up', 'arrowup'], ['↓ down', 'arrowdown'], ['← left', 'arrowleft'], ['→ right', 'arrowright'], ['any', 'any'],
   ...'abcdefghijklmnopqrstuvwxyz0123456789'.split('').map((k): Opt => [k, k])];
-const ANIMS: Opt[] = [['idle', 'idle'], ['walk', 'walk'], ['trot', 'trot'], ['gallop', 'gallop'], ['graze / peck', 'graze'], ['alert', 'alert'], ['roar', 'roar'], ['sit', 'sit'], ['flap wings', 'flap'], ['glide', 'glide'], ['hop', 'hop']];
+const ANIMS: Opt[] = [['idle', 'idle'], ['walk', 'walk'], ['trot', 'trot'], ['gallop', 'gallop'], ['graze / peck', 'graze'], ['alert', 'alert'], ['roar', 'roar'], ['sit', 'sit'], ['lie down', 'lie'], ['rear up', 'rear'], ['flap wings', 'flap'], ['glide', 'glide'], ['hop', 'hop']];
 const SOUNDS: Opt[] = [['🐦 chirp', 'chirp'], ['🎵 tweet', 'tweet'], ['🦉 hoot', 'hoot'], ['🐸 croak', 'croak'], ['🐺 howl', 'howl'], ['🦁 roar', 'roar'], ['🐘 trumpet', 'trumpet'],
   ['🐝 buzz', 'buzz'], ['🦗 cricket', 'cricket'], ['💦 splash', 'splash'], ['🫧 bubbles', 'bubble'], ['🎈 pop', 'pop'], ['🔔 chime', 'chime'], ['🥁 drum', 'drum'], ['⛈️ thunder', 'thunder'],
-  ['😋 munch', 'munch'], ['💨 whoosh', 'whoosh'], ['🦆 quack', 'quack'], ['🐄 moo', 'moo'], ['🐑 baa', 'baa'], ['🐭 squeak', 'squeak'], ['🐍 hiss', 'hiss'], ['🐦‍⬛ caw', 'caw'], ['🐴 neigh', 'neigh'], ['🐗 grunt', 'grunt'], ['🎉 yay', 'yay']];
+  ['😋 munch', 'munch'], ['💨 whoosh', 'whoosh'], ['🦆 quack', 'quack'], ['🐄 moo', 'moo'], ['🐑 baa', 'baa'], ['🐭 squeak', 'squeak'], ['🐍 hiss', 'hiss'], ['🐦‍⬛ caw', 'caw'], ['🐴 neigh', 'neigh'], ['🐗 grunt', 'grunt'], ['🐕 bark', 'bark'], ['🐈 meow', 'meow'], ['🐒 whoop', 'whoop'], ['🎉 yay', 'yay']];
 const WEATHER: Opt[] = [['☀️ clear', 'clear'], ['⛅ cloudy', 'cloudy'], ['🌧️ rain', 'rain'], ['⛈️ storm', 'storm'], ['❄️ snow', 'snow'], ['🌫️ fog', 'fog']];
 const SCENES: Opt[] = Object.values(BACKDROPS).map((b): Opt => [`${b.emoji} ${b.name}`, b.id]);
 const SEASONS: Opt[] = [['🌱 spring', 'spring'], ['☀️ summer', 'summer'], ['🍂 autumn', 'autumn'], ['❄️ winter', 'winter']];

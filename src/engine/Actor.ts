@@ -3,7 +3,7 @@ import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import type { AssetDef } from 'world-engine/assets/types';
 import type { BuiltModel } from 'world-engine/assets/builder';
 import type { ActorDoc } from './types';
-import { clamp, rng, wrapAngle } from 'world-engine/core/util';
+import { clamp, cloneMaterial, rng, wrapAngle } from 'world-engine/core/util';
 import { turnWeights } from 'world-engine/motion/turnBlend';
 import { LegIK, type FeetFrame, type LegSpec } from 'world-engine/motion/legIK';
 import { drive, setNode } from 'world-engine/motion/drivers';
@@ -194,6 +194,11 @@ export class Actor {
     if (ts) return (1.3 * ts.angle) / ts.L.turn.getClip().duration;
     return clamp(0.6 * Math.sqrt(9.81 / this.realLength), 0.6, 6);
   }
+  /** the pace it goes about at, m/s: what its asset says, or for a rigged mammal its own natural walk */
+  get cruise() {
+    const walk = this.def.speed === undefined ? this.gaitMeta('walk')?.speed : undefined;
+    return this.def.speed ?? (walk ? 1.8 * walk * Math.sqrt(this.model!.exhibitScale) : 1);
+  }
   /** the tightest circle it walks round (world units): about half its body length */
   get turnRadius() { return Math.max(0.05, this.radius); }
 
@@ -271,7 +276,7 @@ export class Actor {
     if (start && !this.gaitMeta(this.currentName)) a.time = start * a.getClip().duration;
     a.setEffectiveWeight(1);
     a.timeScale = timeScale * this.clipSpeed;
-    const once = name === 'roar' || name === 'sit' || name === 'peck' || name === 'hop';
+    const loops = a.getClip().userData?.loop as boolean | undefined, once = loops === undefined ? name === 'roar' || name === 'peck' || name === 'hop' : !loops;
     a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity);
     a.clampWhenFinished = once;
     a.play();
@@ -381,7 +386,7 @@ export class Actor {
     this.model.object.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.isMesh && m.material) {
-        m.material = Array.isArray(m.material) ? m.material.map((x) => x.clone()) : m.material.clone();
+        m.material = Array.isArray(m.material) ? m.material.map(cloneMaterial) : cloneMaterial(m.material);
       }
     });
     this.ownMaterials = true;
@@ -436,7 +441,7 @@ export class Actor {
     const names = new Set<string>();
     for (const r of this.model?.rig ?? []) names.add(r.name);
     if (this.model?.skinned) {
-      this.model.raw.traverse((o) => { if ((o as THREE.Bone).isBone && /^(Head|Neck1|Jaw|Tail1?|Tail|EarL|EarR|HumerusL|HumerusR|Trunk1|ThighL|ThighR|Chest|Hips)$/.test(o.name)) names.add(o.name); });
+      this.model.raw.traverse((o) => { if ((o as THREE.Bone).isBone && /^(Head|Neck1|Jaw|Tail1?|Tail|EarL|EarR|HumerusL|HumerusR|ArmL|ArmR|Trunk1|ThighL|ThighR|Chest|Hips)$/.test(o.name)) names.add(o.name); });
     }
     return [...names];
   }
@@ -530,7 +535,7 @@ export class Actor {
     if (this.currentName === 'walk' && meta) {
       const W = stationaryForcedWalk ? { rate: 0, walk: 1, arc: 0, curl: 0, turn: 0 }
         : turnWeights(this.speedFast / Math.max(0.2, scale) / meta.stride, Math.abs(this.yawFast) / ts.angle);
-      walk.timeScale = (stationaryForcedWalk ? 1 : clamp(W.rate * walk.getClip().duration, 0.1, 3)) * this.clipSpeed;
+      walk.timeScale = (stationaryForcedWalk ? 1 : this.pace('walk', W.rate * walk.getClip().duration)) * this.clipSpeed;
       // (the weights are normalised, so a sliver of walk is as good as none, and leaves its fade to read)
       walk.weight = Math.max(1e-3, W.walk);
       for (const n of TURN_LAYERS) this.turnShare[n] = W[n];
@@ -622,7 +627,7 @@ export class Actor {
   /** sets a rigged mammal's feet on the ground under it, planted while they bear its weight (legIK.ts) */
   private placeFeet(dt: number, world: WorldQuery) {
     const h = this.root.rotation.y, f = this.feetFrame;
-    f.mode = !this.standing ? 'off' : this.currentName === 'sit' ? 'lie' : 'stand';
+    f.mode = !this.standing ? 'off' : this.rests(this.currentName) ? 'lie' : 'stand';
     f.moving = !!this.gaitMeta(this.currentName);
     this.stance(f);
     f.fx = Math.sin(h); f.fz = Math.cos(h);
@@ -725,10 +730,15 @@ export class Actor {
     this.lookHeading = x === null ? null : Math.atan2(x - p.x, z - p.z);
   }
 
-  /** gets up after resting: the lie-down (or sit) clip played back from its end */
+  /** whether a clip ends in a pose to rest in: sitting or lying down */
+  private rests(clip: string) { return !!this.actions.get(clip)?.getClip().userData?.rests; }
+  /** lies down, or where it can only sit, sits */
+  lieDown(fade = 0.4) { const clip = ['lie', 'sit'].find((c) => this.rests(c)); if (clip) this.play(clip, fade); return clip ?? null; }
+
+  /** gets up after resting: the clip that sat or laid it down played back from its end */
   private getUp() {
-    const a = this.actions.get('sit');
-    if (!a || this.currentName !== 'sit') { this.resting = 0; return; }
+    const a = this.actions.get(this.currentName);
+    if (!a || !this.rests(this.currentName)) { this.resting = 0; return; }
     a.enabled = true;
     a.paused = false;
     a.timeScale = -this.clipSpeed;
@@ -792,8 +802,10 @@ export class Actor {
   private playGait(name: string, rel: number, fade = 0.15) {
     const m = this.gaitMeta(name), a = this.actions.get(name);
     if (!m || !a) return this.play(name, fade);
-    return this.play(name, fade, clamp((rel * a.getClip().duration) / m.stride, 0.1, 2.5));
+    return this.play(name, fade, this.pace(name, (rel * a.getClip().duration) / m.stride));
   }
+  /** the rate a gait can be played at: a leap takes its time in the air, however little ground it covers, so hops get shorter, not slower */
+  private pace(gait: string, rate: number) { return clamp(rate, this.actions.get(gait)!.getClip().userData.gait === 'hop' ? 0.55 : 0.1, 3.2); }
 
   /**
    * Gaits for clips that carry stride metadata (the rigged mammals): picked by Froude number v²/(g·h), which is how
@@ -932,7 +944,7 @@ export class Actor {
       const z = clamp(this.home.z + Math.sin(a) * d, b.minZ + 0.8, b.maxZ - 0.8);
       const w = world.waterAt(x, z), g = world.groundAt(x, z);
       const wet = w !== null && w - g > this.height * 0.5;
-      if (this.isSwimmer ? wet : !wet || this.def.family === 'mammal' && ['hippo', 'moose', 'otter', 'beaver', 'capybara', 'polarBear'].includes(String(this.def.params.species))) {
+      if (this.isSwimmer ? wet : !wet || this.def.wades) {
         this.ambientTarget.set(x, 0, z);
         return true;
       }
@@ -1013,9 +1025,10 @@ export class Actor {
         return;
       }
       if (this.ambientTimer <= 0) {
-        // now and then a mammal lies down (hoofed animals and elephants) or sits (the rest) for a while
-        if (this.mixer && this.def.family === 'mammal' && this.actions.has('sit') && this.R() < 0.12) {
-          this.play('sit', 0.4);
+        // now and then a mammal sits or lies down for a while
+        const beds = this.mixer ? ['sit', 'lie'].filter((c) => this.rests(c)) : [];
+        if (beds.length && this.R() < 0.12) {
+          this.play(beds[Math.floor(this.R() * beds.length)], 0.4);
           this.resting = 1;
           this.ambientTimer = 10 + this.R() * 14;
           return;
@@ -1024,9 +1037,9 @@ export class Actor {
         if (this.pickTarget(world, radius)) { this.ambient = 'move'; this.ambientTimer = 12; }
         else this.ambientTimer = 2 + this.R() * 3;
         if (this.mixer && this.R() < 0.35) {
-          // (hunters sometimes call: a lion's roar, a wolf's howl, a big yawn)
+          // (hunters sometimes call: a lion's roar, a wolf's howl, a big yawn; a bear or a squirrel stands up to look round)
           const hunter = this.def.info.diet === 'carnivore' || this.def.info.diet === 'omnivore';
-          const extra = ['graze', 'alert', 'peck', ...(hunter && this.R() < 0.4 ? ['roar'] : [])].filter((n) => this.actions.has(n));
+          const extra = ['graze', 'alert', 'peck', ...(hunter && this.R() < 0.4 ? ['roar'] : []), ...(this.actions.get('rear')?.getClip().userData.often ? ['rear'] : [])].filter((n) => this.actions.has(n));
           if (extra.length) { this.play(extra[Math.floor(this.R() * extra.length)], 0.3); this.ambient = 'idle'; this.ambientTimer = 3 + this.R() * 2; }
         }
       }
@@ -1034,7 +1047,7 @@ export class Actor {
     }
     const dx = this.ambientTarget.x - p.x, dz = this.ambientTarget.z - p.z;
     const d = Math.hypot(dx, dz);
-    let spd = (this.def.speed ?? 1) * Math.max(0.5, Math.sqrt(sc)) * 0.55;
+    let spd = this.cruise * Math.max(0.5, Math.sqrt(sc)) * 0.55;
     // A bird or a flying insect on the ground walks no faster than its legs carry it (1.3 times its walk's own pace),
     // however fast it flies, so its feet don't slide.
     if (this.def.family === 'bird' || this.isFlyer) { const w = this.gaitMeta('walk'); if (w?.speed) spd = Math.min(spd, w.speed * sc * 1.3); }

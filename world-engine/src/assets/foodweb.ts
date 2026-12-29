@@ -17,7 +17,7 @@
  * this one model, so they always agree.
  */
 import type { AssetDef } from './types.ts';
-import { CATALOG } from './catalog.ts';
+import { CATALOG, getDef, speciesOf } from './catalog.ts';
 import { DEFAULT_REACH, INVERTEBRATE_REACH, PARTNERS, REACH } from './data-diet.ts';
 
 /* ======================================================================== */
@@ -91,11 +91,11 @@ function catchable(a: AssetDef, b: AssetDef, food: string) {
   // grazers nibble corals, sponges and other fixed colonies: their size doesn't matter
   if (b.loco === 'sessile') return true;
   if (isVertebrate(b)) {
-    const reach = REACH[a.id] ?? (isVertebrate(a) ? DEFAULT_REACH : INVERTEBRATE_REACH);
+    const reach = REACH[speciesOf(a)] ?? (isVertebrate(a) ? DEFAULT_REACH : INVERTEBRATE_REACH);
     return mb <= ma * reach && (!isVertebrate(a) || mb >= ma * minShare(food));
   }
   // invertebrate prey: anything not much bigger than the hunter (venomous hunters reach further)
-  return mb <= ma * (REACH[a.id] ?? (isVertebrate(a) ? 3 : 2));
+  return mb <= ma * (REACH[speciesOf(a)] ?? (isVertebrate(a) ? 3 : 2));
 }
 /** eggs worth raiding: birds' and reptiles' nests (not raptors', which are out of reach) */
 const laysRaidableEggs = (d: AssetDef) => (d.info.class === 'Aves' && !isPredator(d)) || d.info.class === 'Reptilia';
@@ -105,7 +105,7 @@ const laysRaidableEggs = (d: AssetDef) => (d.info.class === 'Aves' && !isPredato
  * food words count when `b` is that food and (for animal prey) small enough to catch.
  */
 export function feedsOn(a: AssetDef, b: AssetDef): FoodLink | null {
-  if (a.id === b.id || b.living === false && b.category !== 'fungi') return null;
+  if (speciesOf(a) === speciesOf(b) || b.living === false && b.category !== 'fungi') return null;
   const want = a.info.eats ?? [];
   if (!want.length) return null;
   const para = isParasite(a);
@@ -232,8 +232,10 @@ export function buildFoodWeb(items: Item[], opts: { water?: boolean; dark?: bool
   for (const i of items) {
     if (i.def.living === false && i.def.category !== 'fungi') continue;
     if (i.def.category === 'habitats') continue;
-    const s = bySpecies.get(i.def.id), n = i.n ?? 1;
-    if (s) { s.ids.push(i.id); s.n += n; } else bySpecies.set(i.def.id, { id: i.id, def: i.def, name: i.name, ids: [i.id], n });
+    // (a lioness and a lion are one species, shown as the lion)
+    const key = speciesOf(i.def), s = bySpecies.get(key), n = i.n ?? 1;
+    if (!s) bySpecies.set(key, { id: i.id, def: i.def, name: i.name, ids: [i.id], n });
+    else { s.ids.push(i.id); s.n += n; if (s.def !== i.def) s.def = getDef(key) ?? s.def; }
   }
   const living = [...bySpecies.values()];
   const nodes = new Map<string, WebNode>();
@@ -390,7 +392,7 @@ export function removalImpact(web: FoodWeb, id: string) {
  * would themselves find food among what is already there.
  */
 export function foodSuggestions(hungry: AssetDef, biome: string, present: AssetDef[], opts: { water?: boolean; allowed?: (d: AssetDef) => boolean } = {}) {
-  const have = new Set(present.map((d) => d.id));
+  const have = new Set(present.map(speciesOf));
   const r = roleOf(hungry);
   const meat = r === 'secondary' || r === 'tertiary';
   const fed = (d: AssetDef) => roleOf(d) === 'producer' || present.some((p) => eats(d, p)) || (opts.water && (d.info.eats ?? []).some((w) => w === 'plankton' || w === 'algae')) || (d.info.eats ?? []).includes('detritus');

@@ -33,7 +33,15 @@ export interface AssetDef {
   params: Record<string, unknown>;
   hidden?: string[];
   loco: Locomotion;
+  /** the habitats it lives in */
   biomes: string[];
+  /** the habitats whose libraries offer it although it is not one of their wild species: a breed, another form of a species, an animal
+   *  of the last ice age, or one from a place that none of the habitats shows */
+  home?: string[];
+  /** the asset it is a breed or another form of: it eats, hunts and is hunted as that one */
+  formOf?: string;
+  /** a land animal that goes into deep water too */
+  wades?: boolean;
   info: SpeciesInfo;
   /** yaw (radians) that turns the raw model to face +Z */
   yaw?: number;
@@ -54,7 +62,7 @@ export interface AssetDef {
   heavy?: boolean;
   /** remove the asset's own water meshes (it floats in the diorama's water instead) */
   stripWater?: boolean;
-  /** natural cruising speed in m/s */
+  /** natural cruising speed in m/s (a rigged mammal without one goes by its own walk) */
   speed?: number;
   living?: boolean;
   /** rebuilt when the diorama's season changes (blossom, autumn colour, bare winters) */

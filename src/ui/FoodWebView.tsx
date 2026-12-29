@@ -8,7 +8,7 @@ import { useLayout } from './shell';
 import { dioramaWeb, hasWater, inTheDark } from '../game/ecology';
 import { FOOD_LABEL, LINK_META, ROLE_META, dietText, roleOf, foodSuggestions, isSourceId, partnersOf, removalImpact, type FoodWeb, type LinkKind, type Role, type WebEdge, type WebNode } from 'world-engine/assets/foodweb';
 import type { AssetDef } from 'world-engine/assets/types';
-import { getDef } from 'world-engine/assets/catalog';
+import { getDef, homeOf } from 'world-engine/assets/catalog';
 import { habitatUnlocked, isUnlocked } from '../game/unlocks';
 import { notePlaced } from '../game/progress';
 import { useProfile } from './game/useGame';
@@ -451,7 +451,7 @@ function Details({ web, node, whatIf, setWhatIf, impact, onPick, onClose, onVisi
   const present = useMemo(() => web.nodes.filter((n) => n.def).map((n) => n.def!), [web]);
   const suggestions = useMemo(() => {
     if (!d || !node.hungry) return [];
-    const allowed = (x: AssetDef) => isUnlocked('lib-all') || !x.biomes.length || x.biomes.includes(biome) || x.biomes.some((b) => habitatUnlocked(b));
+    const allowed = (x: AssetDef) => isUnlocked('lib-all') || !homeOf(x).length || homeOf(x).some((b) => b === biome || habitatUnlocked(b));
     return foodSuggestions(d, biome, present, { water, allowed });
   }, [d, node.hungry, biome, present, water, profileKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const [adding, setAdding] = useState<string | null>(null);

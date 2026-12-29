@@ -1,5 +1,6 @@
 import type { Engine } from '../engine/Engine';
 import { buildFoodWeb, dietText, roleOf, type FoodWeb, type Role } from 'world-engine/assets/foodweb';
+import { speciesOf } from 'world-engine/assets/catalog';
 import { BIOME_BY_ID } from 'world-engine/biomes/templates';
 import { waterFor } from 'world-engine/water/looks';
 import { isDiscovered } from './progress';
@@ -24,7 +25,7 @@ const living = (e: Engine) => e.actorList.filter((a) => !a.isClone && a.def.livi
 const planted = (e: Engine) => e.planted.filter((p) => p.def.living !== false);
 export const PLANTED = 'planted:';
 /** the kinds of living things in a diorama, placed or planted */
-export const kindsHere = (e: Engine) => new Set([...living(e).map((a) => a.def.id), ...planted(e).map((p) => p.def.id)]);
+export const kindsHere = (e: Engine) => new Set([...living(e).map((a) => speciesOf(a.def)), ...planted(e).map((p) => p.def.id)]);
 
 export function hasWater(e: Engine) {
   return e.terrain ? e.terrain.waterLevel !== null && e.terrain.minHeight() < e.terrain.waterLevel : e.doc.base.kind === 'asset' || e.actorList.some((a) => a.def.category === 'water');

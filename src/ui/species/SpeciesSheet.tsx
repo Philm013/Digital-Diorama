@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { clsx } from 'clsx';
 import { Volume2, X } from 'lucide-react';
 import type { AssetDef } from 'world-engine/assets/types';
-import { CATALOG } from 'world-engine/assets/catalog';
+import { CATALOG, getDef, homeOf } from 'world-engine/assets/catalog';
 import { ROLE_META, dietText, feedsOn, partnersOf, roleOf } from 'world-engine/assets/foodweb';
 import { BIOMES } from 'world-engine/biomes/templates';
 import { audio, speak, stopSpeech } from '../../code/sound';
@@ -22,7 +22,7 @@ const MOVES: Record<string, string> = { walk: 'walking', fly: 'flying', swim: 's
 
 /** who it eats and who eats it among the living things of its own habitats (not just one diorama) */
 function wildLinks(d: AssetDef) {
-  const near = CATALOG.filter((o) => o.id !== d.id && o.living !== false && o.biomes.some((b) => d.biomes.includes(b)));
+  const near = CATALOG.filter((o) => o.id !== d.id && o.living !== false && !o.formOf && o.biomes.some((b) => homeOf(d).includes(b)));
   const by = (list: AssetDef[]) => list.sort((a, b) => a.name.localeCompare(b.name)).slice(0, 10);
   return {
     eats: by(near.filter((o) => feedsOn(d, o)?.kind === 'eats')),
@@ -277,7 +277,10 @@ function SpeciesBody({
   const chain = [info.kingdom, info.phylum, info.class, info.order, info.family].filter(Boolean) as string[];
   const partners = partnersOf(def.id);
   const facts: [string, string][] = [];
+  if (def.formOf) facts.push([info.status === 'Domesticated' ? 'A breed of' : 'A form of', getDef(def.formOf)?.name ?? '']);
   if (info.habitat) facts.push(['Lives in', info.habitat]);
+  // (a breed or another form is found where its species is; an animal at home nowhere here has its own words for where)
+  const habitats = (def.formOf ? homeOf(def) : def.biomes).filter((b) => BIOME_BY[b]);
   if (info.size) facts.push(['Real size', info.size]);
   if (def.loco in MOVES) facts.push(['Moves by', MOVES[def.loco]]);
   if (info.diet && info.diet !== 'none' && info.diet !== 'producer') facts.push(['Diet', info.diet]);
@@ -381,11 +384,11 @@ function SpeciesBody({
           </section>
         )}
 
-        {def.biomes.length > 0 && (
+        {habitats.length > 0 && (
           <section className="rounded-2xl bg-black/[0.035] p-3">
             <h3 className="mb-1.5 font-display text-[12px] font-bold uppercase tracking-wider text-ink/65">🧭 In these habitats</h3>
             <div className="flex flex-wrap gap-1">
-              {def.biomes.filter((b) => BIOME_BY[b]).map((b) => (
+              {habitats.map((b) => (
                 <span key={b} className="rounded-full bg-white px-2 py-0.5 text-[12px] font-semibold text-ink/80 ring-1 ring-black/10">
                   {BIOME_BY[b].emoji} {BIOME_BY[b].name}
                 </span>

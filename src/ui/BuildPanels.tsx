@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { clsx } from 'clsx';
 import { Search, Copy, Trash2, Crosshair, Blocks, Hand, ArrowDown, Wand2, Sun, Moon, RotateCcw, RotateCw, PanelLeftClose, PanelRightClose, ChevronLeft, ChevronRight, X } from 'lucide-react';
-import { CATALOG, CATEGORY_META, getDef } from 'world-engine/assets/catalog';
+import { CATALOG, CATEGORY_META, getDef, homeOf } from 'world-engine/assets/catalog';
 import type { AssetDef } from 'world-engine/assets/types';
 import type { PlantHit } from 'world-engine/cover/Planting';
 import { getSchema } from 'world-engine/assets/builder';
@@ -45,7 +45,7 @@ export function LibraryPanel({ compact, onAdded, onCollapse, onOpenLand }: { com
   const everywhere = isUnlocked('lib-all', profile);
   // (habitat tiles take the place of the land, so they are offered in World & land; a search still finds rocks and water features)
   const allowed = useMemo(() => {
-    const ok = (d: AssetDef) => !d.base && (everywhere || !d.biomes.length || d.biomes.includes(biome) || d.biomes.some((b) => habitatUnlocked(b, profile)));
+    const ok = (d: AssetDef) => !d.base && (everywhere || !homeOf(d).length || homeOf(d).some((b) => b === biome || habitatUnlocked(b, profile)));
     return ok;
   }, [everywhere, biome, profile]);
   const hidden = useMemo(() => CATALOG.filter((d) => !d.base && !allowed(d)).length, [allowed]);
@@ -55,7 +55,7 @@ export function LibraryPanel({ compact, onAdded, onCollapse, onOpenLand }: { com
       if (!allowed(d)) return false;
       if (s) return (d.name + ' ' + (d.info.scientific ?? '') + ' ' + d.group + ' ' + (d.info.class ?? '') + ' ' + (d.info.phylum ?? '')).toLowerCase().includes(s);
       if (d.category !== cat) return false;
-      if (fits && biome !== 'blank' && d.biomes.length && !d.biomes.includes(biome)) return false;
+      if (fits && biome !== 'blank' && homeOf(d).length && !homeOf(d).includes(biome)) return false;
       return true;
     });
   }, [q, cat, fits, biome, allowed]);
@@ -64,7 +64,7 @@ export function LibraryPanel({ compact, onAdded, onCollapse, onOpenLand }: { com
     for (const d of items) { if (!m.has(d.group)) m.set(d.group, []); m.get(d.group)!.push(d); }
     return [...m.entries()];
   }, [items]);
-  const counts = useMemo(() => Object.fromEntries(CATS.map((c) => [c, CATALOG.filter((d) => d.category === c && allowed(d) && (!fits || biome === 'blank' || !d.biomes.length || d.biomes.includes(biome))).length])), [fits, biome, allowed]);
+  const counts = useMemo(() => Object.fromEntries(CATS.map((c) => [c, CATALOG.filter((d) => d.category === c && allowed(d) && (!fits || biome === 'blank' || !homeOf(d).length || homeOf(d).includes(biome))).length])), [fits, biome, allowed]);
   // landforms and habitat tiles are part of the land, not the inventory, so searching for one shows the way to it
   const landHits = useMemo(() => {
     const s = q.trim().toLowerCase();

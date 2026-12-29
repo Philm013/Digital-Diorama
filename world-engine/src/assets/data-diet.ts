@@ -21,6 +21,27 @@ export const MASS: Record<string, number> = {
   'mammal/hare': 3.5, 'mammal/grayFox': 4, 'mammal/stripedHyena': 35, 'mammal/wildDog': 25, 'mammal/cougar': 60, 'mammal/coati': 4.5, 'mammal/skunk': 2.5,
   'mammal/buffalo': 620, 'mammal/wildebeest': 216, 'mammal/eland': 511, 'mammal/impala': 55, 'mammal/grantsGazelle': 62, 'mammal/blackbuck': 37,
   'mammal/dikdik': 4.5, 'mammal/guanaco': 95, 'mammal/blackRhino': 1200, 'mammal/brownRat': 0.3, 'mammal/blackRat': 0.15,
+  'mammal/okapi': 250, 'mammal/przewalski': 300, 'mammal/redDeer': 180, 'mammal/gemsbok': 210, 'mammal/kudu': 230,
+  'mammal/muskOx': 300, 'mammal/ibex': 80, 'mammal/warthog': 75, 'mammal/tapir': 300, 'mammal/indianRhino': 2000,
+  'mammal/pygmyHippo': 225, 'mammal/dingo': 15, 'mammal/manedWolf': 23, 'mammal/serval': 12, 'mammal/caracal': 13,
+  'mammal/genet': 1.9, 'mammal/meerkat': 0.75, 'mammal/sunBear': 45, 'mammal/slothBear': 100, 'mammal/redPanda': 5,
+  'mammal/ringTailedCoati': 4.5, 'mammal/honeyBadger': 10, 'mammal/wolverine': 14, 'mammal/pineMarten': 1.4,
+  'mammal/stoat': 0.25, 'mammal/chimpanzee': 45, 'mammal/gorilla': 150, 'mammal/orangutan': 70, 'mammal/baboon': 22,
+  'mammal/mandrill': 25, 'mammal/macaque': 7, 'mammal/colobus': 10, 'mammal/capuchin': 3.3, 'mammal/marmoset': 0.3,
+  'mammal/lemur': 2.2, 'mammal/redKangaroo': 60, 'mammal/greyKangaroo': 50, 'mammal/wallaby': 15, 'mammal/quokka': 3,
+  'mammal/treeKangaroo': 7.5, 'mammal/koala': 9, 'mammal/wombat': 26, 'mammal/tasmanianDevil': 8, 'mammal/echidna': 4,
+  'mammal/groundhog': 3.8, 'mammal/prairieDog': 0.9, 'mammal/porcupine': 13, 'mammal/chinchilla': 0.5,
+  'mammal/hamster': 0.12, 'mammal/kangarooRat': 0.07, 'mammal/jerboa': 0.06, 'mammal/tamandua': 5, 'mammal/sloth': 4.5,
+  'mammal/armadillo': 5, 'mammal/pangolin': 10, 'mammal/aardvark': 60, 'mammal/mammoth': 5000, 'mammal/domesticGoat': 60,
+  'mammal/alpaca': 60, 'mammal/waterBuffalo': 500, 'mammal/yak': 350, 'mammal/ferret': 1, 'mammal/guineaPig': 0.9,
+  // (breeds and other forms)
+  'mammal/elephantCalf': 130, 'mammal/lioness': 125, 'mammal/whiteTiger': 220, 'mammal/blackPanther': 60,
+  'mammal/palomino': 500, 'mammal/draftHorse': 900, 'mammal/shetlandPony': 200, 'mammal/angus': 850,
+  'mammal/highlandCow': 600, 'mammal/longhorn': 600, 'mammal/brahman': 700, 'mammal/spottedPig': 120,
+  'mammal/germanShepherd': 32, 'mammal/husky': 22, 'mammal/borderCollie': 17, 'mammal/greyhound': 30,
+  'mammal/dachshund': 9, 'mammal/corgi': 12, 'mammal/bulldog': 23, 'mammal/dalmatian': 26, 'mammal/beagle': 11,
+  'mammal/poodle': 25, 'mammal/chihuahua': 2.5, 'mammal/xolo': 15, 'mammal/gingerCat': 4, 'mammal/siameseCat': 4,
+  'mammal/persianCat': 4.5, 'mammal/lopRabbit': 2,
   'wild/arctic-fox': 4, 'wild/fennec-fox': 1.2, 'wild/coyote': 14, 'wild/golden-jackal': 10, 'wild/snow-leopard': 45, 'wild/pronghorn': 50,
   'wild/bactrian-camel': 600, 'wild/harp-seal': 130, 'wild/bottlenose-dolphin': 300, 'wild/humpback-whale': 30000,
   'wild/eastern-gray-squirrel': 0.5, 'wild/eastern-chipmunk': 0.1, 'wild/eastern-cottontail': 1.2, 'wild/virginia-opossum': 3,
@@ -66,8 +87,11 @@ export const REACH: Record<string, number> = {
   'mammal/lynx': 1.5, 'mammal/cheetah': 1.1, 'wild/coyote': 1.5, 'mammal/wildDog': 8, 'mammal/cougar': 4, 'reptile/nile-crocodile': 2, 'wild/american-alligator': 2,
   'reptile/komodo-dragon': 3, 'reptile/reticulated-python': 1.2, 'reptile/king-cobra': 1, 'bird/eagle': 1.5, 'bird/fish-eagle': 1.5, 'bird/falcon': 1.4,
   'wild/great-white-shark': 1.5, 'mammal/polarBear': 1.5,
+  // wolverines, stoats and dingoes kill prey several times their own weight
+  'mammal/stoat': 8, 'mammal/wolverine': 5, 'mammal/dingo': 4, 'mammal/ferret': 2, 'mammal/caracal': 2, 'mammal/tasmanianDevil': 2,
   // small omnivores that hunt mice, rats, lizards and young rabbits, nothing near their own size
-  'mammal/grayFox': 0.6, 'mammal/coati': 0.3, 'mammal/skunk': 0.3,
+  'mammal/grayFox': 0.6, 'mammal/coati': 0.3, 'mammal/skunk': 0.3, 'mammal/genet': 0.7, 'mammal/manedWolf': 0.4, 'mammal/baboon': 0.4, 'mammal/chimpanzee': 0.3, 'mammal/meerkat': 0.3,
+  'mammal/sunBear': 0.2, 'mammal/slothBear': 0.1,
   'aqua/anemone': 0.5, 'wild/rose-anemone': 0.5,
   // firefly larvae inject venom into snails and worms many times their size
   'wild/firefly': 300,
@@ -83,7 +107,7 @@ export const INVERTEBRATE_REACH = 4;
  */
 export const DIET_FIX: Record<string, { eats?: string[]; addEats?: string[]; diet?: Diet; tags?: string[] }> = {
   // specialists
-  'mammal/panda': { eats: ['tree/bamboo'] },
+  'mammal/panda': { eats: ['tree/bamboo'] }, 'mammal/redPanda': { eats: ['tree/bamboo', 'fruit'] },
   'wild/monarch-butterfly': { eats: ['nectar', 'plant/milkweed'] }, // caterpillars eat only milkweed
   'wild/atlas-moth': { eats: ['leaves'], diet: 'herbivore' }, // the adults never eat; the caterpillars eat leaves
   'wild/humpback-whale': { eats: ['plankton', 'water/fish-school'] }, // krill and small schooling fish

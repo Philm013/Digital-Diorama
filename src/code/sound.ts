@@ -89,6 +89,9 @@ const S: Record<string, Synth> = {
   caw: (c, t) => { for (let i = 0; i < 2; i++) { const bp = filtered(c, 'bandpass', 1500, 2); const g = env(c, t + i * 0.32, 0.01, 0.5, 0.22); g.connect(bp); osc(c, 'sawtooth', 600, t + i * 0.32, 0.22, 450, g); } return 0.6; },
   neigh: (c, t) => { const g = env(c, t, 0.05, 0.35, 1.1, 0.3); g.connect(master!); const o = osc(c, 'square', 750, t, 1.1, 420, g); vibrato(c, o, 22, 60, t, 1.1); return 1.1; },
   grunt: (c, t) => { const lp = filtered(c, 'lowpass', 700, 1); for (let i = 0; i < 3; i++) { const g = env(c, t + i * 0.2, 0.01, 0.5, 0.14); g.connect(lp); osc(c, 'sawtooth', 120, t + i * 0.2, 0.14, 90, g); } return 0.6; },
+  bark: (c, t) => { for (let i = 0; i < 2; i++) { const bp = filtered(c, 'bandpass', 850, 1.6); const g = env(c, t + i * 0.24, 0.008, 0.7, 0.13); g.connect(bp); osc(c, 'sawtooth', 430, t + i * 0.24, 0.13, 190, g); } return 0.4; },
+  meow: (c, t) => { const bp = filtered(c, 'bandpass', 1100, 1.4); const g = env(c, t, 0.09, 0.5, 0.85, 0.3); g.connect(bp); const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(480, t); o.frequency.exponentialRampToValueAtTime(760, t + 0.28); o.frequency.exponentialRampToValueAtTime(410, t + 0.85); o.connect(g); o.start(t); o.stop(t + 0.9); return 0.85; },
+  whoop: (c, t) => { for (let i = 0; i < 4; i++) { const d = i * 0.27; const g = env(c, t + d, 0.04, 0.2 + i * 0.05, 0.2); g.connect(master!); osc(c, 'triangle', 250 + i * 30, t + d, 0.2, 620 + i * 60, g); } return 1.1; },
   yay: (c, t) => { [523, 659, 784, 1046].forEach((f, i) => { const g = env(c, t + i * 0.09, 0.005, 0.18, 0.2); g.connect(master!); osc(c, 'square', f, t + i * 0.09, 0.2, f, g); }); return 0.5; },
 };
 
@@ -104,11 +107,16 @@ export function playSound(name: string): number {
 export function animalCallFor(assetId: string): string {
   const id = assetId.toLowerCase();
   const sp = id.split('/')[1] ?? id;
+  if (/^(plant|tree|fungi)/.test(id)) return 'pop';
   const map: [RegExp, string][] = [
-    [/lion|tiger|leopard|cheetah|jaguar|cougar|bear|lynx|snow-leopard|komodo|alligator|crocodile/, 'roar'],
-    [/wolf|dog|fox|hyena|coyote|jackal/, 'howl'], [/elephant/, 'trumpet'], [/cow|bison|buffalo|wildebeest|eland/, 'moo'], [/sheep|goat|bighorn|llama|guanaco/, 'baa'],
-    [/horse|zebra|donkey|onager/, 'neigh'], [/pig|boar|hippo|rhino|capybara|camel|moose|reindeer|deer|elk|gazelle|impala|blackbuck|dikdik|pronghorn|giraffe/, 'grunt'],
-    [/mouse|rat|^hare$|rabbit|cottontail|squirrel|chipmunk|hedgehog|beaver|otter|raccoon|coati|badger|skunk|opossum|anteater|panda/, 'squeak'],
+    // (small animals whose names hold a bigger one's, and a fish that is no lion)
+    [/prairiedog|kangaroorat|guineapig|groundhog|redpanda/, 'squeak'], [/lionfish/, 'bubble'],
+    [/cat$|serval|caracal|genet/, 'meow'], [/lion|tiger|leopard|panther|cheetah|jaguar|cougar|bear|lynx|wolverine|devil|komodo|alligator|crocodile/, 'roar'],
+    [/wolf|hyena|coyote|jackal/, 'howl'], [/dog|dingo|fox|shepherd|husky|collie|greyhound|dachshund|corgi|dalmatian|beagle|poodle|chihuahua|xolo/, 'bark'],
+    [/elephant|mammoth/, 'trumpet'], [/cow|bison|buffalo|wildebeest|eland|muskox|yak|angus|longhorn|brahman/, 'moo'], [/sheep|goat|bighorn|ibex|llama|alpaca|guanaco/, 'baa'],
+    [/horse|zebra|donkey|onager|przewalski|palomino|pony/, 'neigh'], [/chimpanzee|gorilla|orangutan|baboon|mandrill|macaque|colobus|capuchin|marmoset|lemur/, 'whoop'],
+    [/pig|boar|warthog|hippo|rhino|tapir|capybara|camel|moose|reindeer|deer|elk|gazelle|impala|blackbuck|dikdik|kudu|gemsbok|pronghorn|giraffe|okapi|kangaroo|wallaby|quokka|koala|wombat|aardvark/, 'grunt'],
+    [/mouse|rat|^hare$|rabbit|cottontail|squirrel|chipmunk|hamster|chinchilla|jerboa|porcupine|hedgehog|beaver|otter|raccoon|coati|badger|marten|stoat|ferret|meerkat|skunk|opossum|anteater|tamandua|sloth|armadillo|pangolin|echidna|panda/, 'squeak'],
     [/owl/, 'hoot'], [/duck|swan|goose/, 'quack'], [/crow|gull|eagle|falcon|pelican|albatross|heron|crane|hornbill|toucan|macaw|cockatoo|flamingo|spoonbill|puffin|penguin/, 'caw'],
     [/rooster|turkey|peacock|ostrich|kiwi/, 'caw'], [/bird|sparrow|robin|cardinal|jay|woodpecker|dove|pigeon|kingfisher|hummingbird|stilt/, 'tweet'],
     [/frog|toad|bullfrog/, 'croak'], [/snake|cobra|python|sidewinder|lizard|iguana|gecko|chameleon|anole|tuatara|salamander|newt|axolotl|caecilian|tortoise|turtle/, 'hiss'],
@@ -116,7 +124,6 @@ export function animalCallFor(assetId: string): string {
     [/fish|shark|ray|tang|clown|seahorse|whale|dolphin|seal|octopus|jelly|crab|lobster|urchin|star|clam|coral|sponge|anemone|shrimp|cuttle|nautilus|hare/, 'bubble'],
   ];
   for (const [re, s] of map) if (re.test(sp) || re.test(id)) return s;
-  if (id.startsWith('plant') || id.startsWith('tree') || id.startsWith('fungi')) return 'pop';
   return 'chime';
 }
 

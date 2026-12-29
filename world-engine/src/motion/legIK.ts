@@ -178,7 +178,7 @@ export class LegIK {
     this.raw.traverse((o) => {
       const m = o as THREE.SkinnedMesh;
       if (!m.isSkinnedMesh) return;
-      const pos = m.geometry.attributes.position, si = m.geometry.attributes.skinIndex, sw = m.geometry.attributes.skinWeight;
+      const { position: pos, skinIndex: si, skinWeight: sw } = ((m.geometry as THREE.BufferGeometry & { full?: THREE.BufferGeometry }).full ?? m.geometry).attributes;
       if (!pos || !si || !sw) return;
       const legOf = m.skeleton.bones.map((b) => owner.get(b)), mx = new THREE.Matrix4().multiplyMatrices(toRaw, m.matrixWorld);
       for (let i = 0; i < pos.count; i++) {

@@ -53,6 +53,8 @@ export interface BuiltModel {
    */
   legStroke?: number;
   skinned: boolean;
+  /** the simple shape its skin can be drawn as from afar (see drawSimply) */
+  far?: { skin: THREE.SkinnedMesh; full: THREE.BufferGeometry; simple: THREE.BufferGeometry };
   triangles: number;
   schema: Record<string, import('./modules.ts').ParamSpec>;
 }
@@ -122,7 +124,8 @@ export function consolidate(root: THREE.Object3D) {
 
 function qualityParams(def: AssetDef, q: Quality): Record<string, unknown> {
   switch (def.family) {
-    case 'mammal': case 'bird': return { detail: q === 'high' ? 'standard' : 'draft' };
+    case 'mammal': return { detail: q === 'high' ? 'Fast' : q === 'medium' ? 'Light' : 'Low' };
+    case 'bird': return { detail: q === 'high' ? 'standard' : 'draft' };
     // (small animals are shown magnified, so they keep their standard detail on the medium tier)
     case 'fish': case 'bug': case 'sea': return { detail: q === 'low' ? 'draft' : 'standard' };
     case 'wildform': return { detailLevel: q === 'high' ? 'Studio' : 'Draft', mergeForProduction: false };
@@ -139,7 +142,14 @@ function qualityParams(def: AssetDef, q: Quality): Record<string, unknown> {
   }
 }
 
-interface Proto { raw: THREE.Object3D; clips: THREE.AnimationClip[]; schema: Record<string, import('./modules.ts').ParamSpec>; rigSpec: Record<string, RigSpec>; }
+interface Proto {
+  raw: THREE.Object3D;
+  clips: THREE.AnimationClip[];
+  schema: Record<string, import('./modules.ts').ParamSpec>;
+  rigSpec: Record<string, RigSpec>;
+  /** the space it takes up, turned to face +z (every copy of it is the same) */
+  box?: THREE.Box3;
+}
 const protoCache = new Map<string, Promise<Proto>>();
 /** families built on the rig kit: skinned, with clips */
 const RIGGED = new Set(['mammal', 'bird', 'reptile', 'fish', 'bug', 'sea']);
@@ -216,8 +226,10 @@ export async function buildModel(def: AssetDef, userParams: Record<string, unkno
   object.updateMatrixWorld(true);
   let hasSkin = false;
   raw.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) hasSkin = true; });
-  const box = new THREE.Box3().setFromObject(object, hasSkin);
+  // (measuring a skinned model turns each of its points with the bones: once is enough)
+  const box = (hasSkin && proto.box) || new THREE.Box3().setFromObject(object, hasSkin);
   if (box.isEmpty()) box.set(new THREE.Vector3(-0.5, 0, -0.5), new THREE.Vector3(0.5, 1, 0.5));
+  if (hasSkin) proto.box = box;
   const size = box.getSize(new THREE.Vector3());
   // centre animals and small things on their footprint so they turn on the spot
   if (def.category === 'animals' || def.category === 'finds') {
@@ -232,10 +244,16 @@ export async function buildModel(def: AssetDef, userParams: Record<string, unkno
     else if (def.category === 'animals' && def.family !== 'water' && def.family !== 'aquarium') ex = exhibitScale(length);
   }
   object.scale.setScalar(ex);
-  let skinned = false, tris = 0;
+  let skinned = false, tris = 0, far: BuiltModel['far'];
   raw.traverse((o) => {
     const m = o as THREE.Mesh;
-    if ((o as THREE.SkinnedMesh).isSkinnedMesh) { skinned = true; (o as THREE.SkinnedMesh).frustumCulled = false; }
+    if ((o as THREE.SkinnedMesh).isSkinnedMesh) {
+      const skin = o as THREE.SkinnedMesh, simple = (skin.geometry as THREE.BufferGeometry & { far?: THREE.BufferGeometry }).far;
+      skinned = true;
+      // (left out while it is out of view where its rig says how far it can reach)
+      skin.frustumCulled = !!skin.boundingSphere;
+      if (simple && simple !== skin.geometry) far = { skin, full: skin.geometry, simple };
+    }
     if (m.isMesh) {
       // small potted-scale plants skip the shadow pass (they are the heaviest meshes)
       m.castShadow = def.family === 'plant' || def.family === 'aquarium' ? false : m.castShadow || def.category !== 'habitats';
@@ -266,7 +284,7 @@ export async function buildModel(def: AssetDef, userParams: Record<string, unkno
     update: typeof ud.update === 'function' ? ud.update.bind(ud) : undefined,
     setNight: typeof ud.setNight === 'function' ? ud.setNight.bind(ud) : undefined,
     height: Math.max(0.05, box.max.y * ex), radius: Math.max(0.05, (length / 2) * ex), halfWidth: Math.max(0.03, (size.x / 2) * ex), length: length * ex,
-    exhibitScale: ex, skinned, triangles: Math.round(tris), schema: proto.schema,
+    exhibitScale: ex, skinned, far, triangles: Math.round(tris), schema: proto.schema,
   };
 }
 
@@ -302,6 +320,13 @@ function stripUndefined(o: Record<string, unknown>) {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(o)) if (v !== undefined) out[k] = v;
   return out;
+}
+
+/** draws an animal as its simple shape, or in full again; false where it has none, or is drawn so already */
+export function drawSimply(m: BuiltModel, simply: boolean) {
+  if (!m.far || (m.far.skin.geometry === m.far.simple) === simply) return false;
+  m.far.skin.geometry = simply ? m.far.simple : m.far.full;
+  return true;
 }
 
 /** buildings have a simple shell, without rooms and small parts, for when they are far off */

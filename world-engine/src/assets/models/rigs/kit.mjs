@@ -1,11 +1,11 @@
 /*
- * RIG KIT — the sweep engine the mammal, bird and herp rigs are built on (CC0 1.0 Universal, like the rigs).
+ * RIG KIT — the sweep engine the bird, herp, fish, bug and sea-life rigs are built on (CC0 1.0 Universal, like the rigs).
  * Bodies are lofted superellipse sections swept along parallel-transported frames, membranes (ears, fins, webs, wings,
  * frills, feathers) are thickened parametric sheets, and every vertex carries four bone weights, so the same geometry
  * poses, animates or bakes.
  *
- *   maths & noise   clamp, lerp, sstep, bell; monotone profiles (prof); seeded noise (mulberry, hash3, vnoise, fbm,
- *                   worley); sRGB hex colour helpers and colourway schemes (SCHEMES, COLORWAY_KEYS)
+ *   maths & noise   clamp, lerp, sstep, bell; monotone profiles (prof); seeded noise (hash3, vnoise, fbm, worley);
+ *                   sRGB hex colour helpers and colourway schemes (SCHEMES, COLORWAY_KEYS)
  *   surfaces        Part (non-indexed triangles, a zone per face, four skin influences per vertex), Catmull-Rom
  *                   paths, loft / emit, ellipsoid, tube, sheet, spike, surfaceToward
  *   skeleton        Rig (rest bones carry identity rotations, so clip angles are world aligned), weight blending
@@ -57,10 +57,6 @@ export function prof(keys) {
   };
 }
 
-export function mulberry(seed) {
-  let a = (Math.floor(seed) >>> 0) ^ 0x9e3779b9;
-  return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-}
 export function hash3(x, y, z, s) {
   let h = Math.imul(x | 0, 0x27d4eb2d) ^ Math.imul(y | 0, 0x165667b1) ^ Math.imul(z | 0, 0x9e3779b1) ^ Math.imul((s | 0) + 1013, 0x85ebca6b);
   h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); h = Math.imul(h ^ (h >>> 12), 0x297a2d39); h ^= h >>> 15;
@@ -501,7 +497,7 @@ export function mixW(A, B, t) {
 }
 
 /* ── clips & poses: samples are { Bone: [rx, ry, rz] degrees | { r: [...], p: [dx, dy, dz] } } ── */
-export const _e = new THREE.Euler(), _q = new THREE.Quaternion();
+const _e = new THREE.Euler(), _q = new THREE.Quaternion();
 /** Bakes a clip from sample(u), 0..1, at `frames` even keys; with `refine`, also wherever the joints turn fast (see below). */
 export function bakeClip(info, name, duration, frames, sample, loop = true, refine = false) {
   const times = [], samples = [];

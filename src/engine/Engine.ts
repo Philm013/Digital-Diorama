@@ -18,6 +18,7 @@ import { DEFAULT_ENV, type ActorDoc, type BaseDoc, type DioramaDoc, type EnvDoc,
 import { getDef } from 'world-engine/assets/catalog';
 import type { BuiltModel } from 'world-engine/assets/builder';
 import { footprintOf, isCovered } from 'world-engine/assets/footprint';
+import { readSaved } from 'world-engine/assets/saved';
 import { seasonParams } from 'world-engine/assets/season';
 import type { AssetDef } from 'world-engine/assets/types';
 import { clamp, nextFrame, uid, disposeObject } from 'world-engine/core/util';
@@ -282,7 +283,7 @@ export class Engine {
     if (this.disposed) return;
     // ---- actors ----
     for (const a of doc.actors) {
-      const def = getDef(a.asset);
+      const def = getDef(readSaved(a).asset);
       done++;
       progress(def ? `Adding ${def.name}…` : 'Adding…');
       if (!def) continue;

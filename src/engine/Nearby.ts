@@ -1,11 +1,12 @@
 import * as THREE from 'three';
-import { buildModel, buildShell, fullWithin, hasShell, type BuiltModel } from 'world-engine/assets/builder';
+import { buildModel, buildShell, drawSimply, fullWithin, hasShell, type BuiltModel } from 'world-engine/assets/builder';
 import type { Actor } from './Actor';
 import type { Engine } from './Engine';
 
 /**
  * A land too large to see all of it closely. Its buildings are drawn as simple shells from afar, and in full once someone
- * comes near; its animals are moved less often the smaller they look, and not drawn while they are out of view.
+ * comes near; its animals are moved less often the smaller they look, mammals are drawn as a simple shape once they are
+ * tiny, and none is drawn while it is out of view.
  */
 export class Nearby {
   private frustum = new THREE.Frustum();
@@ -48,6 +49,7 @@ export class Nearby {
       const seen = this.frustum.intersectsSphere(this.ball.set(a.root.position, r * 1.5 + 3)) && size > 0.0016;
       m.object.visible = seen || a.id === this.e.selectedId;
       if (!seen) every = 10;
+      if (m.far) drawSimply(m, size < (m.far.skin.geometry === m.far.simple ? 0.042 : 0.034));
     }
     if (a.scripted) every = 1;
     const owed = (this.owed.get(a) ?? 0) + dt, now = (this.frame + slot) % every === 0;

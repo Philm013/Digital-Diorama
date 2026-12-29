@@ -107,11 +107,12 @@ function isPlayableOrganism(d: AssetDef): boolean {
 export function getBiomeSpeciesPool(biomeId: string, opts: { customAssetIds?: string[]; hasWater?: boolean } = {}): AssetDef[] {
   const byId = new Map<string, AssetDef>();
   const add = (d: AssetDef | undefined) => {
+    if (d?.formOf) d = getDef(d.formOf); // (a lioness plays as a lion)
     if (d && isPlayableOrganism(d)) byId.set(d.id, d);
   };
 
   if (biomeId === 'blank') {
-    for (const d of CATALOG) add(d);
+    for (const d of CATALOG) if (!d.home) add(d);
   } else {
     for (const d of CATALOG) {
       if (d.biomes.includes(biomeId)) add(d);

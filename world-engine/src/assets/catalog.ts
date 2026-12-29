@@ -7,7 +7,7 @@ import { BIRDS, GROUND_BIRDS } from './data-birds.ts';
 import { REPTILES } from './data-reptiles.ts';
 import { REEF_LIFE, REEF_ROCKS, reefDef } from './data-reef.ts';
 import { WILDFORM_AUG, WILDFORM_FACTS, WILDFORM_STATUS, wildformGroup } from './data-wildform.ts';
-import { WILDFORM_REMAP } from './data-remap.ts';
+import { MAMMAL_HIDDEN, WILDFORM_REMAP } from './data-remap.ts';
 import { DIET_FIX, MASS, massFromLength } from './data-diet.ts';
 import ADDED_JSON from './added.json';
 import TUNING_JSON from './tuning.json';
@@ -16,16 +16,13 @@ const defs: AssetDef[] = [];
 const add = (d: AssetDef) => { defs.push({ living: d.category === 'animals' || d.category === 'plants' || d.category === 'fungi', ...d }); };
 
 /* ---------------- animals: rigged mammals ---------------- */
-const MAMMAL_SPEED: Record<string, number> = { cheetah: 2.4, horse: 2, zebra: 1.8, gazelle: 2.2, deer: 1.6, wolf: 1.8, lion: 1.4, mouse: 0.6, hedgehog: 0.4, rabbit: 1.0, squirrel: 0.9, elephant: 1.2, giraffe: 1.4, hippo: 0.9, polarBear: 1.2,
-  onager: 2, impala: 2, grantsGazelle: 2, blackbuck: 2.2, wildDog: 1.8, cougar: 1.4, elk: 1.6, muleDeer: 1.6, fallowDeer: 1.5, hare: 1.2, wildebeest: 1.6,
-  eland: 1.4, dikdik: 0.9, brownRat: 0.6, blackRat: 0.6, skunk: 0.5, coati: 0.8, forestElephant: 1.1, asianElephant: 1.1 };
+/** land animals that go into deep water */
+const WADERS = new Set(['hippo', 'pygmyHippo', 'moose', 'otter', 'beaver', 'capybara', 'polarBear', 'tapir', 'waterBuffalo', 'indianRhino', 'asianElephant', 'tiger', 'jaguar']);
 for (const m of MAMMALS) {
   add({
-    id: `mammal/${m.key}`, name: m.name, emoji: m.emoji, category: 'animals', group: 'Mammals', family: 'mammal', path: P.mammal,
-    params: { species: m.key, rigMode: 'skinned', mergeForProduction: true },
-    hidden: ['species', 'rigMode', 'pose', 'posePhase', 'detail', 'mergeForProduction', 'hide', 'specOverride', 'coat', 'coatGrain', 'shading'],
-    loco: m.key === 'otter' || m.key === 'beaver' || m.key === 'hippo' ? 'walk' : 'walk', biomes: m.biomes, info: m.info,
-    speed: MAMMAL_SPEED[m.key] ?? 1.2,
+    id: `mammal/${m.key}`, name: m.name, emoji: m.emoji, category: 'animals', group: m.info.status === 'Domesticated' ? 'Farm animals & pets' : 'Mammals', family: 'mammal', path: P.mammal,
+    params: { species: m.model }, hidden: MAMMAL_HIDDEN, loco: 'walk', biomes: m.biomes, info: m.info,
+    ...(m.home ? { home: m.home } : {}), ...(m.formOf ? { formOf: `mammal/${m.formOf}` } : {}), ...(WADERS.has(m.key) ? { wades: true } : {}), ...(m.key === 'sloth' ? { speed: 0.15 } : {}),
   });
 }
 /* ---------------- animals: rigged birds ---------------- */
@@ -317,7 +314,7 @@ for (const { module, fact, ...row } of ADDED_JSON as unknown as Added[]) add({ .
 /* ---------------- diets: corrections, and body size for who can catch whom ---------------- */
 for (const d of defs) {
   if (d.category !== 'animals') continue;
-  const fix = DIET_FIX[d.id];
+  const fix = DIET_FIX[d.formOf ?? d.id];
   if (fix) {
     d.info = { ...d.info, ...(fix.diet ? { diet: fix.diet } : {}), ...(fix.tags ? { tags: fix.tags } : {}) };
     if (fix.eats) d.info.eats = fix.eats;
@@ -340,6 +337,10 @@ for (const d of defs) {
 export const CATALOG: AssetDef[] = defs;
 export const CATALOG_BY_ID: Record<string, AssetDef> = Object.fromEntries(defs.map((d) => [d.id, d]));
 export function getDef(id: string): AssetDef | undefined { return CATALOG_BY_ID[id]; }
+/** the id of an asset's species: its own, or for a breed or another form the one it is a form of */
+export const speciesOf = (d: AssetDef) => d.formOf ?? d.id;
+/** the habitats whose libraries offer an asset (none: every one of them) */
+export const homeOf = (d: AssetDef) => d.home ?? d.biomes;
 
 export const CATEGORY_META: Record<string, { label: string; emoji: string }> = {
   animals: { label: 'Animals', emoji: '🦊' },

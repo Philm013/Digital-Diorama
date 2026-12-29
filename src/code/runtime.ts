@@ -348,7 +348,7 @@ class ThreadApi {
   /* --- motion --- */
   private speed(gait = 'walk') {
     const a = this.me!;
-    const base = a.def.speed ?? 1;
+    const base = a.cruise;
     const sc = Math.max(0.4, Math.sqrt(a.root.scale.x * (a.model?.exhibitScale ?? 1)));
     return base * sc * (gait === 'run' ? 2.3 : 1) * (a.def.loco === 'crawl' ? 0.8 : 1);
   }
@@ -592,7 +592,7 @@ class ThreadApi {
   changeSize(d: number) { const a = this.me; if (a) { a.root.scale.setScalar(clamp(a.root.scale.x + ((Number(d) || 0) / 100) * (a.doc.scale || 1), 0.02, 20)); a.syncLabel(); this.redraw(); } }
   playAnim(name: string) {
     const a = this.me; if (!a) return;
-    const map: Record<string, string[]> = { graze: ['graze', 'peck'], walk: ['walk', 'hop'], trot: ['trot', 'walk'], gallop: ['gallop', 'trot'], flap: ['flap'], glide: ['glide', 'flap'], idle: ['idle', 'perch'], hop: ['hop', 'walk'] };
+    const map: Record<string, string[]> = { graze: ['graze', 'peck'], walk: ['walk', 'hop'], trot: ['trot', 'walk'], gallop: ['gallop', 'trot'], flap: ['flap'], glide: ['glide', 'flap'], idle: ['idle', 'perch'], hop: ['hop', 'walk'], lie: ['lie', 'sit'] };
     for (const c of map[name] ?? [name]) if (a.actions.has(c)) { a.forcedClip = c; a.play(c, 0.25); return; }
     // no clip: give a little procedural flourish instead
     if (name === 'roar' || name === 'alert') a.setRig(a.rigNames.find((n) => /jaw/i.test(n)) ?? '', 25);
@@ -809,7 +809,7 @@ class ThreadApi {
   }
   async sleep(sec: number) {
     const a = this.me; if (!a) return;
-    if (a.actions.has('sit')) { a.forcedClip = 'sit'; a.play('sit', 0.4); }
+    const bed = a.lieDown(); if (bed) a.forcedClip = bed;
     a.say('Zzz…', 0, true);
     this.holdAmbient(Number(sec) + 0.5);
     await this.wait(sec);

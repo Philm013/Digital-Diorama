@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { clsx } from 'clsx';
 import { Search, Lock, X } from 'lucide-react';
-import { CATALOG, CATEGORY_META } from 'world-engine/assets/catalog';
+import { CATALOG, CATEGORY_META, homeOf } from 'world-engine/assets/catalog';
 import type { AssetDef } from 'world-engine/assets/types';
 import { roleOf, ROLE_META } from 'world-engine/assets/foodweb';
 import { BIOMES, BIOME_BY_ID } from 'world-engine/biomes/templates';
@@ -180,7 +180,7 @@ export function Journal({ initialTab = 'species' }: { initialTab?: 'species' | '
 /** a species in the collection: its portrait once found, a silhouette and where to look until then */
 function SpeciesTile({ d, got, big, onOpen }: { d: AssetDef; got: boolean; big?: boolean; onOpen: () => void }) {
   const rm = ROLE_META[roleOf(d)];
-  const where = d.biomes.map((b) => BIOME_BY_ID[b]).filter(Boolean);
+  const where = homeOf(d).map((b) => BIOME_BY_ID[b]).filter(Boolean);
   const hint = where.length ? `${where[0].emoji} ${SHORT_BIOME[where[0].id]}` : '🌍 Anywhere';
   if (!got) {
     return (
