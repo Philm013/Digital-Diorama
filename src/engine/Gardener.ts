@@ -93,7 +93,7 @@ export class Gardener {
     const rect = { minX: p.x - r, maxX: p.x + r, minZ: p.z - r, maxZ: p.z + r }, taken = this.standing(rect), beds = this.beds(), seed = ++this.seed;
     // a tap plants one of a single kind, right there; from then on, and with a mix, what the brush covers fills up
     const add = first && !this.garden
-      ? growGarden(t, [{ ...beds[0], n: 1e5, clump: 0 }], { seed, rect: { minX: p.x - 0.02, maxX: p.x + 0.02, minZ: p.z - 0.02, maxZ: p.z + 0.02 }, taken, most: 1 })
+      ? growGarden(t, [{ ...beds[0], n: 4e6, clump: 0 }], { seed, room: 0.35, rect: { minX: p.x - 0.02, maxX: p.x + 0.02, minZ: p.z - 0.02, maxZ: p.z + 0.02 }, taken, most: 1 })
       : growGarden(t, beds, { seed, amount: this.brush.thick * 1.1, rect, taken, within: (x, z) => 1 - smoothstep(0.6, 1, Math.hypot(x - p.x, z - p.z) / r) });
     if (add.length) void this.plants.change(add);
     return add.length;

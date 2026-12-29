@@ -124,6 +124,8 @@ export interface Sowing {
   seed: number;
   /** what the patches of each kind follow (left out: `seed`): plots side by side with one pattern grow into each other */
   pattern?: number;
+  /** how much of its room each keeps to itself (1); one that is set by hand makes do with less, and stands between others */
+  room?: number;
   /** how thickly: 1 as the garden says */
   amount?: number;
   /** the part of the land to plant … */
@@ -137,12 +139,12 @@ export interface Sowing {
 }
 
 /** Plants a garden: every kind where it would grow, the large ones first, each with room to stand. */
-export function growGarden(land: GardenLand, beds: Bed[], { seed, pattern = seed, amount = 1, rect, within, taken = [], most = 2400 }: Sowing): Planted[] {
+export function growGarden(land: GardenLand, beds: Bed[], { seed, pattern = seed, amount = 1, room = 1, rect, within, taken = [], most = 2400 }: Sowing): Planted[] {
   const R = rng(seed * 131 + 7), N = new Noise2D(pattern * 59 + 3), { waterLevel: wl } = land, out: Planted[] = [], cell = 2.5, near = new Map<number, { x: number; z: number; r: number }[]>();
   const x0 = Math.max(-land.width / 2 + 0.25, rect?.minX ?? -Infinity), x1 = Math.min(land.width / 2 - 0.25, rect?.maxX ?? Infinity), z0 = Math.max(-land.depth / 2 + 0.25, rect?.minZ ?? -Infinity), z1 = Math.min(land.depth / 2 - 0.25, rect?.maxZ ?? Infinity);
   if (x1 <= x0 || z1 <= z0) return out;
   const at = (x: number, z: number) => Math.floor((x + 5000) / cell) * 8192 + Math.floor((z + 5000) / cell), stand = (o: { x: number; z: number; r: number }) => { const c = at(o.x, o.z); if (near.has(c)) near.get(c)!.push(o); else near.set(c, [o]); };
-  for (const o of taken) stand(o);
+  for (const o of taken) stand({ x: o.x, z: o.z, r: o.r * room });
   const reach = Math.max(2, ...taken.map((o) => o.r), ...beds.map((b) => wideOf(b.asset) * 0.5 * (b.s?.[1] ?? 1.2)));
   const crowded = (x: number, z: number, r: number) => {
     const n = Math.ceil((r + reach) / cell);
@@ -163,7 +165,7 @@ export function growGarden(land: GardenLand, beds: Bed[], { seed, pattern = seed
       // patches: a kind keeps to its own, and stands thicker in their middle
       const patch = 0.5 + 0.5 * N.fbm(x / across + off, z / across - off, 2);
       if (clump > 0 && R() > smoothstep(0.4 * clump, 0.4 * clump + 0.34, patch) / (1 - 0.3 * clump)) continue;
-      const size = clamp(b.reach ? (over * (b.reach[0] + (b.reach[1] - b.reach[0]) * R())) / tall : least + (large - least) * Math.pow(R(), 1.2), 0.1, 3), r = roomOf(b.asset, size);
+      const size = clamp(b.reach ? (over * (b.reach[0] + (b.reach[1] - b.reach[0]) * R())) / tall : least + (large - least) * Math.pow(R(), 1.2), 0.1, 3), r = roomOf(b.asset, size) * room;
       if (crowded(x, z, r)) continue;
       stand({ x, z, r });
       const hue = b.colours && b.colours[clamp(Math.floor(b.colours.length * (0.5 + 0.7 * N.noise(x / 9 + off, z / 9)) + (R() - 0.5) * 0.7), 0, b.colours.length - 1)];
