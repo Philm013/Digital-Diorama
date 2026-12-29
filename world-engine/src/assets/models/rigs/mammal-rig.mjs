@@ -11,7 +11,7 @@
  * It stands on y = 0 at its real size in metres and faces +z; its left side is +x.
  */
 import * as THREE from 'three';
-import { LEGS, SPECIES, between, boneList, dress, gaitOf, layout, lidOpen, lidsAt, pose, sketch, specOf, tune } from './mammals/animals.mjs';
+import { LEGS, SPECIES, between, boneList, dress, gaitOf, layout, lidOpen, lidsAt, pose, roomOf, sketch, solesOf, specOf, tune } from './mammals/animals.mjs';
 
 const { clamp } = THREE.MathUtils, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
@@ -145,9 +145,10 @@ export function createAsset(input = {}) {
   mesh.name = 'body'; mesh.castShadow = mesh.receiveShadow = true;
   root.add(bones.Root, mesh);
   mesh.bind(new THREE.Skeleton(all, where.map((v) => new THREE.Matrix4().makeTranslation(-v.x, -v.y, -v.z))), new THREE.Matrix4());
-  const box = mesh.geometry.boundingBox, size = box.getSize(V()), legs = legsOf(r);
+  r.soles = solesOf(r, shape.attributes, order); r.room = roomOf(shape.attributes, order);
+  const box = shape.boundingBox, size = box.getSize(V()), legs = legsOf(r);
   mesh.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); mesh.boundingSphere.radius *= 1.5; // (room for all of its movements)
-  root.userData = { species: p.species, label: p.species, plan: PLAN_OF[p.species], params: p, dimensions: { width: size.x, height: box.max.y, length: size.z }, triangles: mesh.geometry.index.count / 3, bones: all.map((o) => o.name), legs: legs.map(({ limb, k, ...leg }) => leg) };
+  root.userData = { species: p.species, label: p.species, plan: PLAN_OF[p.species], params: p, dimensions: { width: size.x, height: box.max.y, length: size.z }, triangles: shape.index.count / 3, bones: all.map((o) => o.name), legs: legs.map(({ limb, k, ...leg }) => leg) };
   RIGS.set(root, { r, legs, moves: null });
   return root;
 }
@@ -156,17 +157,17 @@ export default createAsset;
 /* ── The legs, as an engine that sets the feet on uneven ground needs them (motion/legIK.ts): the bones from the shoulder blade or
    the thigh down, the joints at rest with the point that touches the ground last, and how a leg folds: 'panto' for hooves and paws,
    whose cannon follows the bone at the top by kp; 'sole' for flat feet, which keep their own turn. bend: the side of the line from
-   shoulder or hip to foot that the elbow or knee lies on. ── */
-function legsOf({ s, J }) {
+   shoulder or hip to foot that the elbow or knee lies on. sole: what the foot stands and rolls on (see solesOf in animals.mjs). ── */
+function legsOf({ s, J, soles }) {
   const flat = !['hoof', 'paw', 'pillar'].includes(s.foot), out = [];
   const side = (a, b, c) => { const u = c.clone().sub(a), v = b.clone().sub(a); return Math.sign(u.z * v.y - u.y * v.z); };
   if (!LEGS[s.foot].arm) for (const k of ['_L', '_R']) {
     const j = ['blade', 'shoulder', 'elbow', 'wrist', 'knuckle', 'finger'].map((n) => J[n + k]);
-    out.push({ limb: 'f', k, front: true, side: k === '_L' ? 1 : -1, chain: flat ? 'sole' : 'panto', bones: ['Shoulder', 'UpperArm', 'Forearm', 'Hand', 'Fingers'].map((n) => nameOf(n + k)), J: j.map((v) => v.toArray()), bend: side(j[1], j[2], flat ? j[3] : j[4]) || -1, kp: 0 });
+    out.push({ limb: 'f', k, front: true, side: k === '_L' ? 1 : -1, chain: flat ? 'sole' : 'panto', bones: ['Shoulder', 'UpperArm', 'Forearm', 'Hand', 'Fingers'].map((n) => nameOf(n + k)), J: j.map((v) => v.toArray()), bend: side(j[1], j[2], flat ? j[3] : j[4]) || -1, kp: 0, sole: soles['f' + k] });
   }
   for (const k of ['_L', '_R']) {
     const j = ['hip', 'knee', 'hock', 'ball', 'toe'].map((n) => J[n + k]);
-    out.push({ limb: 'b', k, front: false, side: k === '_L' ? 1 : -1, chain: flat ? 'sole' : 'panto', bones: ['Thigh', 'Shin', 'Foot', 'Toes'].map((n) => nameOf(n + k)), J: j.map((v) => v.toArray()), bend: side(j[0], j[1], j[2]) || 1, kp: s.foot === 'pillar' ? .4 : .9 });
+    out.push({ limb: 'b', k, front: false, side: k === '_L' ? 1 : -1, chain: flat ? 'sole' : 'panto', bones: ['Thigh', 'Shin', 'Foot', 'Toes'].map((n) => nameOf(n + k)), J: j.map((v) => v.toArray()), bend: side(j[0], j[1], j[2]) || 1, kp: s.foot === 'pillar' ? .4 : .9, sole: soles['b' + k] });
   }
   return out;
 }

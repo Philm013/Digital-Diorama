@@ -7,10 +7,10 @@
 //
 // For each clip the asset is posed at 160 phases (between the keys too, where interpolation can dip a fast foot) and each
 // leg's lowest skinned point is followed: `depth` is the deepest any foot goes below y = 0 (cm), `lift` the highest a
-// planted foot floats above it at mid-stance; `slip` follows the point that touched down first through the stance and
-// measures how far it strays from where the ground carries it (back at the clip's speed): along the walk (`slipZ`) and
-// sideways (`slipX`), the worst stance of the cycle, in cm; `body` is how far anything else (trunk, tail, chin) goes below
-// the ground.
+// planted foot floats above it at mid-stance; `slip` follows whatever point the foot stands on as it rolls from its heel
+// to its toes, and adds up how far those points stray from where the ground carries them (back at the clip's speed): along
+// the walk (`slipZ`) and sideways (`slipX`), the worst stance of the cycle, in cm; `body` is how far anything else (trunk,
+// tail, chin) goes below the ground.
 import fs from 'node:fs';
 import { createAsset, createClips, species as SPECIES } from '../world-engine/src/assets/models/rigs/mammal-rig.mjs';
 import { Points, THREE, args, lowerLegs, named, onAllCores, pose, skinOf } from './mammal-legs.mjs';
@@ -27,7 +27,7 @@ function measure(sp) {
     if (!CLIPS.includes(clip.name)) continue;
     mixer.stopAllAction();
     mixer.clipAction(clip).reset().play();
-    const speed = clip.userData.speed ?? 0, loop = clip.userData.loop, dur = clip.duration, ground = 0.006 * H;
+    const speed = clip.userData.speed ?? 0, loop = clip.userData.loop, dur = clip.duration, ground = 0.002 * H;
     // every point of every lower leg at every phase
     const track = limbs.map((l) => ({ path: new Float32Array(N * l.points.n * 3), low: [] }));
     let body = Infinity;
@@ -55,16 +55,15 @@ function measure(sp) {
       }
       for (let s = 0; s < N; s++) {
         if (!on[s] || (on[(s - 1 + N) % N] && (loop || s > 0))) continue;
-        // touchdown at s: follow that point while it stays near the ground
-        const i = low[s].i;
-        let len = 0;
+        // touchdown at s: from phase to phase, follow the point it stands on
+        let len = 0, z = 0, x = 0;
         while (len < N && on[(s + len) % N] && (loop || s + len < N)) len++;
         lift = Math.max(lift, low[(s + Math.floor(len / 2)) % N].y);
-        for (let e = 0; e < len; e++) {
-          const q = (s + e) % N;
-          if (at(q, i, 1) > 0.012 * H) break;
-          slipZ = Math.max(slipZ, Math.abs(at(q, i, 2) - (at(s, i, 2) - speed * (e / N) * dur)));
-          slipX = Math.max(slipX, Math.abs(at(q, i, 0) - at(s, i, 0)));
+        for (let e = 1; e < len; e++) {
+          const p = (s + e - 1) % N, q = (s + e) % N, i = low[p].i;
+          z += at(q, i, 2) - at(p, i, 2) + (speed * dur) / N;
+          x += at(q, i, 0) - at(p, i, 0);
+          slipZ = Math.max(slipZ, Math.abs(z)); slipX = Math.max(slipX, Math.abs(x));
         }
       }
     });

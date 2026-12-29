@@ -68,10 +68,11 @@ export function named(all, only) {
 }
 
 /** does `work(item)` for a list of items on all processor cores, and hands each result to `done(item, result)` as it comes; `url` is the
- * script itself, which must call this on every thread before anything else runs */
+ * script itself: every thread runs it up to this call, and only the first one goes on after it */
 export async function onAllCores(url, items, work, done) {
   if (!isMainThread) {
-    parentPort.on('message', (item) => { if (item === null) { parentPort.close(); return; } let result; try { result = work(item); } catch (e) { result = { error: String(e.stack || e).slice(0, 400) }; } parentPort.postMessage([item, result]); });
+    parentPort.on('message', async (item) => { if (item === null) process.exit(); // (ends this thread only)
+      let result; try { result = await work(item); } catch (e) { result = { error: String(e.stack || e).slice(0, 400) }; } parentPort.postMessage([item, result]); });
     return new Promise(() => {});
   }
   const left = [...items];

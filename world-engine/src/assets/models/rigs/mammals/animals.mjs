@@ -335,7 +335,10 @@ export function layout(s) {
   // tail
   J.tail1 = at(R, -(.16 * rd + .05), .30 * rd);
   const [tl, , t0, t1] = s.tail;
-  for (let i = 1; i <= 6; i++) { const g = mix(t0, t1, (i - .5) / 6) * DEG; J['tail' + (i + 1)] = J['tail' + i].clone().add(V(0, Math.sin(g), -Math.cos(g)).multiplyScalar(tl / 6)); }
+  for (let i = 1; i <= 6; i++) { // (where it would reach the ground it lies along it)
+    const g = mix(t0, t1, (i - .5) / 6) * DEG, from = J['tail' + i], up = clamp((curve(s.tailFur || [.02, .01])(i / 6) + .004 - from.y) / (tl / 6), -1, 1), y = Math.max(Math.sin(g), up);
+    J['tail' + (i + 1)] = from.clone().add(V(0, y, -Math.sign(Math.cos(g)) * Math.sqrt(1 - y * y)).multiplyScalar(tl / 6));
+  }
   // an elephant's trunk
   if (s.trunk) {
     J.trunk1 = inHead(0, -.02, .92);
@@ -917,7 +920,7 @@ function hornShape(H, L, side) {
 /* Hair: locks that grow out of the skin and bend with it. A rule says where and how:
    z: zones · t: from, to along the zone (trunk 0 to 1, neck 1.1 to 2.1) · up: from, to (1 the back, -1 the belly) · x: only this near the middle
    len, w: length and width · lift: 0 lies flat, 1 stands · droop: how it hangs · dens: locks per square shoulder height · dir: which way
-   eyes: balls { p, r } that no lock may cross. */
+   eyes: balls { p, r } that no lock may cross. A lock that would reach the ground is shorter: it ends above it. */
 function growHair(sources, rules, s, J, coat, many = 1, eyes = []) {
   let seed = 11; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   const h = s.h, na = s.neck[1] * DEG, nd = V(0, Math.sin(na), Math.cos(na)), np = V(0, nd.z, -nd.y), c = new THREE.Color(), p = V(), n = V(), d = V(), f = { zone: '', t: 0 };
@@ -925,7 +928,9 @@ function growHair(sources, rules, s, J, coat, many = 1, eyes = []) {
   const room = (a, need) => { if (need <= a.length) return a; const b = new a.constructor(Math.max(need, a.length * 2)); b.set(a); return b; };
   // a lock from p along d: three points round it at each joint, one at its tip
   const lock = (R, m, src, v, L, wd, tip, cr, cg, cb) => {
-    const base = nv, SI = src.geo.attributes.skinIndex.array, SW = src.geo.attributes.skinWeight.array, round = R.round ?? .35, root = R.root ?? .74, flat = R.flat || 1, lie = R.flat ? wd * .02 : -wd * .4;
+    const base = nv, SI = src.geo.attributes.skinIndex.array, SW = src.geo.attributes.skinWeight.array, droop = (R.droop ?? .25) / m;
+    { let vx = d.x, vy = d.y, vz = d.z, y = 0, low = 0; for (let e = 0; e < m; e++) { y += vy / m; low = Math.max(low, -y); vy -= droop; const l = Math.hypot(vx, vy, vz) || 1; vx /= l; vy /= l; vz /= l; } const room = p.y - h * (.012 + .05 * ((base * .618) % 1)); if (low * L > room) { if (room < L * low * .2) return; L = room / low; } }
+    const round = R.round ?? .35, root = R.root ?? .74, flat = R.flat || 1, lie = R.flat ? wd * .02 : -wd * .4;
     let x = p.x + n.x * lie, y = p.y + n.y * lie, z = p.z + n.z * lie, dx = d.x, dy = d.y, dz = d.z;
     for (let e = 0; e <= m; e++) {
       const t = e / m; let ax = dy * n.z - dz * n.y, ay = dz * n.x - dx * n.z, az = dx * n.y - dy * n.x, l = ax * ax + ay * ay + az * az; if (l < 1e-6) { ax = 1; ay = az = 0; l = 1; } l = Math.sqrt(l); ax /= l; ay /= l; az /= l;
@@ -937,7 +942,7 @@ function growHair(sources, rules, s, J, coat, many = 1, eyes = []) {
         const qx = n.x * (1 - round) + ux * round, qy = n.y * (1 - round) + uy * round, qz = n.z * (1 - round) + uz * round, q = Math.sqrt(qx * qx + qy * qy + qz * qz) || 1; nor[o] = qx / q; nor[o + 1] = qy / q; nor[o + 2] = qz / q;
         cs[o] = r; cs[o + 1] = g; cs[o + 2] = b; for (let u = 0; u < 4; u++) { si[w + u] = SI[v * 4 + u]; sw[w + u] = SW[v * 4 + u]; } nv++;
       }
-      x += dx * L / m; y += dy * L / m; z += dz * L / m; dy -= (R.droop ?? .25) / m; l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1; dx /= l; dy /= l; dz /= l;
+      x += dx * L / m; y += dy * L / m; z += dz * L / m; dy -= droop; l = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1; dx /= l; dy /= l; dz /= l;
     }
     for (let e = 0; e < m; e++) for (let g = 0; g < 3; g++) { const A = base + e * 3 + g, B = base + e * 3 + (g + 1) % 3; idx[ni++] = A; idx[ni++] = B; if (e < m - 1) { idx[ni++] = B + 3; idx[ni++] = A; idx[ni++] = B + 3; idx[ni++] = A + 3; } else idx[ni++] = base + m * 3; }
   };
@@ -978,6 +983,16 @@ function growHair(sources, rules, s, J, coat, many = 1, eyes = []) {
   return g;
 }
 
+// the soles stand on the ground: whatever the rounded flesh leaves under them, or takes below it, is evened out up to the knuckles
+function stand(geo, info, J, arm) {
+  const P = geo.attributes.position, zones = ['foreleg', 'hindleg', 'toes'].map((z) => ZONES.indexOf(z)), mid = (J.shoulder_L.z + J.hip_L.z) / 2, low = [9, 9, 9, 9], feet = [];
+  for (let i = 0; i < P.count; i++) {
+    const front = !arm && P.getZ(i) > mid, top = J[front ? 'knuckle_L' : 'ball_L'].y, y = P.getY(i), k = (front ? 2 : 0) + (P.getX(i) > 0 ? 1 : 0);
+    if (y < top && zones.includes(info.zone[i])) { feet.push([i, k, top]); low[k] = Math.min(low[k], y); }
+  }
+  for (const [i, k, top] of feet) P.setY(i, (P.getY(i) - low[k]) / (top - low[k]) * top);
+}
+
 /* Everything the animal wears, each a part with a name, hung on a bone (or, without one, on the whole skeleton).
    Shapes are in the animal's own space as it stands at rest. */
 /* Levels of detail (Far is a shape of its own: see sketch). skin: the size of the cells the skin is worked out in, against Normal's · hair, wide: how many
@@ -1002,6 +1017,7 @@ export function dress(s, J, names, detail) {
   const cell = v * (s.mesh || 1), arm = LEGS[s.foot].arm, thin = Math.min(...[LEG_FLESH[s.foot].f, LEG_FLESH[s.foot].b].flatMap((q) => (q || []).map((p) => Math.min(p[1], p[2])))) * 2 * (s.limb || [1, 1])[1] * h;
   const slim = level.parts < 1 && thin < cell * 1.9 ? { y: arm ? J.shoulder_L.y : .9 * Math.min(J.elbow_L.y, J.knee_L.y), v: Math.max(thin / 1.9, cell * .4) } : null;
   const F = fleshOut(s, J), { geo, info, out: outAll, who: whoAll, color, nearby } = growSkin(h, names, F, cell, spots, s.relief ? RELIEF[s.relief[0]](s, J, ...s.relief.slice(1)) : null, slim), hairy = [{ geo, info }];
+  if (!s.hoof) stand(geo, info, J, arm);
   const about = nearby(J.inHead(0, 0, .5), hl * .75), out = (p, d) => outAll(p, d, about), who = (p) => whoAll(p, about); // only what is near the head matters to it
   const headDir = (x, y, z) => V(x, 0, 0).addScaledVector(J.hy, y).addScaledVector(J.hz, z).normalize();
   const [ez, ey, er0, yaw, ex = 0] = head.eye, er = er0 * 1.32, gaze = (sg) => headDir(Math.sin(yaw * DEG) * sg, .06, Math.cos(yaw * DEG)), socket = (sg) => out(J.inHead(ex * sg, ey, ez), gaze(sg));
@@ -1104,9 +1120,11 @@ export function dress(s, J, names, detail) {
   // toenails and claws
   for (const c of F.claws) {
     const cl = s.claw; if (!cl) break;
-    const r = c.r * (cl.w || .34), L = c.r * cl.l, d = V(0, -.55, .84), g = new THREE.ConeGeometry(r, L, seg(8, 4), seg(3, 1)); g.translate(0, L / 2, 0);
+    const r = c.r * (cl.w || .34), L = c.r * cl.l, root = c.p.clone().add(V(0, c.r * .10, c.r * .60)), g = new THREE.ConeGeometry(r, L, seg(8, 4), seg(3, 1)); g.translate(0, L / 2, 0);
     { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const t = p.getY(i) / L; p.setZ(i, p.getZ(i) - t * t * L * .28); } g.computeVertexNormals(); }
-    add('Claw', c.bone, tint(g, () => col(cl.color || '#2a211c')), 'horn', c.p.clone().add(V(0, c.r * .10, c.r * .60)), facing(d.toArray(), [0, .84, .55]));
+    // it points down, a long one only as far as its tip rests on the ground
+    let a = .58; const under = () => [0, .3, .6, .8, 1].some((t) => root.y - t * L * Math.sin(a) - (t * t * L * .28 + r * (1 - t)) * Math.cos(a) < 0); while (a > -.6 && under()) a -= .03;
+    add('Claw', c.bone, tint(g, () => col(cl.color || '#2a211c')), 'horn', root, facing([0, -Math.sin(a), Math.cos(a)], [0, Math.cos(a), Math.sin(a)]));
   }
   // tail
   if (s.tail[0] > .03 && s.tailFur) {
@@ -1318,7 +1336,8 @@ export function boneList(s) {
    The feet are placed first; each leg then bends to reach its foot.
    So any gait or pose fits any length of leg, neck or back.
    What moves is a rig: { s, J, bones, above, rest, lids, beds } (see mammal-rig.mjs): the species, its joints, the bones
-   by name, the bone each hangs on, where they stand at rest, the eyelids and an elephant's ears.
+   by name, the bone each hangs on, where they stand at rest, the eyelids and an elephant's ears; and its soles (solesOf),
+   over which its feet roll as it goes.
    off: when each foot lands (left front, right front, left hind, right hind), as a share of the cycle.
    duty: the share of the cycle a foot is on the ground · stride, lift: in leg lengths.          */
 const GAITS = {
@@ -1397,6 +1416,68 @@ function headTo(r, y, face, turn = true) {
   return Math.max(0, short);
 }
 
+/* ── Feet on the ground. A foot is two stiff pieces, the toes and what is behind them, and skin that bends between them. ── */
+/** what each foot can stand on, seen from the side. points: the points of the skin that are the lowest however it is turned, each [y, z from the
+ *  tip of the toes, y, z from the ball, how far it follows the toes and not the foot behind them]; arm: the ball from the tip, [y, z].
+ *  skin: { position, skinIndex, skinWeight }; names: its bones in their order */
+export function solesOf(r, { position: P, skinIndex: S, skinWeight: W }, names) {
+  const out = {}, turns = []; for (let a = -40; a <= 70; a += 10) for (let b = -10; b <= 50; b += 10) turns.push([a * DEG, b * DEG]);
+  for (const limb of LEGS[r.s.foot].arm ? ['b'] : ['f', 'b']) for (const k of ['_L', '_R']) {
+    const [, , , ball, tip] = LIMB[limb].joints.map((n) => r.J[n + k]), [, , foot, toes] = LIMB[limb].bones.map((n) => names.indexOf(n + k)), all = [], sole = { arm: [ball.y - tip.y, ball.z - tip.z], points: [] };
+    for (let i = 0; i < P.count; i++) {
+      if (P.getY(i) > .6 * ball.y) continue;
+      let a = 0, b = 0; for (let e = 0; e < 4; e++) { const n = S.getComponent(i, e); if (n === toes) a += W.getComponent(i, e); else if (n === foot) b += W.getComponent(i, e); }
+      if (a + b > .5) all.push([P.getY(i) - tip.y, P.getZ(i) - tip.z, P.getY(i) - ball.y, P.getZ(i) - ball.z, a / (a + b)]);
+    }
+    const lowest = new Set(); sole.points = all; if (all.length) for (const [psi, tau] of turns) lowest.add(standsOn(sole, psi, tau)[2]);
+    sole.points = [...lowest].map((i) => all[i]); out[limb + k] = sole;
+  }
+  return out;
+}
+/** how much room there is under the belly at rest */
+export function roomOf({ position: P, skinIndex: S, skinWeight: W }, names) {
+  const body = names.map((n) => /^(Hips|Spine|Chest)/.test(n)); let low = Infinity;
+  for (let i = 0; i < P.count; i++) if (P.getY(i) < low && W.getX(i) > .6 && body[S.getX(i)]) low = P.getY(i);
+  return low;
+}
+/** what a foot stands on when it is turned by psi and its toes by tau: how high and how far ahead of the tip of the toes that point is, and which it is */
+function standsOn({ arm, points }, psi, tau, one = -1) {
+  const cp = Math.cos(psi), sp = Math.sin(psi), ct = Math.cos(tau), st = Math.sin(tau), ay = arm[0] * ct - arm[1] * st, az = arm[0] * st + arm[1] * ct;
+  let y = 9, z = 0, at = -1;
+  for (let i = one < 0 ? 0 : one; i < (one < 0 ? points.length : one + 1); i++) {
+    const [ty, tz, by, bz, w] = points[i], v = w * (ty * ct - tz * st) + (1 - w) * (ay + by * cp - bz * sp);
+    if (v < y) { y = v; at = i; z = w * (ty * st + tz * ct) + (1 - w) * (az + by * sp + bz * cp); }
+  }
+  return at < 0 ? [0, 0, -1] : [y, z, at];
+}
+/** a foot in a gait, a share u of the time it stands (down) or swings through: how far ahead it is of where it stands at rest (z), how high its
+ *  sole is, how far the toes (tau) and the foot (psi) are turned, how much it bears (load) and how far the leg leans */
+function stepOf(r, g, front, down, u) {
+  const { s, J } = r, A = g.goes * g.duty / 2, high = J[(front ? 'shoulder' : 'hip') + '_L'].y, sole = !/hoof|paw|pillar/.test(s.foot); let z, tau, fl = 0, load, lift = 0;
+  if (down) { z = A * (1 - 2 * u); load = Math.sin(Math.PI * u); tau = 42 * ease(.70, 1, u) - (s.foot === 'hoof' ? 3 : 0) * load; }
+  else {
+    const v = Math.max(-2 * A * (1 - g.duty) / g.duty, -2.2 * A), u2 = u * u, u3 = u2 * u;
+    z = (2 * u3 - 3 * u2 + 1) * -A + (u3 - 2 * u2 + u) * v + (3 * u2 - 2 * u3) * A + (u3 - u2) * v;
+    fl = Math.sin(Math.PI * Math.pow(u, .8)); lift = g.lift * J.hip_L.y * Math.pow(fl, 1.3); load = -.6 * Math.sin(Math.PI * u);
+    tau = 42 * (1 - ease(0, .75, u)) + g.fold * .7 * fl;
+  }
+  const lean = -Math.atan2(z, high);
+  // (a foot that stands on its heel keeps it down until it pushes off)
+  return { z, lift, load, lean, tau: tau * DEG, psi: (sole && lean < 0 ? (front ? .25 : 0) : 1) * lean * (front ? 1 : 1.25) + g.fold * (front ? 1 : .55) * fl * DEG };
+}
+const ROLLS = 32;
+/** how far the tip of the toes moves over the ground as a foot rolls from its heel or its pad over the front of its toes: whatever touches the ground stays put */
+function rollOf(r, g, foot) {
+  const key = g.kind + g.goes + foot, had = (r.rolls ??= {})[key]; if (had) return had;
+  const sole = r.soles[foot], front = foot[0] === 'f', way = [0]; let on = null, z = 0;
+  for (let i = 0; i <= ROLLS; i++) {
+    const { psi, tau } = stepOf(r, g, front, true, i / ROLLS);
+    if (on) { z = on.z - standsOn(sole, psi, tau, on.at)[1]; way[i] = z; }
+    const [, ahead, at] = standsOn(sole, psi, tau); on = { at, z: z + ahead };
+  }
+  const middle = way[ROLLS / 2]; return (r.rolls[key] = way.map((v) => v - middle));
+}
+
 const GAPE = { dog: 33, cat: 36, bear: 32, baboon: 36, ape: 27, monkey: 27, hippo: 50, pig: 22, rodent: 22, camel: 18, elephant: 20 }; // how far a mouth opens, in degrees
 /* Puts the whole animal in place for a moment t.
    c: action, and the hand controls (headTurn, headNod, neckRaise, mouth, ears, sleepy, tailLift, tailSwing, bend, crouch,
@@ -1405,7 +1486,25 @@ const GAPE = { dog: 33, cat: 36, bear: 32, baboon: 36, ape: 27, monkey: 27, hipp
       of times in it (without one each keeps its own time and never quite repeats);
       turn: { angle, goes, x, z }: a gait that turns by angle in each cycle (radians, to the left) about the place x, z while it goes so far
       forward, its feet staying where they are on the ground. */
-export function pose(r, t, c) { finish(r, t, c, place(r, t, c)); }
+export function pose(r, t, c) {
+  const g = gaitOf(r, c.action), sink = g && sinkOf(r, g, c), feet = place(r, t, c);
+  if (g) { const e = ((t / g.lasts) % 1 + 1) % 1 * SINKS, i = Math.floor(e) % SINKS; r.bones.Hips.position.y -= mix(sink[i], sink[(i + 1) % SINKS], e - Math.floor(e)); }
+  finish(r, t, c, feet);
+}
+const SINKS = 36;
+/** how far the body sinks through a gait so that every leg that bears it reaches the ground, with no jolt */
+function sinkOf(r, g, c) {
+  const { action, turn } = c, key = action + (turn ? [turn.angle, turn.goes] : ''), had = (r.sinks ??= {})[key]; if (had) return had;
+  const need = Array.from({ length: SINKS }, (_, i) => Math.max(0, ...place(r, i / SINKS * g.lasts, { action, turn, loop: g.lasts }).filter((f) => f.down).map((f) => shortOf(r, f))));
+  const round = (a, how) => a.map((_, i) => how([-2, -1, 0, 1, 2].map((e) => a[(i + e + SINKS) % SINKS]))); // (the most of what is near, then the mean of that: never less than is needed)
+  return (r.sinks[key] = round(round(need, (n) => Math.max(...n)), (n) => (n[0] + 2 * n[1] + 2 * n[2] + 2 * n[3] + n[4]) / 8));
+}
+/** by how much a leg is too short to reach where its foot is wanted, if the body cannot but sink */
+function shortOf(r, { limb, k, p, psi, tau, yaw }) {
+  const L = LIMB[limb], [a, b, c] = L.joints.map((n) => r.J[n + k]), up = absOf(r, limb === 'f' ? L.up + k : L.up), long = (a.distanceTo(b) + b.distanceTo(c)) * .999;
+  const d = tipFrom(r, limb, k, p, psi, tau, yaw, -1).sub(r.bones[L.bones[0] + k].position.clone().applyQuaternion(up.q).add(up.p));
+  return -d.y - Math.sqrt(long * long - Math.min(d.x * d.x + d.z * d.z, long * long * .8));
+}
 // the body, neck, head and tail; answers where the feet are wanted
 function place(r, t, c) {
   const { s, J, bones: B } = r, r_ = r, h = s.h, act = c.action || 'Stand', arm = LEGS[s.foot].arm, beat = beatOf(t, c.loop);
@@ -1437,36 +1536,29 @@ function place(r, t, c) {
   let idle = 1;
   if (g) {
     idle = 0;
-    const kind = g.kind, leg = J.hip_L.y, ph = ((t / g.lasts) % 1 + 1) % 1, A = g.goes * g.duty / 2, hoof = s.foot === 'hoof';
+    const kind = g.kind, ph = ((t / g.lasts) % 1 + 1) % 1;
     feet.forEach((f, i) => {
-      const front = i < 2, q = (ph - g.off[i] + 1) % 1, high = J[(front ? 'shoulder' : 'hip') + '_L'].y;
-      let z, fl = 0, ld = 0;
-      if (q < g.duty) {
-        const u = q / g.duty; z = A * (1 - 2 * u); ld = Math.sin(Math.PI * u);
-        f.tau = (42 * ease(.70, 1, u) - (hoof ? 12 : 0) * ld) * DEG;
-      } else {
-        const u = (q - g.duty) / (1 - g.duty), v = Math.max(-2 * A * (1 - g.duty) / g.duty, -2.2 * A), u2 = u * u, u3 = u2 * u;
-        z = (2 * u3 - 3 * u2 + 1) * -A + (u3 - 2 * u2 + u) * v + (3 * u2 - 2 * u3) * A + (u3 - u2) * v;
-        fl = Math.sin(Math.PI * Math.pow(u, .8)); f.p.y += g.lift * leg * Math.pow(fl, 1.3); ld = -.6 * Math.sin(Math.PI * u);
-        f.tau = (42 * (1 - ease(0, .75, u)) + g.fold * .7 * fl) * DEG;
+      const front = i < 2, q = (ph - g.off[i] + 1) % 1, down = q < g.duty, u = down ? q / g.duty : (q - g.duty) / (1 - g.duty), { z, lift, load, lean, psi, tau } = stepOf(r, g, front, down, u);
+      f.psi = psi; f.tau = tau; f.p.y += lift; f.down = down;
+      const sole = r.soles?.[f.limb + f.k];
+      if (sole?.points.length) { // the sole at its height, rolled over what it stands on (and in the air, back to how it lands)
+        const way = rollOf(r, g, f.limb + f.k), e = down ? u * ROLLS : 0, n = Math.min(Math.floor(e), ROLLS - 1);
+        f.p.y -= standsOn(sole, psi, tau)[0]; f.p.z += down ? mix(way[n], way[n + 1], e - n) : mix(way[ROLLS], way[0], ease(0, 1, u));
       }
-      f.p.y += (s.foot === 'pillar' ? .055 : hoof ? .026 : .004) * h * Math.sin(clamp(f.tau, 0, 1.5)); // the sole rolls over its front edge
-      const lean = -Math.atan2(z, high);
-      const sole = !/hoof|paw|pillar/.test(s.foot); // a foot that stands on its heel keeps it down until it pushes off
       if (turn) { // the ground turns back under it as the body goes round
-        const x = z / (2 * A) * g.duty, a = turn.angle * x, go = -turn.goes * x, still = Math.abs(a) < 1e-6, u = f.p.x - turn.x - (still ? 0 : go / a * (Math.cos(a) - 1)), v = f.p.z - turn.z - (still ? go : go / a * Math.sin(a));
+        const x = z / g.goes, a = turn.angle * x, go = -turn.goes * x, still = Math.abs(a) < 1e-6, u = f.p.x - turn.x - (still ? 0 : go / a * (Math.cos(a) - 1)), v = f.p.z - turn.z - (still ? go : go / a * Math.sin(a));
         f.p.x = turn.x + u * Math.cos(a) + v * Math.sin(a); f.p.z = turn.z - u * Math.sin(a) + v * Math.cos(a); f.yaw = a;
       } else f.p.z += z;
-      f.psi = (sole && lean < 0 ? (front ? .25 : 0) : 1) * lean * (front ? 1 : 1.25) + g.fold * (front ? 1 : .55) * fl * DEG;
-      if (front && s.foot === 'knuckle') f.p.y += .055 * h * Math.abs(Math.sin(f.psi)) * (1 - fl); // a fist rolls over its knuckles
-      if (front) { rot('Shoulder' + f.k, lean / DEG * .32); B['Shoulder' + f.k].position.y += ld * (s.blade || .012) * h; }
+      if (front) { rot('Shoulder' + f.k, lean / DEG * .32); B['Shoulder' + f.k].position.y += load * (s.blade || .012) * h; }
     });
     const w1 = (p) => Math.cos(TAU * (ph - p)), w2 = (p) => Math.cos(2 * TAU * (ph - p)), one = g.flex !== undefined;
-    body.y += h * (-g.drop + g.bob * (kind === 'hop' ? -w1(.17) : one ? w1(.9) : w2(.1)));
-    const bend = (g.flex || 0) * (s.supple || 1) * w1(.92), yh = -g.yaw * w1(0), yc = -g.yaw * w1(g.off[0]);
-    rot('Hips', -bend / 2 - (g.pitch || 0) * w1(.05) + (g.lean || 0), yh, g.roll * w1(.2));
+    // (an animal whose belly nearly brushes the ground arches and bounces only as far as it has room for)
+    const arch = (g.flex || 0) * (s.supple || 1), calm = one && r.room ? clamp(1.5 * r.room / (h * (g.bob + g.drop) + Math.sin((arch / 2 + (g.pitch || 0)) * DEG) * (J.shoulder_L.z - J.hip_L.z) / 2), .3, 1) : 1;
+    body.y += h * (-g.drop * calm + g.bob * calm * (kind === 'hop' ? -w1(.17) : one ? w1(.9) : w2(.1)));
+    const bend = arch * calm * w1(.92), tip = (g.pitch || 0) * calm, yh = -g.yaw * w1(0), yc = -g.yaw * w1(g.off[0]);
+    rot('Hips', -bend / 2 - tip * w1(.05) + (g.lean || 0), yh, g.roll * w1(.2));
     spine(bend, yc - yh + (turn ? Math.sign(turn.angle) * 10 : 0), -g.roll * 1.6 * w1(.2));
-    neck(-bend * .35 + (g.pitch || 0) * .6 * w1(.05) - (g.lean || 0) * .6 + g.nod * (one ? w1(.4) : w2(.0)), -yc); rot('Head', -g.nod * .6 * (one ? w1(.4) : w2(0)) - (g.lean || 0) * .4);
+    neck(-bend * .35 + tip * .6 * w1(.05) - (g.lean || 0) * .6 + g.nod * (one ? w1(.4) : w2(.0)), -yc); rot('Head', -g.nod * .6 * (one ? w1(.4) : w2(0)) - (g.lean || 0) * .4);
     const lift = one ? 10 : 4;
     tail((i) => (i < 3 ? lift : 0) + (one ? 5 * w1(.3 + i * .07) : 1.5 * w2(i * .06)) + (kind === 'hop' ? (i === 1 ? -4 + 9 * w1(.62) : i < 3 ? -16 : -8) : 0), (i) => (one ? 1 : 3.2) * w1(.25 + i * .09));
     if (arm) sides.forEach((k) => { rot('UpperArm' + k, 14 + 8 * w1(.2)); rot('Forearm' + k, -24 - 8 * w1(.3)); rot('Hand' + k, 20); });
