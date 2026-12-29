@@ -6,8 +6,8 @@
  */
 import * as THREE from 'three';
 import {
-  addBeam, addBlob, addLathe, addTube, addWire, assemble, BASE, bindPart, COLORWAYS, GLASS, MAT, METAL, prism, SMOOTH,
-  span, zonesFor,
+  addBeam, addBlob, addLathe, addTube, addWire, assemble, BASE, bindPart, COLORWAYS, GLASS, MAT, METAL, NOW, prism,
+  SMOOTH, span, zonesFor,
 } from './kit.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
 
@@ -60,7 +60,7 @@ export const params = {
     type: 'range',
     default: 3,
     min: 0.5,
-    max: 12,
+    max: 20,
     step: 0.1,
     label: 'Length (m)',
     affects: 'geometry',
@@ -257,7 +257,7 @@ export function createAsset(userParams = {}) {
         const cx = x0 + (d * (i + 0.5)) / k,
           m = H * 0.46,
           r = Math.min(0.11, (d / k) * 0.26);
-        for (const s of [1, -1])
+        for (const s of NOW.detail === 'low' ? [i % 2 ? 1 : -1] : [1, -1])
           addTube(
             M,
             Array.from({ length: 16 }, (_, j) => {
@@ -267,14 +267,14 @@ export function createAsset(userParams = {}) {
                 h = m + s * (0.02 + q * 1.35 * Math.sin(a) + r * 0.9);
               return [x, y(x) + h, 0];
             }),
-            0.007,
+            0.008,
             C.metal,
-            40,
-            5,
+            15,
+            4,
           );
         const e = x0 + (d * i) / k;
         if (i) addWire(M, [e, y(e) + 0.09, 0], [e, y(e) + H - 0.02, 0], C.metal, 0.009);
-        addBlob(M, 0.02, 1, cx, y(cx) + m, 0, C.metal);
+        addBlob(M, 0.022, 0, cx, y(cx) + m, 0, C.metal);
       }
     }
     if (st === 'mesh') {

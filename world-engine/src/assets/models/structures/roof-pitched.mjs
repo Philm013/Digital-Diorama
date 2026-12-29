@@ -6,9 +6,9 @@
  */
 import * as THREE from 'three';
 import {
-  addBeam, addCylinder, addLathe, aligned, areaOf, assemble, BASE, bindPart, boundsOf, CLADDINGS, COLORWAYS,
-  core, dist, facet, facetFrame, GLASS, glaze, insetPoly, MASONRY, MAT, METAL, moved, place, rectPoly, ring, rng, skin,
-  span, sweepX, tidy, zonesFor,
+  addBeam, addCylinder, addLathe, aligned, areaOf, assemble, BASE, bindPart, boundsOf, CLADDINGS, COLORWAYS, core,
+  dist, facet, facetFrame, GLASS, glaze, insetPoly, MASONRY, MAT, METAL, moved, NOW, place, rectPoly, ring, rng,
+  round, skin, span, sweepX, tidy, zonesFor,
 } from './kit.mjs';
 import { addPlant } from './lib/green.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
@@ -92,8 +92,8 @@ export const params = {
   width: {
     type: 'range',
     default: 6,
-    min: 2,
-    max: 24,
+    min: 0.6,
+    max: 40,
     step: 0.25,
     label: 'Width (m)',
     affects: 'geometry',
@@ -102,7 +102,7 @@ export const params = {
   depth: {
     type: 'range',
     default: 5,
-    min: 2,
+    min: 0.6,
     max: 20,
     step: 0.25,
     label: 'Depth (m)',
@@ -114,7 +114,7 @@ export const params = {
     type: 'range',
     default: 0.4,
     min: 0,
-    max: 1.2,
+    max: 1.6,
     step: 0.05,
     label: 'Eaves Overhang (m)',
     affects: 'geometry',
@@ -124,7 +124,7 @@ export const params = {
     type: 'range',
     default: 0.25,
     min: 0,
-    max: 1.2,
+    max: 1.6,
     step: 0.05,
     label: 'Gable Overhang (m)',
     affects: 'geometry',
@@ -282,18 +282,12 @@ export function createAsset(userParams = {}) {
     lift = tv + 0.02; // deck underside just clears the wall plate at the outer wall face
   const slope = (pts, holes = []) => facet(Co, De, So, pts, p.covering, tone, { ...opt, seed: sd++, holes });
   const cap = (a, b, r = 0.09) => {
-    if (p.covering === 'standingSeam' || p.covering === 'corrugated' || p.covering === 'membrane') addBeam(Tr, a, b, 0.16, 0.05, C.roof2);
-    else {
-      const n = Math.max(1, Math.round(dist(a, b) / 0.4));
-      for (let i = 0; i < n; i++) {
-        const q = k => a.map((v, j) => v + (b[j] - v) * k);
-        const A = q(i / n),
-          B = q((i + 1) / n + 0.02);
-        Tr.push({
-          g: aligned(new THREE.CylinderGeometry(thatch ? 0.17 : r, thatch ? 0.17 : r * 1.12, dist(A, B), 8), A, B),
-          c: i & 1 ? C.roof2 : C.roof,
-        });
-      }
+    if (p.covering === 'standingSeam' || p.covering === 'corrugated' || p.covering === 'membrane') return addBeam(Tr, a, b, 0.16, 0.05, C.roof2);
+    // ridge tiles, each lapping the next; from afar they are one
+    const far = NOW.detail === 'far', R = thatch ? 0.17 : far ? 0.13 : r, n = far ? 1 : Math.max(1, Math.round(dist(a, b) / (NOW.detail === 'low' ? 1.2 : 0.4))), q = (k) => a.map((v, j) => v + (b[j] - v) * k);
+    for (let i = 0; i < n; i++) {
+      const A = q(i / n), B = q((i + 1) / n + (far ? 0 : 0.02));
+      Tr.push({ g: aligned(new THREE.CylinderGeometry(R, thatch ? R : R * 1.12, dist(A, B), round(8)), A, B), c: i & 1 ? C.roof2 : C.roof });
     }
   };
   const rafterRow = (x0, x1, y0, z0, y1, z1, every = 0.6) => {

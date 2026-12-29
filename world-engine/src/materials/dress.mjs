@@ -12,7 +12,8 @@ import { photosOf } from './photos.mjs';
  *   face  vec4  where the point is on its own piece, in metres, along the grain and across it, then half the piece's
  *               size each way, by which its edges are rounded and worn (0 none; negative: minus the distance to the rim)
  *   surf  vec4  bytes: the material's number (its low 8 bits), a seed for the piece, how shut in the place is (0 open),
- *               and how clean (6 bits, 63 clean) with the number's high 2 bits
+ *               and how dirty (3 bits, 0 clean), how much the rain splashes up on it (3 bits; the splash itself fades with
+ *               the height over y = 0) and the number's high 2 bits
  * and `faced(material)` shows them. Anything else is dressed whole with `dress(material, { id })`: the picture is
  * projected along the body's own axes, wrapped around one of them, or laid by the model's uv.
  */
@@ -32,7 +33,7 @@ varying vec3 vSpot;
 attribute vec4 face;
 attribute vec4 surf;
 varying vec4 vFace;
-varying vec2 vShade;
+varying vec3 vShade;
 #else
 uniform float phWhich;
 uniform float phSeed;
@@ -51,7 +52,8 @@ const VERTEX = /* glsl */ `#include <begin_vertex>
   #ifdef PH_FACE
   float phLast = floor(surf.w * 255.0 + 0.5), phHigh = floor(phLast / 64.0);
   int phN = int(floor(surf.x * 255.0 + 0.5) + phHigh * 256.0);
-  vFace = face; vShade = vec2(surf.z, (phLast - phHigh * 64.0) / 63.0);
+  float phLow = phLast - phHigh * 64.0, phWet = floor(phLow / 8.0);
+  vFace = face; vShade = vec3(surf.z, (phLow - phWet * 8.0) / 7.0 * 0.8, phWet / 7.0);
   float phOwn = surf.y;
   #else
   int phN = int(phWhich + 0.5);
@@ -79,7 +81,7 @@ flat varying vec2 phD;   // how deep the relief is (in pictures), metal
 varying vec3 vSpot;
 #ifdef PH_FACE
 varying vec4 vFace;
-varying vec2 vShade;
+varying vec3 vShade;
 #else
 uniform vec4 phFit;      // pictures' scale, cos and sin of their turn, strength of the relief
 uniform vec4 phWay;      // how much the model's colour counts, pictures around, how worn
@@ -217,7 +219,7 @@ const FRAGMENT = /* glsl */ `#include <normal_fragment_begin>
   // years outdoors: broad patches, and dirt where the ground splashes, where nothing washes it off and in the hollows
   float phStain = phClouds(vSpot * vec3(0.55, 0.22, 0.55)) * 0.65 + phClouds(vSpot * vec3(2.3, 0.8, 2.3) + 7.0) * 0.35;
   c *= 0.9 + 0.2 * phStain;
-  float phDirt = clamp((1.0 - vShade.y) * (0.25 + 0.9 * phStain + 0.9 * (0.5 - phHigh)), 0.0, 1.0);
+  float phDirt = clamp((vShade.y + vShade.z * (vSpot.y > -0.05 ? exp(-max(0.0, vSpot.y) / 0.28) : 1.05)) * (0.25 + 0.9 * phStain + 0.9 * (0.5 - phHigh)), 0.0, 1.0);
   c = mix(c, c * vec3(0.5, 0.45, 0.37) + vec3(0.011, 0.01, 0.006), phDirt * 0.85);
   phRough = clamp(phRough + phDirt * 0.2 - phWorn * 0.12, 0.03, 1.0); phMetal *= 1.0 - phDirt;
   #else

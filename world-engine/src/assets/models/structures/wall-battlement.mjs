@@ -285,8 +285,7 @@ export function createAsset(userParams = {}) {
     sillH = 0.85,
     mh = 0.75,
     n = Math.max(2, Math.round(W / 1.25)),
-    mw = (W / n) * 0.58,
-    py = H + (p.machicolation ? 0.12 : 0);
+    mw = (W / n) * 0.58;
   span(K, -W / 2, W / 2, H, H + 0.12, -z - 0.05, pf + 0.02, C.stone);
   const face = (list, poly, zz, s, seed) => skin(list, p.cladding, s, zz, poly, [], tone, u, seed);
   const topY = H + 0.12;

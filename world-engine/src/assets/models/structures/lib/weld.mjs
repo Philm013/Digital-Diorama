@@ -117,7 +117,6 @@ class Weld {
         const [x, y] = poly[i], z = high ? height(x, y) : z0, a = pts[i], b = put(x, y, z + (outer === high ? 0.01 : -0.01) * (up ? 1 : -1)), d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], k = Math.hypot(...d) || 1, w = (d[0] * nx + d[1] * ny + d[2] * nz) / k;
         return Math.abs(w) > 0.8 ? d.map((t) => (t / k) * Math.sign(w)) : [nx, ny, nz];
       };
-      const [x0, x1, y0, y1] = poly.reduce((b, [x, y]) => [Math.min(b[0], x), Math.max(b[1], x), Math.min(b[2], y), Math.max(b[3], y)], [1e9, -1e9, 1e9, -1e9]);
       const T = (a, b, c) => (outer ? this.tri(a, b, c) : this.tri(a, c, b)), corner = (i, ha, hb) => { const [a, b] = on(poly[i][0], poly[i][1]), t = turned(i); return this.v(pts[i][0], pts[i][1], pts[i][2], t[0], t[1], t[2], a, b, ha, hb); };
       if (warp && this.laid) { const was = this.laid; this.laid = 0; const k = poly.map((_, i) => corner(i, 0, 0)); for (let i = 1; i < n - 1; i++) T(k[0], k[i], k[i + 1]); this.laid = was; return; }
       if (f || whole || this.laid) { const k = poly.map((_, i) => corner(i, f ? f.ha : 0, f ? f.hb : 0)); for (let i = 1; i < n - 1; i++) T(k[0], k[i], k[i + 1]); return; }
@@ -270,27 +269,27 @@ class Weld {
   /**
    * Finds the shade of every corner, and cuts a face in two where the shade between its corners is not what they say:
    * no edge stays longer than `long`, none gets shorter than `short`, and `off` is the error that is let pass (more of it on
-   * narrow faces, where nobody sees it).
+   * narrow faces, where nobody sees it). As the count comes near `most` triangles, only the worst errors are still put right.
    */
-  light(shade, place, [long, short, off]) {
-    const cuts = new Map(), out = [0, 0], key = (a, b) => (a < b ? a * 4194304 + b : b * 4194304 + a), { pieces } = this;
-    let D = new Float32Array(this.P.length / 3), E = new Float32Array(D.length);
-    const see = (i) => { if (i >= D.length) { D = this.more(D); E = this.more(E); } shade.at(this, i, place, out); D[i] = out[0]; E[i] = out[1] * (METALS.has(pieces[this.W[i]].number) ? 0.5 : 1); };
+  light(shade, place, [long, short, off, most = Infinity]) {
+    const cuts = new Map(), out = [0, 0, 0], least = Math.max(short, shade.v * 1.1), key = (a, b) => (a < b ? a * 4194304 + b : b * 4194304 + a), { pieces } = this;
+    let D = new Float32Array(this.P.length / 3), E = new Float32Array(D.length), R = new Float32Array(D.length);
+    const see = (i) => { if (i >= D.length) { D = this.more(D); E = this.more(E); R = this.more(R); } shade.at(this, i, place, out); const k = METALS.has(pieces[this.W[i]].number) ? 0.5 : 1; D[i] = out[0]; E[i] = out[1] * k; R[i] = out[2] * k; };
     for (let i = 0; i < this.n; i++) see(i);
     this.laid = 0;
     let todo = this.I.slice(0, this.t); const done = [];
     while (todo.length) {
-      const next = [], P = this.P;
+      const next = [];
       for (let t = 0; t < todo.length; t += 3) {
         const v = [todo[t], todo[t + 1], todo[t + 2]], len = (i) => { const a = v[i] * 3, b = v[(i + 1) % 3] * 3, Q = this.P; return Math.hypot(Q[a] - Q[b], Q[a + 1] - Q[b + 1], Q[a + 2] - Q[b + 2]); }, L = [len(0), len(1), len(2)];
         // where a neighbour is cut, this one is too, so that no cracks open
-        let at = -1, most = 0, mid;
-        for (let i = 0; i < 3; i++) if (L[i] > most && L[i] > short && (mid = cuts.get(key(v[i], v[(i + 1) % 3]))) >= 0) { at = i; most = L[i]; }
+        let at = -1, far = 0;
+        for (let i = 0; i < 3; i++) if (L[i] > far && L[i] > least && cuts.get(key(v[i], v[(i + 1) % 3])) >= 0) { at = i; far = L[i]; }
         if (at < 0) {
-          const i = L[0] >= L[1] && L[0] >= L[2] ? 0 : L[1] >= L[2] ? 1 : 2, a = v[i], b = v[(i + 1) % 3], k = key(a, b);
-          if (L[i] > short && !cuts.has(k)) {
-            const m = this.half(a, b), s = (L[0] + L[1] + L[2]) / 2, wide = (2 * Math.sqrt(Math.max(0, s * (s - L[0]) * (s - L[1]) * (s - L[2])))) / L[i], pass = off * Math.max(1, 0.35 / Math.max(wide, 0.01)); see(m);
-            if ((L[i] > long && wide > 0.12) || Math.abs(D[m] - (D[a] + D[b]) / 2) > pass || Math.abs(E[m] - (E[a] + E[b]) / 2) > pass * 1.6) { cuts.set(k, m); at = i; } else { cuts.set(k, -1); this.n--; }
+          const i = L[0] >= L[1] && L[0] >= L[2] ? 0 : L[1] >= L[2] ? 1 : 2, a = v[i], b = v[(i + 1) % 3], k = key(a, b), full = (done.length + next.length + todo.length - t) / 3 / most, stern = full > 0.4 ? 1 + (full - 0.4) * 7 : 1;
+          if (L[i] > least && !cuts.has(k)) {
+            const m = this.half(a, b), s = (L[0] + L[1] + L[2]) / 2, wide = (2 * Math.sqrt(Math.max(0, s * (s - L[0]) * (s - L[1]) * (s - L[2])))) / L[i], pass = off * stern * Math.max(1, 0.35 / Math.max(wide, 0.01)); see(m);
+            if ((L[i] > long * stern && wide > 0.12) || Math.abs(D[m] - (D[a] + D[b]) / 2) > pass || Math.abs(E[m] - (E[a] + E[b]) / 2) > pass * 1.6) { cuts.set(k, m); at = i; } else { cuts.set(k, -1); this.n--; }
           }
         }
         if (at < 0) { done.push(v[0], v[1], v[2]); continue; }
@@ -306,7 +305,7 @@ class Weld {
         if (m >= 0) { done[t] = a; done[t + 1] = m; done[t + 2] = c; done.push(m, b, c); again = true; break; }
       }
     }
-    this.I = Uint32Array.from(done); this.t = done.length; this.shut = D; this.dirt = E;
+    this.I = Uint32Array.from(done); this.t = done.length; this.shut = D; this.dirt = E; this.wet = R;
     return this;
   }
 
@@ -316,7 +315,7 @@ class Weld {
     for (let i = 0; i < n * 3; i++) N[i] = Math.round(this.N[i] * 32767);
     for (let i = 0; i < n; i++) {
       const w = this.W[i], t = tones[w], p = this.pieces[w]; C[i * 3] = t[0]; C[i * 3 + 1] = t[1]; C[i * 3 + 2] = t[2];
-      S[i * 4] = p.number & 255; S[i * 4 + 1] = p.seed * 255; S[i * 4 + 2] = this.shut ? this.shut[i] * 255 : 0; S[i * 4 + 3] = Math.round(63 * (1 - (this.dirt?.[i] ?? 0))) + (p.number >> 8) * 64;
+      S[i * 4] = p.number & 255; S[i * 4 + 1] = p.seed * 255; S[i * 4 + 2] = this.shut ? this.shut[i] * 255 : 0; S[i * 4 + 3] = this.shut ? Math.min(7, Math.round(this.dirt[i] * 8.75)) + Math.min(7, Math.round(this.wet[i] * 7)) * 8 + (p.number >> 8) * 64 : (p.number >> 8) * 64;
     }
     g.setAttribute('position', new THREE.BufferAttribute(this.P.slice(0, n * 3), 3));
     g.setAttribute('normal', new THREE.BufferAttribute(N, 3, true));
@@ -379,6 +378,11 @@ export class Shade {
     for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) line(k * ny * nx + i, nx, ny);
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) line(j * nx + i, nx * ny, nz);
     for (let i = 0; i < D.length; i++) D[i] = Math.min(9, Math.sqrt(D[i]) * v);
+    // the same a little blurred, for the shade: a wall at a slant to the grid stands in steps in it, which would show as stripes
+    const G = (this.G = D.slice()), soft = (at, step, count) => { let a = G[at]; for (let i = 0; i < count; i++) { const k = at + i * step, b = G[k], c = i + 1 < count ? G[k + step] : b; G[k] = (a + 2 * b + c) / 4; a = b; } };
+    for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) soft((k * ny + j) * nx, 1, nx);
+    for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) soft(k * ny * nx + i, nx, ny);
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) soft(j * nx + i, nx * ny, nz);
     this.step = Math.max(2, Math.round(0.34 / v)); this.e = n.map((k) => Math.ceil(k / this.step) + 1); this.E = new Float32Array(this.e[0] * this.e[1] * this.e[2]).fill(-2);
   }
   /** finds the air that leads out into the open, and what it touches; `shut` are further welds that close it in */
@@ -402,8 +406,8 @@ export class Shade {
     return a < 0 || b < 0 || c < 0 || a >= nx || b >= ny || c >= nz || S[(c * ny + b) * nx + a] === 1;
   }
   /** metres to the nearest solid thing */
-  far(x, y, z) {
-    const { D, v, o, d: [nx, ny, nz] } = this, a = Math.min(nx - 1.001, Math.max(0, (x - o.x) / v - 0.5)), b = Math.min(ny - 1.001, Math.max(0, (y - o.y) / v - 0.5)), c = Math.min(nz - 1.001, Math.max(0, (z - o.z) / v - 0.5)), i = a | 0, j = b | 0, k = c | 0, u = a - i, w = b - j, t = c - k, q = (k * ny + j) * nx + i, r = q + nx * ny;
+  far(x, y, z, D = this.D) {
+    const { v, o, d: [nx, ny, nz] } = this, a = Math.min(nx - 1.001, Math.max(0, (x - o.x) / v - 0.5)), b = Math.min(ny - 1.001, Math.max(0, (y - o.y) / v - 0.5)), c = Math.min(nz - 1.001, Math.max(0, (z - o.z) / v - 0.5)), i = a | 0, j = b | 0, k = c | 0, u = a - i, w = b - j, t = c - k, q = (k * ny + j) * nx + i, r = q + nx * ny;
     return ((D[q] * (1 - u) + D[q + 1] * u) * (1 - w) + (D[q + nx] * (1 - u) + D[q + nx + 1] * u) * w) * (1 - t) + ((D[r] * (1 - u) + D[r + 1] * u) * (1 - w) + (D[r + nx] * (1 - u) + D[r + nx + 1] * u) * w) * t;
   }
   /** how open a node of the coarse grid is to the sky, 0 to 1; -1 inside something solid */
@@ -419,16 +423,20 @@ export class Shade {
     for (let q = 0; q < 8; q++) { const p = q & 1, r = (q >> 1) & 1, t = q >> 2, w = (p ? a - i : 1 - a + i) * (r ? b - j : 1 - b + j) * (t ? c - k : 1 - c + k); if (w < 0.01) continue; const s = this.node(i + p, j + r, k + t); if (s >= 0) { sum += s * w; all += w; } }
     return all > 0.05 ? sum / all : 0.5;
   }
-  /** how shut in and how dirty a weld's corner is, 0 to 1 each; `place` moves it into the building */
+  /**
+   * How shut in and how dirty a weld's corner is, and how much rain splashes up on it from the ground, 0 to 1 each. A piece
+   * with a `place` of its own in the building has the splash in its dirt; on the others it is drawn by their height.
+   */
   at(w, i, place, out) {
     const { P, N } = w, m = place?.elements, h0 = this.v * 1.25;
     let x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], a = N[i * 3], b = N[i * 3 + 1], c = N[i * 3 + 2];
     if (m) { const X = x, Y = y, Z = z, A = a, B = b, C = c; x = m[0] * X + m[4] * Y + m[8] * Z + m[12]; y = m[1] * X + m[5] * Y + m[9] * Z + m[13]; z = m[2] * X + m[6] * Y + m[10] * Z + m[14]; a = m[0] * A + m[4] * B + m[8] * C; b = m[1] * A + m[5] * B + m[9] * C; c = m[2] * A + m[6] * B + m[10] * C; }
-    const d0 = this.far(x + a * h0, y + b * h0, z + c * h0); let shut = 0;
-    for (let k = 0; k < 4; k++) { const h = h0 + HOPS[k], py = y + b * h, grown = Math.min(this.far(x + a * h, py, z + c * h), Math.max(0.02, py - this.ground + h0) * 1.6) - d0; shut += SHARE[k] * Math.min(1, Math.max(0, 1 - grown / HOPS[k])); }
-    const inside = Math.min(1, Math.max(0, 1 - this.open(x + a * 0.3, y + b * 0.3, z + c * 0.3) / 0.42)), up = y - this.ground, splash = up > -0.05 ? Math.exp(-Math.max(0, up) / 0.28) * (b > 0.6 ? 0.35 : 0.85) : 0.9;
+    const d0 = this.far(x + a * h0, y + b * h0, z + c * h0, this.G); let shut = 0;
+    for (let k = 0; k < 4; k++) { const h = h0 + HOPS[k], py = y + b * h, grown = Math.min(this.far(x + a * h, py, z + c * h, this.G), Math.max(0.02, py - this.ground + h0) * 1.6) - d0; shut += SHARE[k] * Math.min(1, Math.max(0, 1 - grown / HOPS[k])); }
+    const inside = Math.min(1, Math.max(0, 1 - this.open(x + a * 0.3, y + b * 0.3, z + c * 0.3) / 0.42)), up = y - this.ground, wet = (b > 0.6 ? 0.35 : 0.85) * this.age * Math.max(0, 1 - inside * 1.5), splash = place ? wet * (up > -0.05 ? Math.exp(-Math.max(0, up) / 0.28) : 1.05) : 0;
     out[0] = Math.min(1, 1 - (1 - shut * 0.62) * (1 - inside * 0.62));
-    out[1] = Math.min(1, (splash + 0.14 + 0.3 * shut * (b < 0.5 ? 1 : 0.5)) * this.age) * Math.max(0, 1 - inside * 1.5);
+    out[1] = Math.min(1, (0.14 + 0.3 * shut * (b < 0.5 ? 1 : 0.5)) * this.age * Math.max(0, 1 - inside * 1.5) + splash);
+    out[2] = place ? 0 : wet;
   }
 }
 /** how far out from a corner the shade looks, in metres, and how much each distance counts */

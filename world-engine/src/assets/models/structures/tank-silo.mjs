@@ -1,20 +1,21 @@
 /*
  * Tanks & Stacks: the round things that stand beside farms and works. Grain silos and bins, water towers, fuel tanks,
- * brick chimney stacks, cooling towers and gasholders.
+ * brick chimney stacks, cooling towers, gasholders and bottle kilns.
  *
  * License: MIT.
  */
 import * as THREE from 'three';
-import { addBeam, addCylinder, addLathe, addTube, addWire, as, assemble, BASE, bindPart, COLORWAYS, covered, MAT, METAL, shade, SMOOTH, span, zonesFor } from './kit.mjs';
+import { addBeam, addCylinder, addLathe, addTube, addWire, as, assemble, BASE, bindPart, COLORWAYS, covered, insetPoly, MAT, METAL, moved, openingPoly, prism, ring, shade, SMOOTH, span, zonesFor } from './kit.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
 
-export const meta = { id: 'tank-silo', name: 'Tanks & Stacks', category: 'Works', summary: 'Grain silos and bins, water towers, fuel tanks, chimney stacks, cooling towers and gasholders.' };
+export const meta = { id: 'tank-silo', name: 'Tanks & Stacks', category: 'Works', summary: 'Grain silos and bins, water towers, fuel tanks, chimney stacks, cooling towers, gasholders and bottle kilns.' };
 export const VARIANTS = {
   silo: { label: 'Tower silo', params: {} },
   'grain-bin': { label: 'Grain bin', params: { type: 'bin', radius: 3, height: 5 } },
   'water-tower': { label: 'Water tower', params: { type: 'waterTower', radius: 2.2, height: 11, colorway: 'forest-cabin' } },
   'fuel-tank': { label: 'Fuel tank', params: { type: 'tank', radius: 1.1, height: 4.5, colorway: 'coastal' } },
   stack: { label: 'Mill chimney', params: { type: 'stack', radius: 1.4, height: 22, colorway: 'heritage-brick' } },
+  kiln: { label: 'Bottle kiln', params: { type: 'kiln', radius: 3, height: 11, colorway: 'heritage-brick' } },
   'cooling-tower': { label: 'Cooling tower', params: { type: 'cooling', radius: 9, height: 22, colorway: 'monochrome' } },
   gasholder: { label: 'Gasholder', params: { type: 'gasholder', radius: 8, height: 11, colorway: 'industrial-loft', painted: '#6d8f86' } },
 };
@@ -22,7 +23,7 @@ const zone = (key, label) => ({ type: 'color', default: BASE[key], label, affect
 export const params = {
   mergeForProduction: { type: 'toggle', default: true, label: 'Merge for Production', affects: 'geometry', describe: 'On: one mesh per material. Off: named layers.' },
   colorway: { type: 'choice', default: 'nordic-timber', options: Object.keys(COLORWAYS), label: 'Colorway', affects: 'colors', describe: 'Palette shared across the kit.' },
-  type: { type: 'choice', default: 'silo', options: ['silo', 'bin', 'waterTower', 'tank', 'stack', 'cooling', 'gasholder'], label: 'Type', affects: 'geometry', describe: 'What it is.' },
+  type: { type: 'choice', default: 'silo', options: ['silo', 'bin', 'waterTower', 'tank', 'stack', 'cooling', 'gasholder', 'kiln'], label: 'Type', affects: 'geometry', describe: 'What it is.' },
   radius: { type: 'range', default: 2, min: 0.5, max: 14, step: 0.1, unit: 'm', label: 'Radius', affects: 'geometry', describe: 'At its widest.' },
   height: { type: 'range', default: 11, min: 1.5, max: 40, step: 0.5, unit: 'm', label: 'Height', affects: 'geometry', describe: 'From the ground to the top (a lying tank: its length).' },
   ladder: { type: 'toggle', default: true, label: 'Ladder', affects: 'geometry', describe: 'A caged ladder up the side.' },
@@ -89,6 +90,13 @@ export function createAsset(userParams = {}) {
     addLathe(S, [[rt - 0.2, H - 0.6], [rt - 0.2, H + 0.1]], 20, 0, 0, 0, 0x2b2622);
     for (let y = bh + 2.5; y < H - 1; y += 3.2) hoop(M, R + (rt - R) * ((y - bh) / (H - bh)), y, 0.09, C.metal);
     if (p.ladder) addWire(M, [R + 0.05, bh, 0], [rt + 0.2, H + 1, 0], C.metal, 0.025, 5);
+  } else if (p.type === 'kiln') {
+    // a bottle of brick: straight at its foot, drawn in to a neck, with a corbelled rim, a doorway and holes for the draught
+    const bricks = covered('brick', C.clad), old = shade(bricks, 0.82), body = new THREE.SplineCurve([[1, 0.02], [1, 0.14], [0.97, 0.25], [0.85, 0.38], [0.65, 0.5], [0.49, 0.6], [0.41, 0.7], [0.375, 0.82], [0.36, 0.95]].map(([r, h]) => new THREE.Vector2(r * R, h * H))), prof = body.getPoints(30).map((v) => [v.x, v.y]), at = (y) => { let i = 1; while (i < prof.length - 1 && prof[i][1] < y) i++; const [a, b] = [prof[i - 1], prof[i]], f = Math.min(1, Math.max(0, (y - a[1]) / (b[1] - a[1]))); return a[0] + (b[0] - a[0]) * f; };
+    addLathe(S, prof, seg, 0, 0, 0, bricks); addLathe(S, [[R + 0.02, 0], [R + 0.14, 0], [R + 0.14, 0.32], [R - 0.02, 0.4]], seg, 0, 0, 0, C.stone); const rim = at(H * 0.95); addLathe(S, [[rim - 0.02, H * 0.95 - 0.22], [rim + 0.07, H * 0.95 - 0.18], [rim + 0.07, H * 0.95 - 0.08], [rim + 0.15, H * 0.95 - 0.06], [rim + 0.15, H * 0.95 + 0.1], [rim + 0.06, H], [rim - 0.16, H], [rim - 0.16, H - 0.8]], seg, 0, 0, 0, old);
+    for (const k of [0.17, 0.4, 0.72]) hoop(M, at(H * k), H * k, 0.07, as(C.metal, 'metal-iron'));
+    const hole = (w, h, y, a, door) => { const T = [], r = at(y + h * 0.6), o = openingPoly('segmentalArch', 0, w, 0, h); prism(T, o, r - 0.04, r + 0.03, 0x1d1815); ring(T, o, insetPoly(o, -(door ? 0.24 : 0.12)), r - 0.3, r + (door ? 0.12 : 0.06), old); if (door) for (let i = 0; i < 5; i++) span(T, -w / 2 + (i * w) / 5 + 0.006, -w / 2 + ((i + 1) * w) / 5 - 0.006, 0.03, h * 0.9, r + 0.03, r + 0.06, shade(as(C.door, 'wood-boards-grey'), 0.9 + (i % 2) * 0.12)); S.push(...moved(T, new THREE.Matrix4().makeRotationY(a).setPosition(0, y, 0))); };
+    hole(1.15, 2.05, 0.02, 0, true); for (let i = 0; i < 6; i++) hole(0.34, 0.42, H * 0.2, ((i + 0.5) * Math.PI) / 3); for (let i = 0; i < 4; i++) hole(0.26, 0.34, H * 0.47, (i * Math.PI) / 2 + 0.4);
   } else if (p.type === 'cooling') {
     const waist = 0.72, shell = as(C.stone, 'concrete-smooth'), r = (h) => { const k = (h - waist) / waist; return R * Math.sqrt(0.36 + 0.64 * k * k * (h < waist ? 1 : 0.55)); }, y0 = H * 0.08, rows = 18;
     addLathe(Sm, Array.from({ length: rows + 1 }, (_, j) => [r(j / rows), y0 + (H - y0) * (j / rows)]), 56, 0, 0, 0, shell); for (let j = 1; j < 9; j++) addLathe(Sm, [[r(j / 9) - 0.02, y0 + ((H - y0) * j) / 9 - 0.05], [r(j / 9) + 0.035, y0 + ((H - y0) * j) / 9 - 0.03], [r(j / 9) + 0.035, y0 + ((H - y0) * j) / 9 + 0.03], [r(j / 9) - 0.02, y0 + ((H - y0) * j) / 9 + 0.05]], 56, 0, 0, 0, shade(shell, 0.9));

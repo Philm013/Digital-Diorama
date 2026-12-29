@@ -1,16 +1,20 @@
 /*
  * Bridge: carries a path or road over water. A humpback of stone arches, a timber trestle, a covered bridge, a steel truss,
- * a suspension footbridge, a garden moon bridge, stepping stones, a boardwalk and a bridge of logs. The way over runs
+ * a suspension footbridge, a garden moon bridge, stepping stones, a boardwalk, a bridge of logs, a pier on iron piles and
+ * a planted bridge for wildlife. The way over runs
  * along z; the land it joins is at y = 0, and piers reach down below it by `drop`.
  *
  * License: MIT.
  */
 import * as THREE from 'three';
-import { addBeam, addCylinder, addLathe, addTube, addWire, as, assemble, BASE, bindPart, COLORWAYS, core, covered, facet, MAT, METAL, moved, prism, rng, shade, skin, SMOOTH, span, zonesFor } from './kit.mjs';
+import {
+  addBeam, addCylinder, addLathe, addTube, addWire, as, assemble, BASE, bindPart, COLORWAYS, core, covered, facet,
+  MAT, METAL, moved, NOW, prism, rng, shade, skin, SMOOTH, span, zonesFor,
+} from './kit.mjs';
 import { addPlant } from './lib/green.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
 
-export const meta = { id: 'bridge-span', name: 'Bridge', category: 'Crossings', summary: 'Stone arches, a timber trestle, a covered bridge, a steel truss, a suspension footbridge, a moon bridge, stepping stones, a boardwalk and logs.' };
+export const meta = { id: 'bridge-span', name: 'Bridge', category: 'Crossings', summary: 'Stone arches, a timber trestle, a covered bridge, a steel truss, a suspension footbridge, a moon bridge, stepping stones, a boardwalk, logs, a pier and a planted bridge for wildlife.' };
 export const VARIANTS = {
   'stone-arches': { label: 'Stone bridge', params: {} },
   trestle: { label: 'Timber bridge', params: { type: 'timber', length: 12, width: 3, colorway: 'forest-cabin' } },
@@ -20,15 +24,17 @@ export const VARIANTS = {
   moon: { label: 'Moon bridge', params: { type: 'moon', length: 6.5, width: 1.8, rise: 1.5, colorway: 'forest-cabin', painted: '#a8372b' } },
   'stepping-stones': { label: 'Stepping stones', params: { type: 'stones', length: 9, width: 1, drop: 0.7, colorway: 'limestone' } },
   boardwalk: { label: 'Boardwalk', params: { type: 'boardwalk', length: 14, width: 1.8, colorway: 'cottage' } },
+  pier: { label: 'Pier deck', params: { type: 'pier', length: 18, width: 4, drop: 4, colorway: 'coastal' } },
+  green: { label: 'Wildlife bridge', params: { type: 'green', length: 24, width: 12, rise: 1.2, drop: 5.4, spans: 2, colorway: 'monochrome' } },
   plank: { label: 'Log bridge', params: { type: 'logs', length: 6, width: 1.2, colorway: 'forest-cabin' } },
 };
 const zone = (key, label) => ({ type: 'color', default: BASE[key], label, affects: 'colors', describe: `${label} colour. Leave unset to follow the colorway.` });
 export const params = {
   mergeForProduction: { type: 'toggle', default: true, label: 'Merge for Production', affects: 'geometry', describe: 'On: one mesh per material. Off: named layers.' },
   colorway: { type: 'choice', default: 'limestone', options: Object.keys(COLORWAYS), label: 'Colorway', affects: 'colors', describe: 'Palette shared across the kit.' },
-  type: { type: 'choice', default: 'arches', options: ['arches', 'timber', 'covered', 'truss', 'suspension', 'moon', 'stones', 'boardwalk', 'logs'], label: 'Type', affects: 'geometry', describe: 'What it is.' },
+  type: { type: 'choice', default: 'arches', options: ['arches', 'timber', 'covered', 'truss', 'suspension', 'moon', 'stones', 'boardwalk', 'logs', 'pier', 'green'], label: 'Type', affects: 'geometry', describe: 'What it is.' },
   length: { type: 'range', default: 16, min: 3, max: 60, step: 0.5, unit: 'm', label: 'Length', affects: 'geometry', describe: 'From bank to bank.' },
-  width: { type: 'range', default: 4, min: 0.8, max: 9, step: 0.1, unit: 'm', label: 'Width', affects: 'geometry', describe: 'Of the way over it.' },
+  width: { type: 'range', default: 4, min: 0.8, max: 16, step: 0.1, unit: 'm', label: 'Width', affects: 'geometry', describe: 'Of the way over it.' },
   rise: { type: 'range', default: 0.9, min: 0, max: 4, step: 0.1, unit: 'm', label: 'Rise', affects: 'geometry', describe: 'How much higher the middle stands than the banks.' },
   drop: { type: 'range', default: 2.4, min: 0.4, max: 12, step: 0.1, unit: 'm', label: 'Drop', affects: 'geometry', describe: 'How far the piers reach down.' },
   spans: { type: 'range', default: 0, min: 0, max: 9, step: 1, label: 'Spans', affects: 'geometry', describe: 'Arches or bays; 0 fits them to the length.' },
@@ -48,7 +54,7 @@ export function createAsset(userParams = {}) {
   root.name = meta.id;
   const hump = (z) => p.rise * (0.5 + 0.5 * Math.cos((Math.PI * z) / hl)), stones = [C.stone, C.stone2, C.stone3], aged = as(C.beam, 'wood-old'), planks = [as(C.floor, 'wood-old'), as(shade(C.floor, 0.86), 'wood-old')];
   // boards across the way, following the hump, each nailed at both ends
-  const boards = (top, c = planks, w = hw, gap = 0.012, step = 0.19) => { const n = Math.round(L / step); for (let i = 0; i < n; i++) { const z = -hl + (L * (i + 0.5)) / n, a = Math.atan((top(z + 0.05) - top(z - 0.05)) / 0.1), b = S.length, m = M.length; span(S, -w - R() * 0.03, w + R() * 0.03, -0.05, 0, -L / n / 2 + gap / 2, L / n / 2 - gap / 2, R() < 0.7 ? c[0] : c[1]); const at = new THREE.Matrix4().makeRotationX(-a).setPosition(0, top(z), z); moved(S, at, b); if (p.detail === 'high') { for (const s of [-1, 1]) for (const q of [-0.05, 0.05]) M.push({ g: new THREE.CylinderGeometry(0.008, 0.008, 0.006, 5).translate(s * w * 0.78, 0.001, q), c: C.metal }); moved(M, at, m); } } };
+  const boards = (top, c = planks, w = hw, gap = 0.012, step = 0.19) => { const n = Math.round(L / step / ({ low: 2, far: 5 }[NOW.detail] ?? 1)); for (let i = 0; i < n; i++) { const z = -hl + (L * (i + 0.5)) / n, a = Math.atan((top(z + 0.05) - top(z - 0.05)) / 0.1), b = S.length, m = M.length; span(S, -w - R() * 0.03, w + R() * 0.03, -0.05, 0, -L / n / 2 + gap / 2, L / n / 2 - gap / 2, R() < 0.7 ? c[0] : c[1]); const at = new THREE.Matrix4().makeRotationX(-a).setPosition(0, top(z), z); moved(S, at, b); if (NOW.detail === 'high') { for (const s of [-1, 1]) for (const q of [-0.05, 0.05]) M.push({ g: new THREE.CylinderGeometry(0.008, 0.008, 0.006, 5).translate(s * w * 0.78, 0.001, q), c: C.metal }); moved(M, at, m); } } };
   // posts bolted to the outside of the way, a rounded handrail and lower rails between them
   const rail = (top, x, h, bay, c, rows = [1, 0.5]) => { const n = Math.max(2, Math.round(L / bay)), s = Math.sign(x) || 1; for (let i = 0; i <= n; i++) { const z = -hl + 0.06 + ((L - 0.12) * i) / n; addBeam(S, [x, top(z) - 0.24, z], [x, top(z) + h + 0.04, z], 0.1, 0.1, c); addLathe(S, [[0.075, 0], [0.075, 0.02], [0.001, 0.05]], 4, x, top(z) + h + 0.04, z, c, Math.PI / 4, Math.PI * 2 + Math.PI / 4); for (const y of [-0.06, -0.18]) addWire(M, [x + s * 0.045, top(z) + y, z], [x + s * 0.065, top(z) + y, z], C.metal, 0.018, 6); if (i < n) { const z1 = -hl + 0.06 + ((L - 0.12) * (i + 1)) / n; for (const r of rows) addBeam(S, [x - (r === 1 ? 0 : s * 0.065), top(z) + h * r - (r === 1 ? 0.03 : 0), z], [x - (r === 1 ? 0 : s * 0.065), top(z1) + h * r - (r === 1 ? 0.03 : 0), z1], r === 1 ? 0.12 : 0.035, r === 1 ? 0.06 : 0.11, c); } } };
   // pairs of raking posts, capped, braced across, with beams along them that carry the boards
@@ -71,7 +77,13 @@ export function createAsset(userParams = {}) {
     if (low) { for (const s of [-1, 1]) span(S, s * hw - 0.05, s * hw + 0.05, 0.352, 0.42, -hl, hl, aged); rail(top, hw + 0.05, 1, 2, aged, [1, 0.55]); }
     else for (const s of [-1, 1]) rail(top, s * (hw + 0.05), 1.05, L / bays / 2, aged, [1, 0.68, 0.36]);
     if (!low) for (const e of [-1, 1]) abutment(e > 0 ? hl - 0.35 : -hl - 0.5, e > 0 ? hl + 0.5 : -hl + 0.35, hw + 0.25, -0.44);
-  } else if (p.type === 'covered') coveredWay();
+  } else if (p.type === 'pier') {
+    // rows of iron piles tied by rods, girders along them, and boards across
+    const bays = p.spans || Math.max(2, Math.round(L / 3)), rows = Math.max(2, Math.round(W / 2.8) + 1), iron = as(shade(C.metal, 1.1), 'metal-painted'), x = (j) => -hw + 0.3 + ((W - 0.6) * j) / (rows - 1), z = (i) => -hl + 0.4 + ((L - 0.8) * i) / bays, y = -0.42;
+    boards(() => 0, planks, hw, 0.012, 0.17); for (const s of [-1, 1]) span(S, s * hw - 0.07, s * hw + 0.07, -0.3, 0.06, -hl, hl, aged); for (let j = 0; j < rows; j++) { span(M, x(j) - 0.06, x(j) + 0.06, -0.36, -0.33, -hl, hl, iron); span(M, x(j) - 0.012, x(j) + 0.012, -0.33, -0.08, -hl, hl, iron); span(M, x(j) - 0.06, x(j) + 0.06, -0.08, -0.05, -hl, hl, iron); }
+    for (let i = 0; i <= bays; i++) { span(S, -hw - 0.1, hw + 0.1, y - 0.12, y + 0.06, z(i) - 0.1, z(i) + 0.1, aged); for (let j = 0; j < rows; j++) { addLathe(M, [[0.115, -dn], [0.115, y - 0.4], [0.17, y - 0.24], [0.17, y - 0.12]], 14, x(j), 0, z(i), iron); addLathe(M, [[0.11, -dn * 0.5], [0.16, -dn * 0.5], [0.16, -dn * 0.5 + 0.1], [0.11, -dn * 0.5 + 0.1]], 14, x(j), 0, z(i), iron); if (dn > 1.4) { const lo = -dn * 0.82, hi = y - 0.3; if (j) for (const [a, b] of [[lo, hi], [hi, lo]]) addWire(M, [x(j - 1), a, z(i)], [x(j), b, z(i)], iron, 0.02, 6); if (i && i % 2 && (j === 0 || j === rows - 1)) for (const [a, b] of [[lo, hi], [hi, lo]]) addWire(M, [x(j), a, z(i - 1)], [x(j), b, z(i)], iron, 0.02, 6); } } }
+  } else if (p.type === 'green') arches();
+  else if (p.type === 'covered') coveredWay();
   else if (p.type === 'truss') truss();
   else if (p.type === 'suspension') {
     const sag = 0.045 * L, top = (z) => 0.05 - sag * (1 - (z / hl) ** 2), T = 2.2, main = (z) => T - (T - 1.05 + sag) * (1 - (z / hl) ** 2), rope = as(HEMP, 'rope');
@@ -119,14 +131,14 @@ export function createAsset(userParams = {}) {
   return assemble(root, [['solid', S, MAT], ['metal', M, METAL], ['soft', K, SMOOTH]], p.mergeForProduction);
 
   function arches() {
-    const n = p.spans || Math.max(1, Math.round(L / 7)), pier = Math.min(1.2, (L / n) * 0.2), a = (L - pier * (n + 1)) / n, spring = -dn * 0.45, P = 0.82, thick = 0.38, out = hw + thick, tones = p.masonry === 'brick' ? [C.clad, C.clad2, C.clad3, C.trim] : [...stones, C.trim], road = as(0x9c917f, 'paving-setts');
+    const meadow = p.type === 'green', wall = meadow ? 'concrete' : p.masonry, n = p.spans || Math.max(1, Math.round(L / 7)), pier = Math.min(1.2, (L / n) * 0.2), a = (L - pier * (n + 1)) / n, spring = -dn * 0.45, P = meadow ? 0.5 : 0.82, thick = 0.38, out = hw + thick, tones = p.masonry === 'brick' ? [C.clad, C.clad2, C.clad3, C.trim] : [...stones, C.trim], road = meadow ? as(0x7d9550, 'grass-meadow') : as(0x9c917f, 'paving-setts'), lift = meadow ? 0.34 : 0;
     const at = Array.from({ length: n }, (_, i) => { const c = -hl + pier + a / 2 + i * (a + pier), peak = Math.min(hump(c) - 0.5, spring + a * 0.5); return { c, r: peak - spring }; }), arc = (o, t, e = 0) => [o.c - Math.cos(t) * (a / 2 + e), spring + Math.sin(t) * (o.r + e)];
     // the side walls: laid in the plane of the length, cut by the arches, then stood along it
     const cells = Math.max(8, Math.round(L / 0.9)), strip = (low) => Array.from({ length: cells }, (_, i) => { const x0 = -hl + (L * i) / cells, x1 = -hl + (L * (i + 1)) / cells; return [[x0, low ? -dn : hump(x0) - 0.12], [x1, low ? -dn : hump(x1) - 0.12], [x1, hump(x1) + P], [x0, hump(x0) + P]]; });
     const holes = at.map((o) => { const m = 22, v = [[o.c - a / 2, -dn - 1], [o.c + a / 2, -dn - 1]]; for (let k = m; k >= 0; k--) v.push(arc(o, (Math.PI * k) / m)); return v; });
     for (const s of [-1, 1]) {
       const T = [];
-      core(T, strip(true), holes, hw + 0.05, out - 0.05, C.mortar); skin(T, p.masonry, 1, out - 0.05, strip(true), holes, tones, 1.25 * u, 5); skin(T, p.masonry, -1, hw + 0.05, strip(false), [], tones, 1.25 * u, 6);
+      core(T, strip(true), holes, hw + 0.05, out - 0.05, C.mortar); skin(T, wall, 1, out - 0.05, strip(true), holes, tones, 1.25 * u, 5); skin(T, wall, -1, hw + 0.05, strip(false), [], tones, 1.25 * u, 6);
       // the ring of cut stones round each arch, a course of flat ones over it, and the band at the level of the road
       for (const o of at) { const v = Math.max(11, Math.round((a + o.r) * 1.35 / 0.3) | 1); for (let k = 0; k < v; k++) { const t0 = Math.PI * (k / v) + 0.006, t1 = Math.PI * ((k + 1) / v) - 0.006, key = k === (v - 1) / 2, h = key ? 0.56 : 0.4 + (k % 2) * 0.05; prism(T, [arc(o, t0), arc(o, t1), arc(o, t1, h), arc(o, t0, h)], out - 0.14, out + (key ? 0.09 : 0.045), [C.quoin, shade(C.quoin, 0.93), shade(C.quoin, 1.05)][k % 3], 2); } }
       for (let i = 0; i < cells * 2; i++) { const x0 = -hl + (L * i) / cells / 2, x1 = -hl + (L * (i + 1)) / cells / 2; prism(T, [[x0 + 0.003, hump(x0) - 0.17], [x1 - 0.003, hump(x1) - 0.17], [x1 - 0.003, hump(x1) - 0.03], [x0 + 0.003, hump(x0) - 0.03]], out - 0.1, out + 0.07, C.quoin, 2); }
@@ -137,15 +149,20 @@ export function createAsset(userParams = {}) {
       for (const e of [-1, 1]) { const x = s * (hw + thick / 2), z = e * (hl + 0.12), y = hump(hl) + P; for (let k = 0, m = Math.ceil((y + 0.35) / 0.32); k < m; k++) span(S, x - 0.3 - (k % 2) * 0.012, x + 0.3 + (k % 2) * 0.012, -0.12 + k * 0.32 + 0.004, -0.12 + (k + 1) * 0.32 - 0.004, z - 0.3, z + 0.3, shade(C.quoin, 0.92 + R() * 0.16)); S.push({ g: new THREE.ConeGeometry(0.47, 0.26, 4, 1).rotateY(Math.PI / 4).translate(x, -0.12 + Math.ceil((y + 0.35) / 0.32) * 0.32 + 0.13, z), c: C.quoin }); }
     }
     // the vaults, the piers with their pointed cutwaters, and the cobbled road
-    const inside = covered(p.masonry === 'brick' ? 'brick' : 'ashlar', p.masonry === 'brick' ? C.clad : C.stone2);
+    const inside = covered(meadow ? 'concrete' : p.masonry === 'brick' ? 'brick' : 'ashlar', !meadow && p.masonry === 'brick' ? C.clad : C.stone2);
     for (const o of at) { const g = new THREE.CylinderGeometry(1, 1, 2 * out - 0.1, 26, 1, true, 0, Math.PI), q = g.attributes.position, m = g.attributes.normal; for (let k = 0; k < q.count; k++) { const sx = Math.cos((Math.PI * (k % 27)) / 26), sy = Math.sin((Math.PI * (k % 27)) / 26), x = q.getY(k); q.setXYZ(k, x, spring + sy * o.r, o.c - sx * (a / 2)); const l = Math.hypot(sx * o.r, sy * a / 2) || 1; m.setXYZ(k, 0, -(sy * a / 2) / l, (sx * o.r) / l); } g.type = 'BufferGeometry'; turnIn(g, o.c, spring); S.push({ g, c: inside }); }
     for (let i = 0; i <= n; i++) {
-      const z = -hl + i * (a + pier) + pier / 2, T = [], face = covered(p.masonry, tones[0]); for (const s of [-1, 1]) { const o = [[[-out + 0.05, -dn], [out - 0.05, -dn], [out - 0.05, spring + 0.02], [-out + 0.05, spring + 0.02]]]; skin(T, p.masonry, s, s * (pier / 2 - 0.05), o, [], tones, 1.25 * u, 8 + i); } core(T, [[[-out + 0.05, -dn], [out - 0.05, -dn], [out - 0.05, spring + 0.02], [-out + 0.05, spring + 0.02]]], [], -pier / 2 + 0.05, pier / 2 - 0.05, C.mortar); S.push(...moved(T, new THREE.Matrix4().makeTranslation(0, 0, z)));
+      const z = -hl + i * (a + pier) + pier / 2, T = [], face = covered(wall, tones[0]); for (const s of [-1, 1]) { const o = [[[-out + 0.05, -dn], [out - 0.05, -dn], [out - 0.05, spring + 0.02], [-out + 0.05, spring + 0.02]]]; skin(T, wall, s, s * (pier / 2 - 0.05), o, [], tones, 1.25 * u, 8 + i); } core(T, [[[-out + 0.05, -dn], [out - 0.05, -dn], [out - 0.05, spring + 0.02], [-out + 0.05, spring + 0.02]]], [], -pier / 2 + 0.05, pier / 2 - 0.05, C.mortar); S.push(...moved(T, new THREE.Matrix4().makeTranslation(0, 0, z)));
       if (i && i < n) for (const s of [-1, 1]) { const h = spring + Math.min(1.1, dn * 0.5), nose = pier * 0.72, pts = [[out - 0.02, -pier / 2], [out + nose, 0], [out - 0.02, pier / 2]], wall = (A, B) => { const v = [[s * A[0], -dn, z + A[1]], [s * B[0], -dn, z + B[1]], [s * B[0], h, z + B[1]], [s * A[0], h, z + A[1]]], f = s > 0 ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3], g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(f.flatMap((k) => v[k]), 3)); S.push({ g, c: face }); }, cap = (A, B) => { const v = [[s * A[0], h, z + A[1]], [s * B[0], h, z + B[1]], [s * (out - 0.02), h + 0.62, z]], f = s > 0 ? [0, 2, 1] : [0, 1, 2], g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(f.flatMap((k) => v[k]), 3)); S.push({ g, c: C.quoin }); }; const big = pts.map(([x, y]) => [x + (x > out ? 0.07 : 0), y * 1.1]); wall(pts[0], pts[1]); wall(pts[1], pts[2]); cap(big[0], big[1]); cap(big[1], big[2]); }
     }
-    for (let i = 0; i < cells * 2; i++) { const z0 = -hl + (L * i) / cells / 2, z1 = -hl + (L * (i + 1)) / cells / 2, v = [[-hw - 0.06, hump(z0), z0], [-hw - 0.06, hump(z1), z1], [hw + 0.06, hump(z1), z1], [hw + 0.06, hump(z0), z0]], g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 1, 2, 0, 2, 3].flatMap((k) => v[k]), 3)); S.push({ g, c: road }); }
-    // grass gets a hold where the parapet meets the road
-    for (let i = 0; i < L * 1.6; i++) { const z = -hl + R() * L, s = R() < 0.5 ? -1 : 1; addPlant(K, 'grass', s * (hw - 0.03 - R() * 0.1), hump(z) - 0.01, z, 0.1 + R() * 0.1, R, [0x6f8a4a, 0x86a055, 0x9aa860]); }
+    for (let i = 0; i < cells * 2; i++) { const z0 = -hl + (L * i) / cells / 2, z1 = -hl + (L * (i + 1)) / cells / 2, v = [[-hw - 0.06, hump(z0) + lift, z0], [-hw - 0.06, hump(z1) + lift, z1], [hw + 0.06, hump(z1) + lift, z1], [hw + 0.06, hump(z0) + lift, z0]], g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 1, 2, 0, 2, 3].flatMap((k) => v[k]), 3)); S.push({ g, c: road }); }
+    if (meadow) {
+      // hedges along both edges hide the traffic; between them grass, flowers, logs and stones to shelter under
+      const green = [0x5f7d3f, 0x74904a, 0x86a055], ground = (z) => hump(z) + lift - 0.02; for (const s of [-1, 1]) for (let z = -hl + 0.4; z < hl - 0.3; z += 0.62) addPlant(K, 'bush', s * (hw - 0.55 - R() * 0.35), ground(z), z, 1.05 + R() * 0.75, R, green, R() < 0.3 ? 0xf3ede0 : undefined);
+      for (let i = 0; i < L * W * 0.55; i++) { const z = -hl + R() * L, x = (R() - 0.5) * (W - 2.4), kind = ['grass', 'grass', 'flower', 'grass', 'fern'][Math.floor(R() * 5)]; addPlant(K, kind, x, ground(z), z, 0.3 + R() * 0.35, R, green, [0xf2f0e4, 0xd46a9a, 0xe8b23a, 0x7a6fc0][Math.floor(R() * 4)]); }
+      for (let i = 0; i < Math.round(L / 6); i++) { const z = -hl * 0.8 + (i * L * 0.8) / Math.max(1, Math.round(L / 6) - 1), x = (R() - 0.5) * (W - 5); addCylinder(S, 0.19, 0.24, 1.8 + R() * 1.6, 14, x, ground(z) + 0.16, z, as(C.beam, 'bark-mossy'), Math.PI / 2, 0, R() * 3); }
+    } else for (let i = 0; i < L * 1.6; i++) { // grass gets a hold where the parapet meets the road
+      const z = -hl + R() * L, s = R() < 0.5 ? -1 : 1; addPlant(K, 'grass', s * (hw - 0.03 - R() * 0.1), hump(z) - 0.01, z, 0.1 + R() * 0.1, R, [0x6f8a4a, 0x86a055, 0x9aa860]); }
   }
   /** turns the faces of a vault towards its middle (x, height, along z) */
   function turnIn(g, z0, y0) { const q = g.attributes.position, m = g.attributes.normal, f = g.index.array, A = new THREE.Vector3(), B = new THREE.Vector3(), D = new THREE.Vector3(); for (let k = 0; k < f.length; k += 3) { A.fromBufferAttribute(q, f[k]); B.fromBufferAttribute(q, f[k + 1]).sub(A); D.fromBufferAttribute(q, f[k + 2]).sub(A); const w = B.cross(D); if (w.y * (y0 - A.y) + w.z * (z0 - A.z) < 0) [f[k + 1], f[k + 2]] = [f[k + 2], f[k + 1]]; } for (let k = 0; k < q.count; k++) { const y = y0 - q.getY(k), z = z0 - q.getZ(k); if (m.getY(k) * y + m.getZ(k) * z < 0) m.setXYZ(k, 0, -m.getY(k), -m.getZ(k)); } }

@@ -92,7 +92,7 @@ export const params = {
   width: {
     type: 'range',
     default: 1.7,
-    min: 0.8,
+    min: 0.5,
     max: 4,
     step: 0.1,
     label: 'Breast Width (m)',
@@ -389,8 +389,7 @@ export function createAsset(userParams = {}) {
     const st = p.mode === 'stack',
       yS = st ? 0 : p.mode === 'hearth' ? H : Math.min(p.stackBase, H - 0.6),
       sw = st ? W * 0.95 : Math.max(0.6, W * 0.5),
-      sd = st ? D : D * 0.85,
-      zc = 0;
+      sd = st ? D : D * 0.85;
     if (!st) {
       const lin = p.opening === 'linear',
         fw = Math.min(p.openingWidth * (lin ? 1.6 : 1), W - 0.4),

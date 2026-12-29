@@ -6,8 +6,8 @@
  */
 import * as THREE from 'three';
 import {
-  addCylinder, addExtrusion, addLathe, addTube, assemble, BASE, bindPart, box, COLORWAYS, core, covered, insetPoly, MAT,
-  METAL, rectPoly, ring, SMOOTH, span, sweepX, zonesFor,
+  addCylinder, addExtrusion, addLathe, addTube, assemble, BASE, bindPart, box, COLORWAYS, core, covered, insetPoly,
+  MAT, METAL, NOW, rectPoly, ring, shade, SMOOTH, span, sweepX, zonesFor,
 } from './kit.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
 
@@ -50,12 +50,12 @@ export const params = {
   profile: {
     type: 'choice',
     default: 'modillion',
-    options: ['modillion', 'dentil', 'corbel', 'parapet', 'bracketed', 'string', 'gutter', 'crown', 'skirting', 'coping', 'battlement'],
+    options: ['modillion', 'dentil', 'corbel', 'parapet', 'bracketed', 'string', 'gutter', 'crown', 'skirting', 'coping', 'capstones', 'battlement'],
     label: 'Profile',
     affects: 'geometry',
     describe: 'The moulding, the parapet or the crenellation.',
   },
-  length: { type: 'range', default: 3, min: 0.5, max: 16, step: 0.25, label: 'Length (m)', affects: 'geometry', describe: 'Length (m).' },
+  length: { type: 'range', default: 3, min: 0.5, max: 30, step: 0.25, label: 'Length (m)', affects: 'geometry', describe: 'Length (m).' },
   scale: {
     type: 'range',
     default: 1,
@@ -265,13 +265,12 @@ export function createAsset(userParams = {}) {
     );
   }
   if (f === 'corbel') {
-    const bw = 0.12,
-      st = [0, 1, 2, 3];
+    const st = [0, 1, 2, 3], step = { medium: 0.36, low: 0.72, far: 99 }[NOW.detail] ?? 0.24; // (bricks further off run together)
     for (const j of st) {
       const y = j * 0.085,
         d = 0.05 + j * 0.045;
       if (j % 2)
-        rep(0.24, (x, w, i) => {
+        rep(step, (x, w, i) => {
           for (const s of [-1, 1])
             span(
               O2,
@@ -285,7 +284,7 @@ export function createAsset(userParams = {}) {
             );
         });
       else
-        rep(0.24, (x, w, i) => {
+        rep(step, (x, w, i) => {
           span(O2, x - w * 0.28, x + w * 0.28, y * k, (y + 0.079) * k, 0, d * k, [C.clad, C.clad3][i % 2]);
         });
       run(
@@ -324,7 +323,6 @@ export function createAsset(userParams = {}) {
       ],
       C.stone,
     );
-    void bw;
   }
   if (f === 'parapet') {
     run(
@@ -391,8 +389,8 @@ export function createAsset(userParams = {}) {
             [0.03, 0.66],
             [0.05, 0.74],
             [0.055, 0.78],
-          ]),
-          12,
+          ].filter((_, i) => NOW.detail !== 'low' || i % 2 || !i)),
+          9,
           x,
           0,
           -0.085 * k,
@@ -566,6 +564,10 @@ export function createAsset(userParams = {}) {
       C.clad,
     );
     rep(1.2, (x, w) => span(M, x - w / 2 - 0.012, x - w / 2 + 0.012, 0.0, 0.0 + 0.145 * k, 0.05 * k, 0.062 * k, C.metal));
+  }
+  if (f === 'capstones') {
+    // stones that shed the rain off both sides of a free-standing wall, whose middle is at z = 0
+    rep(0.78, (x, w, i) => sweepX(O2, S([[-0.25, 0], [-0.25, 0.07], [0, 0.15], [0.25, 0.07], [0.25, 0]]), x - w / 2 + 0.004, x + w / 2 - 0.004, shade(C.quoin, 0.94 + (i % 3) * 0.05), 0, 0));
   }
   if (f === 'gutter') {
     const n = 9,

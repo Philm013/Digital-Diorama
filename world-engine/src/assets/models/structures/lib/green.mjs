@@ -7,8 +7,8 @@
 import * as THREE from 'three';
 import { NOW } from '../kit.mjs';
 
-/** how many of its leaves a plant shows, and whether each is folded or flat, at each quality */
-const FULL = { high: 1, medium: 0.7, low: 0.45, far: 0.2 }, many = (n) => Math.max(3, Math.round(n * (FULL[NOW.detail] ?? 1)));
+/** how many of its leaves a plant shows at each quality; where there are fewer they are larger, to cover as much */
+const FULL = { high: 1, medium: 0.65, low: 0.35, far: 0.09 }, full = () => FULL[NOW.detail] ?? 1, many = (n) => Math.max(3, Math.round(n * full())), grown = () => Math.min(2.4, 1 / Math.sqrt(full()));
 const UP = [0, 1, 0], add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = (a) => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 
 /** Leaves of one colour: one piece, however many there are. */
@@ -79,7 +79,7 @@ export function addPlant(list, kind, x, y, z, size, R, greens, bloom) {
 
 /** Leaves of a climber over an upright patch: x0 to x1, y0 to y1, standing out from z towards `side` (1 or -1). */
 export function addClimber(list, x0, x1, y0, y1, z, side, R, greens, { count = 40, size = 0.12, bloom } = {}) {
-  count = many(count);
+  count = many(count); size *= grown();
   const sets = greens.map((c) => new Leaves(c)), flat = side > 0 ? -Math.PI / 2 : Math.PI / 2, petals = bloom ? new Leaves(bloom) : null;
   for (let i = 0; i < count; i++) {
     const h = R(), thin = 1 - 0.55 * h * h, x = (x0 + x1) / 2 + (R() - 0.5) * (x1 - x0) * thin, at = [x, y0 + (y1 - y0) * h, z + side * R() * size * 0.5], l = size * (0.75 + R() * 0.5);
@@ -91,7 +91,7 @@ export function addClimber(list, x0, x1, y0, y1, z, side, R, greens, { count = 4
 
 /** Leaves standing out of a hedge or a mound: `spot(i)` gives a point and the way out of the surface there. */
 export function addSprigs(list, count, spot, size, R, greens) {
-  count = many(count);
+  count = many(count); size *= grown();
   const sets = greens.map((c) => new Leaves(c));
   for (let i = 0; i < count; i++) { const [p, n] = spot(i), yaw = Math.atan2(-n[2], n[0]), set = sets[Math.floor(R() * sets.length)], e = Math.asin(Math.max(-1, Math.min(1, n[1]))); for (let k = 0; k < 3; k++) set.leaf(p, yaw + (k - 1) * 0.9 + (R() - 0.5) * 0.5, e * 0.7 + 0.35 * R(), size * (0.8 + R() * 0.5), size * 0.5, 0.7, 0.45); }
   for (const s of sets) s.into(list);

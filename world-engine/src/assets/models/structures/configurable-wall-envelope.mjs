@@ -6,9 +6,9 @@
  */
 import * as THREE from 'three';
 import {
-  addBeam, addCylinder, addTube, addWire, assemble, BASE, bindPart, boundsOf, box, CLADDINGS, clipTo, COLORWAYS, core,
-  cut, EMIT, GLASS, glaze, GLAZING, insetPoly, LININGS, MASONRY, MAT, METAL, OPENING_SHAPES, openingPoly, prism,
-  rectPoly, ring, skin, span, zonesFor,
+  addBeam, addCylinder, addTube, addWire, assemble, BASE, bindPart, boundsOf, box, CLADDINGS, clipTo, COLORWAYS,
+  core, cut, EMIT, GLASS, glaze, GLAZING, insetPoly, LININGS, MASONRY, MAT, METAL, NOW, OPENING_SHAPES, openingPoly,
+  prism, rectPoly, ring, skin, span, zonesFor,
 } from './kit.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
 
@@ -460,13 +460,13 @@ export const params = {
     affects: 'geometry',
     describe: 'Trim casing or wedge-shaped arch stones set into the cladding.',
   },
-  width: { type: 'range', default: 4, min: 1, max: 12, step: 0.25, label: 'Width (m)', affects: 'geometry', describe: 'Width (m).' },
+  width: { type: 'range', default: 4, min: 0.5, max: 30, step: 0.25, label: 'Width (m)', affects: 'geometry', describe: 'Width (m).' },
   height: { type: 'range', default: 3.5, min: 0.6, max: 8, step: 0.1, label: 'Height (m)', affects: 'geometry', describe: 'Height (m).' },
   thickness: {
     type: 'range',
     default: 0.26,
-    min: 0.12,
-    max: 0.6,
+    min: 0.08,
+    max: 1.2,
     step: 0.01,
     label: 'Thickness (m)',
     affects: 'geometry',
@@ -485,18 +485,18 @@ export const params = {
   openingScale: {
     type: 'range',
     default: 0.6,
-    min: 0.15,
+    min: 0.05,
     max: 0.94,
     step: 0.01,
     label: 'Opening Ratio',
     affects: 'geometry',
     describe: 'Share of the wall width that is open.',
   },
-  sillHeight: { type: 'range', default: 0.9, min: 0, max: 3, step: 0.05, label: 'Sill (m)', affects: 'geometry', describe: 'Sill (m).' },
+  sillHeight: { type: 'range', default: 0.9, min: 0, max: 6, step: 0.05, label: 'Sill (m)', affects: 'geometry', describe: 'Sill (m).' },
   headHeight: {
     type: 'range',
     default: 2.45,
-    min: 1.8,
+    min: 1.2,
     max: 7,
     step: 0.05,
     label: 'Opening Head (m)',
@@ -754,14 +754,14 @@ export function createAsset(userParams = {}) {
   O.forEach((o, i) => {
     if (sw) {
       const stones = p.surround === 'voussoirs', c = stones ? C.quoin : C.trim;
-      const rim = o.poly.length === 4 && stones ? null : cased[i];
+      const plain = NOW.detail === 'low' || NOW.detail === 'far', rim = o.poly.length === 4 && stones && !plain ? null : cased[i];
       for (const s of stones ? [1] : p.isExterior ? [1, -1] : [1, -1]) {
         if (rim)
           for (let k = o.door ? 1 : 0; k < o.poly.length; k++) {
             const n = (k + 1) % o.poly.length,
               q = [cased[i][k], cased[i][n], o.poly[n], o.poly[k]];
             const len = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]);
-            const m = stones && len > 0.45 ? Math.round(len / 0.24) : 1;
+            const m = stones && len > 0.45 && !plain ? Math.round(len / 0.24) : 1;
             for (let e = 0; e < m; e++) {
               const at = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t],
                 g = stones ? 0.03 : 0;
@@ -1100,8 +1100,7 @@ export function createAsset(userParams = {}) {
     } else if (o.fill === 'garageDoor') {
       const n = Math.max(4, Math.ceil(hi / 0.5)),
         sh = hi / n,
-        rad = 0.32,
-        bays = 1;
+        rad = 0.32;
       for (let j = 0; j < n; j++) {
         const piv = pivot(
             'garageDoor',

@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import {
   addBeam, addBlob, addCylinder, addExtrusion, addLathe, addTube, assemble, BASE, bindPart, COLORWAYS, MAT, METAL,
-  moved, rectPoly, skin, SMOOTH, span, zonesFor,
+  moved, NOW, rectPoly, round, skin, SMOOTH, span, zonesFor,
 } from './kit.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
 
@@ -69,11 +69,11 @@ export const params = {
     affects: 'geometry',
     describe: 'Order.',
   },
-  height: { type: 'range', default: 3, min: 1.5, max: 10, step: 0.1, label: 'Height (m)', affects: 'geometry', describe: 'Height (m).' },
+  height: { type: 'range', default: 3, min: 0.4, max: 10, step: 0.1, label: 'Height (m)', affects: 'geometry', describe: 'Height (m).' },
   diameter: {
     type: 'range',
     default: 0.36,
-    min: 0.12,
+    min: 0.05,
     max: 1.2,
     step: 0.02,
     label: 'Diameter (m)',
@@ -182,9 +182,10 @@ export function createAsset(userParams = {}) {
         c,
       );
     const sy = o === 'doric' ? R * 0.2 : y0,
-      flutes = o === 'tuscan' || o === 'twisted' ? 0 : 20,
-      seg = flutes ? flutes * 4 : 28,
-      rows = o === 'twisted' ? 60 : 12,
+      plain = NOW.detail === 'low' || NOW.detail === 'far',
+      flutes = o === 'tuscan' || o === 'twisted' || plain ? 0 : 20,
+      seg = flutes ? flutes * (NOW.detail === 'high' ? 4 : 2) : round(28),
+      rows = o === 'twisted' ? round(60) : NOW.detail === 'far' ? 2 : 5,
       v = [],
       rad = (a, q) => {
         const e = R - (R - rt) * q ** 1.7;

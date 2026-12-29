@@ -9,6 +9,7 @@ import { as, assemble, COLORWAYS, FINE, GLASS, least, LIT, MAT, meshOf, METAL, N
 import { SOLID } from './lib/glass.mjs';
 import { Shade, weld } from './lib/weld.mjs';
 import { PLANS } from './plans/index.mjs';
+import { createAsset as hedgeMaze } from './hedge-maze.mjs';
 import { createAsset as balcony } from './balcony-unit.mjs';
 import { createAsset as bathroom } from './bathroom-suite.mjs';
 import { createAsset as braced } from './braced-tower.mjs';
@@ -61,7 +62,7 @@ export { COLORWAYS, pose } from './kit.mjs';
 export { PLANS } from './plans/index.mjs';
 
 export const PARTS = {
-  'balcony-unit': balcony, 'bathroom-suite': bathroom, 'braced-tower': braced, 'bridge-span': bridge, 'canopy-awning': canopy, 'ceiling-panel': ceiling, 'chimney-hearth': chimney, 'column-post': column,
+  'balcony-unit': balcony, 'bathroom-suite': bathroom, 'braced-tower': braced, 'hedge-maze': hedgeMaze, 'bridge-span': bridge, 'canopy-awning': canopy, 'ceiling-panel': ceiling, 'chimney-hearth': chimney, 'column-post': column,
   'configurable-wall-envelope': wall, 'cornice-trim': cornice, 'door-unit': door, 'elevator-core': elevator, fittings, 'floating-base': floating, 'floor-deck': floor, 'foundation-base': foundation, glasshouse,
   'kitchen-run': kitchen, 'mill-works': mill, 'porch-veranda': porch, 'railing-run': railing, 'roof-dome-spire': dome, 'roof-dormer': dormer, 'roof-pitched': roof,
   'roof-temple': templeRoof, 'roof-truss': truss, shelter, 'stair-flight': stair, 'tank-silo': tank, 'wall-arcade': arcade, 'wall-battlement': battlement, 'wall-boundary': boundary, 'wall-corner-junction': corner,
@@ -73,7 +74,7 @@ const ROOMS = new Set(['bathroom-suite', 'ceiling-panel', 'elevator-core', 'floo
 /** what has a room behind its glass; other glass is a roof, a rail or a screen */
 const PANES = /^(configurable|wall-(curved|facade|gable|industrial|log|shopfront|timber|tower)|window|door|roof-dormer|roof-pitched|floating|elevator)/;
 /** what still opens once a building is put together, and what moves in the wind or by itself; other moving pieces are fixed as they stand */
-const OPENS = /^(door[LRU]|doorUpper|barnDoor|sliderPanel|garageDoor|sectional|portcullis|gate|revolve|slide[LR]|loftDoor|shutter$)/, LIVES = /^(swing|bell|sails|wheel|fan|vane|flag|turn|tip)$/, BIG = /^(sails|wheel|fan)$/; // big ones are seen moving from afar
+const OPENS = /^(door[LRU]|doorUpper|barnDoor|sliderPanel|garageDoor|sectional|portcullis|gate|revolve|slide[LR]|loftDoor|shutter$)/, LIVES = /^(swing|bell|sails|wheel|fan|vane|flag|turn|tip|lens)$/, BIG = /^(sails|wheel|fan)$/; // big ones are seen moving from afar
 
 /** the settings every building has; a plan adds its own (`set`), and leaves out what it has no use for */
 const COMMON = {
@@ -94,6 +95,7 @@ const allowed = (s, v) => (v === undefined || v === null ? s.default : s.type ==
 export function layout(user = {}) {
   const items = [], plan = PLANS[user.plan] ?? PLANS.house, o = Object.fromEntries(Object.entries(getSchema({ plan: PLANS[user.plan] ? user.plan : 'house' })).map(([k, s]) => [k, allowed(s, user[k])]));
   if (o.colorway === 'own') o.colorway = undefined;
+  if (o.detail === 'far') o.interior = false;
   plan.plan((part, { outside, inside, ...p }, x = 0, y = 0, z = 0, ry = 0) => { if (o.interior || outside || !(inside || ROOMS.has(part))) items.push({ part, params: simpler(part, p, o.detail, !!user.real), x, y, z, ry }); }, o);
   if (!plan.afloat) items.push(...footings(items));
   return items;
@@ -195,7 +197,7 @@ export function assembleParts(items, name = 'building', { real = false, detail =
 }
 
 export function createAsset(user = {}) {
-  const root = assembleParts(layout(user), user.plan ?? 'house', { real: !!user.real, detail: user.detail, age: user.age, rooms: user.interior ?? true });
+  const root = assembleParts(layout(user), user.plan ?? 'house', { real: !!user.real, detail: user.detail, age: user.age, rooms: (user.interior ?? true) && user.detail !== 'far' });
   root.userData.params = { ...user };
   root.userData.pose = (key, t) => pose(root, key, t);
   return root;

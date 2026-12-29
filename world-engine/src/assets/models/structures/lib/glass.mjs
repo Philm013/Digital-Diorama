@@ -24,6 +24,17 @@ export const CLEAR = clear('clear-glass');
 /** the milky film of a polytunnel */
 export const FILM = new THREE.MeshStandardMaterial({ name: 'film', vertexColors: true, roughness: 0.45, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide });
 FILM.forceSinglePass = true;
+/** fine wire mesh: its threads close to, a grey veil from afar */
+export const NET = new THREE.MeshStandardMaterial({ name: 'net', vertexColors: true, roughness: 0.6, metalness: 0.4, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+NET.forceSinglePass = true;
+NET.onBeforeCompile = (s) => {
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vNetAt, vNetOut;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvNetAt = position; vNetOut = abs(normal);');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vNetAt, vNetOut;').replace('#include <color_fragment>', `#include <color_fragment>
+  vec2 thread = (vNetOut.x > vNetOut.y && vNetOut.x > vNetOut.z ? vNetAt.zy : vNetOut.y > vNetOut.z ? vNetAt.xz : vNetAt.xy) / 0.05, wide = fwidth(thread), from = abs(fract(thread - 0.5) - 0.5);
+  vec2 on = clamp((0.045 + wide * 0.5 - from) / max(wide, vec2(0.001)), 0.0, 1.0) * min(vec2(1.0), 0.09 / max(wide, vec2(0.09)) + 0.09);
+  diffuseColor.a = min(0.85, on.x + on.y);`);
+};
+NET.customProgramCacheKey = () => 'net';
 /** window glass with a room lit behind it, once `setNight` turns the lamps on */
 export const LIT = clear('lit-glass');
 LIT.emissive.set('#ffc87e'); LIT.emissiveIntensity = 0;

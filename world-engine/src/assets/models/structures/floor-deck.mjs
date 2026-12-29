@@ -93,8 +93,8 @@ export const params = {
     affects: 'geometry',
     describe: 'Side leaves the back strip open for a double-height room.',
   },
-  width: { type: 'range', default: 5, min: 1, max: 20, step: 0.25, label: 'Width (m)', affects: 'geometry', describe: 'Width (m).' },
-  depth: { type: 'range', default: 4, min: 1, max: 20, step: 0.25, label: 'Depth (m)', affects: 'geometry', describe: 'Depth (m).' },
+  width: { type: 'range', default: 5, min: 0.3, max: 40, step: 0.25, label: 'Width (m)', affects: 'geometry', describe: 'Width (m).' },
+  depth: { type: 'range', default: 4, min: 0.3, max: 40, step: 0.25, label: 'Depth (m)', affects: 'geometry', describe: 'Depth (m).' },
   voidX: {
     type: 'range',
     default: 1,

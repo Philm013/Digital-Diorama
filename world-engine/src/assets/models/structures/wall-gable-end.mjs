@@ -219,7 +219,7 @@ export const params = {
     affects: 'geometry',
     describe: 'Timber bargeboard or a stone coping across the full thickness.',
   },
-  width: { type: 'range', default: 5, min: 2.5, max: 14, step: 0.25, label: 'Width (m)', affects: 'geometry', describe: 'Width (m).' },
+  width: { type: 'range', default: 5, min: 1.5, max: 14, step: 0.25, label: 'Width (m)', affects: 'geometry', describe: 'Width (m).' },
   eaveHeight: {
     type: 'range',
     default: 2.6,
@@ -234,8 +234,8 @@ export const params = {
   thickness: {
     type: 'range',
     default: 0.26,
-    min: 0.14,
-    max: 0.6,
+    min: 0.1,
+    max: 1.2,
     step: 0.01,
     label: 'Thickness (m)',
     affects: 'geometry',

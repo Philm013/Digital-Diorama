@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import {
   addCylinder, addExtrusion, addTube, assemble, BASE, bindPart, boundsOf, clipTo, COLORWAYS, core, GLASS, glaze,
-  GLAZING, insetPoly, MAT, METAL, openingPoly, rectPoly, ring, rng, span, zonesFor,
+  GLAZING, insetPoly, MAT, METAL, NOW, openingPoly, rectPoly, ring, rng, round, span, zonesFor,
 } from './kit.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
 
@@ -228,7 +228,9 @@ export function createAsset(userParams = {}) {
   // Cross-section outline in [z, y], shared by wall logs and corner stubs.
   const r = (D / 2) * 1.06,
     sec =
-      p.profile === 'hewn'
+      p.profile === 'hewn' && NOW.detail === 'far'
+        ? [[-D * 0.42, -D * 0.4], [D * 0.42, -D * 0.4], [D * 0.42, D * 0.4], [-D * 0.42, D * 0.4]]
+        : p.profile === 'hewn'
         ? [
             [-D * 0.36, -D * 0.4],
             [D * 0.36, -D * 0.4],
@@ -250,7 +252,7 @@ export function createAsset(userParams = {}) {
               [D * 0.2, D / 2],
               [-D * 0.45, D / 2],
             ]
-          : Array.from({ length: 14 }, (_, i) => [r * Math.cos((i * Math.PI) / 7), r * Math.sin((i * Math.PI) / 7)]);
+          : Array.from({ length: round(14) }, (_, i, a = (i * 2 * Math.PI) / round(14)) => [r * Math.cos(a), r * Math.sin(a)]);
   const alongX = (list, a, b, y, z, c) => {
     if (b - a < 0.02) return;
     addExtrusion(

@@ -82,7 +82,7 @@ export const params = {
   height: {
     type: 'range',
     default: 2.4,
-    min: 2.1,
+    min: 1.9,
     max: 4,
     step: 0.1,
     label: 'Beam Height (m)',

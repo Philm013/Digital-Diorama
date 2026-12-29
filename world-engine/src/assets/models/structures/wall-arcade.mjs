@@ -6,8 +6,8 @@
  */
 import * as THREE from 'three';
 import {
-  addExtrusion, addLathe, assemble, BASE, bindPart, CLADDINGS, clipTo, COLORWAYS, core, covered, insetPoly, MASONRY, MAT,
-  openingPoly, prism, rectPoly, skin, SMOOTH, span, zonesFor,
+  addExtrusion, addLathe, assemble, BASE, bindPart, CLADDINGS, clipTo, COLORWAYS, core, covered, insetPoly, MASONRY,
+  MAT, NOW, openingPoly, prism, rectPoly, round, skin, SMOOTH, span, zonesFor,
 } from './kit.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
 
@@ -122,7 +122,7 @@ export const params = {
     affects: 'geometry',
     describe: 'Low infill between columns. The end bays stay open.',
   },
-  width: { type: 'range', default: 8, min: 2, max: 20, step: 0.5, label: 'Width (m)', affects: 'geometry', describe: 'Width (m).' },
+  width: { type: 'range', default: 8, min: 1.2, max: 20, step: 0.5, label: 'Width (m)', affects: 'geometry', describe: 'Width (m).' },
   bays: { type: 'range', default: 4, min: 1, max: 12, step: 1, label: 'Bays', affects: 'geometry', describe: 'Bays.' },
   springHeight: {
     type: 'range',
@@ -288,9 +288,9 @@ export function createAsset(userParams = {}) {
         hC = 0.32;
       span(K, x - cw / 2 - 0.03, x + cw / 2 + 0.03, 0, 0.12, -r - 0.05, r + 0.05, C.stone);
       span(K, x - cw / 2 - 0.02, x + cw / 2 + 0.02, S - 0.1, S, -Math.max(r + 0.04, D / 2), Math.max(r + 0.04, D / 2), C.stone);
-      const shaft = (cx, cz2, q, fl = 0) => {
+      const plain = NOW.detail === 'low' || NOW.detail === 'far', shaft = (cx, cz2, q, fl = 0) => {
         const top = S - hC,
-          prof = [
+          prof = plain ? [[q * 1.25, 0.12], [q * 1.12, 0.25], [q, hB], [q * 0.88, top], [q * 1.25, S - 0.1]] : [
             [q * 1.25, 0.12],
             [q * 1.3, 0.16],
             [q * 1.25, 0.2],
@@ -309,9 +309,9 @@ export function createAsset(userParams = {}) {
           ];
         const g = new THREE.LatheGeometry(
           prof.map(([a, b]) => new THREE.Vector2(a, b)),
-          fl ? 40 : 20,
+          fl && !plain ? 40 : round(20),
         );
-        if (fl) {
+        if (fl && !plain) {
           const a = g.attributes.position;
           for (let v = 0; v < a.count; v++) {
             const y = a.getY(v);
@@ -325,7 +325,7 @@ export function createAsset(userParams = {}) {
           }
           g.deleteAttribute('normal');
         }
-        (fl ? K : SM).push({ g: g.translate(cx, 0, cz2), c: C.stone });
+        (fl && !plain ? K : SM).push({ g: g.translate(cx, 0, cz2), c: C.stone });
       };
       if (p.column === 'round') shaft(x, 0, r * 0.8);
       if (p.column === 'fluted') shaft(x, 0, r * 0.8, 1);

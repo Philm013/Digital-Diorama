@@ -306,8 +306,8 @@ export function createAsset(userParams = {}) {
               ],
               0.008,
               C.metal,
-              12,
-              5,
+              6,
+              4,
             )
           : addWire(M, [x, 0.08, 0], [x, H, 0], C.metal, 0.008, 6);
       }

@@ -59,9 +59,9 @@ export const params = {
     affects: 'geometry',
     describe: 'Face Finish.',
   },
-  width: { type: 'range', default: 6, min: 2, max: 20, step: 0.25, label: 'Width (m)', affects: 'geometry', describe: 'Width (m).' },
-  depth: { type: 'range', default: 5, min: 2, max: 20, step: 0.25, label: 'Depth (m)', affects: 'geometry', describe: 'Depth (m).' },
-  height: { type: 'range', default: 0.3, min: 0.15, max: 4, step: 0.05, label: 'Height (m)', affects: 'geometry', describe: 'Height (m).' },
+  width: { type: 'range', default: 6, min: 0.5, max: 40, step: 0.25, label: 'Width (m)', affects: 'geometry', describe: 'Width (m).' },
+  depth: { type: 'range', default: 5, min: 0.5, max: 40, step: 0.25, label: 'Depth (m)', affects: 'geometry', describe: 'Depth (m).' },
+  height: { type: 'range', default: 0.3, min: 0.1, max: 4, step: 0.05, label: 'Height (m)', affects: 'geometry', describe: 'Height (m).' },
   steps: { type: 'toggle', default: true, label: 'Entry Steps', affects: 'geometry', describe: 'Steps up to the top face at the front.' },
   stepOffset: {
     type: 'range',

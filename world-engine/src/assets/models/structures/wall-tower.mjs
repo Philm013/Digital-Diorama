@@ -22,7 +22,7 @@ const zone = (key, label) => ({ type: 'color', default: BASE[key], label, affect
 export const params = {
   mergeForProduction: { type: 'toggle', default: true, label: 'Merge for Production', affects: 'geometry', describe: 'On: one mesh per material. Off: named layers.' },
   colorway: { type: 'choice', default: 'coastal', options: Object.keys(COLORWAYS), label: 'Colorway', affects: 'colors', describe: 'Palette shared across the kit.' },
-  radius: { type: 'range', default: 3.2, min: 0.4, max: 9, step: 0.1, unit: 'm', label: 'Radius', affects: 'geometry', describe: 'At the foot, to the middle of a side.' },
+  radius: { type: 'range', default: 3.2, min: 0.15, max: 9, step: 0.1, unit: 'm', label: 'Radius', affects: 'geometry', describe: 'At the foot, to the middle of a side.' },
   top: { type: 'range', default: 0.62, min: 0.3, max: 1.2, step: 0.01, label: 'Narrowing', affects: 'geometry', describe: 'Radius at the top as a share of the foot.' },
   height: { type: 'range', default: 9, min: 1, max: 30, step: 0.1, unit: 'm', label: 'Height', affects: 'geometry', describe: 'Without the cap.' },
   sides: { type: 'range', default: 8, min: 4, max: 24, step: 1, label: 'Sides', affects: 'geometry', describe: 'Eight for a smock mill, sixteen and more for a round tower.' },
@@ -31,7 +31,7 @@ export const params = {
   base: { type: 'choice', default: 'brickEnglish', options: CLADDINGS, label: 'Base finish', affects: 'geometry', describe: 'What the foot is built of.' },
   shape: { type: 'choice', default: 'segmentalArch', options: OPENING_SHAPES, label: 'Window shape', affects: 'geometry', describe: 'Shape of the windows.' },
   windows: { type: 'range', default: 2, min: 0, max: 8, step: 1, label: 'Window rows', affects: 'geometry', describe: 'Rows of windows up the tower.' },
-  every: { type: 'range', default: 2, min: 1, max: 8, step: 1, label: 'Window spacing', affects: 'geometry', describe: 'A window on every so many sides.' },
+  every: { type: 'range', default: 2, min: 1, max: 24, step: 1, label: 'Window spacing', affects: 'geometry', describe: 'A window on every so many sides.' },
   glazed: { type: 'toggle', default: true, label: 'Glazed', affects: 'geometry', describe: 'Glass in the windows; otherwise open slits.' },
   door: { type: 'toggle', default: true, label: 'Door', affects: 'geometry', describe: 'A door on the front.' },
   gallery: { type: 'range', default: 0, min: 0, max: 28, step: 0.1, unit: 'm', label: 'Gallery height', affects: 'geometry', describe: 'A walkway round the tower at this height; 0 for none.' },

@@ -7,10 +7,12 @@
  */
 import { COAST } from './coast.mjs';
 import { FARM } from './farm.mjs';
+import { GARDEN } from './garden.mjs';
 import { HISTORIC } from './historic.mjs';
 import { HOMES } from './homes.mjs';
 import { SACRED } from './sacred.mjs';
 import { TOWN } from './town.mjs';
+import { WILD } from './wild.mjs';
 import { WORK } from './work.mjs';
 
-export const PLANS = { ...HOMES, ...FARM, ...TOWN, ...SACRED, ...HISTORIC, ...WORK, ...COAST };
+export const PLANS = { ...HOMES, ...FARM, ...TOWN, ...SACRED, ...HISTORIC, ...WORK, ...COAST, ...WILD, ...GARDEN };

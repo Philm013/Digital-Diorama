@@ -490,7 +490,7 @@ export function createAsset(userParams = {}) {
         f = [],
         gl = [],
         m = [],
-        [a, b, y0, y1] = boundsOf(q),
+        [a, b] = boundsOf(q),
         w = b - a,
         lx = s < 0 ? b - 0.07 : a + 0.07;
       if (t === 'panel') {

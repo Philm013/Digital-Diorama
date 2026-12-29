@@ -103,8 +103,8 @@ export const params = {
   thickness: {
     type: 'range',
     default: 0.26,
-    min: 0.12,
-    max: 0.6,
+    min: 0.08,
+    max: 1.2,
     step: 0.01,
     label: 'Thickness (m)',
     affects: 'geometry',

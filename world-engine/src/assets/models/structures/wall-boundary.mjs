@@ -377,7 +377,7 @@ export function createAsset(userParams = {}) {
     const w = x1 - x0;
     if (w < 0.05) return;
     if (st === 'hedge') {
-      const g = new THREE.BoxGeometry(w, H, 0.55, Math.ceil(w / 0.16), Math.ceil(H / 0.16), 4).translate((x0 + x1) / 2, H / 2, 0),
+      const step = { medium: 0.24, low: 0.45, far: 1 }[NOW.detail] ?? 0.16, g = new THREE.BoxGeometry(w, H, 0.55, Math.ceil(w / step), Math.ceil(H / step), NOW.detail === 'far' ? 1 : step > 0.2 ? 2 : 4).translate((x0 + x1) / 2, H / 2, 0),
         a = g.attributes.position,
         h = (x, y, z) => {
           const v = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5;

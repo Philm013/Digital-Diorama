@@ -4,12 +4,10 @@
  *
  * License: MIT.
  */
-import { along, at, block, corners, count, flag, hall, many, num, pick, Q, sides, solid, stack, storey, tan, tower, yard } from './shared.mjs';
+import { along, at, block, count, flag, hall, many, num, pick, Q, sides, solid, stack, storey, tan, yard } from './shared.mjs';
 
 const TIN = { covering: 'corrugated', roof: '#7d8486' };
 const slats = { surfaceType: 'window', windowMullionStyle: 'cross', surround: 'casing', openingScale: 0.24, sillHeight: 1.3, headHeight: 2.2 };
-/** a ranch fence round a paddock of W by D, open where `gate` says (a side's index) */
-const paddock = (add, W, D, cw, gate = -1, style = 'ranch') => sides(W, D, (x, z, ry, len, i) => add('wall-boundary', { style, width: Math.min(20, len), height: 1.2, bay: 2, colorway: cw, ...(i === gate ? { gate: 'driveway' } : {}) }, x, 0, z, ry));
 
 export const FARM = {
   farmhouse: {

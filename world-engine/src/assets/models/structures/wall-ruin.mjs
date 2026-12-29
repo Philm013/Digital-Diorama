@@ -5,7 +5,7 @@
  * License: MIT.
  */
 import * as THREE from 'three';
-import { addBeam, as, assemble, BASE, bindPart, boundsOf, CLADDINGS, COLORWAYS, core, covered, insetPoly, MAT, NOW, openingPoly, prism, rectPoly, rng, shade, skin, SMOOTH, zonesFor } from './kit.mjs';
+import { addBeam, as, assemble, BASE, bindPart, boundsOf, CLADDINGS, COLORWAYS, core, covered, insetPoly, MAT, NOW, openingPoly, prism, rng, shade, skin, SMOOTH, zonesFor } from './kit.mjs';
 import { addClimber, addSprigs } from './lib/green.mjs';
 import { addRock } from './yard-props.mjs';
 export { COLORWAYS, pose } from './kit.mjs';

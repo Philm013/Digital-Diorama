@@ -7,9 +7,10 @@
  */
 import * as THREE from 'three';
 import { hueApart, NUMBER, nearest, unlike } from '../../../materials/find.mjs';
-import { CLEAR, EMIT, FILM, GLASS, LIT, PANE, SOLID, setNight } from './lib/glass.mjs';
+import { CLEAR, EMIT, FILM, GLASS, LIT, NET, PANE, SOLID, setNight } from './lib/glass.mjs';
 import { as, bend, Shade, Slab, weld } from './lib/weld.mjs';
-export { as, bend, CLEAR, EMIT, FILM, GLASS, LIT, PANE, setNight };
+export { addText, textWidth } from './lib/letters.mjs';
+export { as, bend, CLEAR, EMIT, FILM, GLASS, LIT, NET, PANE, setNight };
 
 /** how the pieces being made are to look: with photographs or drawn, how finely, how weathered */
 export const NOW = { real: false, detail: 'high', age: 0.6, collect: false };
@@ -127,7 +128,7 @@ export function rng(seed) {
 export const MAT = { name: 'solid' }, SMOOTH = { name: 'smooth' }, METAL = { name: 'metal' };
 const solid = (m) => m === MAT || m === SMOOTH || m === METAL;
 /** the grid that finds the shade (cells along the longest side), and how faces are cut to show it (see Weld.light) */
-export const FINE = { high: [84, [2.4, 0.3, 0.06]], medium: [60, [3.6, 0.5, 0.09]], low: [40, [7, 1, 0.14]], far: [0, []] };
+export const FINE = { high: [84, [2.4, 0.3, 0.06, 90000]], medium: [60, [3.6, 0.5, 0.09, 45000]], low: [40, [7, 1, 0.14, 15000]], far: [0, []] };
 
 /** What a coarser level of detail leaves out: the pieces thinner than this (m), and part of the sides of round things. */
 const LESS = { medium: [0.006, 0.75], low: [0.04, 0.5], far: [0.2, 0.34] };
@@ -136,7 +137,12 @@ export const round = (n) => { const k = LESS[NOW.detail]?.[1]; return !k || n < 
 /** the pieces of a list that are drawn at this level of detail: small ones go by the second longest of their sides */
 export function worth(list) {
   const thin = least(); if (!thin) return list;
-  return list.filter(({ g }) => { if (!g.boundingBox) g.computeBoundingBox(); const { min, max } = g.boundingBox, d = [max.x - min.x, max.y - min.y, max.z - min.z].sort((a, b) => a - b); return d[1] >= thin; });
+  return list.filter(({ g }) => {
+    if (g.how?.whole) return true; // a piece of one surface
+    // (a slab may lie at a slant: its own outline tells how wide it is)
+    if (g.poly) { let a = 0, l = 0; g.poly.forEach(([x, y], i, P) => { const [u, v] = P[(i + 1) % P.length]; a += x * v - u * y; l = Math.max(l, Math.hypot(u - x, v - y)); }); const w = Math.abs(a) / 2 / (l || 1), t = typeof g.z1 === 'function' ? w : Math.abs(g.z1 - g.z0); return Math.max(Math.min(w, l), Math.min(t, Math.max(w, l))) >= thin; }
+    if (!g.boundingBox) g.computeBoundingBox(); const { min, max } = g.boundingBox, d = [max.x - min.x, max.y - min.y, max.z - min.z].sort((a, b) => a - b); return d[1] >= thin;
+  });
 }
 
 export function meshOf(w, material, name) {
@@ -184,7 +190,8 @@ export const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 export function addWire(list, a, b, c, r = 0.01, seg = 8) {
   const d = dist(a, b);
-  if (d > 1e-5) list.push({ g: aligned(new THREE.CylinderGeometry(r, r, d, round(seg)), a, b), c });
+  // (the ends of a thin one are let into what it joins)
+  if (d > 1e-5) list.push({ g: aligned(new THREE.CylinderGeometry(r, r, d, r < 0.016 ? Math.min(5, round(seg)) : round(seg), 1, r < 0.016), a, b), c });
 }
 
 // Rectangular bar between two points lying in a plane of constant z, x or any mix.
@@ -471,9 +478,9 @@ export function openingPoly(shape, cx, w, y0, y1) {
       [cx - r, y0],
       [cx + r, y0],
     ],
-    N = 14;
+    N = Math.max(4, round(w < 0.75 ? 8 : 14));
   if (shape === 'circle' || shape === 'octagon') {
-    const n = shape === 'circle' ? 24 : 8,
+    const n = shape === 'circle' ? round(w < 0.75 ? 16 : 24) : 8,
       R = Math.min(w, h) / 2,
       k = 1 / Math.cos(Math.PI / n);
     return Array.from({ length: n }, (_, i) => {
@@ -502,7 +509,7 @@ export function openingPoly(shape, cx, w, y0, y1) {
   if (shape === 'pointedArch') {
     const rise = Math.min(w * 0.866, h * 0.65),
       k = rise / (w * 0.866),
-      M = 7;
+      M = N >> 1;
     for (let i = 0; i <= M; i++) {
       const a = ((Math.PI / 3) * i) / M;
       out.push([cx - r + w * Math.cos(a), y1 - rise + w * Math.sin(a) * k]);
@@ -1072,83 +1079,6 @@ export function facet(cover, deck, soffit, pts, style, tone, { t = 0.12, deckC, 
     const d = soffit.length;
     core(soffit, [insetPoly(poly, 0.01)], holes, -t - 0.012, -t, soffitC);
     moved(soffit, m, d);
-  }
-}
-
-// Procedural stroke lettering: no fonts, no textures.
-export const GLYPHS = {
-  A: '003a60|1454',
-  B: '000a4a59574606|4655514000',
-  C: '684a2a0802204062',
-  D: '000a3a67633000',
-  E: '6a0a0060|0545',
-  F: '6a0a00|0545',
-  G: '684a2a08022040626434',
-  H: '000a|606a|0565',
-  I: '1a5a|3a30|1050',
-  J: '5a52301002',
-  K: '000a|6a04|2660',
-  L: '0a0060',
-  M: '000a356a60',
-  N: '000a606a',
-  O: '204062684a2a080220',
-  P: '000a4a68674505',
-  Q: '204062684a2a080220|4360',
-  R: '000a4a68674505|3560',
-  S: '694a2a080725456362402001',
-  T: '0a6a|3a30',
-  U: '0a022040626a',
-  V: '0a306a',
-  W: '0a1036506a',
-  X: '006a|0a60',
-  Y: '0a356a|3530',
-  Z: '0a6a0060',
-  0: '204062684a2a080220',
-  1: '183a30|1050',
-  2: '082a4a68670060',
-  3: '0a6a36566562402002',
-  4: '404a0464',
-  5: '6a0a06466462402001',
-  6: '694a2a070220406264462604',
-  7: '0a6a20',
-  8: '2507082a4a6867452503022040626345',
-  9: '01204063684a2a0806244466',
-  '-': '1555',
-  '.': '2030312120',
-  '/': '105a',
-  ':': '2333342423|2636372726',
-  "'": '3a39',
-  ',': '2030312120|2110',
-  '&': '6018284847250402204064',
-};
-
-export const textWidth = (s, size) => {
-  s = String(s || '');
-  return s.length ? ((s.length * 8 - 2) * size) / 10 : 0;
-};
-
-export function addText(list, str, size, cx, y, z, c, thick = 0.03, weight = 0.15) {
-  const s = String(str || '').toUpperCase(),
-    k = size / 10;
-  let x = cx - textWidth(s, size) / 2;
-  for (const ch of s) {
-    for (const sub of (GLYPHS[ch] || '').split('|'))
-      for (let i = 0; i + 4 <= sub.length; i += 2) {
-        const n = j => parseInt(sub[i + j], 16) * k,
-          ax = x + n(0),
-          ay = y + n(1),
-          bx = x + n(2),
-          by = y + n(3),
-          len = Math.hypot(bx - ax, by - ay);
-        if (len > 1e-6)
-          list.push({
-            g: new THREE.BoxGeometry(len + size * weight * 0.6, size * weight, thick)
-              .rotateZ(Math.atan2(by - ay, bx - ax))
-              .translate((ax + bx) / 2, (ay + by) / 2, z),
-            c,
-          });
-      }
-    x += 8 * k;
   }
 }
 

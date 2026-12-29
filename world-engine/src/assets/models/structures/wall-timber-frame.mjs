@@ -117,7 +117,7 @@ export const params = {
     describe: 'Glazing Bars.',
   },
   width: { type: 'range', default: 5, min: 2, max: 12, step: 0.25, label: 'Width (m)', affects: 'geometry', describe: 'Width (m).' },
-  height: { type: 'range', default: 2.9, min: 2.3, max: 6, step: 0.1, label: 'Height (m)', affects: 'geometry', describe: 'Height (m).' },
+  height: { type: 'range', default: 2.9, min: 2, max: 6, step: 0.1, label: 'Height (m)', affects: 'geometry', describe: 'Height (m).' },
   thickness: {
     type: 'range',
     default: 0.24,
@@ -457,7 +457,6 @@ export function createAsset(userParams = {}) {
       [m - 0.02, ox1, 0.025],
     ].forEach(([a, b, z], i) => {
       const S = [],
-        P = [],
         put = S2 => {
           ring(S2, rectPoly(a, b, 0.02, head), rectPoly(a + 0.035, b - 0.035, 0.055, head - 0.035), z - 0.018, z + 0.018, C.trim);
           const nx = 4,

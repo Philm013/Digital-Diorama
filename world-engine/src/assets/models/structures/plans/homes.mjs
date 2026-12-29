@@ -44,7 +44,7 @@ export const HOMES = {
       const y = b + n * H, across = D > W, ch = o.style !== 'modern' && o.style !== 'adobe';
       add('roof-pitched', { form: st.roof, covering: st.covering, width: across ? D : W, depth: across ? W : D, pitch: st.pitch, gableCladding: st.gable ?? st.cladding, gutters: n > 1, rafters: false, unitScale: 1.25, colorway: cw, ...(st.clad ? { clad: st.clad } : {}) }, 0, y, 0, across ? Q : 0);
       if (o.porch) add('porch-veranda', { width: Math.min(W, 5), depth: 1.8, bays: 2, deckHeight: b, height: 2.25, roofForm: 'shed', columns: 'square', colorway: cw }, 0, 0, D / 2 + 0.03);
-      if (ch) add('chimney-hearth', { mode: 'stack', finish: STONE.includes(st.cladding) ? st.cladding : 'brick', width: 0.95, height: 1.7, colorway: st.cladding === 'stucco' ? 'cottage' : cw === 'nordic-timber' || cw === 'coastal' ? 'heritage-brick' : cw }, across ? 0 : W / 2 - 1.1, y + (st.roof === 'hip' ? 0.5 : 0.72) * Math.tan((st.pitch * Math.PI) / 180) * (Math.min(W, D) / 2), across ? D / 2 - 1.1 : 0, across ? 0 : Q);
+      if (ch) add('chimney-hearth', { mode: 'stack', finish: st.cladding === 'stucco' ? 'plaster' : STONE.includes(st.cladding) ? st.cladding : 'brick', width: 0.95, height: 1.7, colorway: st.cladding === 'stucco' ? 'cottage' : cw === 'nordic-timber' || cw === 'coastal' ? 'heritage-brick' : cw }, across ? 0 : W / 2 - 1.1, y + (st.roof === 'hip' ? 0.5 : 0.72) * Math.tan((st.pitch * Math.PI) / 180) * (Math.min(W, D) / 2), across ? D / 2 - 1.1 : 0, across ? 0 : Q);
     },
   },
   cottage: {
@@ -394,7 +394,7 @@ export const HOMES = {
     name: 'Turf house', summary: 'A row of timber gables under one coat of living turf, warm behind walls a metre thick.',
     set: { gables: count('Gables', 3, 2, 5, 'Houses in the row.') },
     plan(add, o) {
-      const n = o.gables, W = 4.2, L = 8, H = 1.9, cw = o.colorway ?? 'nordic-timber', own = o.colorway ? {} : { clad: '#8c2f27', trim: '#f2ede0', frame: '#f2ede0' }, base = { colorway: cw, ...own, exteriorCladding: 'verticalWood', interiorLining: 'shiplap' }, pitch = 48;
+      const n = o.gables, W = 4.2, L = 8, cw = o.colorway ?? 'nordic-timber', own = o.colorway ? {} : { clad: '#8c2f27', trim: '#f2ede0', frame: '#f2ede0' }, base = { colorway: cw, ...own, exteriorCladding: 'verticalWood', interiorLining: 'shiplap' }, pitch = 48;
       along(n * (W + 0.9), n, (x, i) => {
         const deep = i % 2 ? 0 : 0.5, to = at(add, x, 0, -deep / 2);
         to('wall-gable-end', { ...base, profile: 'gable', width: W, eaveHeight: 2.3, rise: 2, thickness: 0.2, opening: 'rect', openingSize: 0.7, groundOpening: i === (n >> 1) ? 'door' : 'windows', edge: 'bargeboard' }, 0, 0, L / 2);

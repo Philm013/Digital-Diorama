@@ -140,6 +140,8 @@ interface Proto { raw: THREE.Object3D; clips: THREE.AnimationClip[]; schema: Rec
 const protoCache = new Map<string, Promise<Proto>>();
 /** families built on the rig kit: skinned, with clips */
 const RIGGED = new Set(['mammal', 'bird', 'reptile', 'fish', 'bug', 'sea']);
+/** families whose settings depend on what is built: a species, or a building's plan */
+const BY_PARAMS = new Set(['flora', 'structure']);
 /** families whose objects carry their own update closures — never cloned */
 const UNIQUE = new Set(['water', 'aquarium', 'builtin']);
 
@@ -155,7 +157,7 @@ async function buildRaw(def: AssetDef, params: Record<string, unknown>): Promise
     const cfg = WILD_BY_ID[String(p.__animal)];
     p.__animal = cfg;
     if (mod.getSchema) schema = mod.getSchema(cfg);
-  } else if (def.family === 'flora' && mod.getSchema) schema = mod.getSchema(p);
+  } else if (BY_PARAMS.has(def.family) && mod.getSchema) schema = mod.getSchema(p);
   const raw = mod.createAsset(p);
   if (def.family === 'wildform') {
     // some Wildform plans are built at the wrong real size (see WILDFORM_SIZE_FIX); scale about the origin and
@@ -298,7 +300,7 @@ export async function getSchema(def: AssetDef) {
   if (def.path.startsWith('builtin:')) return BUILTINS[def.path.slice(8)].params;
   const mod = await loadModule(def.path);
   if (def.family === 'wildform' && mod.getSchema) return mod.getSchema(WILD_BY_ID[String(def.params.__animal)]);
-  if (def.family === 'flora' && mod.getSchema) return mod.getSchema(def.params);
+  if (BY_PARAMS.has(def.family) && mod.getSchema) return mod.getSchema(def.params);
   return mod.params ?? {};
 }
 
