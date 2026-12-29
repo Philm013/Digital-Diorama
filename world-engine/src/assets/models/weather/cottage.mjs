@@ -15,10 +15,7 @@
  * LICENSE Free to use, modify and ship in any project. No attribution required.
  */
 import * as THREE from 'three';
-import {
-  addBlob, addCylinder, addExtrusion, addLathe, addQuad, addWall, addWire, bindModule, bone, box, finish, GLASS_MAT,
-  MAT,
-} from './kit.mjs';
+import { addBlob, addCylinder, addExtrusion, addLathe, addQuad, addWall, addWire, bindModule, bone, box, finish, GLASS_MAT, MAT, setNight, shine, update } from './kit.mjs';
 
 const BASE = {
   wall: '#eee7d6', trim: '#2f6f73', roof: '#4c5660', roofAlt: '#58636d', glass: '#8fc0d2', frame: '#f6f2e7', interior: '#dbcdb0',
@@ -139,7 +136,7 @@ export function createAsset(userParams = {}) {
 
   const solid = finish(parts, MAT, 'solid', merge);
   if (solid) g.add(solid);
-  const glass = finish(glassParts, GLASS_MAT, 'glass', merge);
+  const glass = finish(shine(glassParts, 3), GLASS_MAT, 'glass', merge);
   if (glass) g.add(glass);
   if (shut.length) g.add(bone('shutters', 0, 0, 0, shut, merge));
 
@@ -153,6 +150,7 @@ export function createAsset(userParams = {}) {
   outlet.name = 'smoke_outlet';
   outlet.position.set(cx, ct + 0.45, 0);
   g.add(outlet);
+  Object.assign(g.userData, { setNight, update });
   return g;
 }
 export default createAsset;

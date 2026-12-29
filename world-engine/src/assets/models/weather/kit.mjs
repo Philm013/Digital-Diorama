@@ -1,6 +1,7 @@
 /*
  * The weather coast: the shared library of its models (a lighthouse, a wind turbine, buoys and instruments …).
- * Pieces are a geometry and a colour; they become one vertex-coloured mesh for each material.
+ * Pieces are a geometry and a colour; they become one vertex-coloured mesh for each material. A piece that is `lit`
+ * shines in the dark: 1 as it is coloured, 2 the same in flashes, 3 like a window with a lamp behind it.
  *
  * Licence: free to use, modify and ship in any project. No attribution required.
  */
@@ -14,7 +15,7 @@ export const hexOf = (v) => {
   return null;
 };
 
-export function prep(geo, hex) {
+export function prep(geo, hex, lit = 0) {
   if (geo.index) geo = geo.toNonIndexed();
   geo.deleteAttribute('uv');
   geo.deleteAttribute('normal');
@@ -25,22 +26,66 @@ export function prep(geo, hex) {
     col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
   }
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.setAttribute('lit', new THREE.BufferAttribute(new Float32Array(n).fill(lit), 1));
   return geo;
 }
 
-export const MAT = new THREE.MeshStandardMaterial({
-  vertexColors: true, flatShading: true, roughness: 0.85, metalness: 0.0, side: THREE.DoubleSide
-});
+/* ------------------------------------------------------------------ lamps */
+const now = { uDark: { value: 0 }, uClock: { value: 0 } };
+export const setNight = (k) => { now.uDark.value = k; };
+export const update = (t) => { now.uClock.value = t; };
+// a flash of a third of a second every 2.4 s, each lamp at its own moment
+const FLASH = 'uniform float uDark, uClock; float flash(vec3 at) { return step(mod(uClock + dot(at, vec3(.31, .17, .23)), 2.4), .35) * .96 + .04; }';
+const lamps = (s) => {
+  Object.assign(s.uniforms, now);
+  s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute float lit; varying vec3 vLit;\n${FLASH}`)
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLit = lit < .5 ? vec3(0.) : (lit > 2.5 ? vec3(1., .47, .16) : color.rgb * (lit > 1.5 ? 3. * flash(modelMatrix[3].xyz) : 3.)) * uDark;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLit;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vLit;');
+};
+/** makes the pieces of a list shine (see above), those from the `from`th on */
+export const shine = (list, how = 1, from = 0) => { for (const p of list.slice(from)) p.lit = how; return list; };
+/** what is drawn by its shader alone: its points all lie at its middle, so that it takes no room and is not picked */
+function light(name, corners, vertex, fragment, radius) {
+  const n = corners.length / 3, geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); geo.setAttribute('at', new THREE.BufferAttribute(new Float32Array(corners), 3));
+  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), radius);
+  const mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({
+    name, uniforms: now, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexShader: `attribute vec3 at; ${FLASH}\n${vertex}`,
+    // (its strength goes into the alpha, so that a picture with a clear ground stays clear where nothing glows)
+    fragmentShader: `uniform float uDark;\nvoid glow(vec3 c, float k) { gl_FragColor = vec4(c * max(k, 1.), min(k, 1.)); }\n${fragment.replace(/\}\s*$/, '\n  #include <tonemapping_fragment>\n  #include <colorspace_fragment>\n}')}`,
+  }));
+  mesh.name = name; mesh.renderOrder = 8;
+  return mesh;
+}
+/** the glow in the air round a lamp */
+export function halo(hex, size, flashes = false) {
+  const c = new THREE.Color(hex).toArray().map((v) => v.toFixed(3)), q = [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]].flatMap(([x, y]) => [x, y, 0]);
+  return light('halo', q, `varying vec2 vAt; varying float vOn;
+    void main() { vAt = at.xy; vOn = uDark${flashes ? ' * flash(modelMatrix[3].xyz)' : ''}; vec4 m = modelViewMatrix * vec4(0., 0., 0., 1.); m.xy += at.xy * ${(size / 2).toFixed(3)}; m.z += ${(size / 8).toFixed(3)}; gl_Position = projectionMatrix * m; }`,
+  `varying vec2 vAt; varying float vOn;
+    void main() { float r = 1. - min(1., length(vAt)); glow(vec3(${c}), (r * r * .5 + pow(r, 9.) * 1.6) * vOn); }`, size);
+}
+/** the beams a turning lens throws out over the sea, seen in the haze: two cones, back to back along z */
+export function beams(hex, length, near, far) {
+  const c = new THREE.Color(hex).toArray().map((v) => v.toFixed(3)), at = [], N = 28;
+  for (const s of [-1, 1]) for (let i = 0; i < N; i++) for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) at.push((i + u) / N * Math.PI * 2, v, s);
+  return light('beam', at, `varying vec3 vN, vP; varying float vAlong;
+    void main() {
+      vec2 round = vec2(cos(at.x), sin(at.x)); vAlong = at.y; vec4 w = modelMatrix * vec4(round * mix(${near.toFixed(2)}, ${far.toFixed(2)}, at.y), at.z * at.y * ${length.toFixed(1)}, 1.);
+      vP = w.xyz; vN = normalize(mat3(modelMatrix) * vec3(round, 0.)); gl_Position = projectionMatrix * viewMatrix * w;
+    }`, `varying vec3 vN, vP; varying float vAlong;
+    void main() { float across = abs(dot(normalize(vN), normalize(cameraPosition - vP))); glow(vec3(${c}), pow(1. - vAlong, 1.5) * pow(across, 1.6) * uDark * .3); }`, length);
+}
 
-export const GLASS_MAT = new THREE.MeshStandardMaterial({
-  vertexColors: true, flatShading: true, roughness: 0.1, metalness: 0.8, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false
-});
+const paint = (o) => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide, ...o }); m.onBeforeCompile = lamps; m.customProgramCacheKey = () => 'weather-coast'; return m; };
+export const MAT = paint({ roughness: 0.85, metalness: 0 });
+export const GLASS_MAT = paint({ roughness: 0.1, metalness: 0.8, transparent: true, opacity: 0.6, depthWrite: false });
 
 // merge = true: one mesh, one draw call. merge = false: a group of individually selectable meshes.
 export function finish(list, material = MAT, name = 'solid', merge = true) {
   if (list.length === 0) return null;
   if (merge) {
-    const merged = mergeGeometries(list.map((p) => prep(p.g, p.c)));
+    const merged = mergeGeometries(list.map((p) => prep(p.g, p.c, p.lit)));
     if (!merged) return null;
     merged.computeVertexNormals();
     const m = new THREE.Mesh(merged, material);
@@ -50,7 +95,7 @@ export function finish(list, material = MAT, name = 'solid', merge = true) {
   const g = new THREE.Group();
   g.name = name;
   list.forEach((p, i) => {
-    const geo = prep(p.g, p.c);
+    const geo = prep(p.g, p.c, p.lit);
     geo.computeVertexNormals();
     const m = new THREE.Mesh(geo, material);
     m.name = `${name}_part_${i + 1}`;

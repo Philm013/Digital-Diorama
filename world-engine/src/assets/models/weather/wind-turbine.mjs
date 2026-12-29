@@ -14,7 +14,7 @@
  * LICENSE Free to use, modify and ship in any project. No attribution required.
  */
 import * as THREE from 'three';
-import { addBlob, addExtrusion, addLathe, addQuad, addWire, bindModule, bone, box, finish, MAT } from './kit.mjs';
+import { addBlob, addExtrusion, addLathe, addQuad, addWire, bindModule, bone, box, finish, halo, MAT, setNight, shine, update } from './kit.mjs';
 
 const BASE = { tower: '#eef0ec', nacelle: '#e2e6e3', blade: '#f5f6f2', tip: '#d8452f', hub: '#c6cdcb', iron: '#56626a', stone: '#8c8f8b' };
 export const COLORWAYS = {
@@ -64,7 +64,9 @@ export function createAsset(userParams = {}) {
   const nacelle = bone('nacelle', 0, H, 0, nac, merge);
   const bc = [];
   addBlob(bc, 0.1, 1, 0, 0, 0, C.tip);
-  nacelle.add(bone('beacon', 0, 1.05, 1.1, bc, merge));
+  const beacon = bone('beacon', 0, 1.05, 1.1, shine(bc, 2), merge);
+  beacon.add(halo(night.obstruction.color, 1.9, true));
+  nacelle.add(beacon);
 
   const rot = [], n = Math.round(p.blades);
   rot.push({ g: new THREE.LatheGeometry([[0.42, 0], [0.42, 0.3], [0.32, 0.62], [0.14, 0.82], [0, 0.86]].map(([r, y]) => new THREE.Vector2(r * k ** 0.5, y)), 16).rotateX(-Math.PI / 2), c: C.hub });
@@ -89,6 +91,7 @@ export function createAsset(userParams = {}) {
   }
   nacelle.add(bone('rotor', 0, 0, -1.1, rot, merge));
   g.add(nacelle);
+  Object.assign(g.userData, { setNight, update });
   return g;
 }
 export default createAsset;

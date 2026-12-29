@@ -14,7 +14,7 @@
  * LICENSE Free to use, modify and ship in any project. No attribution required.
  */
 import * as THREE from 'three';
-import { addCylinder, addLathe, addQuad, addWire, bindModule, bone, box, finish, GLASS_MAT, MAT } from './kit.mjs';
+import { addCylinder, addLathe, addQuad, addWire, beams, bindModule, bone, box, finish, GLASS_MAT, halo, MAT, setNight, shine, update } from './kit.mjs';
 
 const BASE = {
   wall: '#f1ede2', band: '#c4382b', gallery: '#3a464d', rail: '#4d5a61', glass: '#a5d3e0', frame: '#2f3b43',
@@ -101,6 +101,8 @@ export function createAsset(userParams = {}) {
     }
   });
 
+  shine(glassParts, 3);
+
   // Plinth, floor, doorstep.
   addLathe(parts, [[rb + 0.55, -2.6], [rb + 0.5, F - 0.16], [rb + 0.38, F - 0.04], [rb - T - 0.02, F - 0.04]], N, 0, 0, 0, C.stone);
   addCylinder(parts, rb - T, rb - T, 0.06, N, 0, F - 0.03, 0, 0, 0, 0, C.stair);
@@ -157,8 +159,11 @@ export function createAsset(userParams = {}) {
   const lens = [];
   for (let i = 0; i <= 10; i++) { const v = i / 10; lens.push([0.16 + 0.3 * Math.sin(v * Math.PI) + (i % 2 ? 0.05 : 0), -0.4 + v * 1.1]); }
   addLathe(lamp, lens, 14, 0, 0, 0, C.lamp);
+  shine(lamp, 1, 1);
   for (const s of [0, 1, 2]) { const a = (s / 3) * Math.PI * 2; addWire(lamp, [Math.cos(a) * 0.5, -0.45, Math.sin(a) * 0.5], [Math.cos(a) * 0.5, 0.75, Math.sin(a) * 0.5], C.frame, 0.02, 4); }
-  g.add(bone('lamp', 0, LG + 0.75, 0, lamp, merge));
+  const lantern = bone('lamp', 0, LG + 0.75, 0, lamp, merge);
+  lantern.add(halo(night.lamp.color, 5.5), beams(night.lamp.color, 95, 0.32, 6.5));
+  g.add(lantern);
 
   // Door leaf spans exactly the two open facets.
   const A = O(2, F), B = O(0, F), lw = B[0] - A[0] - 0.16, lh = doorTop - F - 0.08, leaf = [];
@@ -166,6 +171,7 @@ export function createAsset(userParams = {}) {
   for (const y of [0.35, 1.05, 1.75]) leaf.push({ g: box(lw - 0.08, 0.1, 0.03, lw / 2, y, 0.04), c: C.frame });
   addWire(leaf, [lw - 0.12, 0.95, 0.09], [lw - 0.12, 1.2, 0.09], C.lamp, 0.022);
   g.add(bone('door', A[0] + 0.08, F + 0.01, A[2] - 0.06, leaf, merge));
+  Object.assign(g.userData, { setNight, update });
   return g;
 }
 export default createAsset;

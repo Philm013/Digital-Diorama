@@ -171,6 +171,7 @@ function qualityParams(def: AssetDef, q: Quality): Record<string, unknown> {
     case 'water': return q === 'low' ? { resolution: 'low' } : {};
     case 'structure': return { detail: q };
     case 'vehicle': return { detail: q, mergeForProduction: true };
+    case 'weather': return { mergeForProduction: true };
     case 'added': return { detail: q, mergeForProduction: true };
     // Worldflora plants are very detailed; trim plumes/flowers/foliage on lower tiers
     case 'plant': return q === 'high' ? {} : q === 'medium'

@@ -14,7 +14,7 @@
  * LICENSE Free to use, modify and ship in any project. No attribution required.
  */
 import * as THREE from 'three';
-import { addBlob, addCylinder, addExtrusion, addLathe, addQuad, addWire, bindModule, bone, box, finish, MAT } from './kit.mjs';
+import { addBlob, addCylinder, addExtrusion, addLathe, addQuad, addWire, bindModule, bone, box, finish, halo, MAT, setNight, shine, update } from './kit.mjs';
 
 const BASE = {
   lattice: '#e8e5da', band: '#d1432f', iron: '#48545b', cup: '#1f2a31', vane: '#d1432f', screen: '#fbfaf4', louvre: '#e3e4de', gauge: '#b8783f', panel: '#24456b', stone: '#8e908b'
@@ -120,7 +120,10 @@ export function createAsset(userParams = {}) {
 
   const bc = [];
   addBlob(bc, 0.07, 1, 0, 0, 0, C.band);
-  g.add(bone('beacon', 0, T + 1.34, 0, bc, merge));
+  const beacon = bone('beacon', 0, T + 1.34, 0, shine(bc, 2), merge);
+  beacon.add(halo(night.obstruction.color, 1.9, true));
+  g.add(beacon);
+  Object.assign(g.userData, { setNight, update });
   return g;
 }
 export default createAsset;

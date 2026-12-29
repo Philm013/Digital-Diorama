@@ -14,7 +14,7 @@
  * LICENSE Free to use, modify and ship in any project. No attribution required.
  */
 import * as THREE from 'three';
-import { addLathe, addText, addWall, addWire, bindModule, bone, box, finish, GLASS_MAT, MAT, textWidth } from './kit.mjs';
+import { addLathe, addText, addWall, addWire, bindModule, bone, box, finish, GLASS_MAT, MAT, setNight, shine, textWidth, update } from './kit.mjs';
 
 const BASE = {
   wall: '#e9e6dc', trim: '#c23b2c', roof: '#5b6468', glass: '#8fc3d8', frame: '#33424c', interior: '#d9cfb8',
@@ -154,7 +154,7 @@ export function createAsset(userParams = {}) {
 
   const solid = finish(parts, MAT, 'solid', merge);
   if (solid) g.add(solid);
-  const glass = finish(glassParts, GLASS_MAT, 'glass', merge);
+  const glass = finish(shine(glassParts, 3), GLASS_MAT, 'glass', merge);
   if (glass) g.add(glass);
 
   // Radome on its drum.
@@ -177,6 +177,7 @@ export function createAsset(userParams = {}) {
   lg.push({ g: box(lw - 0.32, lh - 1.16, 0.02, lw / 2, 1.0 + (lh - 1.16) / 2, 0), c: C.glass });
   addWire(leaf, [lw - 0.1, 0.95, 0.07], [lw - 0.1, 1.2, 0.07], C.iron, 0.02);
   g.add(bone('door', dx - doorW / 2 + 0.09, F + 0.05, d / 2 - t / 2, leaf, merge, lg));
+  Object.assign(g.userData, { setNight, update });
   return g;
 }
 export default createAsset;

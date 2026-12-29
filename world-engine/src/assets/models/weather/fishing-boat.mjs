@@ -14,10 +14,7 @@
  * LICENSE Free to use, modify and ship in any project. No attribution required.
  */
 import * as THREE from 'three';
-import {
-  addBlob, addExtrusion, addLathe, addQuad, addText, addWall, addWire, bindModule, bone, box, finish, GLASS_MAT, MAT,
-  rng, textWidth,
-} from './kit.mjs';
+import { addBlob, addExtrusion, addLathe, addQuad, addText, addWall, addWire, bindModule, bone, box, finish, GLASS_MAT, halo, MAT, rng, setNight, shine, textWidth, update } from './kit.mjs';
 
 const BASE = {
   hull: '#2c6c86', keel: '#a63a2c', wall: '#f3efe3', trim: '#e7b23c', deck: '#b08a5c', glass: '#9accda', frame: '#2f3c44', interior: '#d9cbad',
@@ -139,7 +136,10 @@ export function createAsset(userParams = {}) {
   g.add(bone('boom', 0, deckY + mh * 0.34, mz, boom, merge));
   const ml = [];
   addBlob(ml, 0.08, 1, 0, 0, 0, C.sign);
-  g.add(bone('mastlight', 0, my + 0.08, mz, ml, merge));
+  const mastlight = bone('mastlight', 0, my + 0.08, mz, shine(ml), merge);
+  mastlight.add(halo(night.masthead.color, 1.9));
+  g.add(mastlight);
+  Object.assign(g.userData, { setNight, update });
   return g;
 }
 export default createAsset;

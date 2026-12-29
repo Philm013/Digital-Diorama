@@ -1,4 +1,4 @@
-export type Family = 'mammal' | 'bird' | 'wildform' | 'reptile' | 'fish' | 'bug' | 'sea' | 'plant' | 'deciduous' | 'rock' | 'water' | 'beach' | 'aquarium' | 'builtin' | 'flora' | 'structure' | 'vehicle' | 'added';
+export type Family = 'mammal' | 'bird' | 'wildform' | 'reptile' | 'fish' | 'bug' | 'sea' | 'plant' | 'deciduous' | 'rock' | 'water' | 'beach' | 'aquarium' | 'builtin' | 'flora' | 'structure' | 'vehicle' | 'weather' | 'added';
 /** how it gets about; `drive` is what moves only when someone drives it (on wheels, tracks or water), `scenery` what never does */
 export type Locomotion = 'walk' | 'fly' | 'swim' | 'slither' | 'hop' | 'crawl' | 'drive' | 'sessile' | 'scenery';
 export type Category = 'animals' | 'plants' | 'fungi' | 'habitats' | 'water' | 'land' | 'sky' | 'human' | 'finds';

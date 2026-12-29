@@ -281,6 +281,18 @@ for (const [group, rows] of Object.entries(VEHICLES)) for (const [id, name, emoj
   id: `vehicle/${id}`, name, emoji, category: 'human', group, family: 'vehicle', path: P.vehicle(module), params, hidden: ['mergeForProduction', 'smoothShading'], yaw: Math.PI / 2, biomes: [], info: { fact }, heavy: true,
   ...(speed ? { speed, loco: module.startsWith('air-') ? 'fly' as const : 'drive' as const } : { loco: 'scenery' as const }), ...(AFLOAT.has(id) ? { water: 'surface' as const } : {}),
 });
+// (a weather station by the sea, and what stands round it)
+const COAST = (id: string, name: string, emoji: string, group: string, module: string, fact: string, rest: Partial<AssetDef> = {}) => add({
+  id: `weather/${id}`, name, emoji, category: 'human', group, family: 'weather', path: P.weather(module), hidden: ['mergeForProduction', 'species'], loco: 'scenery', biomes: [], params: {}, info: { fact }, ...rest,
+});
+COAST('station', 'Weather station', '🌡️', 'Weather & wind', 'weather-station', 'Stations all over the world take their readings at the same moments, so that they can be put together on one map.', { heavy: true });
+COAST('mast', 'Instrument mast', '📡', 'Weather & wind', 'instrument-mast', 'Wind is measured 10 metres above open ground, because grass, walls and trees slow the air near the ground.');
+COAST('windsock', 'Windsock', '🎏', 'Weather & wind', 'windsock', 'A windsock shows where the wind blows to, and roughly how hard: the straighter it stands, the stronger the wind.');
+COAST('buoy', 'Weather buoy', '🟡', 'Weather & wind', 'weather-buoy', 'Buoys radio in the wind, the waves and the warmth of the sea from places where nobody lives.', { water: 'surface' });
+COAST('turbine', 'Wind turbine', '🌬️', 'Weather & wind', 'wind-turbine', 'When the wind blows twice as fast it carries eight times the power.', { heavy: true });
+COAST('lighthouse', 'Harbour lighthouse', '🗼', 'Coast & harbour', 'lighthouse', 'Every lighthouse flashes in a rhythm of its own, so that sailors can tell which one they see.', { heavy: true });
+COAST('cottage', 'Lighthouse keeper’s cottage', '🏠', 'Coast & harbour', 'cottage', 'Keepers lived beside their lighthouse to light the lamp each evening and trim its wick through the night.', { heavy: true });
+COAST('fishing-boat', 'Fishing boat', '🎣', 'Boats', 'fishing-boat', 'Fishing leaves the most fish for next year when enough grown ones stay in the sea to breed.', { water: 'surface', loco: 'drive', speed: 3, heavy: true });
 HUM('water-mill', 'Water mill', '⚙️', {}, 'Flowing water turns the wheel to grind grain — renewable energy from long ago.');
 
 /* ---------------- beach finds ---------------- */
