@@ -248,7 +248,7 @@ const paramsEd = new CodeEditor({ parent: paramsHost, onChange: () => onParamsTe
 const codeEd = new CodeEditor({ parent: codeHost, onChange: () => markDirty(), onSave: () => saveFile() });
 
 /* ───────────────────────── list ───────────────────────── */
-const ORDER = ['Mammals', 'Birds', 'Reptiles', 'Amphibians', 'Fish', 'Insects & arthropods', 'Sea invertebrates', 'Corals & anemones', 'Worms & snails', 'Microscopic'];
+const ORDER = ['Mammals', 'Farm animals & pets', 'Birds', 'Reptiles', 'Amphibians', 'Fish', 'Insects & arthropods', 'Sea invertebrates', 'Corals & anemones', 'Worms & snails', 'Microscopic'];
 const itemEls = new Map<string, HTMLElement>();
 function renderList() {
   const q = search.value.trim().toLowerCase();

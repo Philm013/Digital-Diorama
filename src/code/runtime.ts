@@ -3,6 +3,7 @@ import type { Engine } from '../engine/Engine';
 import type { Actor } from '../engine/Actor';
 import type { ActorDoc, EnvDoc, Weather, Season } from '../engine/types';
 import { getDef } from 'world-engine/assets/catalog';
+import { readSaved } from 'world-engine/assets/saved';
 import { eats } from 'world-engine/assets/foodweb';
 import { compileScripts, type HatInstance, type ScriptFactory } from './compile';
 import { COLORS } from './context';
@@ -612,7 +613,7 @@ class ThreadApi {
       return;
     }
     const a = this.me;
-    a.doc.params = { ...a.doc.params, [key]: value };
+    a.doc.params = { ...a.doc.params, ...readSaved({ asset: a.def.id, params: { [key]: value } }).params };
     await this.e.rebuildActor(a);
     this.check();
   }

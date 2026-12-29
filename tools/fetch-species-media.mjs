@@ -76,6 +76,33 @@ const PIN = {
   'grove/willows': { titles: ['Willow'] },
   'feature/log': { titles: ['Coarse woody debris', 'Nurse log'], noMap: true },
   'mammal/dog': { titles: ['Labrador Retriever'] },
+  // breeds and forms of a species: their own picture, no range map of their own
+  'mammal/whiteTiger': { titles: ['White tiger'], noMap: true, noInat: true },
+  'mammal/blackPanther': { titles: ['Black panther'], noMap: true, noInat: true },
+  'mammal/lopRabbit': { titles: ['Lop rabbit'], noMap: true, noInat: true },
+  'mammal/palomino': { titles: ['Palomino'], noMap: true, noInat: true },
+  'mammal/draftHorse': { titles: ['Draft horse'], noMap: true, noInat: true },
+  'mammal/shetlandPony': { titles: ['Shetland pony'], noMap: true, noInat: true },
+  'mammal/angus': { titles: ['Aberdeen Angus', 'Angus cattle'], noMap: true, noInat: true },
+  'mammal/highlandCow': { titles: ['Highland cattle'], noMap: true, noInat: true },
+  'mammal/longhorn': { titles: ['Texas Longhorn'], noMap: true, noInat: true },
+  'mammal/brahman': { titles: ['American Brahman', 'Brahman cattle'], noMap: true, noInat: true },
+  'mammal/spottedPig': { titles: ['Gloucestershire Old Spots'], noMap: true, noInat: true },
+  'mammal/germanShepherd': { titles: ['German Shepherd'], noMap: true, noInat: true },
+  'mammal/husky': { titles: ['Siberian Husky'], noMap: true, noInat: true },
+  'mammal/borderCollie': { titles: ['Border Collie'], noMap: true, noInat: true },
+  'mammal/greyhound': { titles: ['Greyhound'], noMap: true, noInat: true },
+  'mammal/dachshund': { titles: ['Dachshund'], noMap: true, noInat: true },
+  'mammal/corgi': { titles: ['Pembroke Welsh Corgi'], noMap: true, noInat: true },
+  'mammal/bulldog': { titles: ['Bulldog'], noMap: true, noInat: true },
+  'mammal/dalmatian': { titles: ['Dalmatian dog', 'Dalmatian (dog)'], noMap: true, noInat: true },
+  'mammal/beagle': { titles: ['Beagle'], noMap: true, noInat: true },
+  'mammal/poodle': { titles: ['Poodle'], noMap: true, noInat: true },
+  'mammal/chihuahua': { titles: ['Chihuahua (dog breed)', 'Chihuahua (dog)'], noMap: true, noInat: true },
+  'mammal/xolo': { titles: ['Xoloitzcuintle', 'Mexican Hairless Dog'], noMap: true, noInat: true },
+  'mammal/gingerCat': { titles: ['Orange cat', 'Tabby cat'], noMap: true, noInat: true },
+  'mammal/siameseCat': { titles: ['Siamese cat'], noMap: true, noInat: true },
+  'mammal/persianCat': { titles: ['Persian cat'], noMap: true, noInat: true },
   // tiny animals few people have photographed: a photo of their group
   'wild/hairyback': { also: ['Chaetonotus', 'Gastrotricha'] },
   'wild/symbion': { also: ['Cycliophora'] },
@@ -109,7 +136,7 @@ async function get(url, { bytes = false } = {}) {
     catch (e) { if (attempt < 3) { await sleep(2000 * (attempt + 1)); continue; } throw e; }
     // (a picture smaller than the width asked for redirects to its original file, which Wikimedia may
     // refuse to scripts with 429: the caller then asks for a smaller size, so don't wait for it)
-    if ((res.status === 429 || res.status >= 500) && attempt < (bytes ? 0 : 4)) { await sleep(4000 * (attempt + 1)); continue; }
+    if ((res.status === 429 || res.status >= 500) && attempt < (bytes ? 0 : 6)) { await sleep(Math.max(4000 * (attempt + 1), 1000 * (Number(res.headers.get('retry-after')) || 0) + 1000)); continue; }
     const body = bytes ? Buffer.from(await res.arrayBuffer()) : await res.text();
     const meta = { status: res.status, url: res.url, type: res.headers.get('content-type') ?? '' };
     if (res.status === 200) { fs.writeFileSync(bodyFile, body); fs.writeFileSync(metaFile, JSON.stringify(meta)); }

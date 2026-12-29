@@ -39,7 +39,7 @@ function fromThisMachine(req: import('node:http').IncomingMessage) {
   return loopback && LOCAL_HOST.test(req.headers.host ?? '') && (!origin || LOCAL_ORIGIN.test(origin));
 }
 /** modules the page re-imports in place (everything else, a family's shared kit.mjs included, needs a page reload) */
-export const HOT_SWAPPABLE = /^world-engine\/src\/assets\/models\/(?!(?:.+\/)?kit\.mjs$)(.+\.mjs|builtin\/[^/]+\.ts)$/;
+export const HOT_SWAPPABLE = /^world-engine\/src\/assets\/models\/(?!(?:.+\/)?(?:kit|mammals\/animals)\.mjs$)(.+\.mjs|builtin\/[^/]+\.ts)$/;
 
 function git(root: string, args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
