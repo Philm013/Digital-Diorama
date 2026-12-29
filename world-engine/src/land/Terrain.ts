@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { riverFlow, slopeFlow } from '../water/flow.ts';
+import { riverThrough, slopeFlow, type River } from '../water/flow.ts';
 import { LandMesh } from './LandMesh.ts';
 import { Noise2D, clamp, smoothstep } from '../core/util.ts';
 import { b64ToBytes, bytesToB64, type TerrainDoc } from '../core/types.ts';
@@ -58,6 +58,8 @@ export class Terrain {
   levels: Float32Array | null;
   /** the way the water runs at every vertex (m/s along x and z); null where it stands still */
   flow: Float32Array | null = null;
+  /** the river that crosses the land, where its water stands at one level */
+  river: River | null = null;
   /** level, depth (negative on dry land) and flow of the water at every vertex, for the shaders */
   waterMap: THREE.DataTexture;
   /** ground-type index per vertex, uploaded for the ground shader */
@@ -340,7 +342,8 @@ export class Terrain {
 
   /** works out which way the water runs (after an edit of the land is finished: it takes a few milliseconds) */
   readFlow() {
-    this.flow = this.levels ? slopeFlow(this, this.levels) : this.waterLevel !== null ? riverFlow(this, this.waterLevel) : null;
+    this.river = !this.levels && this.waterLevel !== null ? riverThrough(this, this.waterLevel) : null;
+    this.flow = this.levels ? slopeFlow(this, this.levels) : this.river?.flow ?? null;
   }
 
   updateWaterMap(rect?: GridRect) {

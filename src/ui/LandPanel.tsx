@@ -85,7 +85,7 @@ export function LandTools() {
         {brush.tool && <Btn size="sm" onClick={() => engine.setLandTool(null)} title="Put the tool away (Esc)"><X size={15} /> Done</Btn>}
       </div>
       <div data-tour="water"><Toggle label="Water" checked={t.waterLevel !== null} onChange={(v) => engine.setWaterLevel(v ? -0.2 : null)} /></div>
-      {t.waterLevel !== null && <Slider label="Water level" value={t.waterLevel} min={-6} max={6} step={0.05} unit="m" onChange={(v) => { t.setWaterLevel(v); engine.water?.sync(); engine.changed(false); }} onCommit={(v) => engine.setWaterLevel(v)} />}
+      {t.waterLevel !== null && <Slider label="Water level" value={t.waterLevel} min={-6} max={6} step={0.05} unit="m" onChange={(v) => { engine.scenery.dragWater(v); engine.changed(false); }} onCommit={(v) => engine.setWaterLevel(v)} />}
       <Slider label="Grass" value={engine.env.grass} min={0} max={1.5} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => engine.setEnv({ grass: v }, false)} onCommit={(v) => engine.setEnv({ grass: v })} />
     </div>
   );

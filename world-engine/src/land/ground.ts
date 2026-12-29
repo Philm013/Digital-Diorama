@@ -180,10 +180,9 @@ vec3 ddLineCol = vec3(0.0);
   // bare rock shows through on steep slopes
   float steep = smoothstep(0.92, 0.6, vUp);
   col = mix(col, uRockTint * (0.85 + 0.3 * nm.a), steep * 0.55);
-  // silt and algae on the bed, a dark wet band where the water laps
+  // silt and algae on the bed
   float dw = weLevelAt(p) - vGW.y;
   if (dw > 0.0) col = mix(col, col * vec3(0.78, 0.82, 0.68), 0.35 + 0.65 * smoothstep(0.3, 2.0, dw));
-  else col *= mix(0.62, 1.0, smoothstep(0.0, 0.22, -dw - 0.05 * (nm.a - 0.5)));
   diffuseColor.rgb *= col;
   if (uOverlay > 0.5) {
     if (uGridOn > 0.0) {

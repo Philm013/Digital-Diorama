@@ -716,7 +716,7 @@ class ThreadApi {
   backdropLife(on: boolean) { this.e.setEnv({ backdropOpts: { ...this.e.env.backdropOpts, life: on ? undefined : false } }, false); }
   fog(p: number) { this.e.setEnv({ fog: clamp((Number(p) || 0) / 100, 0, 1) }, false); }
   wind(p: number) { this.e.setEnv({ wind: clamp((Number(p) || 0) / 100, 0, 1) }, false); }
-  waterLevel(h: number) { if (this.e.terrain) { this.e.terrain.setWaterLevel(Number(h) || 0); this.e.water?.sync(); } }
+  waterLevel(h: number) { this.e.scenery.dragWater(Number(h) || 0); }
   caption(text: unknown, sec: number) { this.rt.onCaption?.(String(text ?? ''), Number(sec) || 3); }
   cameraLook(ref: unknown) { const o = this.rt.resolve(this.me, ref); if (o && typeof o === 'object' && !(o instanceof THREE.Vector3)) this.e.focusActor(o.id); }
   cameraFollow(ref: unknown) { const o = this.rt.resolve(this.me, ref); if (o && typeof o === 'object' && !(o instanceof THREE.Vector3)) { this.e.focusActor(o.id, 0.8, () => this.e.follow(o.id)); } }

@@ -35,9 +35,11 @@ export interface TopArea { minX: number; maxX: number; minZ: number; maxZ: numbe
 const camera = new THREE.OrthographicCamera();
 const clear = new THREE.Color();
 
-/** draws the meshes' heights into a target: rows run from +Z at the bottom to −Z at the top */
-export function renderHeights(renderer: THREE.WebGLRenderer, meshes: THREE.Mesh[], area: TopArea, target: THREE.WebGLRenderTarget) {
-  const mat = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: frag, uniforms: { uMin: { value: area.minY }, uRange: { value: area.range } }, side: THREE.DoubleSide });
+/** the vertex shader of a picture from above: it hands the height of each point on as `vY` */
+export const HEIGHT_VERT = vert;
+
+/** a scene of stand-ins that share the meshes' geometry, drawn with one material */
+export function standIns(meshes: THREE.Mesh[], mat: THREE.Material): THREE.Scene {
   const scene = new THREE.Scene();
   for (const m of meshes) {
     if ((m as THREE.SkinnedMesh).isSkinnedMesh) continue;
@@ -50,6 +52,13 @@ export function renderHeights(renderer: THREE.WebGLRenderer, meshes: THREE.Mesh[
     proxy.frustumCulled = false;
     scene.add(proxy);
   }
+  return scene;
+}
+
+/** draws the meshes' heights into a target: rows run from +Z at the bottom to −Z at the top */
+export function renderHeights(renderer: THREE.WebGLRenderer, meshes: THREE.Mesh[], area: TopArea, target: THREE.WebGLRenderTarget) {
+  const mat = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: frag, uniforms: { uMin: { value: area.minY }, uRange: { value: area.range } }, side: THREE.DoubleSide });
+  const scene = standIns(meshes, mat);
   // looking straight down, with +X to the right and −Z up the picture
   camera.near = 0.1; camera.far = area.range + 10;
   camera.position.set(0, area.minY + area.range + 2, 0);

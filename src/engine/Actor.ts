@@ -16,6 +16,10 @@ export interface WorldQuery {
   night?: number;
   /** whoever walks about in the world: doors open for them */
   walker?: THREE.Vector3 | null;
+  /** the water under something that floats, as it is drawn: its height and slopes (null while that is not known) */
+  afloat?(key: unknown, x: number, z: number, reach: number): { y: number; sx: number; sz: number } | null;
+  /** something touches the water: `r` metres wide, pushing its surface down by `amp` (m) */
+  touch?(x: number, z: number, r: number, amp: number): void;
 }
 
 const DEG = Math.PI / 180;
@@ -863,7 +867,7 @@ export class Actor {
     const g = world.groundAt(p.x, p.z);
     const w = world.waterAt(p.x, p.z);
     const h = this.height;
-    if (this.def.water === 'surface') { p.y = w ?? g; this.airborne = false; return; }
+    if (this.def.water === 'surface') { this.float(world, w, g); this.disturb(world, w); this.airborne = false; return; }
     if (this.def.water === 'bed') { p.y = g; this.airborne = false; return; }
     if (loco === 'scenery' || loco === 'sessile') {
       if (this.doc.grounded !== false) p.y = g + (this.doc.lift ?? 0);
@@ -877,6 +881,7 @@ export class Actor {
         p.y = clamp(g + this.lift, bottom, Math.max(bottom, top));
       } else { p.y = g; this.standing = true; }
       this.airborne = false;
+      this.disturb(world, w);
       return;
     }
     if (loco === 'fly' && this.lift > 0.05) {
@@ -889,6 +894,33 @@ export class Actor {
     // walkers wade, then swim with head above water
     if (w !== null && w - g > h * 0.55) p.y = w - h * 0.55;
     else { p.y = g + Math.max(0, this.lift); this.standing = this.lift < 0.02; }
+    this.disturb(world, w);
+  }
+
+  /** rides the water: up and down with it, tipping with the waves under its length and breadth */
+  private float(world: WorldQuery, w: number | null, g: number) {
+    const p = this.root.position, m = this.model, f = w === null ? null : world.afloat?.(this, p.x, p.z, clamp(this.radius * 0.7, 0.15, 5));
+    p.y = f ? f.y : w ?? g;
+    if (!m) return;
+    const s = Math.sin(this.root.rotation.y), c = Math.cos(this.root.rotation.y);
+    this.slopePitch += ((f ? Math.atan(f.sx * s + f.sz * c) : 0) - this.slopePitch) * 0.2;
+    this.slopeRoll += ((f ? Math.atan(f.sx * c - f.sz * s) : 0) - this.slopeRoll) * 0.2;
+    m.object.rotation.x = -this.slopePitch;
+    m.object.rotation.z = this.slopeRoll;
+  }
+
+  /** where it last left a ring on the water, and whether it stood in the surface then (null: not known yet) */
+  private ringAt = { x: 1e9, z: 1e9 };
+  private through: boolean | null = null;
+  /** leaves rings on the water where it moves through the surface, comes up or dives */
+  private disturb(world: WorldQuery, w: number | null) {
+    if (!world.touch) return;
+    const p = this.root.position, h = this.height, r = clamp(this.radius * 0.5, 0.05, 0.8), through = w !== null && p.y < w - 0.015 && p.y + h * 0.9 > w;
+    if (through !== this.through) { if (this.through !== null && w !== null) world.touch(p.x, p.z, r * 1.3, clamp(h * 0.05, 0.008, 0.09)); this.through = through; }
+    if (through && Math.hypot(p.x - this.ringAt.x, p.z - this.ringAt.z) > Math.max(0.14, r * 0.55)) {
+      world.touch(p.x, p.z, r * 0.7, clamp(0.006 + h * 0.012, 0.006, 0.045));
+      this.ringAt.x = p.x; this.ringAt.z = p.z;
+    }
   }
 
   /* ---------- ambient behaviour ---------- */

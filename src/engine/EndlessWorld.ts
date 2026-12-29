@@ -433,7 +433,7 @@ export class EndlessWorld {
   /** water over the cells of a chunk that dip below the water level (not over the diorama: it has its own) */
   private buildWater(x0: number, z0: number, segs: number, step: number, H: Float32Array, P: number) {
     const wl = this.waterLevel;
-    if (wl === null || !this.waterMat) return null;
+    if (wl === null || !this.waterMat || this.e.scenery.deepWater) return null;
     const t = this.terrain, hw = t.width / 2, hd = t.depth / 2;
     const pos: number[] = [], dep: number[] = [], idx: number[] = [];
     const quad = (ax: number, az: number, bx: number, bz: number) => {
@@ -682,7 +682,7 @@ export class EndlessWorld {
 
   private worldQuery(home: THREE.Vector3): WorldQuery {
     return {
-      groundAt: this.heightAt, waterAt: this.waterAt, time: this.e.time, night: this.e.skyState.night,
+      ...this.e.worldQuery, groundAt: this.heightAt, waterAt: this.waterAt,
       bounds: { minX: home.x - 60, maxX: home.x + 60, minZ: home.z - 60, maxZ: home.z + 60 },
     };
   }

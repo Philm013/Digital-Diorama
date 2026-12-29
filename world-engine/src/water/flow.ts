@@ -3,12 +3,20 @@ import { clamp } from '../core/util.ts';
 /** what the flow and the water's levels are worked out on: a height grid */
 export interface FlowGrid { nx: number; nz: number; dx: number; dz: number; heights: Float32Array }
 
+/** a river that crosses land whose water stands at one level */
+export interface River {
+  /** the way it runs over every point of the land (m/s along x and z) */
+  flow: Float32Array;
+  /** on a coarser grid over the same land: whether a point lies in it, how far down its course it is (1 where it comes in, 0 where it leaves), and the points on the edge where it comes in (1) and leaves (2) */
+  nx: number; nz: number; body: Uint8Array; pull: Float32Array; mouths: Uint8Array;
+}
+
 /**
  * How water moves through land that holds it at one level. Where it crosses the edge of the land in two places it is a
  * river: it runs from the opening in higher country to the one in lower country, faster where its bed narrows. Water with
- * fewer ways in or out is a pond, and stands still. Gives metres per second along x and z for every vertex, or null.
+ * fewer ways in or out is a pond, and stands still (null).
  */
-export function riverFlow(t: FlowGrid, level: number, speed = 0.5): Float32Array | null {
+export function riverThrough(t: FlowGrid, level: number, speed = 0.5): River | null {
   const step = Math.max(1, Math.ceil(Math.sqrt((t.nx * t.nz) / 9000))), nx = Math.floor((t.nx - 1) / step) + 1, nz = Math.floor((t.nz - 1) / step) + 1;
   if (nx < 6 || nz < 6) return null;
   const n = nx * nz, deep = new Float32Array(n);
@@ -78,7 +86,10 @@ export function riverFlow(t: FlowGrid, level: number, speed = 0.5): Float32Array
     if (v > most) { x *= most / v; z *= most / v; }
     flow[(j * t.nx + i) * 2] = x; flow[(j * t.nx + i) * 2 + 1] = z;
   }
-  return flow;
+  const ends = new Uint8Array(n);
+  for (const k of mouths[0].cells) ends[k] = 1;
+  for (const k of out.cells) ends[k] = 2;
+  return { flow, nx, nz, body, pull, mouths: ends };
 }
 
 function flood(start: number[], deep: Float32Array, nx: number, nz: number) {

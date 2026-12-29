@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { AIR_GLSL, useAir } from '../core/air.ts';
+import { UNFILM } from '../core/film.ts';
 
 /**
  * What a surface is, for the weather:
@@ -26,6 +27,16 @@ const POSITION = /* glsl */ `#include <project_vertex>
 /** snow, rain and passing clouds, once the surface's own colour and normal are known */
 const settle = (kind: Surface, rough: boolean) => /* glsl */ `#include <normal_fragment_maps>
 float weWetHere = 0.0, wePuddle = 0.0;
+${kind === 'blades' ? '' : /* glsl */ `if (weInWaters(vWe.xz)) {
+  // whatever stands at the water's edge, or was just washed over, is dark and shines
+  vec4 weW = weWaterAt(vWe.xz); float weUp = vWe.y - (weWaterY < 1e3 ? weWaterY : weW.r);
+  if (weUp > -0.4 && weUp < 0.6) {
+    float weSoak = smoothstep(0.3 * (0.35 + texture2D(weNoise, vWe.xz * 0.31).r), 0.02, weUp);
+    weSoak = weBody > 1.5 ? max(weSoak * step(0.01, weW.g), weW.a * smoothstep(0.5, 0.05, weUp)) : weSoak * smoothstep(-0.7, -0.1, weW.g);
+    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.5, 0.52, 0.56) + diffuseColor.rgb * 0.25, weSoak);
+    ${rough ? 'roughnessFactor = mix(roughnessFactor, min(roughnessFactor, 0.24), weSoak * 0.82 * step(0.0, weUp));' : ''}
+  }
+}`}
 if (weSnow > 0.0 || weWet > 0.0 || weShade > 0.0) {
   vec3 weN = inverseTransformDirection(normal, viewMatrix);
   vec4 weA = texture2D(weNoise, vWe.xz * 0.11 + 0.31), weB = texture2D(weNoise, vWe.xz * 0.021);
@@ -45,8 +56,25 @@ if (weSnow > 0.0 || weWet > 0.0 || weShade > 0.0) {
   ${rough ? 'roughnessFactor = mix(roughnessFactor, 0.85, weCover);' : ''}`}
 }`;
 
+/** in a body of water: the sun as it gets down to a thing, bent, dimmed and gathered by the waves, the light of the sky from all round, and, just over the water, the light that it throws back up */
+const SUNK = /* glsl */ `#include <lights_fragment_end>
+if (weBody > 0.5 && weInWaters(vWe.xz)) {
+  vec4 weW = weWaterAt(vWe.xz); float weDeep = (weWaterY < 1e3 ? weWaterY : weW.r) - vWe.y;
+  if (weDeep > 0.0) {
+    vec3 weK = weAbsorb + weScatter * 0.55, weBeam = exp(-weK * weDeep / sqrt(1.0 - (1.0 - weSunDir.y * weSunDir.y) * 0.5625)) * mix(vec3(1.0), weLightNet(vWe, weDeep), weSunVis) * 0.95, weSoft = exp(-weK * weDeep * 1.22);
+    if (weBody > 1.5) { weBeam *= mix(1.0, 0.35, weW.b); weSoft *= mix(1.0, 0.55, weW.b); }
+    reflectedLight.directDiffuse *= weBeam; reflectedLight.indirectDiffuse *= weSoft;
+    // (under water light also comes from every side, so what faces away from the sun is never black)
+    reflectedLight.indirectDiffuse += diffuseColor.rgb * weSunCol * (max(weSunDir.y, 0.0) * 0.14 * weSunVis) * exp(-weK * weDeep);
+    reflectedLight.directSpecular *= weBeam * 0.12; reflectedLight.indirectSpecular *= weSoft * 0.12;
+  } else if (weDeep > -7.0 && weW.g > 0.05) {
+    float weDown = clamp(0.35 - inverseTransformDirection(normal, viewMatrix).y, 0.0, 1.0);
+    if (weDown > 0.0) reflectedLight.indirectDiffuse += diffuseColor.rgb * weSunCol * (weDown * exp(weDeep * 0.38) * max(texture2D(weCaus, (vWe.xz + vWe.y * 0.7) / weCausL * 1.7, 1.5).b - 0.55, 0.0) * weSunVis * weCausGain * 0.45);
+  }
+}`;
+
 /** wet sheen, then the water over it, then the mist in front of it */
-const veil = (settles: boolean) => /* glsl */ `
+const veil = (settles: boolean, sunk: boolean, plain: boolean) => /* glsl */ `
 ${settles ? /* glsl */ `if (weWetHere > 0.0) {
   vec3 weN2 = inverseTransformDirection(normal, viewMatrix), weV = normalize(vWe - cameraPosition);
   float weF = pow(1.0 - max(dot(weN2, -weV), 0.0), 4.0);
@@ -54,7 +82,8 @@ ${settles ? /* glsl */ `if (weWetHere > 0.0) {
 }` : ''}
 {
   float weDeep = weWaterY < -1e3 ? -1.0 : weLevelAt(vWe.xz) - vWe.y;
-  if (weDeep > 0.0) {
+  ${sunk ? '' : 'if (weBody > 0.5 && weDeep > 0.0) outgoingLight *= exp(-(weAbsorb + weScatter * 0.55) * weDeep * 1.2);'}
+  if (weBody < 0.5 && weDeep > 0.0) {
     // the light's way down through the water, and the way back up to the eye
     vec3 weTo = cameraPosition - vWe;
     float weFar = length(weTo);
@@ -66,7 +95,7 @@ ${settles ? /* glsl */ `if (weWetHere > 0.0) {
     outgoingLight = outgoingLight * wePass + weScatter * (1.0 - wePass) * weAmb;
   }
 }
-outgoingLight = weMisted(outgoingLight, vWe);
+${plain ? 'outgoingLight = weUnfilm(outgoingLight);\n' : ''}outgoingLight = weMisted(outgoingLight, vWe);
 #include <opaque_fragment>`;
 
 /**
@@ -87,10 +116,11 @@ export function weathered(material: THREE.Material, kind: Surface = 'solid') {
     if (!shader.vertexShader.includes('#include <project_vertex>') || !shader.fragmentShader.includes('#include <opaque_fragment>')) return;
     useAir(shader.uniforms);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWe;').replace('#include <project_vertex>', POSITION);
-    let fs = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWe;\n' + AIR_GLSL);
-    const land = settles && fs.includes('#include <normal_fragment_maps>');
+    let fs = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWe;\n' + AIR_GLSL + (material.toneMapped ? '' : UNFILM));
+    const land = settles && fs.includes('#include <normal_fragment_maps>'), sunk = !!lit && fs.includes('#include <lights_fragment_end>');
     if (land) fs = fs.replace('#include <normal_fragment_maps>', settle(kind, !!m.isMeshStandardMaterial));
-    shader.fragmentShader = fs.replace('#include <opaque_fragment>', veil(land));
+    if (sunk) fs = fs.replace('#include <lights_fragment_end>', SUNK);
+    shader.fragmentShader = fs.replace('#include <opaque_fragment>', veil(land, sunk, !material.toneMapped));
   };
   material.customProgramCacheKey = () => `${prevKey ? prevKey() : ''}|we-${kind}`;
   material.needsUpdate = true;

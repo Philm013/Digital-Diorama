@@ -3,6 +3,8 @@ import type { FrameStyle, Season } from '../core/types.ts';
 import { BANDS, bandHaze, resolveBackdrop, type Band, type BackdropLife, type ResolvedBackdrop } from './backdrops.ts';
 import { paintBackdrop, type PaintJob, type PaintResult } from './backdropPainter.ts';
 import { skyAt, type SkyState } from '../sky/Sky.ts';
+import { AIR } from '../core/air.ts';
+import { UNFILM } from '../core/film.ts';
 import { rng } from '../core/util.ts';
 
 const backVert = /* glsl */ `
@@ -16,7 +18,7 @@ void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(
  * the moment (uLiveHaze: dusk, night, the deep sea) and adds the mist, so far hills go gold at sunset and vanish in
  * fog. Everything that moves is drawn here too: parallax, sway, clouds, mist, animals and weather.
  */
-const backFrag = /* glsl */ `
+const backFrag = /* glsl */ `${UNFILM}
 uniform sampler2D uFar;
 uniform sampler2D uMid;
 uniform sampler2D uNear;
@@ -329,7 +331,7 @@ void main() {
       }
     }
   }
-  gl_FragColor = vec4(col, 1.0);
+  gl_FragColor = vec4(weUnfilm(col), 1.0);
   #include <colorspace_fragment>
 }`;
 
@@ -516,6 +518,7 @@ export class Frame {
     this.cloudTex = paintTexture(THREE.RGBAFormat, false, THREE.RepeatWrapping);
     const [w, h] = this.size;
     this.uniforms = {
+      weFilm: AIR.weFilm,
       uFar: { value: this.colorTex.far }, uMid: { value: this.colorTex.mid }, uNear: { value: this.colorTex.near },
       uFarR: { value: this.reliefTex.far }, uMidR: { value: this.reliefTex.mid }, uNearR: { value: this.reliefTex.near }, uClouds: { value: this.cloudTex },
       uTop: { value: new THREE.Color('#4f8ed6') }, uHorizon: { value: new THREE.Color('#cfe4f2') }, uSunColor: { value: new THREE.Color('#fff1cf') },

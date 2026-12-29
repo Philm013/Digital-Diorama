@@ -143,10 +143,11 @@ export class Engine {
     this.controls.zoomToCursor = true;
     this.controls.addEventListener('start', () => { this.atOverview = false; });
 
-    this.scenery = new Scenery({ renderer: this.renderer, scene: this.scene, camera: this.camera, quality });
+    this.scenery = new Scenery({ renderer: this.renderer, scene: this.scene, camera: this.camera, quality, staged: true });
     this.scenery.target = this.controls.target;
     this.scenery.calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.scenery.solids = () => [...this.actors.values()].filter((a) => a.def.category !== 'animals' && a.def.category !== 'sky').map((a) => a.root);
+    this.scenery.standing = () => [...this.actors.values()].filter((a) => a.def.category !== 'animals' && a.def.category !== 'sky' && a.def.water !== 'surface').map((a) => a.root);
     this.scenery.covers = () => this.coveredSpots();
     this.scenery.onNight = (lamps) => { for (const a of this.actors.values()) a.model?.setNight?.(lamps); this.endless?.setNight(lamps); };
     this.scenery.onThunder = (distance) => this.emit({ type: 'thunder', distance });
@@ -229,6 +230,7 @@ export class Engine {
     this.pixelRatio = Math.min(window.devicePixelRatio || 1, this.maxPixelRatio);
     this.renderer.setPixelRatio(this.pixelRatio);
     this.resize();
+    this.scenery.setQuality(q);
     this.rebuildGroundcover();
   }
 
@@ -242,8 +244,10 @@ export class Engine {
     return this.scenery.waterAt(x, z);
   };
   get worldQuery(): WorldQuery {
-    return { groundAt: this.groundAt, waterAt: this.waterAt, bounds: this.bounds, time: this.time, night: this.skyState.night, walker: this.walk?.active ? this.camera.position : null };
+    return { groundAt: this.groundAt, waterAt: this.waterAt, bounds: this.bounds, time: this.time, night: this.skyState.night, walker: this.walk?.active ? this.camera.position : null, afloat: this.afloat, touch: this.touch };
   }
+  private afloat = (key: unknown, x: number, z: number, reach: number) => this.scenery.afloat(key, x, z, reach);
+  private touch = (x: number, z: number, r: number, amp: number) => this.scenery.touchWater(x, z, r, amp);
   get env(): EnvDoc { return this.doc?.env ?? DEFAULT_ENV; }
 
   /* ================= loading ================= */
@@ -428,7 +432,7 @@ export class Engine {
     }
     return (x: number, z: number) => by.get(at(x, z))?.some((on) => on(x, z)) ?? false;
   }
-  rebuildGroundcover(now = false) { this.scenery.shelter.touch(); this.scenery.rebuildCover(now); }
+  rebuildGroundcover(now = false) { this.scenery.moved(); this.scenery.rebuildCover(now); }
 
   /* ================= actors ================= */
   get actorList() { return [...this.actors.values()]; }
@@ -1089,7 +1093,7 @@ export class Engine {
     else if (!this.xr?.active) this.controls.update();
     if (this.doc) this.scenery.update(dt, t);
     this.updateInset(dt);
-    this.renderer.render(this.scene, this.camera);
+    this.scenery.render();
     if (!this.xr?.active) { this.labels.render(this.scene, this.camera); this.declutterLabels(); this.adaptResolution(dt); }
   };
 
@@ -1133,6 +1137,7 @@ export class Engine {
     }
   }
 
+  private slow = 0;
   private adaptResolution(dt: number) {
     this.frameTimes.push(dt);
     if (this.frameTimes.length < 45) return;
@@ -1140,13 +1145,16 @@ export class Engine {
     this.frameTimes = [];
     const max = Math.min(window.devicePixelRatio || 1, this.maxPixelRatio);
     let pr = this.pixelRatio;
-    if (avg > 1 / 32 && pr > 0.75) pr = Math.max(0.75, pr - 0.25);
+    // (where even the coarsest picture comes too slowly, the water is drawn more simply)
+    this.slow = avg > 1 / 32 && pr <= 0.75 && !this.loading ? this.slow + 1 : 0;
+    if (this.slow > 2) { this.slow = 0; if (this.scenery.easeOff()) pr = Math.min(max, 1); }
+    else if (avg > 1 / 32 && pr > 0.75) pr = Math.max(0.75, pr - 0.25);
     else if (avg < 1 / 55 && pr < max) pr = Math.min(max, pr + 0.25);
     if (pr !== this.pixelRatio) { this.pixelRatio = pr; this.renderer.setPixelRatio(pr); this.resize(); }
   }
 
   screenshot(): string {
-    this.renderer.render(this.scene, this.camera);
+    this.scenery.render();
     return this.renderer.domElement.toDataURL('image/png');
   }
 

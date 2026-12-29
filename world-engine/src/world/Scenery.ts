@@ -18,11 +18,14 @@ import { Shelter } from '../sky/Shelter.ts';
 import { SkyDome, skyAt, type SkyState } from '../sky/Sky.ts';
 import { weatherModel, type Surface } from '../sky/surface.ts';
 import { WeatherFX } from '../sky/Weather.ts';
-import { WATER_LOOKS, type WaterKind } from '../water/looks.ts';
+import { lookOf, type WaterKind } from '../water/looks.ts';
+import { landBasin, modelBasin, type Basin } from '../water/basin.ts';
+import { RealWater } from '../water/RealWater.ts';
 import { Water } from '../water/Water.ts';
 import { getDef } from '../assets/catalog.ts';
 import { buildModel, type BuiltModel } from '../assets/builder.ts';
 import type { AssetDef } from '../assets/types.ts';
+import { Stage } from './Stage.ts';
 
 /** the space a world fills */
 export interface Bounds { minX: number; maxX: number; minZ: number; maxZ: number; bottom: number; top: number }
@@ -36,6 +39,8 @@ export interface SceneryOptions {
   quality: Quality;
   /** draw no sky, box or lights of its own: the host lights the scene (the weather's air still reaches everything) */
   bare?: boolean;
+  /** the host draws each frame with render(): the water can then be a body that light passes through, where the graphics card allows */
+  staged?: boolean;
 }
 
 /** water in a habitat tile, by the name of its mesh or material */
@@ -53,7 +58,7 @@ export class Scenery {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene: THREE.Scene;
   readonly camera: THREE.PerspectiveCamera;
-  readonly quality: Quality;
+  quality: Quality;
   /** the land, the water and whatever the host places */
   group = new THREE.Group();
   env!: EnvDoc;
@@ -86,14 +91,17 @@ export class Scenery {
   /** someone walks inside the world: the sky shows and the haze closes in */
   walking = false;
   /** land is streamed all round the eye, seen this far (m): the box, its walls and its table are gone */
-  around: { reach: number } | null = null;
+  get around() { return this.streamed; }
+  set around(v: { reach: number } | null) { const was = !!this.streamed; this.streamed = v; if (was !== !!v && this.terrain) this.fillWater(); }
+  private streamed: { reach: number } | null = null;
   /** the point the camera looks at, for the depth of the haze */
   target = new THREE.Vector3();
   /** people who ask for less motion get gentler lightning */
   set calm(v: boolean) { this.weather.calm = v; }
 
-  /** set by the host: what stands in the world (for its shelter), which spots grass can't grow on, its lamps */
+  /** set by the host: what stands in the world (for its shelter), what of that parts the water it stands in, which spots grass can't grow on, its lamps */
   solids: () => THREE.Object3D[] = () => [];
+  standing: () => THREE.Object3D[] = () => this.solids();
   covers: () => (x: number, z: number) => boolean = () => () => false;
   onNight?: (lamps: number) => void;
   onThunder?: (distance: number) => void;
@@ -103,6 +111,12 @@ export class Scenery {
   onPlanting?: (share: number) => void;
 
   private bare: boolean;
+  private staged: boolean;
+  private stage: Stage | null = null;
+  /** the water as a body, where it can be drawn */
+  private real: RealWater | null = null;
+  /** something that stands in the water moved: its bed is due to be looked at again */
+  private bedDue = 0;
   private groundGrid: HeightGrid | null = null;
   private waterGrid: HeightGrid | null = null;
   private lightDir = new THREE.Vector3(0, 1, 0);
@@ -118,7 +132,8 @@ export class Scenery {
   private lawn = new THREE.Vector3();
 
   constructor(o: SceneryOptions) {
-    this.renderer = o.renderer; this.scene = o.scene; this.camera = o.camera; this.quality = o.quality; this.bare = !!o.bare;
+    this.renderer = o.renderer; this.scene = o.scene; this.camera = o.camera; this.quality = o.quality; this.bare = !!o.bare; this.staged = !!o.staged;
+    this.grade = this.staged && o.quality !== 'low' && RealWater.runs(o.renderer) ? o.quality : null;
     useAir({});
     this.group.name = 'world';
     this.sun.castShadow = true;
@@ -174,7 +189,9 @@ export class Scenery {
     t.root.updateMatrixWorld(true);
     this.groundGrid = probeHeights(this.renderer, t.root, isSolid, 256);
     this.waterGrid = probeHeights(this.renderer, t.root, isWater, 128);
+    this.tileWater = this.groundGrid && this.waterGrid && modelBasin(this.groundGrid, this.waterGrid);
     this.adopt(model.object);
+    this.fillWater();
     model.setNight?.(this.skyState.night);
     this.shelter.touch();
   }
@@ -187,20 +204,74 @@ export class Scenery {
     this.water = new Water(t);
     this.group.add(this.water.mesh);
     this.seaLevel = t.waterLevel;
+    this.fillWater();
     if (this.plants.count) this.plants.regroup(t);
     this.bounds = { minX: -t.width / 2, maxX: t.width / 2, minZ: -t.depth / 2, maxZ: t.depth / 2, bottom: t.bottomY, top: t.maxHeight() + 12 };
     this.shelter.touch();
   }
+  /** the land as the water sees it (null: it holds none) */
+  private basin(): Basin | null { return this.terrain ? landBasin(this.terrain) : this.tileWater; }
+  private tileWater: Basin | null = null;
+  /** how finely the water is drawn (null: only its surface) */
+  private grade: Quality | null = null;
+  /** lays the water into the land, as a body where that can be drawn */
+  private fillWater() {
+    const b = this.grade ? this.basin() : null;
+    if (b && !this.real) {
+      this.stage = new Stage(this.renderer, this.grade!, this.sky);
+      this.real = new RealWater(this.renderer, this.grade!, this.look);
+      this.group.add(this.real.sheet.group);
+    }
+    if (!this.real) { this.water?.sync(); return; }
+    this.real.around = !!this.around;
+    if (b) { this.real.set(this.waterDials); this.real.fill(b, this.standing()); } else this.real.empty();
+    this.showWater();
+  }
+  private dropWater() {
+    if (this.real) { this.group.remove(this.real.sheet.group); this.real.dispose(); this.stage!.dispose(); this.real = this.stage = null; AIR.weBody.value = 0; }
+  }
+  setQuality(q: Quality) {
+    this.quality = q;
+    this.grade = this.staged && q !== 'low' && RealWater.runs(this.renderer) ? q : null;
+    this.dropWater();
+    if (this.env) { this.fillWater(); this.showWater(); this.apply(); }
+  }
+  /** pictures come too slowly: draws the water more simply, one step at a time (false: it is as simple as it gets) */
+  easeOff() {
+    if (!this.deepWater) return false;
+    this.grade = this.grade === 'high' ? 'medium' : null;
+    this.dropWater();
+    this.fillWater(); this.showWater(); this.apply();
+    return true;
+  }
+  private get look() { return lookOf(this.env?.water, this.waterKind); }
+  private get waterDials() { const e = this.env; return { look: this.look, clarity: e.clarity, waves: e.waves, flow: e.flow }; }
+  /** the water is a body in this world, and drawn as one now */
+  get deepWater() { return !!this.real && this.flat < 1 && AIR.weBody.value > 0; }
+  /** above 0 while the world is drawn by other means than render() (a headset): its water is then a plain surface */
+  private flat = 0;
+  set plainWater(on: boolean) { this.flat = on ? 1 : 0; this.showWater(); this.apply(); }
+  private showWater() {
+    const b = this.real && !this.flat && this.basin();
+    if (this.real) { this.real.sheet.group.visible = !!b; if (b) this.real.air(); else AIR.weBody.value = 0; }
+    if (this.water && b) this.water.mesh.visible = false; else this.water?.sync();
+    if (this.terrain) this.terrain.waterSides.visible = !b && !this.around && this.terrain.hasWater;
+    // (a habitat that is one model brings its own water, foam and light on the bed: they are for where this is not drawn)
+    this.tile?.model?.object.traverse((o) => { if ((o as THREE.Mesh).isMesh && /^water/.test(((o as THREE.Mesh).material as THREE.Material).name ?? '')) o.visible = !b; });
+  }
+
   private dropTerrain() {
     if (this.terrain) { this.group.remove(this.terrain.group); this.terrain.dispose(); this.terrain = undefined; }
     if (this.water) { this.group.remove(this.water.mesh); this.water.dispose(); this.water = undefined; }
+    this.real?.empty();
   }
 
   clear() {
     clearTimeout(this.coverTimer);
     this.dropTerrain();
     if (this.tile) { this.group.remove(this.tile.root); disposeObject(this.tile.root); this.tile = undefined; }
-    this.groundGrid = this.waterGrid = null;
+    this.groundGrid = this.waterGrid = this.tileWater = null;
+    this.real?.empty();
     this.cover.clear();
     this.field.clear();
     this.plants.clear();
@@ -217,8 +288,10 @@ export class Scenery {
       if (m.isMesh && !(m as THREE.SkinnedMesh).isSkinnedMesh) for (const mat of Array.isArray(m.material) ? m.material : [m.material]) applyWind(mat, sway.height, sway.strength);
     });
     weatherModel(object, kind);
-    this.shelter.touch();
+    this.moved();
   }
+  /** something that stands in the world was set down, moved or taken away */
+  moved() { this.shelter.touch(); this.bedDue = this.time + 0.25; }
 
   /* ================= what the world is like at a point ================= */
   groundAt(x: number, z: number): number {
@@ -331,6 +404,7 @@ export class Scenery {
     else if (was('backdropOpts') || was('season') || was('weather') || was('forecast')) this.frame.setBackdrop(this.backdropSetup());
     if (was('grass') || was('season') || this.snowy !== this.snowyCover) this.rebuildCover(true);
     if (was('season')) void this.plants.dress(e.season);
+    if (this.real && (was('water') || was('waves') || was('clarity') || was('flow'))) { if (was('flow') || was('water')) this.fillWater(); else this.real.set(this.waterDials); }
     this.apply();
   }
 
@@ -408,14 +482,15 @@ export class Scenery {
     a.weOvercast.value = now.overcast; a.weNight.value = s.night; a.weRain.value = rain; a.weFlash.value = this.weather.flash;
     a.weAmb.value.copy(s.hemiSky).lerp(tmpB.set('#ffffff'), 0.5).multiplyScalar((0.16 + 0.78 * (1 - s.night)) * (1 - 0.3 * now.overcast));
     a.weCaustic.value = under || low ? 0 : (1 - now.overcast) * s.sunUp * 0.9;
-    const look = WATER_LOOKS[env.water as WaterKind ?? this.waterKind] ?? WATER_LOOKS.lake;
-    a.weAbsorb.value.set(...look.absorb);
-    a.weScatter.value.set(look.scatter);
-    t?.tintWater(look.scatter);
-    if (t && t.hasWater && this.water?.mesh.visible) {
+    const look = this.look;
+    if (!this.deepWater) { a.weAbsorb.value.set(...look.plain.absorb); a.weScatter.value.set(look.plain.colour); }
+    t?.tintWater(look.plain.colour);
+    if (this.deepWater) this.real!.air();
+    else if (t && t.hasWater && this.water?.mesh.visible) {
       a.weWaterY.value = t.levels ? MANY_LEVELS : t.waterLevel!;
       if (this.around) a.weWaterBox.value.set(-1e6, -1e6, 1e6, 1e6); else a.weWaterBox.value.set(-t.width / 2, -t.depth / 2, t.width / 2, t.depth / 2);
       a.weWaterMap.value = t.waterMap;
+      a.weWaterFit.value.set((t.nx - 1) / (t.nx * t.width), (t.nz - 1) / (t.nz * t.depth), 0.5, 0.5);
     } else a.weWaterY.value = -1e4;
   }
 
@@ -454,7 +529,7 @@ export class Scenery {
   /* ================= editing the land ================= */
   /** during a brush stroke: the water and the grass follow the ground under the brush */
   landMoved(x: number, z: number, r: number) {
-    this.water?.sync();
+    if (this.deepWater) this.real!.follow(this.basin()!, this.standing()); else this.water?.sync();
     if (this.terrain) for (const c of [this.cover, this.field]) c.follow(this.terrain, x - r, x + r, z - r, z + r);
     this.plants.follow(x - r, x + r, z - r, z + r);
   }
@@ -463,11 +538,19 @@ export class Scenery {
     const t = this.terrain;
     if (!t) return;
     this.water?.sync(true);
+    this.fillWater();
     this.seaLevel = t.waterLevel;
     this.bounds.bottom = t.bottomY;
     this.shelter.touch();
     const top = t.maxHeight() + 12;
     if (top > this.bounds.top + 0.5) { this.bounds.top = top; this.buildFrame(); }
+  }
+  /** while the water's level is dragged up or down: the water follows at once, everything else when it is let go (setWaterLevel) */
+  dragWater(v: number) {
+    if (!this.terrain) return;
+    this.terrain.setWaterLevel(v);
+    this.fillWater();
+    this.apply();
   }
   setWaterLevel(v: number | null) {
     const t = this.terrain;
@@ -509,6 +592,11 @@ export class Scenery {
     this.snap = false;
     this.terrain?.surface.view(this.eye, this.quality);
     this.water?.update();
+    if (this.deepWater) {
+      if (this.bedDue && t > this.bedDue) { this.bedDue = 0; this.real!.recast(this.standing()); }
+      this.real!.update({ dt, time: t, eye: this.eye, wind: now.wind, heading: now.heading, rain: AIR.weRain.value, night: this.skyState.night, sun: this.sun, hemi: this.hemi });
+      this.real!.air();
+    }
     this.tile?.model?.update?.(t);
     if (this.shadowsFollow && !this.bare) { this.shadeWidth(); this.placeSun(); }
     if (this.large && this.terrain) {
@@ -524,10 +612,22 @@ export class Scenery {
     if (!this.bare) this.frame.update(dt, t, this.eye, this.target);
   }
 
+  /** draws the world as it is now */
+  render() {
+    const { renderer, scene, camera } = this;
+    if (!this.deepWater || renderer.xr.isPresenting) { renderer.render(scene, camera); return; }
+    this.stage!.draw(scene, camera, this.real!, { sun: this.sun, unmirrored: [this.sky.mesh, this.weather.group, this.cover.group, this.field.group] });
+  }
+  /** something touches the water: `r` metres wide, pushing its surface down by `amp` (m) */
+  touchWater(x: number, z: number, r: number, amp: number) { if (this.deepWater) this.real!.touch(x, z, r, amp); }
+  /** the water under something that floats, as it is drawn (null: ask waterAt) */
+  afloat(key: unknown, x: number, z: number, reach?: number) { return this.deepWater ? this.real!.afloat(key, x, z, reach) : null; }
+
   terrainDoc(): TerrainDoc | null { return this.terrain?.toDoc() ?? null; }
 
   dispose() {
     this.clear();
+    this.dropWater();
     this.plants.dispose();
     this.weather.dispose();
     this.shelter.dispose();

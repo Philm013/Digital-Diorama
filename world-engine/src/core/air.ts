@@ -27,9 +27,20 @@ export const AIR = {
   weShelter: { value: null as THREE.Texture | null }, weShelterBox: v4(0, 0, 1, 1), weShelterY: v3(),
   /**
    * the land's water: its one level (or MANY_LEVELS: read them from the map), the area it lies in, the map (level, depth
-   * and the way it flows), what a metre of it takes from the light, its own colour, and the light it throws on its bed
+   * and the way it flows) and where a point lies on it (scale, offset), what a metre of the water takes from the light, its
+   * own colour, and the light a plain surface throws on its bed
    */
-  weWaterY: f(-1e4), weWaterBox: v4(), weWaterMap: { value: null as THREE.Texture | null }, weAbsorb: v3(0.75, 0.3, 0.26), weScatter: col('#1c5a66'), weCaustic: f(),
+  weWaterY: f(-1e4), weWaterBox: v4(), weWaterMap: { value: null as THREE.Texture | null }, weWaterFit: v4(1, 1, 0, 0), weAbsorb: v3(0.75, 0.3, 0.26), weScatter: col('#1c5a66'), weCaustic: f(),
+  /**
+   * 0: the surface is all there is of the water, and what lies in it is coloured by its depth. Otherwise the water is a body
+   * (see water/RealWater.ts): the things in it are lit by what light reaches them, its surface and sides look through it,
+   * and weScatter is what a metre of it throws back. 2: it is on the move, and its map holds (level, depth, foam, wetness).
+   */
+  weBody: f(),
+  /** the net of light that its waves lay on the bed (a picture that repeats every weCausL metres, for three depths), its strength, and the rings on the water that bend it: a window (centre x z, size, on) */
+  weCaus: { value: null as THREE.Texture | null }, weCausL: f(16), weCausGain: f(), weRings: { value: null as THREE.Texture | null }, weRingBox: v4(0, 0, 1, 0),
+  /** the exposure of a picture that is developed later (see film.ts); 0 where colours go straight to the screen */
+  weFilm: f(),
 };
 
 /** the water level that means: there are several, look them up */
@@ -46,21 +57,32 @@ export const WEATHER_NOW = {
 };
 
 export const AIR_GLSL = /* glsl */ `
-uniform float weTime, weSnow, weWet, weShade, weMist, weMistH, weMistY, weSunVis, weOvercast, weNight, weFlash, weRain, weWaterY, weCaustic;
+uniform float weTime, weSnow, weWet, weShade, weMist, weMistH, weMistY, weSunVis, weOvercast, weNight, weFlash, weRain, weWaterY, weCaustic, weBody, weCausL, weCausGain;
 uniform vec2 weDrift;
 uniform vec3 weMistCol, weMistSun, weSunDir, weSunCol, weHorizon, weTop, weOver, weAmb, weShelterY, weAbsorb, weScatter;
-uniform vec4 weShelterBox, weWaterBox;
-uniform sampler2D weNoise, weShelter, weWaterMap;
+uniform vec4 weShelterBox, weWaterBox, weWaterFit, weRingBox;
+uniform sampler2D weNoise, weShelter, weWaterMap, weCaus, weRings;
 float weH21(vec2 p) { p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
 /** the water map at a point: level, depth, and the way it flows (m/s) */
 vec4 weWaterAt(vec2 p) {
-  vec2 n = vec2(textureSize(weWaterMap, 0));
-  return texture2D(weWaterMap, ((p - weWaterBox.xy) / (weWaterBox.zw - weWaterBox.xy) * (n - 1.0) + 0.5) / n);
+  vec2 u = p * weWaterFit.xy + weWaterFit.zw;
+  return min(u.x, u.y) < 0.0 || max(u.x, u.y) > 1.0 ? vec4(weWaterY < 1e3 ? weWaterY : -1e4, 0.0, 0.0, 0.0) : textureLod(weWaterMap, u, 0.0);
 }
+bool weInWaters(vec2 p) { return weWaterY > -1e3 && p.x >= weWaterBox.x && p.y >= weWaterBox.y && p.x <= weWaterBox.z && p.y <= weWaterBox.w; }
 /** the level water stands at over a point (far below everything where there is none) */
-float weLevelAt(vec2 p) {
-  if (weWaterY < -1e3 || p.x < weWaterBox.x || p.y < weWaterBox.y || p.x > weWaterBox.z || p.y > weWaterBox.w) return -1e4;
-  return weWaterY < 1e3 ? weWaterY : weWaterAt(p).r;
+float weLevelAt(vec2 p) { return !weInWaters(p) ? -1e4 : weWaterY < 1e3 ? weWaterY : weWaterAt(p).r; }
+/** the sunlight at a point under water, as the waves over it gather and spread it: 1 where they leave it as it is */
+vec3 weLightNet(vec3 p, float deep) {
+  vec3 r = refract(-weSunDir, vec3(0.0, 1.0, 0.0), 0.75);
+  vec2 q = p.xz - r.xz * (deep / max(-r.y, 0.2)), a = q / weCausL, b = mat2(0.819, 0.574, -0.574, 0.819) * a * 0.83 + 0.41, e = r.xz * 0.010 + 0.0016;
+  vec3 w = deep < 2.0 ? vec3(1.0 - smoothstep(0.3, 2.0, deep), smoothstep(0.3, 2.0, deep), 0.0) : vec3(0.0, 1.0 - smoothstep(2.0, 9.0, deep), smoothstep(2.0, 9.0, deep));
+  // two copies at different turns hide that the picture repeats, and a slight split of the colours follows the bend of the light
+  float ca = dot(texture2D(weCaus, a).rgb, w), cb = dot(texture2D(weCaus, b).rgb, w), c = mix(ca, cb, 0.5 + 0.5 * sin(q.x * 0.13 + sin(q.y * 0.11) * 2.0)) * 0.55 + sqrt(max(ca * cb, 0.0)) * 0.45;
+  vec3 col = c + vec3(dot(texture2D(weCaus, a + e).rgb, w) - ca, 0.0, dot(texture2D(weCaus, a - e).rgb, w) - ca) * 0.35;
+  col = max(mix(vec3(1.0), col, smoothstep(0.0, 0.22, deep) * weCausGain), 0.0);
+  vec2 u = (p.xz - weRingBox.xy) / weRingBox.z + 0.5, g = min(u, 1.0 - u);
+  if (weRingBox.w > 0.5 && min(g.x, g.y) > 0.0) col *= clamp(1.0 - textureLod(weRings, u, 0.0).z * 55.0 * min(deep, 1.6), 0.25, 3.2);
+  return col;
 }
 /** the highest surface over a point; far below everything where nothing is known */
 float weTopAt(vec2 p) {
@@ -94,7 +116,7 @@ export function useAir(uniforms: Record<string, THREE.IUniform>) {
 
 /** Draws something with the weather left out (a portrait of a model, while it snows in the world beside it). */
 export function withoutWeather<T>(draw: () => T): T {
-  const keep = [AIR.weSnow, AIR.weWet, AIR.weShade, AIR.weMist, AIR.weCaustic, AIR.weFlash].map((u) => [u, u.value] as const), y = AIR.weWaterY.value;
+  const keep = [AIR.weSnow, AIR.weWet, AIR.weShade, AIR.weMist, AIR.weCaustic, AIR.weFlash, AIR.weBody, AIR.weFilm].map((u) => [u, u.value] as const), y = AIR.weWaterY.value;
   for (const [u] of keep) u.value = 0;
   AIR.weWaterY.value = -1e4;
   try { return draw(); } finally { for (const [u, v] of keep) u.value = v; AIR.weWaterY.value = y; }

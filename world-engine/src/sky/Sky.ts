@@ -90,7 +90,7 @@ void main() {
   gl_Position = projectionMatrix * p;
   gl_Position.z = gl_Position.w; // keep at the far plane
 }`;
-const domeFrag = /* glsl */ `
+export const SKY_FRAG = /* glsl */ `
 uniform vec3 uTop;
 uniform vec3 uHorizon;
 uniform vec3 uGround;
@@ -118,9 +118,12 @@ void main() {
   vec3 col = mix(uHorizon, uTop, smoothstep(0.0, 0.55, h));
   col = mix(col, uGround, smoothstep(0.0, -0.25, h));
   float sd = max(dot(d, normalize(uSunDir)), 0.0);
-  col += uSunColor * (pow(sd, 900.0) * 3.0 + pow(sd, 12.0) * 0.35) * uSunUp;
+  col += uSunColor * pow(sd, 12.0) * 0.35 * uSunUp;
+  #ifndef PICTURE
+  col += uSunColor * pow(sd, 900.0) * 3.0 * uSunUp;
   float md = max(dot(d, normalize(uMoonDir)), 0.0);
   col += vec3(0.85, 0.9, 1.0) * smoothstep(0.9993, 0.9996, md) * uNight;
+  #endif
   if (uNight > 0.01 && h > 0.0) {
     vec3 sp = floor(d * 380.0);
     float s = step(0.9975, hash(sp)) * (0.6 + 0.4 * sin(uTime * 2.0 + hash(sp + 1.0) * 30.0));
@@ -166,7 +169,7 @@ export class SkyDome {
       uCloud: { value: 0 },
       uMist: { value: new THREE.Color() },
     };
-    const mat = new THREE.ShaderMaterial({ vertexShader: domeVert, fragmentShader: domeFrag, uniforms: this.uniforms, side: THREE.BackSide, depthWrite: false, fog: false });
+    const mat = new THREE.ShaderMaterial({ vertexShader: domeVert, fragmentShader: SKY_FRAG, uniforms: this.uniforms, side: THREE.BackSide, depthWrite: false, fog: false });
     this.mesh = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 16), mat);
     this.mesh.name = 'sky-dome';
     this.mesh.frustumCulled = false;
