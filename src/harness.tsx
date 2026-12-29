@@ -2,9 +2,13 @@
 import { Engine } from './engine/Engine';
 import { WalkMode } from './engine/WalkMode';
 import { newDocById } from './biomes/factory';
+import { regionDoc } from './biomes/region';
 import type { Quality } from './engine/types';
 import { BIOME_BY_ID } from 'world-engine/biomes/templates';
 import { scenarioById } from 'world-engine/sky/forecast';
+import { makeRegion } from 'world-engine/region/make';
+import { planFor } from 'world-engine/region/places';
+import { packPlants } from 'world-engine/region/plants';
 
 Engine.recipeFor = (b) => BIOME_BY_ID[b]?.terrain;
 
@@ -21,7 +25,17 @@ if (params.get('still')) {
   engine.renderer.render = (scene, camera) => { if (scene !== engine.scene || (window as any).__loaded) draw(scene, camera); };
 }
 const biome = params.get('biome') || 'forest';
-const doc = newDocById(biome, q, { model: params.get('starter') === null });
+// ?region=vale&seed=3&size=256 makes a large environment (&bare=1 leaves out what stands in it)
+const region = params.get('region'), size = Number(params.get('size') || 256);
+const doc = region ? regionDoc(makeRegion(planFor(region, { seed: Number(params.get('seed') || 1), width: size, depth: size, ...JSON.parse(params.get('plan') || '{}') })).region) : newDocById(biome, q, { model: params.get('starter') === null });
+if (params.get('bare')) doc.actors = [];
+// ?plants=tree/oak,tree/birch&gap=12 stands one of each in a row on level ground, drawn as a large environment draws them
+const plants = params.get('plants')?.split(',');
+if (plants) {
+  const gap = Number(params.get('gap') || 12), row = newDocById('blank', q, { size: { width: 140, depth: 90 } });
+  doc.base = row.base; doc.actors = []; doc.env = { ...row.env, frame: 'open' };
+  if (doc.base.kind === 'terrain') doc.base.plants = packPlants(plants.map((asset) => ({ asset })), plants.map((_, i) => ({ x: (i - (plants.length - 1) / 2) * gap, z: 0, kind: i, turn: 0.6 * i, size: 1, tone: 0.5 })), 140, 90);
+}
 const lineup = params.get('lineup');
 if (lineup) {
   const ids = lineup.split(',');
@@ -49,6 +63,14 @@ engine.load(doc).then(() => {
   const walk = params.get('walk');
   if (walk) engine.walk!.enter(1.6, { endless: walk === 'roam' });
   const focus = params.get('focus');
+  // ?look=x,y,z,tx,ty,tz puts the eye at one point, looking at another; heights are above the ground there
+  const look = params.get('look')?.split(',').map(Number);
+  if (look) {
+    engine.camera.position.set(look[0], engine.groundAt(look[0], look[2]) + look[1], look[2]);
+    engine.controls.maxDistance = 2000;
+    engine.controls.target.set(look[3], engine.groundAt(look[3], look[5]) + look[4], look[5]);
+    engine.controls.update();
+  }
   if (focus) {
     const a = engine.actorList.find((x) => x.def.id.includes(focus));
     if (a) { engine.ambientOff = true; engine.focusActor(a.id, 0.01); }

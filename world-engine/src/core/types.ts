@@ -1,4 +1,5 @@
 import type { TerrainGen } from '../land/terrainGen.ts';
+import type { PlantsDoc } from '../region/types.ts';
 import type { Forecast } from '../sky/forecast.ts';
 import type { WaterKind } from '../water/looks.ts';
 export type Quality = 'low' | 'medium' | 'high';
@@ -25,7 +26,7 @@ export interface TerrainDoc {
 }
 
 export type BaseDoc =
-  | { kind: 'terrain'; terrain: TerrainDoc }
+  | { kind: 'terrain'; terrain: TerrainDoc; /** woods, meadows and rocks drawn by the thousand */ plants?: PlantsDoc }
   | { kind: 'asset'; asset: string; params: Record<string, unknown> };
 
 /** Changes to the painted backdrop; every field left out keeps the preset's own choice. */

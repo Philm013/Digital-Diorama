@@ -1,33 +1,24 @@
 import { Noise2D, clamp, rng, smoothstep } from '../core/math.ts';
-import { bytesToB64 } from '../core/types.ts';
 import { boxOf } from '../assets/sizes.ts';
 import type { Grid } from './grid.ts';
+import { packPlants, type Plant } from './plants.ts';
 import type { Waters } from './drainage.ts';
 import type { Place, Stand } from './places.ts';
 import { FIELD, FREE, ROAD, YARD, type Settled } from './settle.ts';
 import type { Survey } from './zones.ts';
 import type { PlantsDoc, RegionPlan } from './types.ts';
 
-/** one plant: where, which kind, how it is turned, how large it grows (1 as the library has it), how light its colour is */
-export interface Plant { x: number; z: number; kind: number; turn: number; size: number; tone: number }
-
-/** sizes run from 0.1 to 3 on a curve, in one byte */
-const SMALL = 0.1, LARGE = 3;
-export const sizeByte = (s: number) => Math.round((Math.log(clamp(s, SMALL, LARGE) / SMALL) / Math.log(LARGE / SMALL)) * 255);
-export const byteSize = (b: number) => SMALL * Math.pow(LARGE / SMALL, b / 255);
-
-/** eight bytes a plant: x and z over the region, its kind, its turn, its size and its tone */
-export function packPlants(kinds: PlantsDoc['kinds'], plants: Plant[], width: number, depth: number): PlantsDoc {
-  const b = new Uint8Array(plants.length * 8), v = new DataView(b.buffer);
-  plants.forEach((p, i) => {
-    v.setUint16(i * 8, Math.round(clamp(p.x / width + 0.5, 0, 1) * 65535), true); v.setUint16(i * 8 + 2, Math.round(clamp(p.z / depth + 0.5, 0, 1) * 65535), true);
-    b[i * 8 + 4] = p.kind; b[i * 8 + 5] = Math.round((((p.turn / (Math.PI * 2)) % 1) + 1) * 256) & 255; b[i * 8 + 6] = sizeByte(p.size); b[i * 8 + 7] = Math.round(clamp(p.tone, 0, 1) * 255);
-  });
-  return { kinds, data: bytesToB64(b) };
-}
-
 /** plants that take up room in the canopy keep apart from each other; everything below them does the same among its own */
 const canopy = (asset: string, tall: number) => asset.startsWith('tree/') && tall > 3.2;
+
+/** how the trees of a wood grow: their limbs start low and bend down, so that the crown is a dome */
+const GROWN: Record<string, Record<string, unknown>> = {
+  'tree/oak': { crownSpread: 0.75, branchDroop: 1, treeHeight: 10, canopyWidth: 7.5 },
+  'tree/maple': { crownSpread: 0.75, branchDroop: 1, treeHeight: 10, canopyWidth: 7 },
+  'tree/broadleaf': { crownSpread: 0.75, branchDroop: 1, treeHeight: 9.5, canopyWidth: 7 },
+};
+/** the main trees of a wood come in two shapes */
+const SHAPES = [5, 11];
 
 interface Bed { stand: Stand; /** how suitable a point is, 0..1 */ at: (x: number, z: number) => number }
 
@@ -65,8 +56,8 @@ export function plantLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Arr
   const put = (p: Plant, r: number, up: boolean) => { plants.push(p); room.set(p, { r, up }); const c = cellOf(p.x, p.z); if (near.has(c)) near.get(c)!.push(p); else near.set(c, [p]); };
   const wanted = order.reduce((a, o) => { let v = 0; for (let q = 0; q < 160; q++) v += o.b.at((((q * 0.7548) % 1) - 0.5) * W, (((q * 0.5698) % 1) - 0.5) * D); return a + (v / 160) * o.b.stand[1] * area; }, 0), thin = Math.min(1, (most * 0.9) / Math.max(1, wanted));
   order.forEach(({ b, wide, up }, q) => {
-    const [asset, n, how = {}] = b.stand, [least, large] = how.s ?? (up ? [0.8, 1.15] : [0.85, 1.2]), clump = how.clump ?? 0, kind = kindOf(asset, how.params), tries = Math.round(area * n * thin * (1 + clump * 1.6)), off = q * 9.7;
-    if (kind > 250) return;
+    const [asset, n, how = {}] = b.stand, [least, large] = how.s ?? (up ? [0.8, 1.15] : [0.85, 1.2]), clump = how.clump ?? 0, grownAs = { ...GROWN[asset], ...how.params }, shapes = up && n > 0.3 && !how.params?.seed ? SHAPES.map((seed) => kindOf(asset, { ...grownAs, seed })) : [kindOf(asset, Object.keys(grownAs).length ? grownAs : undefined)], tries = Math.round(area * n * thin * (1 + clump * 1.6)), off = q * 9.7;
+    if (shapes[shapes.length - 1] > 250) return;
     for (let t = 0; t < tries; t++) {
       const x = (R() - 0.5) * (W - 1.5), z = (R() - 0.5) * (D - 1.5), k = g.near(x, z), fit = b.at(x, z);
       if (R() > fit || use[k] !== FREE) continue;
@@ -81,7 +72,7 @@ export function plantLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Arr
       if (!up && wide * size > 1.2 && (nearUse(x, z, wide * size * 0.45, ROAD) || nearUse(x, z, wide * size * 0.45, YARD))) continue;
       if (up && deep[k] > -0.3 && !b.stand[0].match(/mangrove|cypress/)) continue;
       if (crowded(x, z, r, up)) continue;
-      put({ x, z, kind, turn: R() * Math.PI * 2, size, tone: clamp(0.5 + 0.3 * N.noise(x / 13, z / 13) + (R() - 0.5) * 0.35, 0, 1) }, r, up);
+      put({ x, z, kind: shapes[Math.floor(R() * shapes.length)], turn: R() * Math.PI * 2, size, tone: clamp(0.5 + 0.3 * N.noise(x / 13, z / 13) + (R() - 0.5) * 0.35, 0, 1) }, r, up);
     }
   });
 
@@ -101,9 +92,19 @@ export function plantLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Arr
       else for (let q = 0; q < (f.w * f.d * 4 * n) / 100; q++) add((R() * 2 - 1) * (f.w - 1), (R() * 2 - 1) * (f.d - 1), asset.startsWith('thing/') ? f.turn + Math.PI / 2 : R() * 6.28);
     }
   });
-  if (people.fences.length) {
-    const hedge = place.bounds.style === 'hedge', kind = kindOf('part/wall-boundary', { ...place.bounds, width: 5, seed: 2 });
-    for (const f of people.fences) plants.push({ x: f.x, z: f.z, kind, turn: f.turn, size: clamp(f.length / 5, 0.7, 1.25) * (hedge ? 1.02 : 1), tone: 0.5 });
+  if (place.bounds.style === 'hedge') {
+    // hedges are planted: hawthorn, close enough to grow together, and higher where nobody trims them
+    const thorn = kindOf('tree/shrub'), { tall } = size('tree/shrub');
+    for (const f of people.fences) {
+      const co = Math.cos(f.turn), si = Math.sin(f.turn), n = Math.max(1, Math.round(f.length / 0.7));
+      for (let q = 0; q < n; q++) {
+        const u = ((q + 0.5) / n - 0.5) * f.length + (R() - 0.5) * 0.25, v = (R() - 0.5) * 0.35, x = f.x + u * co + v * si, z = f.z - u * si + v * co;
+        plants.push({ x, z, kind: thorn, turn: R() * Math.PI * 2, size: ((1.45 + 0.35 * N.noise(x / 17, z / 17)) / tall) * (0.88 + 0.24 * R()), tone: clamp(0.5 + 0.35 * N.noise(x / 9, z / 9), 0, 1) });
+      }
+    }
+  } else if (people.fences.length) {
+    const kind = kindOf('part/wall-boundary', { ...place.bounds, width: 5, seed: 2 });
+    for (const f of people.fences) plants.push({ x: f.x, z: f.z, kind, turn: f.turn, size: clamp(f.length / 5, 0.7, 1.25), tone: 0.5 });
   }
   return packPlants(kinds, plants, W, D);
 

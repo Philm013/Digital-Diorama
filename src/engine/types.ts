@@ -1,4 +1,5 @@
 import type { BaseDoc, EnvDoc, ItemDoc } from 'world-engine/core/types';
+import type { Region } from 'world-engine/region/types';
 // (the world's own documents: land, environment, things placed in it)
 export * from 'world-engine/core/types';
 
@@ -26,6 +27,8 @@ export interface DioramaDoc {
   updated: number;
   base: BaseDoc;
   env: EnvDoc;
+  /** a large environment: the plan it was made from, what grows where, and its roads */
+  region?: Pick<Region, 'plan' | 'zones' | 'roads'>;
   actors: ActorDoc[];
   worldScripts?: unknown;
   tour?: string[];

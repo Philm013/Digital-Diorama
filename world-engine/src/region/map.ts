@@ -3,6 +3,7 @@ import { b64ToBytes } from '../core/types.ts';
 import { boxOf } from '../assets/sizes.ts';
 import { GROUND_TYPES } from '../land/groundTypes.ts';
 import { Grid } from './grid.ts';
+import { unpackPlants } from './plants.ts';
 import type { Region } from './types.ts';
 
 const rgb = (hex: string): [number, number, number] => { const n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
@@ -41,12 +42,11 @@ export function drawMap(region: Region, size: number): { width: number; height: 
   };
   // ---- roads, then everything that stands on the land
   for (const r of roads) for (const [x, z] of r.path) dot(x, z, r.width / 2, r.kind === 'path' ? [172, 148, 112] : [196, 172, 134], r.kind === 'path' ? 0.55 : 0.8, false);
-  const b = b64ToBytes(plants.data), v = new DataView(b.buffer, b.byteOffset, b.byteLength), kinds = plants.kinds.map((k) => { const box = boxOf(k.asset), tree = k.asset.startsWith('tree/'); return { tree, r: box ? Math.max(box[3] - box[0], box[5] - box[2]) / 2 : 0.5, tall: box ? box[4] : 1, c: k.asset.startsWith('rock/') ? [140, 136, 128] as [number, number, number] : k.asset.startsWith('part/') ? [74, 84, 46] as [number, number, number] : CROWN.find(([re]) => re.test(k.asset))![1] }; });
-  for (let p = 0; p < b.length; p += 8) {
-    const k = kinds[b[p + 4]];
+  const kinds = plants.kinds.map((k) => { const box = boxOf(k.asset), tree = k.asset.startsWith('tree/'); return { tree, r: box ? Math.max(box[3] - box[0], box[5] - box[2]) / 2 : 0.5, tall: box ? box[4] : 1, c: k.asset.startsWith('rock/') ? [140, 136, 128] as [number, number, number] : k.asset.startsWith('part/') ? [74, 84, 46] as [number, number, number] : CROWN.find(([re]) => re.test(k.asset))![1] }; });
+  for (const p of unpackPlants(b64ToBytes(plants.data), t.width, t.depth)) {
+    const k = kinds[p.kind];
     if (!k || (!k.tree && k.r < 1)) continue;
-    const s = 0.1 * Math.pow(30, b[p + 6] / 255);
-    dot((v.getUint16(p, true) / 65535 - 0.5) * t.width, (v.getUint16(p + 2, true) / 65535 - 0.5) * t.depth, k.r * s * (k.tree ? 0.8 : 0.6), k.c, k.tree ? 0.9 : 0.55);
+    dot(p.x, p.z, k.r * p.size * (k.tree ? 0.8 : 0.6), k.c, k.tree ? 0.9 : 0.55);
   }
   for (const it of items) {
     if (it.role === 'animal') { dot(it.x, it.z, 1.6 / Math.max(0.6, scale), [250, 246, 236], 0.95, false); dot(it.x, it.z, 1.1 / Math.max(0.6, scale), [196, 74, 42], 1, false); continue; }

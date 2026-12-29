@@ -109,11 +109,11 @@ export function paintLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Arr
     // a warped look at the community map: edges between two kinds of vegetation are never straight
     const wx = clamp(x + 3.2 * b + 1.2 * a, -W, W), wz = clamp(z + 3.2 * N.fbm(x / 11, z / 11 + 9, 3) - 1.2 * a, -D, D), at = s.g.near(wx, wz), zone = s.zone[at] === 255 ? s.zone[s.g.near(x, z)] : s.zone[at];
     let p = G.grass;
-    if (zone !== 255) { const mix = mixes[zone], u = clamp(0.5 + 0.66 * N.fbm(x / 15 + zone * 13, z / 15, 2) + 0.1 * a, 0, 0.9999); p = mix[mix.length - 1][0]; for (const [id, to] of mix) if (u < to) { p = id; break; } }
+    if (zone !== 255) { const mix = mixes[zone], u = clamp(0.5 + 0.56 * N.fbm(x / 15 + zone * 13, z / 15, 2) + 0.3 * a, 0, 0.9999); p = mix[mix.length - 1][0]; for (const [id, to] of mix) if (u < to) { p = id; break; } }
     // the water's edge
     const near = waters.toFresh[k];
     if (sea < 26 && deep > -1.5 - 0.5 * b && step < 0.34 && beach !== undefined) p = beach;
-    else if (near < 1.1 + 0.9 * a + (step < 0.12 ? 0.8 : 0) && deep > -1.1) p = bank;
+    else if (near < 0.75 + 1.1 * a + (step < 0.12 ? 0.4 : 0) && deep > -1) p = bank;
     // rock where it is too steep for soil, loose stones at its foot
     const cliff = step + 0.16 * a + 0.1 * b;
     if (canyon && cliff > 0.62) p = a > 0.34 ? G.redsand : rock;

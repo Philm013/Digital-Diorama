@@ -6,7 +6,9 @@ import { WIND, applyWind } from '../core/wind.ts';
 import { Frame, type BackdropSetup } from '../backdrop/Frame.ts';
 import { BACKDROPS, resolveBackdrop } from '../backdrop/backdrops.ts';
 import { mixHex } from '../backdrop/backdropPainter.ts';
+import { GrassField } from '../cover/GrassField.ts';
 import { Groundcover } from '../cover/Groundcover.ts';
+import { Planting } from '../cover/Planting.ts';
 import { GROUND_TYPES } from '../land/ground.ts';
 import { probeHeights, sampleGrid, type HeightGrid } from '../land/HeightProbe.ts';
 import { Terrain } from '../land/Terrain.ts';
@@ -60,7 +62,11 @@ export class Scenery {
   tile?: TileBase;
   frame: Frame;
   sky = new SkyDome();
+  /** the grass of a small world, and that of a large one, which follows the eye */
   cover = new Groundcover();
+  field: GrassField;
+  /** the woods and meadows of a large world, plant by plant */
+  plants: Planting;
   weather: WeatherFX;
   shelter: Shelter;
   sun = new THREE.DirectionalLight('#fff4e0', 2.6);
@@ -93,6 +99,8 @@ export class Scenery {
   onThunder?: (distance: number) => void;
   /** a forecast brought another kind of weather */
   onWeather?: (kind: Weather) => void;
+  /** how far the planting is (0..1), while a world with many plants opens */
+  onPlanting?: (share: number) => void;
 
   private bare: boolean;
   private groundGrid: HeightGrid | null = null;
@@ -107,6 +115,7 @@ export class Scenery {
   private time = 0;
   private snowyCover = false;
   private eye = new THREE.Vector3();
+  private lawn = new THREE.Vector3();
 
   constructor(o: SceneryOptions) {
     this.renderer = o.renderer; this.scene = o.scene; this.camera = o.camera; this.quality = o.quality; this.bare = !!o.bare;
@@ -121,7 +130,9 @@ export class Scenery {
     this.weather = new WeatherFX(o.quality);
     this.weather.onThunder = (d) => this.onThunder?.(d);
     this.shelter = new Shelter(o.quality === 'low' ? 512 : 1024);
-    this.scene.add(this.group, this.cover.group, this.weather.group);
+    this.field = new GrassField(o.quality);
+    this.plants = new Planting(o.renderer, o.quality);
+    this.scene.add(this.group, this.cover.group, this.field.group, this.plants.group, this.weather.group);
     if (!this.bare) this.scene.add(this.sun, this.sun.target, this.hemi, this.fill, this.frame.group, this.sky.mesh);
   }
 
@@ -149,6 +160,7 @@ export class Scenery {
     // the painting is made in a worker: give it a moment, so the diorama doesn't open on a bare wall
     await Promise.race([this.frame.ready, new Promise((r) => setTimeout(r, 2500))]);
     this.rebuildCover(true);
+    if (base.kind === 'terrain' && base.plants && this.terrain) await this.plants.load(base.plants, this.terrain, env.season, (share) => this.onPlanting?.(share));
   }
 
   /** (re)builds a habitat tile with new settings */
@@ -189,6 +201,8 @@ export class Scenery {
     if (this.tile) { this.group.remove(this.tile.root); disposeObject(this.tile.root); this.tile = undefined; }
     this.groundGrid = this.waterGrid = null;
     this.cover.clear();
+    this.field.clear();
+    this.plants.clear();
     this.frame.clear();
     this.shelter.clear();
     this.day = null; this.dayKey = ''; this.report = null;
@@ -240,14 +254,35 @@ export class Scenery {
     // out in the streamed land there is no box: just land and sky
     this.frame.group.visible = !far;
     t?.inOpenLand(far);
-    // the shadow camera covers the whole box (or the land around the walker)
-    const sc = this.sun.shadow.camera, half = far ? 46 : Math.min(this.shadowReach, Math.max(b.maxX - b.minX, b.maxZ - b.minZ) * 0.75 + 4);
-    sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half; sc.near = 1; sc.far = 400;
+    this.shadeWidth(true);
+  }
+  /** the larger side of the world */
+  private get span() { const b = this.bounds; return Math.max(b.maxX - b.minX, b.maxZ - b.minZ); }
+  /** too large to dress all of it at once: its grass and its shadows follow the eye */
+  get large() { return this.span > 130; }
+  /** half the width of the ground that gets shadows when it is seen from nearby */
+  private get shadowReach() { return this.quality === 'low' ? 60 : 90; }
+  private get shadowsFollow() { return !!this.around || this.span * 0.75 + 4 > this.shadowReach; }
+  /** the ground the shadow camera covers: the whole box, the land around the walker, or, in a large world, as much as is
+   *  seen from where the eye is, so that shadows are sharp close by and reach far from high up */
+  private shadeWidth(now = false) {
+    const sc = this.sun.shadow.camera, whole = this.span * 0.75 + 4;
+    let half = this.around ? 46 : whole;
+    if (!this.around && whole > this.shadowReach) {
+      const want = clamp(this.walking ? 70 : this.camera.position.distanceTo(this.target) * 1.15, this.quality === 'low' ? 40 : 50, whole), step = 1.5;
+      // (in steps, so that the shadows don't swim as the eye draws nearer)
+      half = Math.min(whole, 50 * Math.pow(step, Math.ceil(Math.log(want / 50) / Math.log(step) - 0.05)));
+      if (!now && half < sc.right && want > half * 0.8) half = sc.right;
+    }
+    if (!now && Math.abs(half - sc.right) < 0.5) return;
+    const texel = (2 * half) / this.sun.shadow.mapSize.x;
+    sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half; sc.near = 1; sc.far = Math.max(400, this.sunFar(half) * 2.3);
+    this.sun.shadow.bias = -0.16 / sc.far;
+    this.sun.shadow.normalBias = Math.max(0.03, texel * 0.5);
     sc.updateProjectionMatrix();
   }
-  /** half the width of the ground that gets shadows: a large world keeps them sharp around what is looked at */
-  private get shadowReach() { return this.quality === 'low' ? 60 : 90; }
-  private get shadowsFollow() { return !!this.around || Math.max(this.bounds.maxX - this.bounds.minX, this.bounds.maxZ - this.bounds.minZ) * 0.75 + 4 > this.shadowReach; }
+  /** how far off the sun stands, so that all the land it shades lies in front of it */
+  private sunFar(half: number) { return this.shadowsFollow && !this.around ? Math.max(160, half * 1.5) : 80; }
 
   /** what the painted backdrop shows: the preset and its choices, the season, and the land in front of it */
   backdropSetup(): BackdropSetup {
@@ -294,6 +329,7 @@ export class Scenery {
     if (was('frame') || was('backdrop')) this.buildFrame();
     else if (was('backdropOpts') || was('season') || was('weather') || was('forecast')) this.frame.setBackdrop(this.backdropSetup());
     if (was('grass') || was('season') || this.snowy !== this.snowyCover) this.rebuildCover(true);
+    if (was('season')) void this.plants.dress(e.season);
     this.apply();
   }
 
@@ -338,7 +374,7 @@ export class Scenery {
 
   /** distance haze: a touch when walking, thick in fog or under water */
   private applyHaze(amount: number, colour: THREE.Color) {
-    const b = this.bounds, size = Math.max(b.maxX - b.minX, b.maxZ - b.minZ), large = size > 160;
+    const size = this.span, large = size > 160;
     if (amount <= 0.01 && !this.walking && !this.around && !large) { this.scene.fog = null; return; }
     let near = this.walking ? size * (0.6 - amount * 0.5) : this.camera.position.distanceTo(this.target) * (1 - amount * 0.55);
     let far = near + size * (this.walking ? 2.6 : 2.2) * (1.15 - amount);
@@ -393,7 +429,7 @@ export class Scenery {
       x = Math.round(at.x / texel) * texel; z = Math.round(at.z / texel) * texel;
       y = this.groundAt(at.x, at.z);
     }
-    const far = this.shadowsFollow && !this.around ? 160 : 80;
+    const far = this.sunFar(this.sun.shadow.camera.right);
     this.sun.target.position.set(x, y, z);
     this.sun.position.set(x + d.x * far, y + d.y * far + 5, z + d.z * far);
   }
@@ -402,11 +438,13 @@ export class Scenery {
   /** scatters the grass, flowers and pebbles again (soon, or now) */
   rebuildCover(now = false) {
     clearTimeout(this.coverTimer);
-    if (!this.terrain) { this.cover.clear(); return; }
+    if (!this.terrain) { this.cover.clear(); this.field.clear(); return; }
     const run = () => {
       const t = this.terrain;
       if (!t) return;
       const snowy = this.snowyCover = this.snowy;
+      if (this.large) { this.cover.clear(); this.field.build(t, this.env.grass * (snowy ? 0.3 : 1), snowy ? 'winter' : this.env.season, this.covers()); return; }
+      this.field.clear();
       this.cover.build(t, this.env.grass * (snowy ? 0.3 : 1), this.quality, snowy ? 'winter' : this.env.season, t.seed, this.covers());
     };
     if (now) run(); else this.coverTimer = setTimeout(run, 350);
@@ -416,7 +454,8 @@ export class Scenery {
   /** during a brush stroke: the water and the grass follow the ground under the brush */
   landMoved(x: number, z: number, r: number) {
     this.water?.sync();
-    if (this.terrain) this.cover.follow(this.terrain, x - r, x + r, z - r, z + r);
+    if (this.terrain) for (const c of [this.cover, this.field]) c.follow(this.terrain, x - r, x + r, z - r, z + r);
+    this.plants.follow(x - r, x + r, z - r, z + r);
   }
   /** after an edit of the land is finished: the currents, the shelter, the depth of the base and the height of the walls */
   landSettled() {
@@ -470,7 +509,14 @@ export class Scenery {
     this.terrain?.surface.view(this.eye, this.quality);
     this.water?.update();
     this.tile?.model?.update?.(t);
-    if (this.shadowsFollow && !this.bare) this.placeSun();
+    if (this.shadowsFollow && !this.bare) { this.shadeWidth(); this.placeSun(); }
+    if (this.large && this.terrain) {
+      // the grass lies between the eye and what it looks at (on foot, round the feet), and is left out when seen from far above
+      const at = this.walking ? this.lawn.copy(this.eye) : this.lawn.copy(this.eye).lerp(this.target, clamp(1 - (this.field.reach * 0.45) / Math.max(1, this.eye.distanceTo(this.target)), 0.3, 1)), up = this.eye.y - this.groundAt(at.x, at.z);
+      this.field.update(this.around || Math.hypot(up, this.eye.distanceTo(at) * 0.5) > this.field.reach * 1.5 ? null : at);
+    }
+    this.plants.group.visible = !this.around;
+    if (this.plants.count) this.plants.update(camera);
     this.shelter.update(this.renderer, dt, !this.around && (now.wet > 0.01 || now.cover > 0.01 || now.rain > 0.05 || now.snow > 0.05), () => [...(this.terrain ? [this.terrain.surface] : []), ...(this.tile ? [this.tile.root] : []), ...this.solids()], b);
     if (this.around) this.shelter.clear();
     // the sky is centred on the eye, so it surrounds you however far you go
@@ -482,12 +528,13 @@ export class Scenery {
 
   dispose() {
     this.clear();
+    this.plants.dispose();
     this.weather.dispose();
     this.shelter.dispose();
     this.frame.dispose();
     this.sky.mesh.geometry.dispose();
     (this.sky.mesh.material as THREE.Material).dispose();
     this.sun.shadow.map?.dispose();
-    this.scene.remove(this.group, this.cover.group, this.weather.group, this.sun, this.sun.target, this.hemi, this.fill, this.frame.group, this.sky.mesh);
+    this.scene.remove(this.group, this.cover.group, this.field.group, this.weather.group, this.sun, this.sun.target, this.hemi, this.fill, this.frame.group, this.sky.mesh);
   }
 }

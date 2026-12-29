@@ -60,6 +60,8 @@ export interface Place {
   id: string;
   name: string;
   emoji: string;
+  /** the habitat template closest to it (its food web, its lessons, the land that could lie beyond it) */
+  biome: string;
   /** where in the world it is */
   where: string;
   /** one sentence for its card */
@@ -122,14 +124,14 @@ const DRY_STONE = { style: 'dryStone', height: 1.05 }, HEDGE = { style: 'hedge',
 
 export const PLACES: Place[] = [
   {
-    id: 'vale', name: 'River valley', emoji: '🏞️', where: 'Northern Europe', about: 'Water meadows, hedged fields and oak woods, with a village beside the river.',
+    id: 'vale', name: 'River valley', emoji: '🏞️', biome: 'grassland', where: 'Northern Europe', about: 'Water meadows, hedged fields and oak woods, with a village beside the river.',
     plan: { land: 'valley', height: 34, rugged: 0.35, river: 2, lakes: 0.35, woods: 0.4, flowers: 0.6, rocks: 0.2, wildlife: 0.55, people: 3, farming: 0.6 }, lands: ['valley', 'hills', 'plains'],
-    rain: 1, rock: 'rock', scree: 'soil', bank: 'mud', bed: 'gravel', road: 'track', strata: 'loam', env: { backdrop: 'meadow', season: 'summer', time: 10 },
+    rain: 1, rock: 'rock', scree: 'soil', bank: 'mud', bed: 'gravel', road: 'track', strata: 'loam', env: { water: 'lake', backdrop: 'meadow', season: 'summer', time: 10 },
     communities: [
       zone('water-meadow', 'Water meadow', '#7fae5a', { wet: DAMP, wood: OUT, steep: [0, 0, 0.12, 0.25] }, [['meadow', 5], ['grass', 3], ['marsh', 0.8]], [['tree/willow', 0.16, { s: T }], ['plant/dandelions', 3, { clump: 0.5 }], ['plant/clover', 2.5, { clump: 0.4 }], ['plant/daisies', 1.6, { clump: 0.5 }]]),
-      zone('wet-wood', 'Willow and birch carr', '#4f7a4a', { wet: DAMP, wood: IN, w: 0.95 }, [['forest', 4], ['marsh', 1.4], ['moss', 0.8]], [['tree/willow', 1.3, { s: T }], ['tree/birch', 1.4, { s: T }], ['tree/shrub', 1.6], ['plant/bracken', 2.5, { clump: 0.6 }], ['plant/moss', 2, { clump: 0.6 }], ['feature/log', 0.1]]),
-      zone('oak-wood', 'Oak wood', '#3f6b36', { wood: IN, wet: DRY, alt: [-1, -1, 0.72, 0.95] }, [['forest', 6], ['grass', 0.6], ['moss', 0.6]], [['tree/oak', 1.25, { s: T }], ['tree/broadleaf', 0.8, { s: T }], ['tree/birch', 0.35, { s: T }], ['tree/cherry', 0.12], ['tree/shrub', 1.5, { clump: 0.3 }], ['plant/bracken', 3.5, { clump: 0.6 }], ['plant/bluebells', 7, { clump: 0.85 }], ['plant/foxglove', 0.8, { clump: 0.7 }], ['fungi/porcini', 0.35, { clump: 0.8 }], ['feature/log', 0.14]]),
-      zone('beech-hanger', 'Beech and birch hillside', '#547f3c', { wood: IN, alt: [0.35, 0.6, 1, 1.2], w: 0.95 }, [['forest', 5], ['grass', 1], ['rock', 0.3]], [['tree/broadleaf', 1.6, { s: T }], ['tree/birch', 0.9, { s: T }], ['tree/shrub', 0.9], ['plant/bracken', 4, { clump: 0.6 }], ['plant/foxglove', 1, { clump: 0.7 }], ['feature/log', 0.1]]),
+      zone('wet-wood', 'Willow and birch carr', '#4f7a4a', { wet: DAMP, wood: IN, w: 0.95 }, [['forest', 2.4], ['marsh', 1.6], ['moss', 1.6], ['grass', 1.4]], [['tree/willow', 1.3, { s: T }], ['tree/birch', 1.4, { s: T }], ['tree/shrub', 1.6], ['plant/bracken', 2.5, { clump: 0.6 }], ['plant/moss', 2, { clump: 0.6 }], ['feature/log', 0.1]]),
+      zone('oak-wood', 'Oak wood', '#3f6b36', { wood: IN, wet: DRY, alt: [-1, -1, 0.72, 0.95] }, [['forest', 3], ['moss', 1.8], ['grass', 2]], [['tree/oak', 1.25, { s: T }], ['tree/broadleaf', 0.8, { s: T }], ['tree/birch', 0.35, { s: T }], ['tree/cherry', 0.12], ['tree/shrub', 1.5, { clump: 0.3 }], ['plant/bracken', 3.5, { clump: 0.6 }], ['plant/bluebells', 7, { clump: 0.85 }], ['plant/foxglove', 0.8, { clump: 0.7 }], ['fungi/porcini', 0.35, { clump: 0.8 }], ['feature/log', 0.14]]),
+      zone('beech-hanger', 'Beech and birch hillside', '#547f3c', { wood: IN, alt: [0.35, 0.6, 1, 1.2], w: 0.95 }, [['forest', 3.4], ['moss', 1.2], ['grass', 2], ['rock', 0.2]], [['tree/broadleaf', 1.6, { s: T }], ['tree/birch', 0.9, { s: T }], ['tree/shrub', 0.9], ['plant/bracken', 4, { clump: 0.6 }], ['plant/foxglove', 1, { clump: 0.7 }], ['feature/log', 0.1]]),
       zone('pasture', 'Pasture', '#93bb62', { wood: OUT, wet: DRY, alt: [-1, -1, 0.6, 0.85] }, [['grass', 5], ['meadow', 2.4]], [['tree/oak', 0.035, { s: [0.95, 1.2] }], ['tree/shrub', 0.12, { clump: 0.6 }], ['plant/daisies', 2, { clump: 0.6 }], ['plant/clover', 1.6, { clump: 0.6 }], ['plant/dandelions', 1.2, { clump: 0.6 }]]),
       zone('downland', 'Downland', '#b3c173', { wood: OUT, alt: [0.42, 0.66, 1, 1.2], w: 0.95 }, [['meadow', 4], ['grass', 2.4], ['dry', 1]], [['tree/shrub', 0.3, { clump: 0.7 }], ['plant/poppies', 1.8, { clump: 0.75 }], ['plant/daisies', 1.8, { clump: 0.6 }], ['plant/lavender-shrub', 0.3, { clump: 0.8 }], ['tree/birch', 0.04, { s: YOUNG }]]),
     ],
@@ -147,9 +149,9 @@ export const PLACES: Place[] = [
     fields: [{ id: 'pasture', ground: 'grass', share: 3 }, { id: 'crop', ground: 'crop', share: 2.4, plants: [['plant/poppies', 0.8, { clump: 0.8 }]] }, { id: 'plough', ground: 'soil', share: 1 }, { id: 'hay', ground: 'dry', share: 1, plants: [['thing/hay-bales', 0.35, { s: [0.9, 1] }]] }, { id: 'orchard', ground: 'meadow', share: 0.9, plants: [['tree/apple', 2.6, { s: [0.7, 0.85] }]] }],
   },
   {
-    id: 'woods', name: 'Autumn woods', emoji: '🍁', where: 'New England, USA', about: 'Maple and oak hills round a white village, with a covered bridge and a beaver pond.',
+    id: 'woods', name: 'Autumn woods', emoji: '🍁', biome: 'forest', where: 'New England, USA', about: 'Maple and oak hills round a white village, with a covered bridge and a beaver pond.',
     plan: { land: 'hills', height: 30, rugged: 0.4, river: 1, lakes: 0.5, woods: 0.62, flowers: 0.4, rocks: 0.35, wildlife: 0.65, people: 2, farming: 0.35 }, lands: ['hills', 'valley', 'coast'],
-    rain: 1, rock: 'rock', scree: 'forest', bank: 'gravel', bed: 'gravel', road: 'track', beach: 'shingle', strata: 'granite', env: { backdrop: 'forest', season: 'autumn', time: 9.5 },
+    rain: 1, rock: 'rock', scree: 'forest', bank: 'gravel', bed: 'gravel', road: 'track', beach: 'shingle', strata: 'granite', env: { water: 'lake', backdrop: 'forest', season: 'autumn', time: 9.5 },
     communities: [
       zone('swamp', 'Beaver meadow', '#6f9a56', { wet: DAMP, wood: OUT }, [['meadow', 3], ['marsh', 2.4], ['grass', 1]], [['plant/goldenrod', 4, { clump: 0.6 }], ['plant/milkweed', 2, { clump: 0.6 }], ['tree/shrub', 0.5, { clump: 0.6 }]]),
       zone('maple-bottom', 'Red maple bottom', '#a85f3a', { wet: DAMP, wood: IN }, [['forest', 5], ['moss', 1.4], ['marsh', 0.6]], [['tree/maple', 1.9, { s: T }], ['tree/birch', 0.8, { s: T }], ['plant/bracken', 5, { clump: 0.6 }], ['plant/moss', 2.5, { clump: 0.6 }], ['tree/shrub', 0.8], ['feature/log', 0.18]]),
@@ -171,9 +173,9 @@ export const PLACES: Place[] = [
     fields: [{ id: 'pasture', ground: 'grass', share: 3 }, { id: 'crop', ground: 'crop', share: 1.4 }, { id: 'orchard', ground: 'meadow', share: 1.6, plants: [['tree/apple', 2.6, { s: [0.7, 0.9] }]] }, { id: 'plough', ground: 'soil', share: 0.8 }],
   },
   {
-    id: 'glen', name: 'Highland glen', emoji: '🏴', where: 'Scottish Highlands', about: 'Heather moors and old pines above a loch, with a castle on its rock and stone cottages.',
+    id: 'glen', name: 'Highland glen', emoji: '🏴', biome: 'mountain', where: 'Scottish Highlands', about: 'Heather moors and old pines above a loch, with a castle on its rock and stone cottages.',
     plan: { land: 'mountains', height: 62, rugged: 0.55, river: 1, lakes: 0.8, woods: 0.28, flowers: 0.4, rocks: 0.6, wildlife: 0.5, people: 1, farming: 0.15 }, lands: ['mountains', 'valley', 'hills', 'coast'],
-    rain: 1.3, rock: 'rock', scree: 'scree', bank: 'shingle', bed: 'gravel', road: 'track', beach: 'shingle', strata: 'granite', env: { backdrop: 'mountains', season: 'summer', weather: 'cloudy', time: 11 },
+    rain: 1.3, rock: 'rock', scree: 'scree', bank: 'shingle', bed: 'gravel', road: 'track', beach: 'shingle', strata: 'granite', env: { water: 'lake', backdrop: 'mountains', season: 'summer', weather: 'cloudy', time: 11 },
     communities: [
       zone('bog', 'Peat bog', '#7d7f4c', { wet: DAMP, wood: OUT, steep: [0, 0, 0.18, 0.35] }, [['moss', 4], ['marsh', 1.5], ['heath', 1]], [['plant/cotton-grass', 9, { clump: 0.6 }], ['plant/moss', 3, { clump: 0.5 }], ['tree/blueberry', 1, { clump: 0.6 }]]),
       zone('birch-wood', 'Birch wood', '#6c8f4d', { wood: IN, wet: [0.2, 0.36, 1, 1.2], alt: [-1, -1, 0.42, 0.6] }, [['forest', 3], ['moss', 2.4], ['grass', 1.4]], [['tree/birch', 2, { s: T }], ['plant/bracken', 5, { clump: 0.5 }], ['plant/moss', 2.6, { clump: 0.5 }], ['tree/shrub', 0.5], ['plant/bluebells', 3, { clump: 0.85 }], ['feature/log', 0.1]]),
@@ -196,9 +198,9 @@ export const PLACES: Place[] = [
     fields: [{ id: 'pasture', ground: 'grass', share: 5 }, { id: 'hay', ground: 'meadow', share: 1 }],
   },
   {
-    id: 'alps', name: 'Alpine valley', emoji: '🏔️', where: 'The Alps', about: 'Chalets and flower meadows under spruce slopes, cliffs and snow.',
+    id: 'alps', name: 'Alpine valley', emoji: '🏔️', biome: 'mountain', where: 'The Alps', about: 'Chalets and flower meadows under spruce slopes, cliffs and snow.',
     plan: { land: 'mountains', height: 96, rugged: 0.72, river: 1, lakes: 0.55, woods: 0.45, flowers: 0.8, rocks: 0.6, wildlife: 0.45, people: 2, farming: 0.25 }, lands: ['mountains', 'valley'],
-    rain: 1.2, snow: 0.74, rock: 'cliff', scree: 'scree', bank: 'shingle', bed: 'gravel', road: 'track', strata: 'granite', env: { backdrop: 'mountains', season: 'summer', time: 10.5 },
+    rain: 1.2, snow: 0.74, rock: 'cliff', scree: 'scree', bank: 'shingle', bed: 'gravel', road: 'track', strata: 'granite', env: { water: 'glacier', backdrop: 'mountains', season: 'summer', time: 10.5 },
     communities: [
       zone('meadow', 'Hay meadow', '#9cc466', { wood: OUT, alt: [-1, -1, 0.3, 0.44], steep: [0, 0, 0.5, 0.75] }, [['meadow', 5], ['grass', 2]], [['plant/daisies', 4, { clump: 0.5 }], ['plant/dandelions', 3, { clump: 0.5 }], ['plant/clover', 2.4, { clump: 0.5 }], ['plant/lupines', 1.2, { clump: 0.7 }], ['tree/broadleaf', 0.05, { s: T }]]),
       zone('beck', 'Streamside wood', '#5f8a55', { wet: DAMP, steep: [0, 0, 0.4, 0.7] }, [['grass', 2.4], ['forest', 2], ['gravel', 0.8]], [['tree/birch', 0.7, { s: T }], ['tree/willow', 0.3, { s: T }], ['tree/shrub', 1.6, { clump: 0.5 }], ['plant/moss', 2, { clump: 0.5 }]]),
@@ -221,9 +223,9 @@ export const PLACES: Place[] = [
     fields: [{ id: 'pasture', ground: 'meadow', share: 4 }, { id: 'hay', ground: 'dry', share: 1.4, plants: [['thing/haystack', 0.3]] }],
   },
   {
-    id: 'mediterranean', name: 'Sunny hills', emoji: '🫒', where: 'The Mediterranean', about: 'Vineyards, lavender and cypress-lined lanes, whitewashed villas and very old stones.',
+    id: 'mediterranean', name: 'Sunny hills', emoji: '🫒', biome: 'shore', where: 'The Mediterranean', about: 'Vineyards, lavender and cypress-lined lanes, whitewashed villas and very old stones.',
     plan: { land: 'hills', height: 34, rugged: 0.45, river: 1, lakes: 0.1, woods: 0.3, flowers: 0.6, rocks: 0.45, wildlife: 0.4, people: 3, farming: 0.65 }, lands: ['hills', 'coast', 'valley', 'island'],
-    rain: 0.5, rock: 'rock', scree: 'soil', bank: 'gravel', bed: 'gravel', road: 'track', beach: 'sand', strata: 'loam', env: { backdrop: 'coast', season: 'summer', time: 16 },
+    rain: 0.5, rock: 'rock', scree: 'soil', bank: 'gravel', bed: 'gravel', road: 'track', beach: 'sand', strata: 'loam', env: { water: 'sea', backdrop: 'coast', season: 'summer', time: 16 },
     communities: [
       zone('riverine', 'River poplars', '#7da05a', { wet: DAMP }, [['grass', 3], ['gravel', 0.8], ['meadow', 1.4]], [['tree/willow', 0.5, { s: T }], ['tree/aspen', 1, { s: T }], ['tree/shrub', 1.4, { clump: 0.6 }]]),
       zone('pinewood', 'Pine and cedar wood', '#4d7048', { wood: IN, wet: DRY }, [['forest', 3], ['dry', 2]], [['tree/pine', 1.2, { s: [0.7, 1.05] }], ['tree/cedar', 0.5, { s: T }], ['tree/shrub', 1.4], ['plant/lavender-shrub', 1.4, { clump: 0.7 }]]),
@@ -244,9 +246,9 @@ export const PLACES: Place[] = [
     fields: [{ id: 'rows', ground: 'soil', share: 3, plants: [['thing/vines', 1.9, { s: [1, 1] }]] }, { id: 'orchard', ground: 'dry', share: 2, plants: [['tree/apple', 2.4, { s: [0.55, 0.75] }]] }, { id: 'crop', ground: 'crop', share: 1.4 }, { id: 'pasture', ground: 'dry', share: 1 }],
   },
   {
-    id: 'rockies', name: 'Rocky Mountains', emoji: '🐻', where: 'Western North America', about: 'Fir slopes, aspen groves and elk meadows below the snow line.',
+    id: 'rockies', name: 'Rocky Mountains', emoji: '🐻', biome: 'mountain', where: 'Western North America', about: 'Fir slopes, aspen groves and elk meadows below the snow line.',
     plan: { land: 'mountains', height: 100, rugged: 0.7, river: 2, lakes: 0.6, woods: 0.55, flowers: 0.6, rocks: 0.6, wildlife: 0.65, people: 1, farming: 0 }, lands: ['mountains', 'valley', 'canyon'],
-    rain: 1, snow: 0.76, rock: 'cliff', scree: 'scree', bank: 'shingle', bed: 'gravel', road: 'track', strata: 'granite', env: { backdrop: 'mountains', season: 'summer', time: 9 },
+    rain: 1, snow: 0.76, rock: 'cliff', scree: 'scree', bank: 'shingle', bed: 'gravel', road: 'track', strata: 'granite', env: { water: 'glacier', backdrop: 'mountains', season: 'summer', time: 9 },
     communities: [
       zone('willow-flat', 'Willow flats', '#7f9c5a', { wet: DAMP, wood: OUT, steep: [0, 0, 0.2, 0.4] }, [['meadow', 3], ['marsh', 1.6], ['grass', 1.4]], [['tree/arctic-willow', 4, { s: [1.1, 1.8], clump: 0.5 }], ['tree/willow', 0.1, { s: YOUNG }], ['plant/lupines', 1.4, { clump: 0.7 }]]),
       zone('meadow', 'Mountain meadow', '#a7bb66', { wood: OUT, alt: [-1, -1, 0.4, 0.56], steep: [0, 0, 0.45, 0.7] }, [['meadow', 4], ['grass', 1.6], ['dry', 1.2]], [['plant/lupines', 4, { clump: 0.65 }], ['plant/coneflower', 1.2, { clump: 0.7 }], ['plant/daisies', 2, { clump: 0.6 }], ['tree/shrub', 0.15, { clump: 0.6 }]]),
@@ -269,9 +271,9 @@ export const PLACES: Place[] = [
     fields: [{ id: 'pasture', ground: 'meadow', share: 1 }],
   },
   {
-    id: 'boreal', name: 'Boreal forest', emoji: '🫎', where: 'Northern Canada', about: 'Endless spruce, muskeg and quiet lakes: the home of moose, caribou and wolves.',
+    id: 'boreal', name: 'Boreal forest', emoji: '🫎', biome: 'taiga', where: 'Northern Canada', about: 'Endless spruce, muskeg and quiet lakes: the home of moose, caribou and wolves.',
     plan: { land: 'hills', height: 26, rugged: 0.35, river: 1, lakes: 1, woods: 0.72, flowers: 0.3, rocks: 0.5, wildlife: 0.55, people: 1, farming: 0 }, lands: ['hills', 'plains', 'mountains', 'wetland'],
-    rain: 1.1, rock: 'rock', scree: 'moss', bank: 'gravel', bed: 'mud', road: 'track', strata: 'granite', env: { backdrop: 'taiga', season: 'autumn', time: 9 },
+    rain: 1.1, rock: 'rock', scree: 'moss', bank: 'gravel', bed: 'mud', road: 'track', strata: 'granite', env: { water: 'peat', backdrop: 'taiga', season: 'autumn', time: 9 },
     communities: [
       zone('muskeg', 'Muskeg', '#8a8b58', { wet: DAMP, wood: OUT, steep: [0, 0, 0.15, 0.3] }, [['moss', 4], ['marsh', 2.4]], [['plant/cotton-grass', 10, { clump: 0.6 }], ['tree/small-fir', 0.4, { s: [0.35, 0.7] }], ['tree/blueberry', 2, { clump: 0.5 }], ['plant/moss', 3, { clump: 0.5 }]]),
       zone('spruce', 'Spruce forest', '#335a45', { wood: IN }, [['forest', 3], ['moss', 3]], [['tree/spruce', 2.6, { s: [0.6, 1.1] }], ['tree/fir', 0.7, { s: T }], ['tree/small-fir', 0.7], ['tree/blueberry', 3, { clump: 0.5 }], ['plant/moss', 3, { clump: 0.5 }], ['plant/reindeer-lichen', 1.6, { clump: 0.6 }], ['fungi/fly-agaric', 0.4, { clump: 0.85 }], ['feature/log', 0.2]]),
@@ -293,9 +295,9 @@ export const PLACES: Place[] = [
     fields: [{ id: 'pasture', ground: 'grass', share: 1 }],
   },
   {
-    id: 'prairie', name: 'Prairie', emoji: '🦬', where: 'The Great Plains', about: 'Grass to the horizon, bison herds, a red barn and a wind pump.',
+    id: 'prairie', name: 'Prairie', emoji: '🦬', biome: 'grassland', where: 'The Great Plains', about: 'Grass to the horizon, bison herds, a red barn and a wind pump.',
     plan: { land: 'plains', height: 9, rugged: 0.35, river: 1, lakes: 0.25, woods: 0.1, flowers: 0.9, rocks: 0.1, wildlife: 0.65, people: 1, farming: 0.5 }, lands: ['plains', 'hills'],
-    rain: 0.6, rock: 'rock', scree: 'soil', bank: 'mud', bed: 'mud', road: 'track', strata: 'loam', env: { backdrop: 'meadow', season: 'summer', time: 17 },
+    rain: 0.6, rock: 'rock', scree: 'soil', bank: 'mud', bed: 'mud', road: 'track', strata: 'loam', env: { water: 'silt', backdrop: 'meadow', season: 'summer', time: 17 },
     communities: [
       zone('cottonwood', 'Cottonwood creek', '#7f9b4c', { wet: DAMP }, [['grass', 3], ['meadow', 2], ['soil', 0.4]], [['tree/broadleaf', 0.8, { s: [0.9, 1.25] }], ['tree/willow', 0.4, { s: T }], ['tree/shrub', 1.6, { clump: 0.5 }], ['plant/prairie-grass', 3, { clump: 0.5 }], ['plant/goldenrod', 1.4, { clump: 0.6 }]]),
       zone('oak-savanna', 'Bur oaks', '#93a24e', { wood: IN, wet: DRY }, [['dry', 2], ['meadow', 2.4], ['forest', 0.8]], [['tree/oak', 0.6, { s: [0.8, 1.15] }], ['tree/shrub', 0.8, { clump: 0.6 }], ['plant/prairie-grass', 3, { clump: 0.5 }]]),
@@ -317,9 +319,9 @@ export const PLACES: Place[] = [
     fields: [{ id: 'crop', ground: 'crop', share: 4 }, { id: 'pasture', ground: 'dry', share: 2 }, { id: 'plough', ground: 'soil', share: 1.2 }, { id: 'hay', ground: 'dry', share: 1.2, plants: [['thing/hay-bales', 0.35]] }],
   },
   {
-    id: 'sonora', name: 'Canyon desert', emoji: '🌵', where: 'Arizona and Sonora', about: 'Giant saguaros and red cliffs above a green thread of river.',
+    id: 'sonora', name: 'Canyon desert', emoji: '🌵', biome: 'desert', where: 'Arizona and Sonora', about: 'Giant saguaros and red cliffs above a green thread of river.',
     plan: { land: 'canyon', height: 36, rugged: 0.6, river: 1, lakes: 0, woods: 0.35, flowers: 0.4, rocks: 0.8, wildlife: 0.5, people: 1, farming: 0.1 }, lands: ['canyon', 'hills', 'plains', 'mountains'],
-    rain: 0.18, rock: 'clay', scree: 'redsand', bank: 'sand', bed: 'gravel', road: 'track', strata: 'desert', env: { backdrop: 'desert', season: 'summer', time: 17.3 },
+    rain: 0.18, rock: 'clay', scree: 'redsand', bank: 'sand', bed: 'gravel', road: 'track', strata: 'desert', env: { water: 'silt', backdrop: 'desert', season: 'summer', time: 17.3 },
     communities: [
       zone('oasis', 'River cottonwoods', '#7f9d52', { wet: DAMP }, [['grass', 2.4], ['sand', 1.6], ['meadow', 1]], [['tree/broadleaf', 0.9, { s: [0.7, 1] }], ['tree/willow', 0.6, { s: T }], ['tree/shrub', 1.8, { clump: 0.5 }], ['plant/fountain-grass', 2, { clump: 0.5 }]]),
       zone('saguaro', 'Saguaro slopes', '#b98a52', { steep: [0.02, 0.06, 0.55, 0.8], wet: DRY }, [['redsand', 3], ['clay', 1.6], ['gravel', 1]], [['tree/saguaro', 0.7, { s: [0.45, 1.1] }], ['tree/creosote', 1.4, { clump: 0.2 }], ['plant/prickly-pear', 1.8, { clump: 0.6, s: [0.8, 1.4] }], ['plant/barrel-cactus', 1, { clump: 0.4, s: [0.7, 1.3] }], ['plant/agave', 0.7, { clump: 0.5, s: [0.8, 1.4] }]]),
@@ -340,9 +342,9 @@ export const PLACES: Place[] = [
     fields: [{ id: 'rows', ground: 'soil', share: 2, plants: [['thing/vegetable-rows', 2.6, { s: [1, 1] }]] }, { id: 'pasture', ground: 'dry', share: 1 }],
   },
   {
-    id: 'bayou', name: 'Bayou', emoji: '🐊', where: 'Louisiana', about: 'Cypress swamps and slow brown water, houses on stilts and alligators in the lilies.',
+    id: 'bayou', name: 'Bayou', emoji: '🐊', biome: 'wetland', where: 'Louisiana', about: 'Cypress swamps and slow brown water, houses on stilts and alligators in the lilies.',
     plan: { land: 'wetland', height: 3.4, rugged: 0.3, river: 2, lakes: 0.55, woods: 0.6, flowers: 0.3, rocks: 0, wildlife: 0.65, people: 1, farming: 0 }, lands: ['wetland', 'plains'],
-    rain: 1.4, rock: 'mud', scree: 'mud', bank: 'mud', bed: 'mud', road: 'track', strata: 'peat', env: { backdrop: 'wetland', season: 'summer', time: 8, weather: 'fog' },
+    rain: 1.4, rock: 'mud', scree: 'mud', bank: 'mud', bed: 'mud', road: 'track', strata: 'peat', env: { water: 'peat', backdrop: 'wetland', season: 'summer', time: 8, weather: 'fog' },
     communities: [
       zone('cypress', 'Cypress swamp', '#56744a', { wood: IN, wet: [0.5, 0.66, 1, 1.4] }, [['marsh', 3], ['mud', 2.4], ['forest', 1]], [['tree/bald-cypress', 1.6, { s: [0.7, 1.15] }], ['plant/bracken', 1.6, { clump: 0.6 }], ['plant/moss', 1.4, { clump: 0.6 }], ['feature/log', 0.3]]),
       zone('levee', 'Oak levee', '#5f7f45', { wood: IN, wet: [-1, -1, 0.5, 0.7] }, [['forest', 4], ['jungle', 1.4]], [['tree/oak', 1, { s: [0.85, 1.2] }], ['tree/maple', 0.4, { s: T }], ['tree/bald-cypress', 0.4, { s: T }], ['tree/shrub', 1.6], ['plant/bracken', 3, { clump: 0.6 }]]),
@@ -363,9 +365,9 @@ export const PLACES: Place[] = [
     fields: [{ id: 'paddy', ground: 'marsh', share: 1 }],
   },
   {
-    id: 'arctic', name: 'Arctic coast', emoji: '🐻‍❄️', where: 'The High Arctic', about: 'Tundra flowers, snow-streaked hills and an icy sea with seals and whales.',
+    id: 'arctic', name: 'Arctic coast', emoji: '🐻‍❄️', biome: 'tundra', where: 'The High Arctic', about: 'Tundra flowers, snow-streaked hills and an icy sea with seals and whales.',
     plan: { land: 'coast', height: 38, rugged: 0.5, river: 1, lakes: 0.5, woods: 0, flowers: 0.6, rocks: 0.7, wildlife: 0.55, people: 1, farming: 0 }, lands: ['coast', 'mountains', 'island', 'plains'],
-    rain: 0.8, snow: 0.34, rock: 'cliff', scree: 'scree', bank: 'gravel', bed: 'gravel', road: 'track', beach: 'shingle', strata: 'polar', env: { backdrop: 'arctic', season: 'spring', time: 11 },
+    rain: 0.8, snow: 0.34, rock: 'cliff', scree: 'scree', bank: 'gravel', bed: 'gravel', road: 'track', beach: 'shingle', strata: 'polar', env: { water: 'clear', backdrop: 'arctic', season: 'spring', time: 11 },
     communities: [
       zone('sedge', 'Cotton-grass marsh', '#8f9a68', { wet: DAMP, steep: [0, 0, 0.2, 0.4] }, [['moss', 4], ['marsh', 1.6]], [['plant/cotton-grass', 14, { clump: 0.5 }], ['tree/arctic-willow', 1.4, { clump: 0.6 }], ['plant/moss', 2.4, { clump: 0.5 }]]),
       zone('heath', 'Dwarf-shrub heath', '#94856a', { wet: DRY, alt: [-1, -1, 0.42, 0.6] }, [['moss', 4], ['heath', 2.4], ['gravel', 0.8]], [['tree/arctic-willow', 2.6, { clump: 0.5 }], ['plant/heather', 4, { clump: 0.6 }], ['plant/purple-saxifrage', 3, { clump: 0.7 }], ['plant/reindeer-lichen', 2, { clump: 0.6 }], ['tree/blueberry', 1, { clump: 0.6 }]]),
@@ -385,9 +387,9 @@ export const PLACES: Place[] = [
     fields: [],
   },
   {
-    id: 'savanna', name: 'Savanna', emoji: '🦁', where: 'East Africa', about: 'Golden grass, flat-topped acacias and the great herds, with everyone who follows them.',
+    id: 'savanna', name: 'Savanna', emoji: '🦁', biome: 'savanna', where: 'East Africa', about: 'Golden grass, flat-topped acacias and the great herds, with everyone who follows them.',
     plan: { land: 'plains', height: 13, rugged: 0.45, river: 1, lakes: 0.4, woods: 0.28, flowers: 0.2, rocks: 0.35, wildlife: 0.95, people: 1, farming: 0 }, lands: ['plains', 'hills', 'valley'],
-    rain: 0.45, rock: 'rock', scree: 'soil', bank: 'mud', bed: 'sand', road: 'track', strata: 'laterite', env: { backdrop: 'savanna', season: 'summer', time: 16.8 },
+    rain: 0.45, rock: 'rock', scree: 'soil', bank: 'mud', bed: 'sand', road: 'track', strata: 'laterite', env: { water: 'silt', backdrop: 'savanna', season: 'summer', time: 16.8 },
     communities: [
       zone('riverine', 'River forest', '#6e8a44', { wet: DAMP }, [['grass', 2.4], ['dry', 1], ['soil', 0.8]], [['tree/acacia', 0.7, { s: [1, 1.3] }], ['tree/broadleaf', 0.7, { s: T }], ['tree/palm', 0.25, { s: T }], ['tree/shrub', 1.8, { clump: 0.5 }], ['plant/fountain-grass', 2, { clump: 0.5 }]]),
       zone('bush', 'Acacia bush', '#a89a4c', { wood: IN, wet: DRY }, [['dry', 4], ['soil', 1.4], ['clay', 0.6]], [['tree/acacia', 0.75, { s: [0.6, 1.1] }], ['tree/shrub', 1.4, { s: [0.5, 1], clump: 0.5 }], ['plant/red-oat-grass', 3, { clump: 0.5 }], ['plant/aloe-vera', 0.5, { clump: 0.6 }]]),
@@ -408,9 +410,9 @@ export const PLACES: Place[] = [
     fields: [{ id: 'crop', ground: 'crop', share: 1 }, { id: 'rows', ground: 'soil', share: 1, plants: [['thing/vegetable-rows', 2.4]] }],
   },
   {
-    id: 'sahara', name: 'Dunes and oasis', emoji: '🐪', where: 'The Sahara', about: 'High dunes round a palm-ringed pool, mud-brick houses and camel tents.',
+    id: 'sahara', name: 'Dunes and oasis', emoji: '🐪', biome: 'desert', where: 'The Sahara', about: 'High dunes round a palm-ringed pool, mud-brick houses and camel tents.',
     plan: { land: 'dunes', height: 14, rugged: 0.4, river: 0, lakes: 0.6, woods: 0.1, flowers: 0.1, rocks: 0.15, wildlife: 0.4, people: 2, farming: 0.2 }, lands: ['dunes', 'canyon', 'plains'],
-    rain: 0.1, rock: 'rock', scree: 'sand', bank: 'sand', bed: 'sand', road: 'track', strata: 'desert', env: { backdrop: 'desert', season: 'summer', time: 17.5 },
+    rain: 0.1, rock: 'rock', scree: 'sand', bank: 'sand', bed: 'sand', road: 'track', strata: 'desert', env: { water: 'clear', backdrop: 'desert', season: 'summer', time: 17.5 },
     communities: [
       zone('oasis', 'Oasis', '#7d9c4a', { wet: [0.22, 0.4, 1, 1.4] }, [['grass', 2.4], ['sand', 1.6], ['meadow', 1]], [['tree/date-palm', 2.4, { s: [0.7, 1.1], clump: 0.35 }], ['tree/shrub', 1.4, { clump: 0.5 }], ['plant/fountain-grass', 3, { clump: 0.5 }], ['plant/red-oat-grass', 2, { clump: 0.6 }]]),
       zone('dune', 'Dunes', '#e2c78c', { wet: DRY }, [['sand', 8], ['redsand', 1.4]], [['plant/fountain-grass', 0.12, { clump: 0.85, s: [0.6, 1] }]]),
@@ -430,9 +432,9 @@ export const PLACES: Place[] = [
     fields: [{ id: 'rows', ground: 'soil', share: 2, plants: [['thing/vegetable-rows', 2.6]] }, { id: 'orchard', ground: 'soil', share: 2, plants: [['tree/date-palm', 2.6, { s: [0.7, 1] }]] }],
   },
   {
-    id: 'amazon', name: 'Amazon river', emoji: '🦜', where: 'The Amazon basin', about: 'A great brown river through towering rainforest, with houses on stilts along its banks.',
+    id: 'amazon', name: 'Amazon river', emoji: '🦜', biome: 'rainforest', where: 'The Amazon basin', about: 'A great brown river through towering rainforest, with houses on stilts along its banks.',
     plan: { land: 'plains', height: 12, rugged: 0.5, river: 3, lakes: 0.5, woods: 0.88, flowers: 0.5, rocks: 0.05, wildlife: 0.75, people: 1, farming: 0.05 }, lands: ['plains', 'hills', 'wetland'],
-    rain: 1.6, rock: 'soil', scree: 'jungle', bank: 'mud', bed: 'mud', road: 'track', strata: 'laterite', env: { backdrop: 'rainforest', season: 'summer', time: 10, weather: 'cloudy' },
+    rain: 1.6, rock: 'soil', scree: 'jungle', bank: 'mud', bed: 'mud', road: 'track', strata: 'laterite', env: { water: 'silt', backdrop: 'rainforest', season: 'summer', time: 10, weather: 'cloudy' },
     communities: [
       zone('varzea', 'Flooded forest', '#4e7a3e', { wet: DAMP, wood: [0.3, 0.42, 1, 1] }, [['jungle', 4], ['mud', 1.4]], [['tree/jungle', 0.45, { s: [0.55, 0.85] }], ['tree/palm', 0.9, { s: [0.6, 1.05] }], ['tree/broadleaf', 0.7, { s: T }], ['plant/heliconia', 2.4, { clump: 0.6 }], ['tree/banana', 0.5, { clump: 0.7 }], ['plant/bracken', 2, { clump: 0.5 }], ['feature/log', 0.2]]),
       zone('terra-firme', 'Tall rainforest', '#2f6a35', { wood: IN, wet: DRY }, [['jungle', 5], ['forest', 1.4]], [['tree/jungle', 0.7, { s: [0.7, 1.05] }], ['tree/broadleaf', 1.1, { s: [0.9, 1.3] }], ['tree/palm', 0.8, { s: [0.5, 0.95] }], ['tree/tree-fern', 0.4, { s: T }], ['plant/monstera', 2.4, { clump: 0.5, s: [0.9, 1.5] }], ['plant/heliconia', 1.8, { clump: 0.6 }], ['plant/bromeliad', 1.4, { clump: 0.5 }], ['tree/banana', 0.3, { clump: 0.7 }], ['plant/bracken', 2.4, { clump: 0.5 }], ['feature/log', 0.2]]),
@@ -452,9 +454,9 @@ export const PLACES: Place[] = [
     fields: [{ id: 'orchard', ground: 'jungle', share: 2, plants: [['tree/banana', 6, { s: [0.7, 1] }]] }, { id: 'rows', ground: 'soil', share: 1, plants: [['thing/vegetable-rows', 2.4]] }],
   },
   {
-    id: 'jungle', name: 'Monsoon jungle', emoji: '🐅', where: 'Southeast Asia', about: 'Temples in the trees, rice paddies and lotus ponds, elephants and a tiger.',
+    id: 'jungle', name: 'Monsoon jungle', emoji: '🐅', biome: 'rainforest', where: 'Southeast Asia', about: 'Temples in the trees, rice paddies and lotus ponds, elephants and a tiger.',
     plan: { land: 'hills', height: 30, rugged: 0.55, river: 2, lakes: 0.5, woods: 0.68, flowers: 0.5, rocks: 0.25, wildlife: 0.6, people: 2, farming: 0.35 }, lands: ['hills', 'valley', 'mountains', 'island'],
-    rain: 1.5, rock: 'rock', scree: 'jungle', bank: 'mud', bed: 'mud', road: 'track', beach: 'sand', strata: 'laterite', env: { backdrop: 'rainforest', season: 'summer', time: 8.5 },
+    rain: 1.5, rock: 'rock', scree: 'jungle', bank: 'mud', bed: 'mud', road: 'track', beach: 'sand', strata: 'laterite', env: { water: 'silt', backdrop: 'rainforest', season: 'summer', time: 8.5 },
     communities: [
       zone('gallery', 'River bamboo', '#7f9f45', { wet: DAMP }, [['jungle', 3], ['grass', 1.4], ['mud', 0.8]], [['tree/bamboo', 1.1, { s: [0.6, 1], clump: 0.6 }], ['tree/palm', 0.6, { s: T }], ['tree/banana', 0.8, { clump: 0.7 }], ['plant/heliconia', 1.4, { clump: 0.6 }], ['plant/bracken', 2.4, { clump: 0.5 }]]),
       zone('rainforest', 'Tall jungle', '#316b38', { wood: IN, alt: [-1, -1, 0.72, 0.9] }, [['jungle', 5], ['forest', 1]], [['tree/jungle', 0.6, { s: [0.65, 1] }], ['tree/broadleaf', 1.1, { s: [0.9, 1.3] }], ['tree/tree-fern', 0.7, { s: T }], ['tree/palm', 0.5, { s: T }], ['tree/bamboo', 0.35, { s: [0.7, 1], clump: 0.8 }], ['plant/bracken', 3, { clump: 0.5 }], ['plant/nepenthes-pitcher-plant', 0.5, { clump: 0.8 }], ['tree/banana', 0.4, { clump: 0.7 }], ['feature/log', 0.16]]),
@@ -475,9 +477,9 @@ export const PLACES: Place[] = [
     fields: [{ id: 'paddy', ground: 'marsh', share: 4 }, { id: 'orchard', ground: 'jungle', share: 1.4, plants: [['tree/banana', 5, { s: [0.7, 1] }]] }, { id: 'rows', ground: 'soil', share: 1, plants: [['thing/vegetable-rows', 2.4]] }],
   },
   {
-    id: 'bamboo', name: 'Panda mountains', emoji: '🐼', where: 'Sichuan, China', about: 'Misty bamboo slopes and pine crags, a courtyard village and a pagoda over the gorge.',
+    id: 'bamboo', name: 'Panda mountains', emoji: '🐼', biome: 'forest', where: 'Sichuan, China', about: 'Misty bamboo slopes and pine crags, a courtyard village and a pagoda over the gorge.',
     plan: { land: 'mountains', height: 74, rugged: 0.65, river: 2, lakes: 0.35, woods: 0.72, flowers: 0.4, rocks: 0.5, wildlife: 0.45, people: 2, farming: 0.25 }, lands: ['mountains', 'valley', 'hills'],
-    rain: 1.2, snow: 0.9, rock: 'cliff', scree: 'moss', bank: 'gravel', bed: 'gravel', road: 'track', strata: 'granite', env: { backdrop: 'mountains', season: 'spring', time: 8.5, weather: 'fog' },
+    rain: 1.2, snow: 0.9, rock: 'cliff', scree: 'moss', bank: 'gravel', bed: 'gravel', road: 'track', strata: 'granite', env: { water: 'clear', backdrop: 'mountains', season: 'spring', time: 8.5, weather: 'fog' },
     communities: [
       zone('river', 'River wood', '#7c9e4e', { wet: DAMP }, [['grass', 2.4], ['jungle', 1.4], ['gravel', 0.6]], [['tree/willow', 0.6, { s: T }], ['tree/bamboo', 0.7, { s: [0.5, 0.9], clump: 0.6 }], ['tree/shrub', 1.4, { clump: 0.5 }], ['plant/bracken', 2, { clump: 0.6 }]]),
       zone('bamboo', 'Bamboo forest', '#8fae48', { wood: IN, alt: [-1, -1, 0.5, 0.66] }, [['jungle', 2.4], ['forest', 2], ['moss', 0.8]], [['tree/bamboo', 3, { s: [0.7, 1.1], clump: 0.35 }], ['tree/broadleaf', 0.5, { s: T }], ['plant/bracken', 3, { clump: 0.6 }], ['plant/moss', 2, { clump: 0.6 }], ['feature/log', 0.1]]),
@@ -499,9 +501,9 @@ export const PLACES: Place[] = [
     fields: [{ id: 'paddy', ground: 'marsh', share: 3 }, { id: 'rows', ground: 'soil', share: 2, plants: [['thing/vegetable-rows', 2.4]] }],
   },
   {
-    id: 'japan', name: 'Cherry valley', emoji: '🌸', where: 'Japan', about: 'Cherry blossom along the river, a shrine on the hill and rice paddies between cedar woods.',
+    id: 'japan', name: 'Cherry valley', emoji: '🌸', biome: 'forest', where: 'Japan', about: 'Cherry blossom along the river, a shrine on the hill and rice paddies between cedar woods.',
     plan: { land: 'valley', height: 44, rugged: 0.5, river: 2, lakes: 0.35, woods: 0.55, flowers: 0.6, rocks: 0.3, wildlife: 0.45, people: 2, farming: 0.45 }, lands: ['valley', 'hills', 'mountains', 'coast'],
-    rain: 1.2, rock: 'rock', scree: 'forest', bank: 'gravel', bed: 'gravel', road: 'track', beach: 'sand', strata: 'loam', env: { backdrop: 'mountains', season: 'spring', time: 9.5 },
+    rain: 1.2, rock: 'rock', scree: 'forest', bank: 'gravel', bed: 'gravel', road: 'track', beach: 'sand', strata: 'loam', env: { water: 'clear', backdrop: 'mountains', season: 'spring', time: 9.5 },
     communities: [
       zone('riverside', 'Cherry riverside', '#d8a3b4', { wet: DAMP }, [['grass', 4], ['meadow', 2]], [['tree/cherry', 1.1, { s: T, clump: 0.4 }], ['tree/willow', 0.2, { s: T }], ['tree/shrub', 0.8, { clump: 0.6 }], ['plant/hydrangea-shrub', 0.8, { clump: 0.7 }]]),
       zone('cedar', 'Cedar forest', '#3a6146', { wood: IN, wet: DRY }, [['forest', 4], ['moss', 2]], [['tree/cedar', 1.6, { s: [0.7, 1.1] }], ['tree/pine', 0.3, { s: T }], ['tree/maple', 0.4, { s: T }], ['plant/bracken', 3, { clump: 0.6 }], ['plant/moss', 3, { clump: 0.5 }], ['plant/hydrangea-shrub', 0.6, { clump: 0.7 }], ['feature/log', 0.08]]),
@@ -523,9 +525,9 @@ export const PLACES: Place[] = [
     fields: [{ id: 'paddy', ground: 'marsh', share: 4 }, { id: 'orchard', ground: 'meadow', share: 1, plants: [['tree/cherry', 2.4, { s: [0.6, 0.8] }]] }, { id: 'rows', ground: 'soil', share: 1.4, plants: [['thing/vegetable-rows', 2.4]] }],
   },
   {
-    id: 'cliffs', name: 'Cliffs and bays', emoji: '⛵', where: 'The Atlantic coast of Europe', about: 'Puffin cliffs and sandy coves, with a lighthouse on the point and boats at the quay.',
+    id: 'cliffs', name: 'Cliffs and bays', emoji: '⛵', biome: 'shore', where: 'The Atlantic coast of Europe', about: 'Puffin cliffs and sandy coves, with a lighthouse on the point and boats at the quay.',
     plan: { land: 'coast', height: 30, rugged: 0.6, river: 1, lakes: 0.2, woods: 0.16, flowers: 0.8, rocks: 0.5, wildlife: 0.55, people: 3, farming: 0.4 }, lands: ['coast', 'island'],
-    rain: 1, rock: 'cliff', scree: 'grass', bank: 'gravel', bed: 'gravel', road: 'track', beach: 'sand', strata: 'granite', env: { backdrop: 'coast', season: 'summer', time: 11 },
+    rain: 1, rock: 'cliff', scree: 'grass', bank: 'gravel', bed: 'gravel', road: 'track', beach: 'sand', strata: 'granite', env: { water: 'sea', backdrop: 'coast', season: 'summer', time: 11 },
     communities: [
       zone('dune-grass', 'Dune grass', '#c9c07c', { sea: [2, 6, 20, 34], alt: [-1, -1, 0.14, 0.26], steep: [0, 0, 0.3, 0.5] }, [['sand', 3], ['dry', 2.4]], [['plant/fountain-grass', 4, { clump: 0.5, s: [0.5, 0.9] }], ['plant/daisies', 0.8, { clump: 0.7 }]]),
       zone('cliff-top', 'Cliff-top flowers', '#a9c06a', { sea: [2, 6, 40, 70], alt: [0.1, 0.2, 1, 1.2], wood: OUT }, [['meadow', 4], ['grass', 2.4], ['heath', 0.8]], [['plant/daisies', 3, { clump: 0.6 }], ['plant/foxglove', 1.2, { clump: 0.75 }], ['plant/heather', 4, { clump: 0.7 }], ['plant/clover', 1.6, { clump: 0.6 }], ['plant/bracken', 1, { clump: 0.8 }]]),
@@ -548,9 +550,9 @@ export const PLACES: Place[] = [
     fields: [{ id: 'pasture', ground: 'grass', share: 4 }, { id: 'hay', ground: 'meadow', share: 1 }, { id: 'crop', ground: 'crop', share: 1 }],
   },
   {
-    id: 'caribbean', name: 'Tropical island', emoji: '🏝️', where: 'The Caribbean', about: 'White sand, mangroves and a forested peak in a warm blue sea.',
+    id: 'caribbean', name: 'Tropical island', emoji: '🏝️', biome: 'shore', where: 'The Caribbean', about: 'White sand, mangroves and a forested peak in a warm blue sea.',
     plan: { land: 'island', height: 40, rugged: 0.55, river: 1, lakes: 0.15, woods: 0.6, flowers: 0.6, rocks: 0.35, wildlife: 0.55, people: 2, farming: 0.15 }, lands: ['island', 'coast'],
-    rain: 1.2, rock: 'rock', scree: 'jungle', bank: 'sand', bed: 'sand', road: 'track', beach: 'sand', strata: 'laterite', env: { backdrop: 'coast', season: 'summer', time: 14 },
+    rain: 1.2, rock: 'rock', scree: 'jungle', bank: 'sand', bed: 'sand', road: 'track', beach: 'sand', strata: 'laterite', env: { water: 'lagoon', backdrop: 'coast', season: 'summer', time: 14 },
     communities: [
       zone('mangrove', 'Mangroves', '#5c8050', { sea: [-9, -4, 7, 14], alt: [-1, -1, 0.05, 0.1], steep: [0, 0, 0.14, 0.3], sun: [-1.2, -1.1, 0.1, 0.4] }, [['mud', 3], ['marsh', 1.4], ['sand', 0.8]], [['tree/mangrove', 2.6, { s: [0.6, 1.1], clump: 0.3 }]]),
       zone('strand', 'Palm beach', '#d5cc8c', { sea: [2, 5, 20, 34], alt: [-1, -1, 0.14, 0.24] }, [['sand', 5], ['dry', 0.8], ['grass', 0.6]], [['tree/palm', 1.1, { s: [0.65, 1.1], clump: 0.45 }], ['tree/shrub', 0.6, { s: [0.4, 0.8], clump: 0.6 }], ['plant/fountain-grass', 1, { clump: 0.6 }]]),

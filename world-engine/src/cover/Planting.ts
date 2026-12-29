@@ -1,0 +1,508 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { buildModel } from '../assets/builder.ts';
+import { getDef } from '../assets/catalog.ts';
+import { seasonParams } from '../assets/season.ts';
+import type { AssetDef } from '../assets/types.ts';
+import { b64ToBytes, type Quality, type Season } from '../core/types.ts';
+import { clamp, nextFrame, smoothstep } from '../core/util.ts';
+import { AIR } from '../core/air.ts';
+import { WIND } from '../core/wind.ts';
+import { packPlants, unpackPlants, type Plant } from '../region/plants.ts';
+import type { PlantsDoc } from '../region/types.ts';
+import { weathered } from '../sky/surface.ts';
+import { CROWN, DITHER, ImpostorAtlas, TONE, impostorMaterial, type AtlasSize, type Extent } from './Impostors.ts';
+import { isPlain, lighten, takeApart, whole, type Crown } from './lighten.ts';
+
+/** what the plants stand on */
+export interface PlantGround { width: number; depth: number; heightAt(x: number, z: number): number }
+
+/** how plants are drawn on each kind of device: up to how many triangles a plant close by may have and how far off (in
+ *  its own heights) it is drawn that way, how far the light models go, the triangles all of them together may take, the
+ *  size of the sheets their leaves are drawn on, and the pictures for the rest */
+interface Tier { tier: Quality; most: number; near: number; light: number; budget: number; sheet: number; trees: AtlasSize; herbs: AtlasSize; how: 'simple' | 'full' }
+const TIERS: Record<Quality, Tier> = {
+  low: { tier: 'low', most: 9e3, near: 1.3, light: 7, budget: 320e3, sheet: 256, trees: { grid: 6, view: 64 }, herbs: { grid: 4, view: 48 }, how: 'simple' },
+  medium: { tier: 'medium', most: 18e3, near: 2.2, light: 12, budget: 1.1e6, sheet: 512, trees: { grid: 7, view: 96 }, herbs: { grid: 5, view: 64 }, how: 'full' },
+  high: { tier: 'medium', most: 30e3, near: 3.4, light: 18, budget: 2.8e6, sheet: 1024, trees: { grid: 8, view: 112 }, herbs: { grid: 5, view: 72 }, how: 'full' },
+};
+/** trees whose crowns close: how much leaf they have for their size, and how green their twigs are (see takeApart) */
+const LEAFY: Record<string, [full: number, green: number]> = {
+  'tree/oak': [3.4, 0.2], 'tree/maple': [3.4, 0.2], 'tree/aspen': [3, 0.2], 'tree/willow': [3.2, 0.8], 'tree/broadleaf': [3.4, 0.2], 'tree/birch': [2.8, 0.1], 'tree/cherry': [3, 0.1],
+  'tree/apple': [3, 0.1], 'tree/shrub': [3.4, 0.3], 'tree/jungle': [3.2, 0.2], 'tree/mangrove': [3, 0.2], 'tree/arctic-willow': [2.4, 0.2],
+};
+/** how much further than its reach a level is kept once it is drawn, so that small steps do not make it change to and fro … */
+const LINGER = 0.09;
+/** … and how long, in ms, one level takes to give way to another */
+const CHANGE = 380;
+/** plants drawn this small (height over distance) are left out */
+const TINY = 1 / 280;
+
+/** (`crown`: light finds its way into it by reckoning; `cards`: the sheet its leaves are drawn on) */
+interface Part { geometry: THREE.BufferGeometry; material: THREE.Material; crown?: Crown; cards?: THREE.WebGLRenderTarget }
+interface Level { parts: Part[]; tris: number; /** how far off it is drawn, in heights */ to: number; /** it throws a shadow of its own */ casts: boolean; meshes: THREE.InstancedMesh[]; room: number; n: number; matrix: THREE.InstancedBufferAttribute | null; keep: THREE.InstancedBufferAttribute | null }
+interface Kind {
+  asset: string; params?: Record<string, unknown>; def: AssetDef;
+  extent: Extent;
+  /** its larger measure, by which distances count */
+  tall: number;
+  /** the plant for close by, and its light model */
+  levels: Level[];
+  sheet: Squares; layer: number; sway: number;
+}
+
+/** a material that brings a shader of its own */
+const patched = (m: THREE.Material) => m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile;
+const trisOf = (parts: Part[]) => parts.reduce((a, { geometry: g }) => a + (g.index ? g.index.count : g.attributes.position.count) / 3, 0);
+
+/** the squares of all plants whose pictures lie in one atlas */
+class Squares {
+  mesh: THREE.Mesh;
+  at!: THREE.InstancedBufferAttribute; size!: THREE.InstancedBufferAttribute; keep!: THREE.InstancedBufferAttribute;
+  used = 0;
+  private geo = new THREE.InstancedBufferGeometry();
+  /** of each kind: the crown its leaves make (within its own extent), and how much it sways */
+  readonly crowns: { value: Float32Array<ArrayBuffer> }; readonly sways: { value: Float32Array<ArrayBuffer> };
+  constructor(readonly atlas: ImpostorAtlas, readonly layers: number, eye: { value: THREE.Vector3 }, how: 'simple' | 'full', smooth: boolean) {
+    const g = this.geo;
+    this.crowns = { value: new Float32Array(layers * 4).fill(1) }; this.sways = { value: new Float32Array(layers) };
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
+    g.setIndex([0, 1, 2, 0, 2, 3]);
+    this.mesh = new THREE.Mesh(g, impostorMaterial(atlas, eye, this.crowns, this.sways, how, smooth));
+    this.mesh.customDepthMaterial = impostorMaterial(atlas, eye, this.crowns, this.sways, 'shadow', false);
+    this.mesh.frustumCulled = false;
+    this.mesh.castShadow = this.mesh.receiveShadow = true;
+    this.mesh.name = 'far-plants';
+    this.mesh.raycast = () => {};
+    this.resize(0);
+  }
+  resize(n: number) {
+    const make = (a: Float32Array | Uint8Array, norm = false) => { const b = new THREE.InstancedBufferAttribute(a, 4, norm); b.setUsage(THREE.DynamicDrawUsage); return b; };
+    this.at = make(new Float32Array(n * 4)); this.size = make(new Float32Array(n * 4)); this.keep = make(new Uint8Array(n * 4), true);
+    this.geo.setAttribute('aAt', this.at); this.geo.setAttribute('aSize', this.size); this.geo.setAttribute('aKeep', this.keep);
+    this.geo.instanceCount = n;
+    this.mesh.visible = n > 0;
+  }
+  dispose() { this.geo.dispose(); (this.mesh.material as THREE.Material).dispose(); this.mesh.customDepthMaterial?.dispose(); this.atlas.dispose(); }
+}
+
+const SWAY_PARS = /* glsl */ `attribute vec4 aKeep; flat varying vec4 vKeep; uniform float uWindTime, uWind; uniform vec2 uPlantSway;
+#ifdef HAS_LEAVES
+varying vec2 vCard;
+#endif
+#ifdef IN_CROWN
+uniform vec4 uCrown; uniform vec3 uSunAt; flat varying vec2 vSpin; varying vec3 vCrownAt; varying float vCrownLight;
+${CROWN}
+#endif`;
+const SWAY = /* glsl */ `#include <begin_vertex>
+vKeep = aKeep;
+#ifdef HAS_LEAVES
+vCard = uv;
+#endif
+#ifdef IN_CROWN
+{
+  vec2 spin = normalize(instanceMatrix[0].xz);
+  vec3 axes = 1.0 / uCrown.yzy, sun = vec3(uSunAt.x * spin.x + uSunAt.z * spin.y, uSunAt.y, -uSunAt.x * spin.y + uSunAt.z * spin.x);
+  vSpin = spin; vCrownAt = (transformed - vec3(0.0, uCrown.x, 0.0)) * axes;
+  vCrownLight = crownLight(vCrownAt, sun * axes * uCrown.y, uCrown.w);
+}
+#endif
+{
+  vec3 at = instanceMatrix[3].xyz; float hh = max(transformed.y, 0.0) * uPlantSway.x, k = hh * hh * uWind * uPlantSway.y, ph = uWindTime * 1.4 + at.x * 0.21 + at.z * 0.17;
+  vec2 by = vec2(sin(ph) * 0.8 + sin(ph * 2.3 + transformed.y) * 0.2, cos(ph * 0.8 + 1.3) * 0.5) * k;
+  float s2 = length(instanceMatrix[1].xyz);
+  transformed.x += (by.x * instanceMatrix[0].x + by.y * instanceMatrix[0].z) / s2; transformed.z += (by.x * instanceMatrix[2].x + by.y * instanceMatrix[2].z) / s2;
+}`;
+const CARD_PARS = /* glsl */ `flat varying vec4 vKeep; uniform vec2 uPlantSway;
+${DITHER}
+${TONE}
+#ifdef HAS_LEAVES
+varying vec2 vCard; uniform vec3 uSunAt;
+#endif
+#ifdef IN_CROWN
+uniform vec4 uCrown; flat varying vec2 vSpin; varying vec3 vCrownAt; varying float vCrownLight;
+#endif
+#ifdef ON_CARDS
+uniform sampler2D uCards;
+#endif`;
+const CARD = /* glsl */ `if (vKeep.x > 0.0 || vKeep.y < 1.0) { float d = ipDither(0.0); if (d < vKeep.x || d >= vKeep.y) discard; }
+{ // what is right in front of the eye melts away
+  float close = clamp(0.35 / uPlantSway.x, 0.15, 1.3);
+  if (vViewPosition.z < close && ipDither(0.37) > smoothstep(close * 0.3, close, vViewPosition.z)) discard;
+}
+diffuseColor.rgb *= ipTone(vKeep.z);
+#ifdef IN_CROWN
+diffuseColor.rgb *= vCrownLight;
+vec3 cardForm = vec3(0.0);
+#endif
+#ifdef ON_CARDS
+{
+  vec2 at = vCard * vec2(0.5, 1.0), dx = dFdx(at), dy = dFdy(at);
+  if (vCard.x >= 0.0) {
+    vec4 c = textureGrad(uCards, at, dx, dy);
+    diffuseColor.a = ipCover(c.a, length(vec2(length(dx) * 2.0, length(dy))) * TEXELS);
+    if (diffuseColor.a < 0.1) discard;
+    vec3 q = c.rgb / max(c.a, 1e-3); diffuseColor.rgb *= q * q;
+    vec4 f = textureGrad(uCards, at + vec2(0.5, 0.0), dx, dy);
+    cardForm = f.rgb / max(f.a, 1e-3) * 2.0 - 1.0;
+  }
+}
+#endif`;
+const CARD_NORMAL = /* glsl */ `#ifdef HAS_LEAVES
+{
+  bool leafy = vCard.x < -1.5 || vCard.x >= 0.0;
+  #ifdef IN_CROWN
+  vec3 round_ = normalize(vCrownAt / uCrown.yzy + 1e-4), form = dot(cardForm, cardForm) > 0.01 ? normalize(cardForm) : vec3(0.0);
+  form = vec3(form.x * vSpin.x - form.z * vSpin.y, form.y, form.x * vSpin.y + form.z * vSpin.x); round_ = vec3(round_.x * vSpin.x - round_.z * vSpin.y, round_.y, round_.x * vSpin.y + round_.z * vSpin.x);
+  if (vCard.x >= 0.0) {
+    form = (viewMatrix * vec4(form, 0.0)).xyz;
+    // (seen from behind, a card's leaves face the other way)
+    if (!gl_FrontFacing) form = reflect(form, normalize(vNormal));
+    normal = normalize(mix(form, (viewMatrix * vec4(round_, 0.0)).xyz, 0.4));
+  }
+  #endif
+  // a leaf lit from behind glows: some of the light comes through it
+  if (leafy) { vec3 sun = (viewMatrix * vec4(uSunAt, 0.0)).xyz; float d = dot(normal, sun); if (d < 0.0) { normal = normalize(normal - 1.6 * d * sun); diffuseColor.rgb *= vec3(0.78, 0.8, 0.5); } }
+}
+#endif`;
+/** leaves let a third of the sun through to those in their shade */
+const THIN_SHADE = THREE.ShaderChunk.lights_fragment_begin.replace(/directLight\.color \*= \( directLight\.visible && receiveShadow \) \? (getShadow\( directionalShadowMap[^;]*) : 1\.0;/g, 'directLight.color *= ( directLight.visible && receiveShadow ) ? mix( 0.34, 1.0, $1 ) : 1.0;');
+
+/**
+ * Plants (and rocks, fences, hay) by the thousand. The ones close to the eye are the library's own models; further off
+ * lighter copies of them stand in, and beyond that a picture of each kind, taken from every side. Each level gives way
+ * to the next pixel by pixel, and how far each one reaches follows from how many triangles the device can draw.
+ */
+export class Planting {
+  readonly group = new THREE.Group();
+  readonly plants: Plant[] = [];
+  kinds: PlantsDoc['kinds'] = [];
+  /** triangles drawn as models now, for the curious */
+  drawn = 0;
+  private made: (Kind | null)[] = [];
+  private sheets: { trees: Squares; herbs: Squares } | null = null;
+  private slots: Int32Array<ArrayBuffer> = new Int32Array(0);
+  /** how each plant is drawn now (-1: out of sight), and the ones that are changing: from which level, and since when */
+  private shown: Int8Array<ArrayBuffer> = new Int8Array(0);
+  private changing = new Map<number, { from: number; since: number }>();
+  private heights: Float32Array<ArrayBuffer> = new Float32Array(0);
+  private ground: PlantGround | null = null;
+  private season: Season = 'summer';
+  private run = 0;
+  private reach = 1;
+  private stale = true;
+  private eye = { value: new THREE.Vector3(0, 1e5, 0) };
+  private seen = new THREE.Matrix4();
+  private frustum = new THREE.Frustum();
+  private materials = new Map<string, THREE.Material>();
+  private tier: Tier;
+  /** pixels are drawn from several samples, so that something can cover part of one */
+  private smooth: boolean;
+
+  constructor(private renderer: THREE.WebGLRenderer, readonly quality: Quality) { this.tier = TIERS[quality]; this.smooth = !!renderer.getContextAttributes()?.antialias; this.group.name = 'planting'; }
+
+  get count() { return this.plants.length; }
+
+  /** plants a document's plants; tells how far it is, for a loading bar */
+  async load(doc: PlantsDoc, ground: PlantGround, season: Season, say?: (share: number) => void) {
+    this.clear();
+    this.ground = ground; this.season = season;
+    this.kinds = doc.kinds.map((k) => ({ ...k }));
+    this.plants.push(...unpackPlants(b64ToBytes(doc.data), ground.width, ground.depth));
+    await this.make(say);
+  }
+
+  toDoc(): PlantsDoc { return packPlants(this.kinds, this.plants, this.ground?.width ?? 1, this.ground?.depth ?? 1); }
+
+  /** builds every kind again (another season) */
+  async dress(season: Season) {
+    if (season === this.season || !this.plants.length) { this.season = season; return; }
+    this.season = season;
+    const kinds = this.kinds, plants = this.plants.slice(), ground = this.ground;
+    this.drop();
+    this.kinds = kinds; this.plants.push(...plants); this.ground = ground;
+    await this.make();
+  }
+
+  private async make(say?: (share: number) => void) {
+    const run = ++this.run, { renderer, tier, eye } = this;
+    // (a few layers to spare, for kinds planted by hand later)
+    const defs = this.kinds.map((k) => getDef(k.asset)), tree = defs.map((d) => !!d && this.isTree(d)), some = { trees: tree.filter(Boolean).length + 3, herbs: tree.length - tree.filter(Boolean).length + 4 };
+    this.sheets = { trees: new Squares(new ImpostorAtlas(renderer, some.trees, tier.trees), some.trees, eye, tier.how, this.smooth), herbs: new Squares(new ImpostorAtlas(renderer, some.herbs, tier.herbs), some.herbs, eye, tier.how, this.smooth) };
+    this.made = this.kinds.map(() => null);
+    this.group.add(this.sheets.herbs.mesh, this.sheets.trees.mesh);
+    // the kinds that fill most of the view come first
+    const room = this.kinds.map(() => 0);
+    for (const p of this.plants) room[p.kind] += p.size * (tree[p.kind] ? 8 : 1);
+    const order = this.kinds.map((_, i) => i).sort((a, b) => room[b] - room[a]);
+    this.layOut();
+    for (const [n, i] of order.entries()) {
+      await this.makeKind(i, run);
+      if (run !== this.run) return;
+      this.layOut();
+      say?.((n + 1) / order.length);
+      await nextFrame();
+      if (run !== this.run) return;
+    }
+    this.sheets.trees.atlas.done(); this.sheets.herbs.atlas.done();
+  }
+  private isTree(d: AssetDef) { return d.id.startsWith('tree/') && d.group !== 'Shrubs' || d.category === 'human'; }
+
+  private async makeKind(i: number, run: number) {
+    const { asset, params } = this.kinds[i], def = getDef(asset), { tier } = this;
+    if (!def || !this.sheets) return;
+    try {
+      const build = async (q: Quality) => partsOf((await buildModel(def, { ...seasonParams(def, this.season), ...(def.family === 'structure' ? { interior: false } : {}), ...params }, q, true, false)).object);
+      const parts = await build(tier.tier), sheet = this.isTree(def) ? this.sheets.trees : this.sheets.herbs, tree = sheet === this.sheets.trees;
+      if (run !== this.run || sheet.used >= sheet.layers || !parts.length) return;
+      const layer = sheet.used++, sway = def.category === 'plants' ? (def.family === 'plant' ? 0.6 : 0.35) : 0, casts = this.quality !== 'low';
+      let near: Part[] = parts, light: Part[] = parts, crown: Crown | null = null;
+      if (parts.every((p) => isPlain(p.material))) {
+        const bare = this.season === 'winter' && def.family === 'deciduous', body = takeApart(parts, ...(LEAFY[asset] ?? [0, 0]), bare), material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.84, side: THREE.DoubleSide, name: 'plant' });
+        if (body.leaves.length) crown = body.crown;
+        near = [{ geometry: whole(body, tier.most), material, crown: casts ? undefined : body.crown }];
+        light = near;
+        if (body.tris > (tree ? 1600 : 900)) { const l = lighten(this.renderer, body, { wood: tree ? 620 : 320, leaf: tree ? 440 : 280, side: tree ? tier.sheet : tier.sheet / 2 }); light = [{ geometry: l.geometry, material, crown: body.crown, cards: l.cards ?? undefined }]; }
+        for (const p of parts) p.geometry.dispose();
+      } else if (tier.tier !== 'low' && def.family === 'structure') light = await build('low');
+      if (run !== this.run || !this.sheets) return;
+      const extent = extentOf(near), height = extent.y1 - extent.y0, tall = Math.max(extent.y1, extent.r * 2) || 0.1, stand = new THREE.Group();
+      for (const p of near) stand.add(new THREE.Mesh(p.geometry, p.material));
+      sheet.atlas.bake(layer, stand, extent);
+      if (crown) sheet.crowns.value.set([(crown.y - extent.y0) / height, crown.r / extent.r, crown.h / (height / 2), crown.dense], layer * 4); else sheet.crowns.value.set([0.5, 1, 1, 0], layer * 4);
+      sheet.sways.value[layer] = sway;
+      // simple models are drawn further off than intricate ones
+      const level = (p: Part[], to: number, fair: number, casts: boolean): Level => { const t = trisOf(p); return { parts: p, tris: t, to: to * clamp(Math.sqrt(fair / Math.max(1, t)), 0.6, 1.8), casts, meshes: [], room: 0, n: 0, matrix: null, keep: null }; };
+      this.made[i] = { asset, params, def, extent, tall, levels: [...(light === near ? [] : [level(near, tier.near, 16e3, casts)]), level(light, tier.light, 1100, casts && light === near)], sheet, layer, sway };
+    } catch (e) { console.error('Could not plant', asset, e); }
+  }
+
+  /** gives every plant its place among the squares and its height on the ground */
+  private layOut() {
+    const { plants, sheets, ground } = this;
+    if (!sheets || !ground) return;
+    const n = { trees: 0, herbs: 0 };
+    this.slots = new Int32Array(plants.length); this.heights = new Float32Array(plants.length); this.shown = new Int8Array(plants.length).fill(-1); this.changing.clear();
+    plants.forEach((p, i) => { const k = this.made[p.kind]; this.slots[i] = !k ? -1 : k.sheet === sheets.trees ? n.trees++ : n.herbs++; this.heights[i] = ground.heightAt(p.x, p.z); });
+    sheets.trees.resize(n.trees); sheets.herbs.resize(n.herbs);
+    plants.forEach((p, i) => {
+      const k = this.made[p.kind];
+      if (!k) return;
+      const s = this.slots[i], { extent: e, sheet } = k;
+      sheet.at.setXYZW(s, p.x, this.heights[i], p.z, p.turn);
+      sheet.size.setXYZW(s, e.r * p.size, ((e.y0 + e.y1) / 2) * p.size, ((e.y1 - e.y0) / 2) * p.size, k.layer);
+      const keep = sheet.keep.array as Uint8Array;
+      keep[s * 4] = 0; keep[s * 4 + 1] = 255; keep[s * 4 + 2] = Math.round(p.tone * 255); keep[s * 4 + 3] = 255;
+    });
+    this.stale = true;
+  }
+
+  /** the land under part of it changed */
+  follow(x0: number, x1: number, z0: number, z1: number) {
+    const { plants, ground } = this;
+    if (!ground || !plants.length) return;
+    plants.forEach((p, i) => {
+      if (p.x < x0 || p.x > x1 || p.z < z0 || p.z > z1 || this.slots[i] < 0) return;
+      const { sheet } = this.made[p.kind]!;
+      this.heights[i] = ground.heightAt(p.x, p.z);
+      sheet.at.setY(this.slots[i], this.heights[i]);
+      sheet.at.needsUpdate = true;
+    });
+    this.stale = true;
+  }
+
+  /** plants more, or takes some away (by their place in `plants`), and draws the rest where it was */
+  async change(add: { asset: string; params?: Record<string, unknown>; x: number; z: number; turn: number; size: number; tone: number }[], remove?: Set<number>) {
+    if (remove?.size) { const left = this.plants.filter((_, i) => !remove.has(i)); this.plants.length = 0; this.plants.push(...left); }
+    const run = this.run, fresh = new Set<number>();
+    for (const a of add) {
+      const key = JSON.stringify([a.asset, a.params ?? null]);
+      let k = this.kinds.findIndex((o) => JSON.stringify([o.asset, o.params ?? null]) === key);
+      if (k < 0) { if (this.kinds.length > 254) continue; k = this.kinds.length; this.kinds.push(a.params ? { asset: a.asset, params: a.params } : { asset: a.asset }); this.made.push(null); fresh.add(k); }
+      this.plants.push({ x: a.x, z: a.z, kind: k, turn: a.turn, size: a.size, tone: a.tone });
+    }
+    if (!this.sheets) { await this.make(); return; }
+    this.layOut();
+    for (const k of fresh) { await this.makeKind(k, run); if (run !== this.run) return; }
+    if (!fresh.size) return;
+    // (no layer left for a new kind: draw them all again, on a larger sheet)
+    if ([...fresh].some((k) => !this.made[k] && getDef(this.kinds[k].asset))) { this.drop(true); await this.make(); } else { this.sheets.trees.atlas.done(); this.sheets.herbs.atlas.done(); this.layOut(); }
+  }
+
+  /** the plant a ray meets first, and how far along it */
+  pick(ray: THREE.Ray, most = Infinity): { index: number; plant: Plant; asset: string; params?: Record<string, unknown>; distance: number; y: number } | null {
+    const { origin: o, direction: d } = ray;
+    let best = most, at = -1;
+    this.plants.forEach((p, i) => {
+      const k = this.made[p.kind];
+      if (!k) return;
+      // each stands for an upright egg a little smaller than itself
+      const r = Math.max(0.12, k.extent.r * p.size * 0.72), b = Math.max(0.12, ((k.extent.y1 - Math.max(0, k.extent.y0)) / 2) * p.size), ox = (o.x - p.x) / r, oy = (o.y - this.heights[i] - b) / b, oz = (o.z - p.z) / r, dx = d.x / r, dy = d.y / b, dz = d.z / r;
+      const A = dx * dx + dy * dy + dz * dz, B = ox * dx + oy * dy + oz * dz, q = B * B - A * (ox * ox + oy * oy + oz * oz - 1);
+      if (q < 0) return;
+      const t = (-B - Math.sqrt(q)) / A;
+      if (t > 0.05 && t < best) { best = t; at = i; }
+    });
+    if (at < 0) return null;
+    const plant = this.plants[at], k = this.kinds[plant.kind];
+    return { index: at, plant, asset: k.asset, params: k.params, distance: best, y: this.heights[at] };
+  }
+
+  /** chooses, for the eye of a camera, how each plant is drawn */
+  update(camera: THREE.Camera, now = performance.now()) {
+    const { plants, sheets, tier, shown, changing } = this;
+    if (!sheets || !plants.length) return;
+    const e = camera.matrixWorld.elements, was = this.seen.elements;
+    let moved = this.stale || changing.size > 0;
+    if (!moved) for (let k = 0; k < 16; k++) { const d = Math.abs(e[k] - was[k]); if (d > (k > 11 ? 0.12 : 0.012)) { moved = true; break; } }
+    if (!moved) return;
+    this.stale = false;
+    this.seen.copy(camera.matrixWorld);
+    const eye = this.eye.value.setFromMatrixPosition(camera.matrixWorld);
+    this.frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const planes = this.frustum.planes.slice(0, 5).map((p) => [p.normal.x, p.normal.y, p.normal.z, p.constant]), last = tier.light * 1.8 * this.reach * (1 + LINGER);
+    for (const k of this.made) if (k) for (const l of k.levels) l.n = 0;
+    const lo = { trees: Infinity, herbs: Infinity }, hi = { trees: -1, herbs: -1 };
+    let tris = 0;
+    for (let i = 0; i < plants.length; i++) {
+      const p = plants[i], k = this.made[p.kind], s = this.slots[i];
+      if (!k || s < 0) continue;
+      const y = this.heights[i], v = k.tall * p.size, dx = p.x - eye.x, dy = y + v * 0.4 - eye.y, dz = p.z - eye.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz), q = d / v, picture = k.levels.length, had = shown[i];
+      let from = 0, to = 255, own = false, now_ = picture;
+      if (q < last || had >= 0) {
+        const r = v * 0.62, my = y + v * 0.5;
+        let inside = true;
+        for (const [a, b, c, w] of planes) if (a * p.x + b * my + c * p.z + w < -r) { inside = false; break; }
+        if (inside) {
+          for (now_ = 0; now_ < picture; now_++) if (q < k.levels[now_].to * this.reach * (had >= 0 && had <= now_ ? 1 + LINGER : 1 - LINGER)) break;
+          // (one that has just come into view is drawn right at once)
+          if (had >= 0 && had !== now_) changing.set(i, { from: had, since: now });
+          shown[i] = now_;
+          const c = changing.get(i), share = c ? (now - c.since) / CHANGE : 1;
+          if (c && share >= 1) changing.delete(i);
+          const cut = share < 1 ? Math.round(255 * Math.max(0, share)) : 255, one = (l: number, a: number, b: number) => {
+            if (a >= b) return;
+            if (l >= picture) { from = a; to = b; return; }
+            const level = k.levels[l];
+            this.put(k, level, p, y, a, b); tris += level.tris;
+            if (level.casts && b - a > 127) own = true;
+          };
+          if (now_ < picture || cut < 255) from = to = 0;
+          one(now_, 0, cut);
+          if (c && cut < 255) one(c.from, cut, 255);
+        } else { shown[i] = -1; changing.delete(i); }
+      }
+      if (now_ === picture && to === 255 && !from) to = Math.round(255 * smoothstep(TINY, TINY * 1.3, 1 / q));
+      const keep = k.sheet.keep.array as Uint8Array, a = s * 4;
+      if (keep[a] !== from || keep[a + 1] !== to || (keep[a + 3] === 0) !== own) { keep[a] = from; keep[a + 1] = to; keep[a + 3] = own ? 0 : 255; const w = k.sheet === sheets.trees ? 'trees' : 'herbs'; if (s < lo[w]) lo[w] = s; if (s > hi[w]) hi[w] = s; }
+    }
+    for (const w of ['trees', 'herbs'] as const) if (hi[w] >= 0) { const a = sheets[w].keep; a.clearUpdateRanges(); a.addUpdateRange(lo[w] * 4, (hi[w] - lo[w] + 1) * 4); a.needsUpdate = true; }
+    for (const k of this.made) if (k) for (const l of k.levels) {
+      for (const m of l.meshes) { m.count = l.n; m.visible = l.n > 0; }
+      if (l.n) for (const a of [l.matrix!, l.keep!]) { a.clearUpdateRanges(); a.addUpdateRange(0, l.n * a.itemSize); a.needsUpdate = true; }
+    }
+    this.drawn = tris;
+    // keep to what the device can draw: reach less far in a dense wood, further again in the open
+    if (tris > tier.budget) { this.reach *= Math.max(0.7, Math.pow(tier.budget / tris, 0.4)); this.stale = true; }
+    else if (this.reach < 1 && tris < tier.budget * 0.7) { this.reach = Math.min(1, this.reach * 1.05); this.stale = true; }
+  }
+
+  private put(k: Kind, l: Level, p: Plant, y: number, lo: number, hi: number) {
+    if (l.n >= l.room) this.widen(k, l);
+    const a = l.matrix!.array as Float32Array, b = l.keep!.array as Uint8Array, o = l.n * 16, s = p.size, c = Math.cos(p.turn) * s, n = Math.sin(p.turn) * s;
+    a[o] = c; a[o + 1] = 0; a[o + 2] = -n; a[o + 3] = 0; a[o + 4] = 0; a[o + 5] = s; a[o + 6] = 0; a[o + 7] = 0; a[o + 8] = n; a[o + 9] = 0; a[o + 10] = c; a[o + 11] = 0; a[o + 12] = p.x; a[o + 13] = y; a[o + 14] = p.z; a[o + 15] = 1;
+    const q = l.n * 4;
+    b[q] = lo; b[q + 1] = hi; b[q + 2] = Math.round(p.tone * 255); b[q + 3] = 0;
+    l.n++;
+  }
+  private widen(k: Kind, l: Level) {
+    const room = Math.max(24, l.room * 2), matrix = new THREE.InstancedBufferAttribute(new Float32Array(room * 16), 16), keep = new THREE.InstancedBufferAttribute(new Uint8Array(room * 4), 4, true);
+    if (l.matrix) { (matrix.array as Float32Array).set(l.matrix.array as Float32Array); (keep.array as Uint8Array).set(l.keep!.array as Uint8Array); }
+    for (const a of [matrix, keep]) a.setUsage(THREE.DynamicDrawUsage);
+    for (const m of l.meshes) { this.group.remove(m); m.dispose(); }
+    l.meshes = l.parts.map((p) => {
+      const g = new THREE.BufferGeometry();
+      g.setIndex(p.geometry.index);
+      for (const [a, v] of Object.entries(p.geometry.attributes)) g.setAttribute(a, v);
+      g.userData = p.geometry.userData;
+      g.setAttribute('aKeep', keep);
+      const m = new THREE.InstancedMesh(g, this.material(p, k), room);
+      m.castShadow = l.casts;
+      m.instanceMatrix = matrix;
+      m.frustumCulled = false;
+      m.receiveShadow = true;
+      m.raycast = () => {};
+      this.group.add(m);
+      return m;
+    });
+    l.room = room; l.matrix = matrix; l.keep = keep;
+  }
+
+  /** a material of the model, made to sway, to fade between levels and to vary from plant to plant */
+  private material({ material: of, crown: c, cards }: Part, k: Kind): THREE.Material {
+    const key = `${of.uuid}|${!!c}|${!!cards}|${k.extent.y1.toFixed(2)}|${k.sway}`, had = this.materials.get(key);
+    if (had) return had;
+    const m = of.clone(), own = patched(of) && !of.userData.weathered ? of.onBeforeCompile : null, ownKey = own ? of.customProgramCacheKey.call(of) : '', sway = { value: new THREE.Vector2(1 / Math.max(0.3, k.extent.y1), k.sway * Math.min(1.2, k.extent.y1 * 0.06 + 0.15)) };
+    const leaves = of.name === 'plant', crown = c && { value: new THREE.Vector4(c.y, c.r, c.h, c.dense) }, texels = cards ? cards.height : 1;
+    m.userData = {};
+    if (cards) m.alphaToCoverage = this.smooth;
+    m.onBeforeCompile = (sh, r) => {
+      own?.call(of, sh, r);
+      sh.uniforms.uWindTime = WIND.uTime; sh.uniforms.uWind = WIND.uWind; sh.uniforms.uPlantSway = sway;
+      if (crown) sh.uniforms.uCrown = crown;
+      if (leaves) sh.uniforms.uSunAt = AIR.weSunDir;
+      if (cards) sh.uniforms.uCards = { value: cards.texture };
+      const head = `${this.smooth ? '#define IP_SMOOTH\n' : ''}${leaves ? '#define HAS_LEAVES\n' : ''}${crown ? '#define IN_CROWN\n' : ''}${cards ? '#define ON_CARDS\n' : ''}`;
+      sh.vertexShader = head + sh.vertexShader.replace('#include <common>', `#include <common>\n${SWAY_PARS}`).replace('#include <begin_vertex>', SWAY)
+        // (the light model lies where its plant's picture throws its shadow: it asks for the light in front of the crown)
+        .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n#if defined(USE_SHADOWMAP) && defined(IN_CROWN)\nworldPosition.xyz += uSunAt * length(instanceMatrix[1].xyz) * max(uCrown.y, uCrown.z) * 1.25;\n#endif');
+      sh.fragmentShader = head + sh.fragmentShader.replace('#include <common>', `#include <common>\n#define TEXELS ${texels.toFixed(1)}\n${CARD_PARS}`).replace('#include <map_fragment>', `#include <map_fragment>\n${CARD}`).replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>\n${CARD_NORMAL}`);
+      if (leaves) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', THIN_SHADE);
+    };
+    m.customProgramCacheKey = () => `planted|${ownKey}|${leaves}|${!!crown}|${cards ? texels : 0}|${this.smooth}`;
+    weathered(m, 'solid');
+    this.materials.set(key, m);
+    return m;
+  }
+
+  private drop(keep = false) {
+    this.run++;
+    for (const k of this.made) if (k) for (const l of k.levels) { for (const m of l.meshes) { this.group.remove(m); m.geometry.dispose(); m.dispose(); } for (const p of l.parts) { p.geometry.dispose(); p.material.dispose(); p.cards?.dispose(); } }
+    this.made = [];
+    for (const m of this.materials.values()) m.dispose();
+    this.materials.clear();
+    if (this.sheets) for (const s of [this.sheets.trees, this.sheets.herbs]) { this.group.remove(s.mesh); s.dispose(); }
+    this.sheets = null;
+    if (!keep) this.plants.length = 0;
+    this.stale = true;
+  }
+  clear() { this.drop(); this.kinds = []; this.ground = null; this.reach = 1; this.drawn = 0; }
+  dispose() { this.clear(); this.group.removeFromParent(); }
+}
+
+/** the meshes of a model as one geometry for each material, standing where the model stands */
+function partsOf(root: THREE.Object3D): Part[] {
+  root.updateMatrixWorld(true);
+  const inv = root.matrixWorld.clone().invert(), by = new Map<string, { material: THREE.Material; list: THREE.BufferGeometry[] }>();
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || !m.visible) return;
+    const mat = Array.isArray(m.material) ? m.material[0] : m.material, g = m.geometry.clone(), put = (g: THREE.BufferGeometry, at: THREE.Matrix4) => {
+      g.applyMatrix4(at);
+      // (a mirrored part would show its back)
+      if (at.determinant() < 0) { const n = g.index ?? new THREE.BufferAttribute(Uint32Array.from({ length: g.attributes.position.count }, (_, i) => i), 1); for (let t = 0; t < n.count; t += 3) { const a = n.getX(t); n.setX(t, n.getX(t + 1)); n.setX(t + 1, a); } g.setIndex(n); }
+      for (const a of Object.keys(g.morphAttributes)) delete (g.morphAttributes as Record<string, unknown>)[a];
+      const key = `${mat.uuid}|${Object.keys(g.attributes).sort().map((a) => a + g.attributes[a].itemSize).join()}|${!!g.index}`, had = by.get(key);
+      if (had) had.list.push(g); else by.set(key, { material: mat, list: [g] });
+    }, at = inv.clone().multiply(m.matrixWorld), inst = m as THREE.InstancedMesh;
+    if (inst.isInstancedMesh) { const each = new THREE.Matrix4(); for (let i = 0; i < inst.count; i++) { inst.getMatrixAt(i, each); put(m.geometry.clone(), at.clone().multiply(each)); } g.dispose(); } else put(g, at);
+  });
+  return [...by.values()].map(({ material, list }) => { const one = list.length > 1 ? mergeGeometries(list, false) : list[0]; one.userData = list[0].userData; return { geometry: one, material }; });
+}
+
+function extentOf(parts: Part[]): Extent {
+  let r = 0, y0 = Infinity, y1 = -Infinity;
+  for (const { geometry: { attributes: { position: p } } } of parts) for (let k = 0; k < p.count; k++) { const x = p.getX(k), y = p.getY(k), z = p.getZ(k); r = Math.max(r, x * x + z * z); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  return { r: Math.sqrt(r) || 0.1, y0: Number.isFinite(y0) ? clamp(y0, -2, 50) : 0, y1: Number.isFinite(y1) ? y1 : 1 };
+}

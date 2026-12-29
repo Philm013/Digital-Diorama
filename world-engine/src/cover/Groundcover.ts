@@ -63,6 +63,20 @@ export interface CoverSource {
   groundAt(x: number, z: number): GroundType;
   slopeAt(x: number, z: number): number;
   waterLevel: number | null;
+  /** where the water stands at a point, for a land whose rivers and lakes lie at several heights */
+  levelAt?(x: number, z: number): number | null;
+}
+
+/** makes each blade shrink away as it comes to the edge of what is drawn, some sooner than others */
+function fades(m: THREE.Material, near: { eye: { value: THREE.Vector3 }; reach: { value: number } }) {
+  const prev = m.onBeforeCompile, key = m.customProgramCacheKey.bind(m);
+  m.onBeforeCompile = (sh, r) => {
+    prev?.call(m, sh, r);
+    sh.uniforms.uNearEye = near.eye; sh.uniforms.uNearReach = near.reach;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uNearEye; uniform float uNearReach;').replace('#include <begin_vertex>', `#include <begin_vertex>
+{ vec2 at = instanceMatrix[3].xz; float edge = 0.55 + 0.45 * fract(sin(dot(at, vec2(12.9898, 78.233))) * 43758.5453); transformed *= 1.0 - smoothstep(edge - 0.12, edge, distance(at, uNearEye.xz) / uNearReach); }`);
+  };
+  m.customProgramCacheKey = () => key() + '|near';
 }
 
 /** geometries and materials for one season & quality, shared by every patch that uses them */
@@ -75,7 +89,8 @@ export class CoverKit {
   pebbleMat: THREE.MeshLambertMaterial;
   leafGeo: THREE.BufferGeometry;
   leafMat: THREE.MeshLambertMaterial;
-  constructor(public quality: Quality, public season: Season, seed: number) {
+  /** `near`: for cover that is only drawn round a point, the point and how far it reaches (it shrinks away toward there) */
+  constructor(public quality: Quality, public season: Season, seed: number, near?: { eye: { value: THREE.Vector3 }; reach: { value: number } }) {
     this.tuft = tuftGeometry(quality === 'low' ? 3 : 5, rng(seed));
     this.grassMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     // blades are lit like the ground beneath them: keep the up-facing normal on both faces
@@ -100,6 +115,7 @@ export class CoverKit {
     this.pebbleMat = new THREE.MeshLambertMaterial({ flatShading: true });
     this.leafGeo = new THREE.CircleGeometry(0.035, 5).scale(1, 0.6, 1).rotateX(-Math.PI / 2).translate(0, 0.012, 0);
     this.leafMat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+    if (near) for (const m of [this.grassMat, this.flowerMat, this.leafMat, this.pebbleMat]) fades(m, near);
     for (const m of [this.grassMat, this.flowerMat, this.leafMat]) weathered(m, 'blades');
     weathered(this.pebbleMat);
   }
@@ -129,12 +145,12 @@ export class Groundcover {
   }
 
   /** fill a patch of ground using a shared kit (the endless world's chunks) */
-  buildPatch(src: CoverSource, kit: CoverKit, x0: number, x1: number, z0: number, z1: number, density: number, seed: number) {
+  buildPatch(src: CoverSource, kit: CoverKit, x0: number, x1: number, z0: number, z1: number, density: number, seed: number, avoid?: (x: number, z: number) => boolean) {
     this.clear();
     if (density <= 0) return;
     this.kit = kit;
     this.ownsKit = false;
-    this.scatter(src, x0, x1, z0, z1, density, seed);
+    this.scatter(src, x0, x1, z0, z1, density, seed, avoid);
   }
 
   private scatter(src: CoverSource, x0: number, x1: number, z0: number, z1: number, density: number, seed: number, avoid?: (x: number, z: number) => boolean) {
@@ -151,7 +167,6 @@ export class Groundcover {
     const grey = new THREE.Color('#8a8580');
     const cell = 0.5;
     const area = cell * cell;
-    const wl = src.waterLevel;
     for (let z = z0; z < z1; z += cell) {
       for (let x = x0; x < x1; x += cell) {
         for (const kind of KINDS) {
@@ -166,7 +181,7 @@ export class Groundcover {
             const gt = src.groundAt(px, pz);
             const dens = gt[kind] ?? 0;
             if (!dens || R() * MAX_DENSITY[kind] > dens) continue;
-            const h = src.heightAt(px, pz);
+            const h = src.heightAt(px, pz), wl = src.levelAt ? src.levelAt(px, pz) : src.waterLevel;
             if (wl !== null && h < wl + (kind === 'pebbles' ? -0.6 : 0.03)) continue;
             if (kind !== 'pebbles' && src.slopeAt(px, pz) > 1.3) continue;
             if (avoid && kind !== 'pebbles' && avoid(px, pz)) continue;
