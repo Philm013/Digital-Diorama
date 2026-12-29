@@ -355,6 +355,18 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
   // boats wait at a jetty where there is water to row on
   const berth = waters.lakes.filter((l) => l.r > 9).sort((a, b) => b.area - a.area)[0];
   if (berth && plan.people > 0 && plan.land !== 'wetland') jetty(berth.x, berth.z, berth.r);
+
+  // cut and banked ground settles: beside ways and yards nothing stands steeper than earth will lie
+  const loose: number[] = [], seen = new Uint8Array(g.n);
+  for (let k = 0; k < g.n; k++) if (use[k] === ROAD || use[k] === YARD) g.each(g.x(k), g.z(k), 1.5 * g.cell, (m) => { if (use[m] === FREE && !seen[m]) { seen[m] = 1; loose.push(m); } });
+  for (let from = 0, ring = 1; ring < Math.ceil(7 / g.cell); ring++) { const to = loose.length; for (let i = from; i < to; i++) { const k = loose[i]; for (const m of [k - 1, k + 1, k - g.nx, k + g.nx]) if (m >= 0 && m < g.n && !seen[m] && use[m] === FREE && deep[m] < -0.05) { seen[m] = 1; loose.push(m); } } from = to; }
+  const lies = 0.5 * g.cell;
+  for (let t = 0; t < 30; t++) for (const k of loose) {
+    const x = k % g.nx;
+    if (x < 1 || x > g.nx - 2 || k < g.nx || k >= g.n - g.nx || deep[k] > -0.05) continue;
+    const l = h[k - 1], r = h[k + 1], u = h[k - g.nx], d = h[k + g.nx], least = Math.min(l, r, u, d), most = Math.max(l, r, u, d);
+    if (h[k] - least > lies || most - h[k] > lies) h[k] = lerp(h[k], (l + r + u + d) / 4, 0.6);
+  }
   return out;
 
   /** a jetty from a lake's shore, with a boat beside it */

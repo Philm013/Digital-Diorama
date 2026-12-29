@@ -5,15 +5,18 @@ import { Actor, type WorldQuery } from './Actor';
 import { Terrain, GROUND_TYPES, type GridRect, type SculptTool } from 'world-engine/land/Terrain';
 import { LandEditor } from './LandEditor';
 import { EndlessWorld } from './EndlessWorld';
+import { Nearby } from './Nearby';
 import { GROUND_UNIFORMS } from 'world-engine/land/ground';
 import { autoPaintBrush, styleForBiome, terrainLevels, waterDistance } from 'world-engine/land/landforms';
 import { inferGen, resampleTerrain, type TerrainGen, type TerrainRecipe } from 'world-engine/land/terrainGen';
 import { cellFor } from 'world-engine/core/sizes';
 import { Scenery } from 'world-engine/world/Scenery';
 import { waterFor } from 'world-engine/water/looks';
-import { DEFAULT_ENV, type ActorDoc, type DioramaDoc, type EnvDoc, type Mode, type Quality } from './types';
+import { DEFAULT_ENV, type ActorDoc, type BaseDoc, type DioramaDoc, type EnvDoc, type Mode, type Quality, type TerrainDoc } from './types';
 import { getDef } from 'world-engine/assets/catalog';
-import { buildModel } from 'world-engine/assets/builder';
+import type { BuiltModel } from 'world-engine/assets/builder';
+import { footprintOf, isCovered } from 'world-engine/assets/footprint';
+import { seasonParams } from 'world-engine/assets/season';
 import type { AssetDef } from 'world-engine/assets/types';
 import { clamp, nextFrame, uid, disposeObject } from 'world-engine/core/util';
 import { BACKDROPS } from 'world-engine/backdrop/backdrops';
@@ -35,6 +38,10 @@ export type EngineEvent =
 export type LandTool = SculptTool | 'paint' | 'stamp' | 'area';
 /** `ground` is a ground-type index, or −1 for ✨ Auto (chosen from the shape of the land) */
 export interface BrushState { tool: LandTool | null; radius: number; strength: number; ground: number }
+
+type PlantsDoc = NonNullable<Extract<BaseDoc, { kind: 'terrain' }>['plants']>;
+/** a step that can be undone. The land's long strings are shared between steps that did not change it. */
+interface Step { rest: string; terrain: TerrainDoc | null; plants: PlantsDoc | null }
 
 const tmpV = new THREE.Vector3();
 const tmpInset = new THREE.Vector2();
@@ -78,8 +85,9 @@ export class Engine {
   version = 0;
   private subs = new Set<() => void>();
   private listeners = new Set<(e: EngineEvent) => void>();
-  private undoStack: string[] = [];
-  private redoStack: string[] = [];
+  private undoStack: Step[] = [];
+  private redoStack: Step[] = [];
+  private lastStep: Step | null = null;
   private dirtyTimer = 0;
   private pixelRatio = 1;
   private frameTimes: number[] = [];
@@ -91,6 +99,8 @@ export class Engine {
   private flight: { from: THREE.Vector3; to: THREE.Vector3; tFrom: THREE.Vector3; tTo: THREE.Vector3; t: number; dur: number; done?: () => void } | null = null;
   private followId: string | null = null;
   walk: import('./WalkMode').WalkMode | null = null;
+  /** what is drawn closely, and what simply, on a large land */
+  private nearby = new Nearby(this);
   /** landform stamps, area generation and the ground outlines */
   land: LandEditor;
   /** Build mode's map-like view straight down */
@@ -232,7 +242,7 @@ export class Engine {
     return this.scenery.waterAt(x, z);
   };
   get worldQuery(): WorldQuery {
-    return { groundAt: this.groundAt, waterAt: this.waterAt, bounds: this.bounds, time: this.time, night: this.skyState.night };
+    return { groundAt: this.groundAt, waterAt: this.waterAt, bounds: this.bounds, time: this.time, night: this.skyState.night, walker: this.walk?.active ? this.camera.position : null };
   }
   get env(): EnvDoc { return this.doc?.env ?? DEFAULT_ENV; }
 
@@ -252,6 +262,7 @@ export class Engine {
     if (this.disposed) return;
     this.nameFrame();
     this.scenery.waterKind = waterFor(doc.biome);
+    this.scenery.onPlanting = (share) => this.emit({ type: 'loading', done: 1 + share * 2, total, label: 'Planting…' });
     try { await this.scenery.load(doc.base, this.doc.env); } catch (e) { console.error(e); this.toast('Could not build the habitat', 'error'); }
     if (this.base) this.base.root.userData.actorId = 'base';
     done += 3;
@@ -271,40 +282,39 @@ export class Engine {
     this.loading = false;
     this.undoStack = [];
     this.redoStack = [];
+    this.lastStep = null;
     this.emit({ type: 'loaded' });
     this.emit({ type: 'actors' });
     this.changed(false);
   }
 
-  /** seasonal colour overrides for trees — applied at build time, never saved into the document */
-  seasonParams(def: AssetDef, season = this.env.season): Record<string, unknown> {
-    if (def.family === 'deciduous') return { leafHueAndSeason: { spring: 'freshSpring', summer: 'deepSummer', autumn: 'peakAutumn', winter: 'moonlit' }[season] };
-    if (def.family === 'water' && def.id.startsWith('grove/') && season === 'autumn') return { colorway: 'autumn' };
-    if (def.family === 'flora' && def.seasonal) return { season };
-    return {};
-  }
-  private paramsFor(a: ActorDoc, def: AssetDef) {
-    return { ...this.seasonParams(def), ...a.params };
-  }
+  /** an actor's settings with what its season adds to them (that part is never saved) */
+  paramsFor(a: ActorDoc, def: AssetDef) { return { ...seasonParams(def, this.env.season), ...a.params }; }
 
   private async spawn(a: ActorDoc, def: AssetDef) {
     const actor = new Actor(a, def);
     this.actors.set(a.id, actor);
     this.world.add(actor.root);
     try {
-      const model = await buildModel(def, this.paramsFor(a, def), this.quality, this.env.trueScale);
+      const model = await this.nearby.first(actor, this.paramsFor(a, def));
       if (!this.actors.has(a.id)) return actor; // removed while building
-      actor.setModel(model);
-      this.decorate(actor);
-      actor.followGround(this.worldQuery);
+      this.showModel(actor, model);
       actor.setHome();
-      this.syncActorLabel(actor);
-      model.setNight?.(this.skyState.night);
     } catch (e) {
       console.error('Failed to build', def.id, e);
       this.toast(`Couldn’t build ${def.name}`, 'error');
     }
     return actor;
+  }
+
+  /** draws an actor as this model from now on */
+  showModel(a: Actor, model: BuiltModel) {
+    a.setModel(model);
+    this.decorate(a);
+    a.followGround(this.worldQuery);
+    this.syncActorLabel(a);
+    if (this.selectedId === a.id) a.setSelected(this.mode !== 'explore');
+    model.setNight?.(this.skyState.night);
   }
 
   /** temporary actors created by scripts (clones, spawned species) — never saved */
@@ -331,7 +341,7 @@ export class Engine {
 
   serialize(): DioramaDoc {
     const d = this.doc;
-    if (this.terrain && d.base.kind === 'terrain') d.base.terrain = this.terrain.toDoc();
+    if (this.terrain && d.base.kind === 'terrain') { d.base.terrain = this.terrain.toDoc(); if (this.scenery.plants.count) d.base.plants = this.scenery.plants.toDoc(); else delete d.base.plants; }
     d.actors = [...this.actors.values()].filter((a) => !a.isClone).map((a) => a.doc);
     return JSON.parse(JSON.stringify(d));
   }
@@ -372,7 +382,7 @@ export class Engine {
     this.scenery.changed(prev);
     if (patch.labels !== undefined) for (const a of this.actors.values()) this.syncActorLabel(a);
     if (patch.trueScale !== undefined && patch.trueScale !== prev.trueScale) void this.rebuildAll();
-    else if (patch.season !== undefined && patch.season !== prev.season) void this.rebuildWhere((a) => JSON.stringify(this.seasonParams(a.def, prev.season)) !== JSON.stringify(this.seasonParams(a.def, patch.season)));
+    else if (patch.season !== undefined && patch.season !== prev.season) void this.rebuildWhere((a) => JSON.stringify(seasonParams(a.def, prev.season)) !== JSON.stringify(seasonParams(a.def, patch.season!)));
     this.changed();
   }
 
@@ -400,10 +410,23 @@ export class Engine {
     this.changed(false);
   }
 
-  /** tells the grass which spots lie under a rock, a tree stump or a water feature */
+  /** tells the grass which spots lie under a rock, a tree stump, a water feature or a floor */
   private coveredSpots() {
-    const on = this.actorList.filter((a) => a.def.category !== 'animals' && (a.def.family === 'water' || a.def.family === 'rock' || a.def.family === 'builtin')).map((a) => ({ x: a.root.position.x, z: a.root.position.z, r: a.radius * 0.8 }));
-    return (x: number, z: number) => on.some((a) => Math.hypot(a.x - x, a.z - z) < a.r);
+    const SIDE = 8, by = new Map<number, ((x: number, z: number) => boolean)[]>(), at = (x: number, z: number) => Math.floor(x / SIDE) * 65536 + Math.floor(z / SIDE);
+    for (const a of this.actors.values()) {
+      const { category, family } = a.def, m = a.model, { x: ax, z: az } = a.root.position;
+      let r = a.radius * 0.8, on: (x: number, z: number) => boolean;
+      if (!m || category === 'animals') continue;
+      if (family === 'structure') {
+        // (bridges and jetties stand clear of the ground)
+        if (a.doc.grounded === false) continue;
+        const f = footprintOf(m), c = Math.cos(a.root.rotation.y), s = Math.sin(a.root.rotation.y), k = 1 / (a.root.scale.x || 1);
+        r = a.radius * 1.45;
+        on = (x, z) => { const dx = (x - ax) * k, dz = (z - az) * k; return isCovered(f, dx * c - dz * s, dx * s + dz * c); };
+      } else if (family === 'water' || family === 'rock' || family === 'builtin') { const rr = r * r; on = (x, z) => (x - ax) ** 2 + (z - az) ** 2 < rr; } else continue;
+      for (let i = Math.floor((ax - r) / SIDE); i <= Math.floor((ax + r) / SIDE); i++) for (let j = Math.floor((az - r) / SIDE); j <= Math.floor((az + r) / SIDE); j++) { const key = i * 65536 + j; const list = by.get(key); if (list) list.push(on); else by.set(key, [on]); }
+    }
+    return (x: number, z: number) => by.get(at(x, z))?.some((on) => on(x, z)) ?? false;
   }
   rebuildGroundcover(now = false) { this.scenery.shelter.touch(); this.scenery.rebuildCover(now); }
 
@@ -490,15 +513,7 @@ export class Engine {
   }
 
   async rebuildActor(a: Actor) {
-    try {
-      const model = await buildModel(a.def, this.paramsFor(a.doc, a.def), this.quality, this.env.trueScale);
-      a.setModel(model);
-      this.decorate(a);
-      a.followGround(this.worldQuery);
-      this.syncActorLabel(a);
-      if (this.selectedId === a.id) a.setSelected(true);
-      model.setNight?.(this.skyState.night);
-    } catch (e) {
+    try { this.showModel(a, await this.nearby.first(a, this.paramsFor(a.doc, a.def))); } catch (e) {
       console.error(e);
       this.toast(`Couldn’t rebuild ${a.def.name}`, 'error');
     }
@@ -804,10 +819,16 @@ export class Engine {
   get groundTypes() { return GROUND_TYPES; }
 
   /* ================= undo ================= */
-  private snapshot() {
-    const d = this.doc;
-    const terrain = this.terrain ? this.terrain.toDoc() : null;
-    return JSON.stringify({ env: d.env, actors: [...this.actors.values()].filter((a) => !a.isClone).map((a) => a.doc), terrain, title: d.title });
+  private snapshot(): Step {
+    const d = this.doc, last = this.lastStep, { plants } = this.scenery;
+    const same = <T extends object>(now: T | null, was: T | null | undefined): T | null => {
+      if (now && was) for (const k of Object.keys(now) as (keyof T)[]) if (typeof now[k] === 'string' && now[k] === was[k]) now[k] = was[k];
+      return now;
+    };
+    return (this.lastStep = {
+      rest: JSON.stringify({ env: d.env, actors: [...this.actors.values()].filter((a) => !a.isClone).map((a) => a.doc), title: d.title }),
+      terrain: same(this.terrain ? this.terrain.toDoc() : null, last?.terrain), plants: same(plants.count ? { ...plants.toDoc() } : null, last?.plants),
+    });
   }
   pushUndo() {
     if (this.loading || this.playing) return;
@@ -821,12 +842,12 @@ export class Engine {
   get canRedo() { return this.redoStack.length > 0; }
   async undo() { await this.restoreFrom(this.undoStack, this.redoStack); }
   async redo() { await this.restoreFrom(this.redoStack, this.undoStack); }
-  private async restoreFrom(from: string[], to: string[]) {
+  private async restoreFrom(from: Step[], to: Step[]) {
     const snap = from.pop();
     if (!snap) return;
     this.land.forgetLastGeneration();
     to.push(this.snapshot());
-    const s = JSON.parse(snap) as { env: EnvDoc; actors: ActorDoc[]; terrain: import('./types').TerrainDoc | null };
+    const s = { ...(JSON.parse(snap.rest) as { env: EnvDoc; actors: ActorDoc[] }), terrain: snap.terrain };
     // terrain
     if (s.terrain && this.terrain && this.doc.base.kind === 'terrain') {
       const t = Terrain.fromDoc(s.terrain);
@@ -841,6 +862,8 @@ export class Engine {
         t.dispose();
       }
     }
+    const { plants } = this.scenery, planted = plants.count ? plants.toDoc() : null;
+    if (snap.plants?.data !== planted?.data || JSON.stringify(snap.plants?.kinds) !== JSON.stringify(planted?.kinds)) { if (!snap.plants) plants.clear(); else if (plants.count || !this.terrain) await plants.restore(snap.plants); else await plants.load(snap.plants, this.terrain, this.env.season); }
     // env
     const envChanged = JSON.stringify(s.env) !== JSON.stringify(this.doc.env);
     // these are spelled out: the snapshot is JSON, which drops them when they were unset
@@ -1039,7 +1062,11 @@ export class Engine {
       if (this.endless?.active) {
         this.endless.update(dt, this.camera.position);
       }
-      for (const a of this.actors.values()) a.update(dt, t, q, live);
+      if (this.scenery.large) {
+        let slot = 0;
+        this.nearby.look(t);
+        for (const a of this.actors.values()) { const by = this.nearby.step(a, dt, slot++); if (by) a.update(by, t, q, live); }
+      } else for (const a of this.actors.values()) a.update(dt, t, q, live);
       for (const fn of this.onTick) fn(dt, t);
     }
     if (this.flight) {
@@ -1081,6 +1108,13 @@ export class Engine {
       const b = a.bubble?.element;
       if (b && b.style.display !== 'none') { const r = b.getBoundingClientRect(); if (r.width) taken.push(r); }
       const el = a.label?.element;
+      // (on a large land only what is near is named; what stands out is named from further away)
+      if (el && this.scenery.large) {
+        const far = a.root.position.distanceTo(cam), reach = (a.def.category === 'animals' ? 26 : 90) * (this.walk?.active ? 0.8 : 2) * (a.label!.visible ? 1.1 : 1);
+        a.label!.visible = a.id === this.selectedId || far < reach;
+        if (a.toothpick) a.toothpick.visible = a.label!.visible;
+        if (!a.label!.visible) continue;
+      }
       if (!el || el.style.display === 'none') continue;
       const r = el.getBoundingClientRect();
       if (!r.width) continue;

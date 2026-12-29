@@ -29,6 +29,8 @@ export interface RigNode {
   gain?: number;
   /** the most a driver gives (turns a second for something that spins) */
   top?: number;
+  /** how far a door stands open now (0..1) */
+  open?: number;
 }
 
 export interface BuiltModel {
@@ -301,6 +303,12 @@ function stripUndefined(o: Record<string, unknown>) {
   for (const [k, v] of Object.entries(o)) if (v !== undefined) out[k] = v;
   return out;
 }
+
+/** buildings have a simple shell, without rooms and small parts, for when they are far off */
+export const hasShell = (def: AssetDef) => def.id.startsWith('building/');
+export const buildShell = (def: AssetDef, params: Record<string, unknown>, trueScale: boolean) => buildModel(def, { ...params, detail: 'far' }, 'low', trueScale);
+/** how near (m, from its walls) someone must be before a building of this radius is drawn in full */
+export const fullWithin = (radius: number, q: Quality) => Math.min(70, Math.max(18, radius * 5)) * (q === 'low' ? 0.6 : q === 'high' ? 1.4 : 1);
 
 export async function getSchema(def: AssetDef) {
   if (def.path.startsWith('builtin:')) return BUILTINS[def.path.slice(8)].params;

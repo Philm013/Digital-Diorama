@@ -213,6 +213,24 @@ export class Planting {
     await this.make(say);
   }
 
+  /** puts back the plants of an earlier document of the same land; kinds that are drawn already stay as they are */
+  async restore(doc: PlantsDoc) {
+    if (!this.ground) return;
+    const key = (k: { asset: string; params?: Record<string, unknown> }) => JSON.stringify([k.asset, k.params ?? null]), had = new Map(this.kinds.map((k, i) => [key(k), i]));
+    if (!this.sheets || doc.kinds.some((k) => !had.has(key(k)))) { await this.load(doc, this.ground, this.season); return; }
+    this.plants.length = 0;
+    for (const p of unpackPlants(b64ToBytes(doc.data), this.ground.width, this.ground.depth)) this.plants.push({ ...p, kind: had.get(key(doc.kinds[p.kind]))! });
+    this.layOut();
+  }
+
+  /** the land is another one now, of another size: the plants stay where they stand, and those beyond its edge go */
+  regroup(ground: PlantGround) {
+    this.ground = ground;
+    const left = this.plants.filter((p) => Math.abs(p.x) < ground.width / 2 - 0.3 && Math.abs(p.z) < ground.depth / 2 - 0.3);
+    this.plants.length = 0; this.plants.push(...left);
+    this.layOut();
+  }
+
   toDoc(): PlantsDoc { return packPlants(this.kinds, this.plants, this.ground?.width ?? 1, this.ground?.depth ?? 1); }
 
   /** builds every kind again (another season) */

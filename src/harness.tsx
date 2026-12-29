@@ -71,6 +71,15 @@ engine.load(doc).then(() => {
     engine.controls.target.set(look[3], engine.groundAt(look[3], look[5]) + look[4], look[5]);
     engine.controls.update();
   }
+  // ?road=0.4 stands on a region's main road, that share of the way along it, looking on (?road=0.4,1: looking back; a third number picks another road)
+  const road = params.get('road')?.split(',').map(Number), path = road && doc.region?.roads[road[2] ?? 0]?.path;
+  if (path) {
+    const at = (k: number) => path[Math.max(0, Math.min(path.length - 1, Math.round(k * (path.length - 1))))], step = 14 / path.length * (road[1] ? -1 : 1), [x, z] = at(road[0]), [tx, tz] = at(road[0] + step);
+    engine.camera.position.set(x, engine.groundAt(x, z) + 1.7, z);
+    engine.controls.maxDistance = 2000;
+    engine.controls.target.set(tx, engine.groundAt(tx, tz) + 1.5, tz);
+    engine.controls.update();
+  }
   if (focus) {
     const a = engine.actorList.find((x) => x.def.id.includes(focus));
     if (a) { engine.ambientOff = true; engine.focusActor(a.id, 0.01); }

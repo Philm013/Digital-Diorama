@@ -187,6 +187,7 @@ export class Scenery {
     this.water = new Water(t);
     this.group.add(this.water.mesh);
     this.seaLevel = t.waterLevel;
+    if (this.plants.count) this.plants.regroup(t);
     this.bounds = { minX: -t.width / 2, maxX: t.width / 2, minZ: -t.depth / 2, maxZ: t.depth / 2, bottom: t.bottomY, top: t.maxHeight() + 12 };
     this.shelter.touch();
   }
@@ -512,10 +513,9 @@ export class Scenery {
     if (this.shadowsFollow && !this.bare) { this.shadeWidth(); this.placeSun(); }
     if (this.large && this.terrain) {
       // the grass lies between the eye and what it looks at (on foot, round the feet), and is left out when seen from far above
-      const at = this.walking ? this.lawn.copy(this.eye) : this.lawn.copy(this.eye).lerp(this.target, clamp(1 - (this.field.reach * 0.45) / Math.max(1, this.eye.distanceTo(this.target)), 0.3, 1)), up = this.eye.y - this.groundAt(at.x, at.z);
-      this.field.update(this.around || Math.hypot(up, this.eye.distanceTo(at) * 0.5) > this.field.reach * 1.5 ? null : at);
+      const at = this.walking || this.around ? this.lawn.copy(this.eye) : this.lawn.copy(this.eye).lerp(this.target, clamp(1 - (this.field.reach * 0.45) / Math.max(1, this.eye.distanceTo(this.target)), 0.3, 1)), up = this.eye.y - this.groundAt(at.x, at.z);
+      this.field.update(Math.hypot(up, this.eye.distanceTo(at) * 0.5) > this.field.reach * 1.5 ? null : at);
     }
-    this.plants.group.visible = !this.around;
     if (this.plants.count) this.plants.update(camera);
     this.shelter.update(this.renderer, dt, !this.around && (now.wet > 0.01 || now.cover > 0.01 || now.rain > 0.05 || now.snow > 0.05), () => [...(this.terrain ? [this.terrain.surface] : []), ...(this.tile ? [this.tile.root] : []), ...this.solids()], b);
     if (this.around) this.shelter.clear();

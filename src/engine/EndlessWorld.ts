@@ -12,7 +12,7 @@ import { weathered } from 'world-engine/sky/surface';
 import { Noise2D, clamp, disposeObject, lerp, rng, smoothstep, uid } from 'world-engine/core/util';
 import { EdgeContinuation, carveRiver, fieldHeight, mirrorInto } from 'world-engine/land/terrainGen';
 import { buildModel } from 'world-engine/assets/builder';
-import { CATALOG } from 'world-engine/assets/catalog';
+import { CATALOG, getDef } from 'world-engine/assets/catalog';
 import type { AssetDef } from 'world-engine/assets/types';
 
 /**
@@ -510,6 +510,10 @@ export class EndlessWorld {
       c.n++;
       counts.set(d.id, c);
     }
+    // (on a large land most plants are not objects of their own)
+    const { kinds, plants } = e.scenery.plants, some = new Map<string, number>();
+    for (const p of plants) { const id = kinds[p.kind].asset; some.set(id, (some.get(id) ?? 0) + 1); }
+    for (const [id, n] of [...some].sort((a, b) => b[1] - a[1])) { const d = getDef(id); if (d && ['flora', 'deciduous', 'rock', 'plant'].includes(d.family) && !d.water) counts.set(id, { def: d, n: n + (counts.get(id)?.n ?? 0) }); }
     // too few to make a landscape: borrow plants of the habitat
     if ([...counts.values()].filter((c) => c.def.category === 'plants').length < 3) {
       const pool = CATALOG.filter((d) => d.category === 'plants' && ['flora', 'deciduous'].includes(d.family) && !d.water && d.biomes.includes(this.biome));

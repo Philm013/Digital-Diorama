@@ -310,8 +310,12 @@ export function takeApart(parts: Source[], full = 0, green = 0, bare = false): A
       const s = piece.box.getSize(v), long = Math.max(s.x, s.y, s.z), { mid, axes, spread } = axesOf(corners(soup, piece.tris));
       // (a leaf is small and flat; a twig is as thick one way as the other)
       if (!bark && pieces.length > 30 && piece.tris.length <= 24 && long < span * 0.3 && (piece.tris.length <= 4 || spread[2] < spread[1] * 0.55)) { if (bare) tris -= piece.tris.length; else leaves.push({ soup, piece }); }
-      else if (spread[0] > spread[1] * 3.2 && piece.tris.length > 8) limbs.push({ soup, piece, long: spread[0] * 3.4, axis: axes[0].y < 0 ? axes[0].negate() : axes[0], mid, thick: areaOf(soup, piece.tris) / (spread[0] * 21) });
-      else rest.push({ soup, piece, long });
+      else {
+        // (a limb is slender: a seed head or a cone keeps the shape it has)
+        const reach = spread[0] * 3.4, thick = areaOf(soup, piece.tris) / (reach * 6.2);
+        if (spread[0] > spread[1] * 3.2 && piece.tris.length > 8 && reach > thick * 12) limbs.push({ soup, piece, long: reach, axis: axes[0].y < 0 ? axes[0].negate() : axes[0], mid, thick });
+        else rest.push({ soup, piece, long });
+      }
     }
   }
   limbs.sort((a, b) => b.long * b.thick - a.long * a.thick);

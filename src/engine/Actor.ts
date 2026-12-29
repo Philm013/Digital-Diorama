@@ -6,6 +6,7 @@ import type { ActorDoc } from './types';
 import { clamp, rng, wrapAngle } from 'world-engine/core/util';
 import { turnWeights } from 'world-engine/motion/turnBlend';
 import { LegIK, type FeetFrame, type LegSpec } from 'world-engine/motion/legIK';
+import { drive, setNode } from 'world-engine/motion/drivers';
 
 export interface WorldQuery {
   groundAt(x: number, z: number): number;
@@ -13,6 +14,8 @@ export interface WorldQuery {
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   time: number;
   night?: number;
+  /** whoever walks about in the world: doors open for them */
+  walker?: THREE.Vector3 | null;
 }
 
 const DEG = Math.PI / 180;
@@ -49,6 +52,9 @@ export class Actor {
   def: AssetDef;
   root = new THREE.Group();
   model?: BuiltModel;
+  /** a building on a large land: its simple shell for afar, and the whole of it once it has been built */
+  shell: BuiltModel | null = null;
+  full: BuiltModel | null = null;
   mixer?: THREE.AnimationMixer;
   actions = new Map<string, THREE.AnimationAction>();
   current?: THREE.AnimationAction;
@@ -491,7 +497,7 @@ export class Actor {
       if (this.feet) this.placeFeet(dt, world);
     }
     if (!this.feet) this.lieAlongGround(dt, world);
-    if (m.rig.length) this.animateRig(dt, t, rel);
+    if (m.rig.length) this.animateRig(dt, t, rel, world);
     m.update?.(t);
     if (this.glowAtNight && world.night !== undefined) {
       const fungus = this.def.category === 'fungi';
@@ -808,7 +814,7 @@ export class Actor {
     return true;
   }
 
-  private animateRig(dt: number, t: number, rel: number) {
+  private animateRig(dt: number, t: number, rel: number, world: WorldQuery) {
     const moving = rel > 0.08, stroke = this.model!.legStroke;
     // Pivot legs step at the cadence whose back-swing keeps pace with the ground (half a cycle per stroke, within
     // 2-30 rad/s), so short legs don't skid; hoppers keep a fixed beat.
@@ -818,11 +824,8 @@ export class Actor {
     for (const r of this.model!.rig) {
       let u: number;
       let speed = r.speed;
-      if (this.holds.has(r.name)) {
-        const v = this.holds.get(r.name)!;
-        if (r.scale) r.node.scale[r.axis] = v; else r.node.rotation[r.axis] = r.base + v * DEG;
-        continue;
-      }
+      if (this.holds.has(r.name)) { setNode(r, this.holds.get(r.name)!); continue; }
+      if (r.driver) { drive(r, dt, { yaw: this.root.rotation.y, phase: this.circlePhase, x: this.root.position.x, z: this.root.position.z, walker: world.walker }); continue; }
       switch (r.role) {
         case 'wing':
           u = flying ? (Math.sin(t * 18) * (/right|R$/.test(r.name) ? -1 : 1) + 1) / 2 : 0.35 + 0.3 * (Math.sin(t * speed * 1.6 + r.phase) + 1) / 2;
@@ -841,15 +844,13 @@ export class Actor {
           u = (Math.sin(t * speed * 1.6 + r.phase) + 1) / 2;
       }
       if (r.role === 'leg' && !moving) {
-        if (r.scale) r.node.scale[r.axis] = r.base; else r.node.rotation[r.axis] = r.base;
+        setNode(r, r.scale ? r.base : 0);
         continue;
       }
-      const v = r.min + (r.max - r.min) * u;
-      if (r.scale) r.node.scale[r.axis] = v;
-      else r.node.rotation[r.axis] = r.base + v * DEG;
+      setNode(r, r.min + (r.max - r.min) * u);
     }
     // a little body bob while walking for models without leg rigs
-    if (moving && !this.model!.rig.some((r) => r.role === 'leg') && !flying && this.def.loco !== 'swim') {
+    if (moving && this.moves && !this.model!.rig.some((r) => r.role === 'leg') && !flying && this.def.loco !== 'swim') {
       this.model!.object.position.y = Math.abs(Math.sin(this.gaitPhase)) * 0.04 * (this.model!.height);
     } else this.model!.object.position.y *= 0.8;
   }

@@ -1,0 +1,55 @@
+import type * as THREE from 'three';
+import type { RigNode } from '../assets/builder.ts';
+import { WEATHER_NOW } from '../core/air.ts';
+import { clamp, wrapAngle } from '../core/math.ts';
+
+const DEG = Math.PI / 180;
+
+/** puts a part of a model where it should be: `v` degrees from how it was built, `v` metres along, or `v` times as large */
+export function setNode(r: RigNode, v: number) {
+  if (r.scale) r.node.scale[r.axis] = v;
+  else if (r.slide) r.node.position[r.axis] = r.base + v;
+  else r.node.rotation[r.axis] = r.base + v * DEG;
+}
+
+/** where the model stands, for what moves its parts */
+export interface Setting {
+  /** its heading */
+  yaw: number;
+  /** a number of its own, so that two of a kind don't move alike */
+  phase: number;
+  x: number; z: number;
+  /** whoever walks about: a door opens for them */
+  walker?: THREE.Vector3 | null;
+}
+
+const ease = (r: RigNode, to: number, dt: number, pace: number) => { r.node.rotation[r.axis] += wrapAngle(to - r.node.rotation[r.axis]) * (1 - Math.exp(-dt * pace)); };
+
+/**
+ * Moves a part of a model that something outside it moves: the wind turns a vane, fills a windsock and drives the sails
+ * of a mill, a sign or a bell swings in it, a door opens for whoever comes near. (What lives moves by itself.)
+ */
+export function drive(r: RigNode, dt: number, at: Setting) {
+  const { time: t, wind, gust, heading, swell } = WEATHER_NOW, gain = r.gain ?? 1, kt = wind * 1.944;
+  switch (r.driver) {
+    case 'spin': r.node.rotation[r.axis] += gain * dt; return;
+    case 'wind-speed': r.node.rotation[r.axis] += Math.min(r.top ?? 16, gust * gain) * dt; return;
+    // (the head of a turbine is heavy: it comes round slowly and does not flutter)
+    case 'wind-direction': { const heavy = r.name === 'nacelle'; ease(r, heading - at.yaw + (heavy ? 0 : 0.09 * Math.sin(t * 1.7 + at.phase) * clamp(gust / 9, 0, 1)), dt, heavy ? 0.8 : 3); return; }
+    // a windsock's rings hang in a calm and stand out in a fresh wind, the last of them flapping most
+    case 'wind-droop': ease(r, r.base + DEG * (r.min + (r.max - r.min) * (1 - clamp((kt - 1) / 25, 0, 1) ** 2 * (3 - 2 * clamp((kt - 1) / 25, 0, 1))) + Math.sin(t * (4 + kt * 0.12) - Number(r.name.slice(-1)) * 0.9) * clamp(kt / 24, 0, 1) * 4.5), dt, 6); return;
+    case 'swing': setNode(r, r.max * Math.sin(t * (0.8 + 0.5 * gain) + at.phase) * clamp(Math.max(gust / 18, swell) + 0.1, 0, 1)); return;
+    case 'wind-sway': {
+      // the crown leans the way the wind blows, whichever way the tree itself stands
+      const lean = DEG * Math.abs(r.max) * clamp(gust / 18, 0, 1.4) * (0.75 + 0.35 * Math.sin(t * 1.6 + at.phase)), to = heading - at.yaw, k = 1 - Math.exp(-dt * 4);
+      r.node.rotation.x += (Math.cos(to) * lean - r.node.rotation.x) * k; r.node.rotation.z += (-Math.sin(to) * lean - r.node.rotation.z) * k;
+      return;
+    }
+    default: {
+      const e = r.node.matrixWorld.elements, w = at.walker, near = !!w && Math.hypot(e[12] - w.x, e[14] - w.z) < 2.6 && Math.abs(e[13] - w.y) < 2.6, was = r.open ?? 0, to = r.hold ?? (near ? 1 : 0);
+      if (was === to) return;
+      r.open = Math.abs(to - was) < 0.004 ? to : was + (to - was) * (1 - Math.exp(-dt * 3.5));
+      setNode(r, (Math.abs(r.max) > Math.abs(r.min) ? r.max : r.min) * r.open);
+    }
+  }
+}

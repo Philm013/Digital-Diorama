@@ -94,6 +94,17 @@ export const rig = {};
 export const detach = ['reeds', 'irises'];
 export const night = {};
 
+/** the seed head of a common reed, `at` metres up: feathery sprays that rise from the stem and hang over to one side */
+function plume(at, size) {
+  const v = [];
+  for (let q = 0; q < 7; q++) {
+    const y = at + (q * 0.05 - 0.3) * size, out = (0.05 + 0.09 * Math.sin(((q + 1) / 8) * Math.PI)) * size, a = ((q * 2) % 5 - 2) * 0.42, c = Math.cos(a), d = Math.sin(a), w = 0.016 * size;
+    const top = [c * out * 0.6, y + 0.1 * size, d * out * 0.6], l = [top[0] - d * w, top[1], top[2] + c * w], r = [top[0] + d * w, top[1], top[2] - c * w];
+    v.push(0, y, 0, ...l, ...r, ...l, c * out * 1.4, y - 0.02 * size, d * out * 1.4, ...r);
+  }
+  return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+}
+
 export function createAsset(userParams = {}) {
   const p = resolveParams(userParams);
   const C = zonesFor(p.colorway, colorOverrides(userParams, p.colorway));
@@ -123,7 +134,7 @@ export function createAsset(userParams = {}) {
       put(new THREE.ConeGeometry(kind === 'rush' ? 0.008 : 0.012, ht, 3, 1).translate(0, ht / 2, 0), kind === 'rush' ? C.rush : s % 2 ? C.reed : C.reedDark, 'stem');
       if (kind === 'phragmites') {
         for (let l = 0; l < 2; l++) { const ly = ht * (0.35 + l * 0.25), la = l * 2.4; put(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, ly, 0, Math.cos(la) * 0.4, ly + 0.12, Math.sin(la) * 0.4, Math.cos(la) * 0.02, ly + 0.05, Math.sin(la) * 0.02 + 0.02], 3)), C.reed, 'leaf'); }
-        put(new THREE.ConeGeometry(0.06, 0.32, 5).rotateZ(0.5).translate(0.06, ht - 0.05, 0), C.plume, 'plume');
+        put(plume(ht, 0.85 + 0.3 * hash2(c, s, p.seed)), C.plume, 'plume');
       } else if (kind === 'cattail') {
         put(new THREE.CapsuleGeometry(0.022, 0.2, 2, 6).translate(0, ht * 0.8, 0), C.cattail, 'head');
         for (let l = 0; l < 2; l++) { const la = l * 3.1 + 0.5; put(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0.1, 0, Math.cos(la) * 0.22, ht * 0.95, Math.sin(la) * 0.22, Math.cos(la) * 0.02 + 0.02, 0.1, Math.sin(la) * 0.02], 3)), C.reedDark, 'blade'); }
