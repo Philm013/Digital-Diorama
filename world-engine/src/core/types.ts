@@ -70,6 +70,8 @@ export interface EnvDoc {
   waves?: number;
   clarity?: number;
   flow?: number;
+  /** how far heat has bleached the corals: 0 (left out) in full colour … 1 white */
+  bleach?: number;
 }
 
 /** A thing placed in a world: which asset, with which settings, and where. */

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { AIR, withoutWeather } from '../core/air.ts';
+import { BLEACH_GLSL, SEA, SURGE_GLSL } from '../core/sea.ts';
 import { WIND } from '../core/wind.ts';
 import { weathered } from '../sky/surface.ts';
 
@@ -173,7 +174,8 @@ function formMaterial(flat: boolean, side: THREE.Side, r: number, half: number, 
 /** places a square before the eye and finds the three views nearest to it, and where each of them is to be read */
 const PLACE_PARS = /* glsl */ `
 attribute vec4 aAt; attribute vec4 aSize; attribute vec4 aKeep;
-uniform float uGrid, uWindNow, uWindTime; uniform vec3 uEye, uSun; uniform vec4 uCrown[LAYERS]; uniform float uSways[LAYERS];
+uniform float uGrid, uWindNow, uWindTime; uniform vec3 uEye, uSun; uniform vec4 uCrown[LAYERS]; uniform vec2 uSways[LAYERS];
+${SURGE_GLSL}
 flat varying vec4 vCells; flat varying vec4 vThird; flat varying vec4 vKeep; flat varying vec4 vTurn; flat varying vec4 vCrown; flat varying vec4 vTo;
 varying vec4 vA, vB, vC; varying vec3 vMid;
 ${MAP}
@@ -205,11 +207,15 @@ vec3 transformed = ipMid + ipR * position.x * ipW + ipU * position.y * ipH;
   vCells = vec4(cell, second); vThird = vec4(min(1.0 - f.x, 1.0 - f.y), abs(f.x - f.y), min(f.x, f.y), aSize.w);
   vA = ipRead(cell, from, ray, aSize.xyz); vB = ipRead(second, from, ray, aSize.xyz); vC = ipRead(cell + 1.0, from, ray, aSize.xyz);
   int kind = int(aSize.w + 0.5); vec4 crown = uCrown[kind];
-  vKeep = aKeep; vTurn = vec4(c, s, abs(ipTo.y) * aSize.z + length(ipTo.xz) * aSize.x, 0.0); vTo = vec4(ipTo, 0.0); vMid = transformed - ipMid;
+  vKeep = aKeep; vTurn = vec4(c, s, abs(ipTo.y) * aSize.z + length(ipTo.xz) * aSize.x, uSways[kind].y > 0.5 ? 1.0 + aKeep.z : 0.0); vTo = vec4(ipTo, 0.0); vMid = transformed - ipMid;
   vCrown = vec4((crown.x * 2.0 - 1.0) * aSize.z, 1.0 / (crown.y * aSize.x), 1.0 / (crown.z * aSize.z), crown.w);
-  // the wind bends it, the more the higher it reaches
-  float up = clamp((transformed.y - aAt.y) / max(0.3, aSize.y + aSize.z), 0.0, 1.0), k = up * up * uWindNow * min(1.2, (aSize.y + aSize.z) * 0.06 + 0.15) * uSways[kind], ph = uWindTime * 1.4 + aAt.x * 0.21 + aAt.z * 0.17;
-  transformed.x += sin(ph) * 0.8 * k; transformed.z += cos(ph * 0.8 + 1.3) * 0.5 * k;
+  // the wind bends it, the more the higher it reaches; on the bed of the sea the swell does
+  float tall = max(0.3, aSize.y + aSize.z), up = clamp((transformed.y - aAt.y) / tall, 0.0, 1.0), sway = uSways[kind].x;
+  if (sway < 0.0) transformed.xz -= weSurge(aAt.xz, up, tall, uWindTime) * sway;
+  else {
+    float k = up * up * uWindNow * min(1.2, tall * 0.06 + 0.15) * sway, ph = uWindTime * 1.4 + aAt.x * 0.21 + aAt.z * 0.17;
+    transformed.x += sin(ph) * 0.8 * k; transformed.z += cos(ph * 0.8 + 1.3) * 0.5 * k;
+  }
 }
 #ifdef IP_SHADOW
 // small plants throw shadows only near the eye, and none where a model throws its own
@@ -238,7 +244,7 @@ void ipTake(vec2 cell, vec4 v, float w, inout vec4 colour, inout vec4 form) {
 
 /** a material for the squares of an atlas; `lit` for the plants, or only their outline for the shadows they throw */
 export function impostorMaterial(atlas: ImpostorAtlas, eye: { value: THREE.Vector3 }, crowns: { value: Float32Array }, sways: { value: Float32Array }, how: 'shadow' | 'simple' | 'full', smooth: boolean): THREE.Material {
-  const layers = sways.value.length, uniforms = { uCrown: crowns, uSways: sways, uAtlas: { value: atlas.target.texture }, uGrid: { value: atlas.size.grid }, uEye: eye, uSun: AIR.weSunDir, uWindNow: WIND.uWind, uWindTime: WIND.uTime }, shadow = how === 'shadow';
+  const layers = sways.value.length, uniforms = { uCrown: crowns, uSways: sways, uAtlas: { value: atlas.target.texture }, uGrid: { value: atlas.size.grid }, uEye: eye, uSun: AIR.weSunDir, uWindNow: WIND.uWind, uWindTime: WIND.uTime, uSurge: SEA.uSurge, uBleach: SEA.uBleach }, shadow = how === 'shadow';
   const m: THREE.Material = shadow ? new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }) : how === 'simple' ? new THREE.MeshLambertMaterial() : new THREE.MeshStandardMaterial({ roughness: 0.84 });
   m.name = 'impostor';
   // (a square that turns to the sun shows it its face)
@@ -249,7 +255,7 @@ export function impostorMaterial(atlas: ImpostorAtlas, eye: { value: THREE.Vecto
     sh.vertexShader = head + sh.vertexShader.replace('#include <common>', '#include <common>\n' + PLACE_PARS).replace('#include <begin_vertex>', PLACE)
       // (a flat square through the middle of a crown would lie half in its own shadow: ask for the light in front of it)
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n#ifdef USE_SHADOWMAP\nworldPosition.xyz += uSun * (aSize.x + aSize.z) * 0.6;\n#endif');
-    sh.fragmentShader = head + sh.fragmentShader.replace('#include <common>', `#include <common>\n${READ_PARS}\n${DITHER}\n${TONE}\n${CROWN}`).replace('#include <map_fragment>', /* glsl */ `
+    sh.fragmentShader = head + sh.fragmentShader.replace('#include <common>', `#include <common>\n${READ_PARS}\n${DITHER}\n${TONE}\n${CROWN}\n${BLEACH_GLSL}`).replace('#include <map_fragment>', /* glsl */ `
       vec4 ipColour = vec4(0.0), ipForm = vec4(0.0);
       #ifndef IP_SHADOW
       { float d = ipDither(0.0); if (d < vKeep.x || d >= vKeep.y) discard; }
@@ -264,6 +270,7 @@ export function impostorMaterial(atlas: ImpostorAtlas, eye: { value: THREE.Vecto
       ipForm /= max(ipColour.a, 1e-3);
       vec3 ipAt = (vMid + vTo.xyz * (ipForm.a * vTurn.z) - vec3(0.0, vCrown.x, 0.0)) * vCrown.yzy;
       diffuseColor.rgb = ipColour.rgb / max(ipColour.a, 1e-3) * ipTone(vKeep.z) * crownLight(ipAt, uSun * vCrown.yzy / vCrown.y, vCrown.w);
+      if (vTurn.w > 0.5 && uBleach > 0.0) diffuseColor.rgb = weBleached(diffuseColor.rgb, vTurn.w - 1.0);
       vec3 ipN = normalize(vec3(ipForm.x * vTurn.x + ipForm.z * vTurn.y, ipForm.y + 1e-3, -ipForm.x * vTurn.y + ipForm.z * vTurn.x));
       ipN = normalize(mix(ipN, normalize(ipAt * vCrown.yzy + 1e-4), 0.45 * vCrown.w * step(dot(ipAt, ipAt), 1.7)));
       ipN = normalize((viewMatrix * vec4(ipN, 0.0)).xyz);

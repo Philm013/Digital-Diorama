@@ -5,7 +5,7 @@
  * (sunflower, daisy, coneflower, dandelion), cups (poppy), spikes (lupine,
  * foxglove, heather), umbels (milkweed), plumes (goldenrod), nodding bells
  * (bluebells), grasses with seed heads, bracken, lichen and moss mats, cushion
- * plants, prickly pear, papyrus, lotus, seagrass and giant kelp.
+ * plants, prickly pear, papyrus and lotus.
  *
  * createAsset({ species, height, spread, density, bloom, season, detail, seed })
  */
@@ -437,15 +437,6 @@ S.papyrus = {
     }
   },
 };
-S['seagrass'] = {
-  label: 'Seagrass meadow', height: [0.2, 0.55, 1],
-  build: (ctx) => {
-    const R = ctx.R, H = H_(ctx);
-    const cols = ['#3f8a3a', '#4f9a40', '#5aa046', '#6a9a3a'].map(rgb);
-    for (const b of spots(ctx, count(ctx, 26), 0.9 * SP(ctx))) blades(ctx, b, Math.round(lerp(3, 6, ctx.q)), H, 0.012, cols, { spread: 0.35, curl: 0.4, tip: rgb('#8a9a4a') });
-    void R;
-  },
-};
 
 /* =============================== ferns, mosses, lichens, cushions =============================== */
 S.bracken = {
@@ -637,37 +628,6 @@ S.lotus = {
         leaf(ctx.leaf, top, d, V(-Math.sin(a), 0, Math.cos(a)), 0.15 - ringI * 0.015, 0.09, { shape: LEAF.oval, segs: 3, color: mixc(rgb('#fbf2f4'), pink, 0.4 + ringI * 0.4), tip: pink, curl: -0.4, fold: 0.25, bias: d });
       }
       blob(ctx.bark, top.clone().add(V(0, 0.035, 0)), 0.025, 0.02, 0.025, () => rgb('#e8d24a'), { w: 8, h: 4 });
-    }
-  },
-};
-S['giant-kelp'] = {
-  label: 'Giant kelp', height: [2, 7, 12],
-  build: (ctx) => {
-    const R = ctx.R, H = H_(ctx);
-    const stipeCol = rgb('#7a5a24'), blade = ['#8a6a24', '#9a7a2c', '#7a6a22', '#a0802e'].map(rgb), float = rgb('#b08a3a');
-    // holdfast: a tangle of root-like haptera gripping the rock
-    for (let i = 0; i < 12; i++) {
-      const a = R() * TAU, d = rnd(R, 0.12, 0.3);
-      sweep(ctx.bark, spline([V(0, 0.12, 0), V(Math.cos(a) * d * 0.6, 0.08, Math.sin(a) * d * 0.6), V(Math.cos(a) * d, -0.02, Math.sin(a) * d)], 5), (t) => 0.025 * (1 - t * 0.6), { sides: 4, color: () => shade(stipeCol, 0.8) });
-    }
-    const n = Math.round(lerp(4, 8, ctx.q) * Number(ctx.P.density));
-    for (let s = 0; s < n; s++) {
-      const a = (s / n) * TAU + R(), h = H * rnd(R, 0.75, 1.05);
-      const lean = V(Math.cos(a) * 0.12, 1, Math.sin(a) * 0.12).normalize();
-      const pts = bentPath(V(0, 0.1, 0), lean, h, 14, { gnarl: 0.08, R });
-      // near the surface the stipes bend over to form a floating canopy
-      const last = pts[pts.length - 1];
-      pts.push(last.clone().add(V(Math.cos(a) * 0.6, 0.05, Math.sin(a) * 0.6)), last.clone().add(V(Math.cos(a) * 1.3, 0.05, Math.sin(a) * 1.3)));
-      sweep(ctx.bark, pts, () => 0.012, { sides: 4, color: () => stipeCol });
-      const nb = Math.round(h / 0.38 * lerp(0.6, 1, ctx.q));
-      for (let j = 0; j < nb; j++) {
-        const at = along(pts, (j + 0.5) / nb);
-        const out = V(Math.cos(j * 2.6 + a), 0, Math.sin(j * 2.6 + a));
-        const fp = at.p.clone().addScaledVector(out, 0.04);
-        blob(ctx.bark, fp, 0.022, 0.032, 0.022, () => jitter(float, R, 0.08), { w: 6, h: 4 }); // gas bladder (pneumatocyst)
-        const bd = out.clone().add(V(0, 1.1, 0)).normalize();
-        leaf(ctx.leaf, fp.clone().addScaledVector(bd, 0.02), bd, V().crossVectors(bd, out).normalize(), rnd(R, 0.55, 0.85), rnd(R, 0.1, 0.16), { shape: (t) => Math.min(1, t * 5) * (1 - Math.pow(t, 4)) * (1 + 0.15 * Math.sin(t * 40)), segs: ctx.q < 0.6 ? 4 : 6, color: jitter(blade[Math.floor(R() * blade.length)], R, 0.1), curl: 0.5, fold: 0.1, twist: 1.2, bias: out, biasAmt: 0.3 });
-      }
     }
   },
 };

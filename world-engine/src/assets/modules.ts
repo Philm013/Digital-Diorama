@@ -50,7 +50,7 @@ export const MODULE_PATHS = {
   water: (id: string) => `water/${id}.mjs`,
   beach: (id: string) => `beach/${id}.mjs`,
   aquarium: (id: string) => `aquarium/${id}.mjs`,
-  flora: (id: 'trees' | 'herbs') => `flora/${id}.ts`,
+  flora: (id: 'trees' | 'herbs' | 'reef') => `flora/${id}.ts`,
   structure: (id: string) => `structures/${id}.mjs`,
   added: (id: string) => `added/${id}.mjs`,
 } as const;
@@ -61,6 +61,7 @@ export const MODULE_PATHS = {
 const OWN: Record<string, () => Promise<unknown>> = {
   'flora/trees.ts': () => import('./models/flora/trees.ts'),
   'flora/herbs.ts': () => import('./models/flora/herbs.ts'),
+  'flora/reef.ts': () => import('./models/flora/reef.ts'),
 };
 const importModule = (path: string): Promise<unknown> => {
   const own = OWN[path];

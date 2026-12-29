@@ -272,4 +272,9 @@ export const MATERIALS = [
   { id: 'bamboo-dry', name: 'Dry bamboo wall', group: 'wood', size: 2, laid: 1, from: 'ph:bamboo_wall', tags: 'cane reed fence screen vertical tan hut', mean: [0.2419, 0.1528, 0.0907], rough: 0.71, deep: 0.03 },
   { id: 'cork', name: 'Cork', group: 'other', size: 0.5, px: 512, from: 'acg:Cork004', tags: 'board stopper float brown', mean: [0.4091, 0.1667, 0.049], rough: 0.68, deep: 0.0005 },
   { id: 'cardboard', name: 'Cardboard', group: 'other', size: 0.6, px: 512, from: 'acg:Cardboard004', tags: 'box paper brown craft', mean: [0.4845, 0.2731, 0.074], rough: 0.63, deep: 0.0003 },
+  { id: 'reef-living', name: 'Living reef', group: 'ground', size: 2, from: '../Water 3/src/assets/tex/reef.webp', tags: 'coral reef seabed underwater sea pink olive brain coral coralline algae tropical', mean: [0.2983, 0.2043, 0.1216], rough: 0.84, deep: 0.0251 },
+  { id: 'rock-jointed', name: 'Jointed grey rock', group: 'rock', size: 2.6, from: '../Water 3/src/assets/tex/rock.webp', tags: 'cliff crag gorge river mountain lichen fractured grey brown', mean: [0.276, 0.2501, 0.2109], rough: 0.84, deep: 0.0321 },
+  { id: 'forest-mossy', name: 'Mossy woodland floor', group: 'ground', size: 2.4, from: '../Water 3/src/assets/tex/forest.webp', tags: 'moss grass clover leaves forest riverbank green damp', mean: [0.1518, 0.1414, 0.0503], rough: 0.84, deep: 0.0296 },
+  { id: 'pebbles-mixed', name: 'Mixed river stones', group: 'ground', size: 1.8, from: '../Water 3/src/assets/tex/pebbles.webp', tags: 'stones shingle river stream bed lake shore rounded brown grey wet', mean: [0.2355, 0.1889, 0.1297], rough: 0.84, deep: 0.0222 },
+  { id: 'sand-soft', name: 'Soft rippled sand', group: 'ground', size: 2.4, from: '../Water 3/src/assets/tex/sand.webp', tags: 'beach seabed dune pale white lagoon tropical wind', mean: [0.7244, 0.6261, 0.4923], rough: 0.84, deep: 0.0263 },
 ];

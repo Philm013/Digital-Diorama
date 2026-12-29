@@ -45,6 +45,10 @@ export interface AssetDef {
   scale?: number;
   /** where an aquatic thing lives */
   water?: 'surface' | 'column' | 'bed';
+  /** how far the wind moves it, or on the bed of the sea the swell (1: as far as its height allows). Plants move unless this is 0, other things only where it is given. */
+  sway?: number;
+  /** a coral: heat turns it white (see core/sea.ts) */
+  bleaches?: boolean;
   /** habitat tile usable as the diorama base */
   base?: boolean;
   heavy?: boolean;

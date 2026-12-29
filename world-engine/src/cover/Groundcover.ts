@@ -2,9 +2,11 @@ import * as THREE from 'three';
 import { GROUND_TYPES, type GroundType } from '../land/ground.ts';
 import type { Terrain } from '../land/Terrain.ts';
 import type { Quality, Season } from '../core/types.ts';
+import { sampleNoise } from '../core/noise.ts';
 import { rng } from '../core/util.ts';
 import { applyWind } from '../core/wind.ts';
 import { weathered } from '../sky/surface.ts';
+import { SEA_KINDS, SEA_RULES, isSoft, makeSeaCover, type SeaCover, type SeaKind } from './seabed.ts';
 
 function tuftGeometry(blades: number, R: () => number) {
   const pos: number[] = [], col: number[] = [], idx: number[] = [];
@@ -89,8 +91,9 @@ export class CoverKit {
   pebbleMat: THREE.MeshLambertMaterial;
   leafGeo: THREE.BufferGeometry;
   leafMat: THREE.MeshLambertMaterial;
+  private seaCover = new Map<SeaKind, SeaCover>();
   /** `near`: for cover that is only drawn round a point, the point and how far it reaches (it shrinks away toward there) */
-  constructor(public quality: Quality, public season: Season, seed: number, near?: { eye: { value: THREE.Vector3 }; reach: { value: number } }) {
+  constructor(public quality: Quality, public season: Season, private seed: number, private near?: { eye: { value: THREE.Vector3 }; reach: { value: number } }) {
     this.tuft = tuftGeometry(quality === 'low' ? 3 : 5, rng(seed));
     this.grassMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     // blades are lit like the ground beneath them: keep the up-facing normal on both faces
@@ -119,7 +122,17 @@ export class CoverKit {
     for (const m of [this.grassMat, this.flowerMat, this.leafMat]) weathered(m, 'blades');
     weathered(this.pebbleMat);
   }
+  /** what grows and lies on the floor of the sea is made when some of it is needed */
+  sea(kind: SeaKind) {
+    let c = this.seaCover.get(kind);
+    if (!c) {
+      this.seaCover.set(kind, (c = makeSeaCover(kind, this.quality, this.seed)));
+      for (const m of [c.material, c.soft]) if (m) { if (this.near) fades(m, this.near); weathered(m, kind === 'seagrass' || kind === 'algae' ? 'blades' : 'solid'); }
+    }
+    return c;
+  }
   dispose() {
+    for (const c of this.seaCover.values()) { for (const g of c.forms) g.dispose(); c.material.dispose(); c.soft?.dispose(); }
     for (const g of [this.tuft, this.flowerGeo, this.pebbleGeo, this.leafGeo]) g.dispose();
     for (const m of [this.grassMat, this.flowerMat, this.pebbleMat, this.leafMat]) m.dispose();
   }
@@ -182,7 +195,7 @@ export class Groundcover {
             const dens = gt[kind] ?? 0;
             if (!dens || R() * MAX_DENSITY[kind] > dens) continue;
             const h = src.heightAt(px, pz), wl = src.levelAt ? src.levelAt(px, pz) : src.waterLevel;
-            if (wl !== null && h < wl + (kind === 'pebbles' ? -0.6 : 0.03)) continue;
+            if (wl !== null && !(gt.sea && kind === 'pebbles') && h < wl + (kind === 'pebbles' ? -0.6 : 0.03)) continue;
             if (kind !== 'pebbles' && src.slopeAt(px, pz) > 1.3) continue;
             if (avoid && kind !== 'pebbles' && avoid(px, pz)) continue;
             pts[kind].push(px, h, pz, R() * Math.PI * 2, 0.7 + R() * 0.6);
@@ -202,17 +215,49 @@ export class Groundcover {
     if (season !== 'winter') this.add(kit.flowerGeo, kit.flowerMat, pts.flowers, cols.flowers, false);
     this.add(kit.pebbleGeo, kit.pebbleMat, pts.pebbles, cols.pebbles, true);
     this.add(kit.leafGeo, kit.leafMat, pts.litter, cols.litter, false);
+    this.scatterSea(src, x0, x1, z0, z1, k, seed, avoid);
   }
 
-  private add(geo: THREE.BufferGeometry, mat: THREE.Material, pts: number[], cols: THREE.Color[], castShadow: boolean) {
-    const n = pts.length / 5;
+  /** what grows and lies under water, on the kinds of sea floor that are here */
+  private scatterSea(src: CoverSource, x0: number, x1: number, z0: number, z1: number, k: number, seed: number, avoid?: (x: number, z: number) => boolean) {
+    const kit = this.kit!, here = new Set<GroundType>(), R = rng(seed * 23 + 11), cell = 0.5, drift = new Float32Array(4);
+    for (let z = z0; z <= z1; z += 1) for (let x = x0; x <= x1; x += 1) here.add(src.groundAt(x, z));
+    for (const kind of SEA_KINDS) {
+      const most = Math.max(0, ...[...here].map((g) => g[kind] ?? 0)), rule = SEA_RULES[kind];
+      if (!most) continue;
+      const { forms, material, soft } = kit.sea(kind), pts: number[][] = forms.map(() => []), cols: THREE.Color[][] = forms.map(() => []), palette = rule.colours.map((c) => new THREE.Color(c));
+      for (let z = z0; z < z1; z += cell) for (let x = x0; x < x1; x += cell) for (let n = most * cell * cell * k; n > 0; n -= 1) {
+        if (R() >= Math.min(1, n)) continue;
+        const px = x + R() * cell, pz = z + R() * cell, keep = R(), pick = R(), size = R();
+        if (px > x1 || pz > z1) continue;
+        const dens = src.groundAt(px, pz)[kind] ?? 0;
+        if (!dens || keep * most > dens) continue;
+        const h = src.heightAt(px, pz), wl = src.levelAt ? src.levelAt(px, pz) : src.waterLevel;
+        if (wl === null ? !rule.dry : h > wl + rule.above) continue;
+        // in drifts: many together here, few there, and each drift mostly of one form and near in colour
+        sampleNoise(px * 0.045 + 0.2, pz * 0.045 + 0.7, drift);
+        if (rule.drift && drift[2] < rule.drift * 0.6 && R() < rule.drift) continue;
+        if (src.slopeAt(px, pz) > rule.steep || avoid?.(px, pz)) continue;
+        const e = 0.18, form = Math.floor((drift[0] * 2.7 + pick * 0.55) * forms.length) % forms.length, tint = palette[Math.floor((drift[1] * 2.3 + R() * 0.4) * palette.length) % palette.length].clone();
+        pts[form].push(px, h - 0.004, pz, R() * Math.PI * 2, rule.size[0] + (rule.size[1] - rule.size[0]) * size * size, (src.heightAt(px - e, pz) - src.heightAt(px + e, pz)) / (e * 2) * rule.lean, (src.heightAt(px, pz - e) - src.heightAt(px, pz + e)) / (e * 2) * rule.lean);
+        cols[form].push(tint.offsetHSL((R() - 0.5) * 0.04, (R() - 0.5) * 0.12, (R() - 0.5) * 0.09));
+      }
+      forms.forEach((g, i) => this.add(g, isSoft(kind, i) && soft ? soft : material, pts[i], cols[i], !!rule.shadow, 7));
+    }
+  }
+
+  /** `each`: how many numbers a point has: x, y, z, its turn and its size, and for what leans with the ground the way it leans (x, z) */
+  private add(geo: THREE.BufferGeometry, mat: THREE.Material, pts: number[], cols: THREE.Color[], castShadow: boolean, each = 5) {
+    const n = pts.length / each;
     if (!n) return;
     const mesh = new THREE.InstancedMesh(geo, mat, n);
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), lean = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), way = new THREE.Vector3();
     for (let i = 0; i < n; i++) {
-      p.set(pts[i * 5], pts[i * 5 + 1], pts[i * 5 + 2]);
-      q.setFromAxisAngle(up, pts[i * 5 + 3]);
-      s.setScalar(pts[i * 5 + 4]);
+      const o = i * each;
+      p.set(pts[o], pts[o + 1], pts[o + 2]);
+      q.setFromAxisAngle(up, pts[o + 3]);
+      if (each > 5) q.premultiply(lean.setFromUnitVectors(up, way.set(pts[o + 5], 1, pts[o + 6]).normalize()));
+      s.setScalar(pts[o + 4]);
       m.compose(p, q, s);
       mesh.setMatrixAt(i, m);
       mesh.setColorAt(i, cols[i]);

@@ -7,6 +7,7 @@ import type { AssetDef } from '../assets/types.ts';
 import { b64ToBytes, type Quality, type Season } from '../core/types.ts';
 import { clamp, nextFrame, smoothstep } from '../core/util.ts';
 import { AIR } from '../core/air.ts';
+import { BLEACH_GLSL, SEA, SURGE_GLSL } from '../core/sea.ts';
 import { WIND } from '../core/wind.ts';
 import { packPlants, unpackPlants, type Plant } from '../region/plants.ts';
 import type { PlantsDoc } from '../region/types.ts';
@@ -48,7 +49,7 @@ interface Kind {
   tall: number;
   /** the plant for close by, and its light model */
   levels: Level[];
-  sheet: Squares; layer: number; sway: number;
+  sheet: Squares; layer: number; /** in the wind, or, below 0, in the swell */ sway: number;
 }
 
 /** a material that brings a shader of its own */
@@ -61,11 +62,11 @@ class Squares {
   at!: THREE.InstancedBufferAttribute; size!: THREE.InstancedBufferAttribute; keep!: THREE.InstancedBufferAttribute;
   used = 0;
   private geo = new THREE.InstancedBufferGeometry();
-  /** of each kind: the crown its leaves make (within its own extent), and how much it sways */
+  /** of each kind: the crown its leaves make (within its own extent), and how much it sways and whether it bleaches */
   readonly crowns: { value: Float32Array<ArrayBuffer> }; readonly sways: { value: Float32Array<ArrayBuffer> };
   constructor(readonly atlas: ImpostorAtlas, readonly layers: number, eye: { value: THREE.Vector3 }, how: 'simple' | 'full', smooth: boolean) {
     const g = this.geo;
-    this.crowns = { value: new Float32Array(layers * 4).fill(1) }; this.sways = { value: new Float32Array(layers) };
+    this.crowns = { value: new Float32Array(layers * 4).fill(1) }; this.sways = { value: new Float32Array(layers * 2) };
     g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
     g.setIndex([0, 1, 2, 0, 2, 3]);
@@ -88,6 +89,7 @@ class Squares {
 }
 
 const SWAY_PARS = /* glsl */ `attribute vec4 aKeep; flat varying vec4 vKeep; uniform float uWindTime, uWind; uniform vec2 uPlantSway;
+${SURGE_GLSL}
 #ifdef HAS_LEAVES
 varying vec2 vCard;
 #endif
@@ -109,12 +111,12 @@ vCard = uv;
 }
 #endif
 {
-  vec3 at = instanceMatrix[3].xyz; float hh = max(transformed.y, 0.0) * uPlantSway.x, k = hh * hh * uWind * uPlantSway.y, ph = uWindTime * 1.4 + at.x * 0.21 + at.z * 0.17;
-  vec2 by = vec2(sin(ph) * 0.8 + sin(ph * 2.3 + transformed.y) * 0.2, cos(ph * 0.8 + 1.3) * 0.5) * k;
-  float s2 = length(instanceMatrix[1].xyz);
+  vec3 at = instanceMatrix[3].xyz; float hh = max(transformed.y, 0.0) * uPlantSway.x, k = hh * hh * uWind * uPlantSway.y, ph = uWindTime * 1.4 + at.x * 0.21 + at.z * 0.17, s2 = length(instanceMatrix[1].xyz);
+  vec2 by = uPlantSway.y < 0.0 ? weSurge(at.xz, min(hh, 1.0), s2 / uPlantSway.x, uWindTime) * -uPlantSway.y / s2 : vec2(sin(ph) * 0.8 + sin(ph * 2.3 + transformed.y) * 0.2, cos(ph * 0.8 + 1.3) * 0.5) * k;
   transformed.x += (by.x * instanceMatrix[0].x + by.y * instanceMatrix[0].z) / s2; transformed.z += (by.x * instanceMatrix[2].x + by.y * instanceMatrix[2].z) / s2;
 }`;
 const CARD_PARS = /* glsl */ `flat varying vec4 vKeep; uniform vec2 uPlantSway;
+${BLEACH_GLSL}
 ${DITHER}
 ${TONE}
 #ifdef HAS_LEAVES
@@ -274,7 +276,7 @@ export class Planting {
       const build = async (q: Quality) => partsOf((await buildModel(def, { ...seasonParams(def, this.season), ...(def.family === 'structure' ? { interior: false } : {}), ...params }, q, true, false)).object);
       const parts = await build(tier.tier), sheet = this.isTree(def) ? this.sheets.trees : this.sheets.herbs, tree = sheet === this.sheets.trees;
       if (run !== this.run || sheet.used >= sheet.layers || !parts.length) return;
-      const layer = sheet.used++, sway = def.category === 'plants' ? (def.family === 'plant' ? 0.6 : 0.35) : 0, casts = this.quality !== 'low';
+      const layer = sheet.used++, sway = def.water === 'bed' ? -(def.sway ?? (def.category === 'plants' ? 1 : 0)) : def.sway ?? (def.category === 'plants' ? (def.family === 'plant' ? 0.6 : 0.35) : 0), casts = this.quality !== 'low';
       let near: Part[] = parts, light: Part[] = parts, crown: Crown | null = null;
       if (parts.every((p) => isPlain(p.material))) {
         const bare = this.season === 'winter' && def.family === 'deciduous', body = takeApart(parts, ...(LEAFY[asset] ?? [0, 0]), bare), material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.84, side: THREE.DoubleSide, name: 'plant' });
@@ -289,7 +291,7 @@ export class Planting {
       for (const p of near) stand.add(new THREE.Mesh(p.geometry, p.material));
       sheet.atlas.bake(layer, stand, extent);
       if (crown) sheet.crowns.value.set([(crown.y - extent.y0) / height, crown.r / extent.r, crown.h / (height / 2), crown.dense], layer * 4); else sheet.crowns.value.set([0.5, 1, 1, 0], layer * 4);
-      sheet.sways.value[layer] = sway;
+      sheet.sways.value.set([sway, def.bleaches ? 1 : 0], layer * 2);
       // simple models are drawn further off than intricate ones
       const level = (p: Part[], to: number, fair: number, casts: boolean): Level => { const t = trisOf(p); return { parts: p, tris: t, to: to * clamp(Math.sqrt(fair / Math.max(1, t)), 0.6, 1.8), casts, meshes: [], room: 0, n: 0, matrix: null, keep: null }; };
       this.made[i] = { asset, params, def, extent, tall, levels: [...(light === near ? [] : [level(near, tier.near, 16e3, casts)]), level(light, tier.light, 1100, casts && light === near)], sheet, layer, sway };
@@ -459,15 +461,15 @@ export class Planting {
 
   /** a material of the model, made to sway, to fade between levels and to vary from plant to plant */
   private material({ material: of, crown: c, cards }: Part, k: Kind): THREE.Material {
-    const key = `${of.uuid}|${!!c}|${!!cards}|${k.extent.y1.toFixed(2)}|${k.sway}`, had = this.materials.get(key);
+    const key = `${of.uuid}|${!!c}|${!!cards}|${k.extent.y1.toFixed(2)}|${k.sway}|${!!k.def.bleaches}`, had = this.materials.get(key);
     if (had) return had;
-    const m = of.clone(), own = patched(of) && !of.userData.weathered ? of.onBeforeCompile : null, ownKey = own ? of.customProgramCacheKey.call(of) : '', sway = { value: new THREE.Vector2(1 / Math.max(0.3, k.extent.y1), k.sway * Math.min(1.2, k.extent.y1 * 0.06 + 0.15)) };
+    const m = of.clone(), own = patched(of) && !of.userData.weathered ? of.onBeforeCompile : null, ownKey = own ? of.customProgramCacheKey.call(of) : '', sway = { value: new THREE.Vector2(1 / Math.max(0.3, k.extent.y1), k.sway < 0 ? k.sway : k.sway * Math.min(1.2, k.extent.y1 * 0.06 + 0.15)) };
     const leaves = of.name === 'plant', crown = c && { value: new THREE.Vector4(c.y, c.r, c.h, c.dense) }, texels = cards ? cards.height : 1;
     m.userData = {};
     if (cards) m.alphaToCoverage = this.smooth;
     m.onBeforeCompile = (sh, r) => {
       own?.call(of, sh, r);
-      sh.uniforms.uWindTime = WIND.uTime; sh.uniforms.uWind = WIND.uWind; sh.uniforms.uPlantSway = sway;
+      sh.uniforms.uWindTime = WIND.uTime; sh.uniforms.uWind = WIND.uWind; sh.uniforms.uSurge = SEA.uSurge; sh.uniforms.uBleach = SEA.uBleach; sh.uniforms.uPlantSway = sway;
       if (crown) sh.uniforms.uCrown = crown;
       if (leaves) sh.uniforms.uSunAt = AIR.weSunDir;
       if (cards) sh.uniforms.uCards = { value: cards.texture };
@@ -476,9 +478,10 @@ export class Planting {
         // (the light model lies where its plant's picture throws its shadow: it asks for the light in front of the crown)
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n#if defined(USE_SHADOWMAP) && defined(IN_CROWN)\nworldPosition.xyz += uSunAt * length(instanceMatrix[1].xyz) * max(uCrown.y, uCrown.z) * 1.25;\n#endif');
       sh.fragmentShader = head + sh.fragmentShader.replace('#include <common>', `#include <common>\n#define TEXELS ${texels.toFixed(1)}\n${CARD_PARS}`).replace('#include <map_fragment>', `#include <map_fragment>\n${CARD}`).replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>\n${CARD_NORMAL}`);
+      if (k.def.bleaches) sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nif (uBleach > 0.0) diffuseColor.rgb = weBleached(diffuseColor.rgb, vKeep.z);');
       if (leaves) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', THIN_SHADE);
     };
-    m.customProgramCacheKey = () => `planted|${ownKey}|${leaves}|${!!crown}|${cards ? texels : 0}|${this.smooth}`;
+    m.customProgramCacheKey = () => `planted|${ownKey}|${leaves}|${!!crown}|${cards ? texels : 0}|${this.smooth}|${!!k.def.bleaches}`;
     weathered(m, 'solid');
     this.materials.set(key, m);
     return m;

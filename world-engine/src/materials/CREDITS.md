@@ -1,6 +1,7 @@
 # Where the photographed materials come from
 
-Everything here is CC0: free for any use, with no credit required. It is given all the same, with thanks.
+Everything from Poly Haven and ambientCG is CC0: free for any use, with no credit required. It is given all the same, with
+thanks. The rest came with a package of this repository, named beside it.
 (Written by tools/materials.mjs.)
 
 | Material | Name | Source | By | Licence |
@@ -249,3 +250,8 @@ Everything here is CC0: free for any use, with no credit required. It is given a
 | bamboo-dry | Dry bamboo wall | [bamboo_wall](https://polyhaven.com/a/bamboo_wall) | Poly Haven, Amal Kumar | CC0 |
 | cork | Cork | [Cork004](https://ambientcg.com/a/Cork004) | ambientCG, Lennart Demes | CC0 |
 | cardboard | Cardboard | [Cardboard004](https://ambientcg.com/a/Cardboard004) | ambientCG, Lennart Demes | CC0 |
+| reef-living | Living reef | reef.webp | Water 3 | not stated |
+| rock-jointed | Jointed grey rock | rock.webp | Water 3 | not stated |
+| forest-mossy | Mossy woodland floor | forest.webp | Water 3 | not stated |
+| pebbles-mixed | Mixed river stones | pebbles.webp | Water 3 | not stated |
+| sand-soft | Soft rippled sand | sand.webp | Water 3 | not stated |

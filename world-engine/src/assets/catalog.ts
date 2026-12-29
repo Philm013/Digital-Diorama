@@ -5,6 +5,7 @@ import { MODULE_PATHS as P } from './modules.ts';
 import { MAMMALS } from './data-mammals.ts';
 import { BIRDS, GROUND_BIRDS } from './data-birds.ts';
 import { REPTILES } from './data-reptiles.ts';
+import { REEF_LIFE, REEF_ROCKS, reefDef } from './data-reef.ts';
 import { WILDFORM_AUG, WILDFORM_FACTS, WILDFORM_STATUS, wildformGroup } from './data-wildform.ts';
 import { WILDFORM_REMAP } from './data-remap.ts';
 import { DIET_FIX, MASS, massFromLength } from './data-diet.ts';
@@ -199,9 +200,7 @@ HB('prairie-grass', 'Big bluestem grass', '🌾', 'prairie-grass', 'grassland', 
 HB('red-oat-grass', 'Red oat grass', '🌾', 'red-oat-grass', 'savanna grassland', 'Grasses', { ...MONOCOT, order: 'Poales', family: 'Poaceae', scientific: 'Themeda triandra', fact: 'A favourite food of zebras and wildebeest; it regrows quickly after grazing and fire.', tags: ['grass', 'seeds'] });
 HB('cotton-grass', 'Cotton grass', '🌾', 'cotton-grass', 'tundra wetland taiga', 'Grasses', { ...MONOCOT, order: 'Poales', family: 'Cyperaceae', scientific: 'Eriophorum vaginatum', fact: 'Not a grass but a sedge. The cotton tufts carry its seeds away on the tundra wind.', tags: ['grass', 'seeds'] });
 HB('papyrus', 'Papyrus', '🌾', 'papyrus', 'wetland savanna', 'Water plants', { ...MONOCOT, order: 'Poales', family: 'Cyperaceae', scientific: 'Cyperus papyrus', fact: 'Ancient Egyptians made paper, boats and baskets from its triangular stems.', tags: ['aquatic-plants', 'grass'] });
-HB('seagrass', 'Seagrass meadow', '🌱', 'seagrass', 'reef shore kelp', 'Water plants', { ...MONOCOT, order: 'Alismatales', family: 'Zosteraceae', scientific: 'Zostera marina', fact: 'A true flowering plant that lives underwater; sea turtles and manatees graze its meadows, which store huge amounts of carbon.', tags: ['aquatic-plants'] }, { water: 'bed' });
 HB('lotus', 'Sacred lotus', '🪷', 'lotus', 'wetland garden', 'Water plants', { ...DICOT, order: 'Proteales', family: 'Nelumbonaceae', scientific: 'Nelumbo nucifera', fact: 'Tiny bumps make lotus leaves self-cleaning: water beads up and rolls off, carrying the dirt away.', tags: ['aquatic-plants', 'seeds'] }, { water: 'surface' });
-add({ id: 'plant/kelp', name: 'Giant kelp', emoji: '🌿', category: 'plants', group: 'Water plants', family: 'flora', path: P.flora('herbs'), params: { species: 'giant-kelp' }, hidden: FLORA_HIDDEN, loco: 'sessile', biomes: ['kelp', 'shore'], water: 'bed', heavy: true, info: { scientific: 'Macrocystis pyrifera', kingdom: 'Chromista', phylum: 'Ochrophyta', class: 'Phaeophyceae', order: 'Laminariales', family: 'Laminariaceae', diet: 'producer', fact: 'Not a plant but a brown alga: gas-filled bladders hold its blades up to the light, and it can grow 60 cm in one day.', tags: ['algae'] } });
 HB('bracken', 'Bracken fern', '🌿', 'bracken', 'forest taiga', 'Ferns', { phylum: 'Tracheophyta (ferns)', class: 'Polypodiopsida', order: 'Polypodiales', family: 'Dennstaedtiaceae', scientific: 'Pteridium aquilinum', fact: 'One of the most widespread plants on Earth; it spreads by underground stems and turns rusty-brown in autumn.', tags: ['leaves'] });
 HB('reindeer-lichen', 'Reindeer lichen', '🩶', 'reindeer-lichen', 'tundra taiga mountain', 'Lichens & mosses', { kingdom: 'Fungi', phylum: 'Ascomycota', class: 'Lecanoromycetes', order: 'Lecanorales', family: 'Cladoniaceae', scientific: 'Cladonia rangiferina', fact: 'A partnership: a fungus houses algae that make food from sunlight. Reindeer and caribou sniff it out under the snow.', tags: ['lichen'] });
 HB('moss', 'Moss cushions', '🟢', 'moss', 'forest taiga wetland rainforest mountain', 'Lichens & mosses', { phylum: 'Bryophyta', class: 'Polytrichopsida', order: 'Polytrichales', family: 'Polytrichaceae', scientific: 'Polytrichum commune', fact: 'Mosses have no roots or flowers; they soak up water like a sponge and spread by spores from tiny capsules on stalks.', tags: ['leaves'] });
@@ -210,6 +209,11 @@ HB('heather', 'Heather', '🪻', 'heather', 'mountain grassland', 'Shrubs', { ..
 HB('prickly-pear', 'Prickly pear cactus', '🌵', 'prickly-pear', 'desert', 'Desert plants', { ...DICOT, order: 'Caryophyllales', family: 'Cactaceae', scientific: 'Opuntia engelmannii', fact: 'Its flat pads are stems; the purple fruits (“tunas”) feed tortoises, birds and javelinas.', tags: ['cactus', 'fruit', 'nectar'] });
 HB('bromeliad', 'Bromeliad', '🌺', 'bromeliad', 'rainforest', 'Rainforest plants', { ...MONOCOT, order: 'Poales', family: 'Bromeliaceae', scientific: 'Guzmania lingulata', fact: 'Rainwater pools in its central cup — a tiny pond where poison dart frogs raise their tadpoles.', tags: ['leaves', 'nectar'] });
 HB('heliconia', 'Heliconia', '🌺', 'heliconia', 'rainforest', 'Rainforest plants', { ...MONOCOT, order: 'Zingiberales', family: 'Heliconiaceae', scientific: 'Heliconia rostrata', fact: 'Its red “lobster claws” are leaf-like bracts; hummingbirds with curved beaks drink the nectar hidden inside.', tags: ['nectar', 'leaves'] });
+/* ---- corals, sponges, seaweeds and the rocks they grow on (src/assets/models/flora/reef.ts) ---- */
+for (const [id, row] of Object.entries(REEF_LIFE)) add(reefDef(id, row, P.flora('reef')));
+for (const [id, [species, name, emoji, biomes, info]] of Object.entries(REEF_ROCKS)) add({
+  id, name, emoji, category: 'land', group: 'Sea rocks', family: 'flora', path: P.flora('reef'), params: { species }, hidden: ['species', 'detail'], loco: 'sessile', biomes: biomes.split(' '), water: 'bed', living: false, info,
+});
 for (const [id, cat] of CATALOG_FIX) { const d = defs.find((x) => x.id === id); if (d) d.category = cat; }
 const GROVE = (id: string, name: string, emoji: string, kinds: string, biomes: string, fact: string, extra: Record<string, unknown> = {}) =>
   FL(`grove/${id}`, name, emoji, kinds.split(',')[0], biomes, { fact, tags: ['leaves', 'seeds', 'fruit'] }, { group: 'Groves', params: { kinds, count: 6, radius: 4.5, ...extra }, seasonal: true });

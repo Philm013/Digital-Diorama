@@ -1,9 +1,12 @@
 import * as THREE from 'three';
-import { noiseTexture, sampleNoise } from '../core/noise.ts';
+import { sampleNoise } from '../core/noise.ts';
+import { LOOK } from '../materials/dress.mjs';
+import { NUMBER } from '../materials/find.mjs';
+import { photosOf } from '../materials/photos.mjs';
 import { weathered } from '../sky/surface.ts';
-import { GROUND_TYPES, MAX_GROUND } from './groundTypes.ts';
+import { GROUND_TYPES } from './groundTypes.ts';
 
-export { GROUND_INDEX, GROUND_TYPES, MAX_GROUND, type GroundType } from './groundTypes.ts';
+export { GROUND_INDEX, GROUND_TYPES, type GroundType } from './groundTypes.ts';
 
 /**
  * Ground types, the tiling noise shared by the terrain shader and the CPU, and the terrain
@@ -11,7 +14,8 @@ export { GROUND_INDEX, GROUND_TYPES, MAX_GROUND, type GroundType } from './groun
  * the four grid vertices around a pixel, warps the lookup with noise and sharpens the blend, so
  * two kinds of ground meet in an organic, slightly ragged edge instead of a blurry gradient or
  * a pixel staircase. The CPU can ask the same question (`groundScores`) so grass, flowers and
- * pebbles stop exactly where the painted ground does.
+ * pebbles stop exactly where the painted ground does. In the realistic look (materials/dress.mjs)
+ * every kind of ground shows its photograph instead of its two colours.
  */
 
 /* ======================= ground scores (CPU twin of the shader) ======================= */
@@ -58,7 +62,37 @@ export function dominantGround(g: PaintGrid, x: number, z: number) {
 /* ======================= shared uniforms ======================= */
 /** (stands in while no free-form area is selected) */
 export const EMPTY_SELECTION = createSelectionTexture(new Float32Array([1e3]), 1, 1);
-const pal = (k: 'color' | 'color2') => Array.from({ length: MAX_GROUND }, (_, i) => new THREE.Color(GROUND_TYPES[i]?.[k] ?? '#808080'));
+/** what the bare rock of a steep side shows in the realistic look */
+const CRAG = NUMBER['rock-jointed'] ?? 0;
+/**
+ * What the shader knows of the kinds of ground, one column of texels for each: its colour and speckle; its other colour and
+ * how much it ripples under water; then its photograph's number, how far that is tinted, 1 for a kind of sea floor, and the
+ * photograph of its steep sides.
+ */
+function kindTable() {
+  const n = GROUND_TYPES.length, d = new Float32Array(n * 3 * 4), c = new THREE.Color();
+  GROUND_TYPES.forEach((g, i) => {
+    const photo = NUMBER[g.photo ?? ''] ?? 0;
+    d.set([...c.set(g.color).toArray(), g.grain ?? 0.12], i * 4);
+    d.set([...c.set(g.color2).toArray(), g.ripple ?? 0], (n + i) * 4);
+    d.set([photo, g.tint ?? 0.5, g.sea ? 1 : 0, g.sea ? photo : CRAG], (n * 2 + i) * 4);
+  });
+  const t = new THREE.DataTexture(d, n, 3, THREE.RGBAFormat, THREE.FloatType);
+  t.needsUpdate = true;
+  return t;
+}
+/** the photographs a painted grid needs, looked up again when its paint changes */
+const wanted = new WeakMap<THREE.Texture, { version: number; numbers: number[] }>();
+function photosIn(paint: THREE.Texture) {
+  let w = wanted.get(paint);
+  if (w?.version === paint.version) return w.numbers;
+  const seen = new Set<number>(), numbers = new Set<number>([CRAG]);
+  for (const t of (paint.image as { data: Uint8Array }).data) seen.add(t);
+  for (const t of seen) numbers.add(NUMBER[GROUND_TYPES[t]?.photo ?? ''] ?? 0);
+  w = { version: paint.version, numbers: [...numbers] };
+  wanted.set(paint, w);
+  return w.numbers;
+}
 /** distance to a free-form selection's outline, one texel per terrain vertex (read with texelFetch, so no float filtering is needed) */
 export function createSelectionTexture(sdf: Float32Array, nx: number, nz: number) {
   const t = new THREE.DataTexture(sdf, nx, nz, THREE.RedFormat, THREE.FloatType);
@@ -69,12 +103,9 @@ export function createSelectionTexture(sdf: Float32Array, nx: number, nz: number
   t.needsUpdate = true;
   return t;
 }
-/** palette, noise and the editor overlays, shared by every ground mesh (the weather comes from core/air.ts) */
+/** the kinds of ground and the editor overlays, shared by every ground mesh (the noise and the weather come from core/air.ts) */
 export const GROUND_UNIFORMS = {
-  uPalA: { value: pal('color') },
-  uPalB: { value: pal('color2') },
-  uGrain: { value: Array.from({ length: MAX_GROUND }, (_, i) => GROUND_TYPES[i]?.grain ?? 0.12) },
-  uNoise: { value: null as THREE.Texture | null },
+  uKinds: { value: kindTable() },
   uRockTint: { value: new THREE.Color('#7d7466') },
   // editor overlays: a selected area, a brush / stamp footprint and a top-view grid.
   // uSelOpt: (on, shape: 0 box · 1 oval · 2 free, soft-edge width, time for the marching ants)
@@ -95,10 +126,12 @@ uniform sampler2D uPaint;
 uniform vec4 uGrid;
 uniform vec2 uGridN;
 uniform float uOverlay;
-uniform vec3 uPalA[${MAX_GROUND}];
-uniform vec3 uPalB[${MAX_GROUND}];
-uniform float uGrain[${MAX_GROUND}];
-uniform sampler2D uNoise;
+uniform highp sampler2D uKinds;
+uniform highp sampler2D phTable;
+uniform highp sampler2DArray phColour;
+uniform highp sampler2DArray phMaps;
+uniform vec2 phDeep;
+uniform float phReal;
 uniform vec3 uRockTint;
 uniform vec4 uSelRect;
 uniform vec4 uSelOpt;
@@ -110,10 +143,52 @@ uniform vec4 uCursorOpt;
 uniform vec3 uCursorCol;
 uniform float uGridOn;
 varying vec3 vGW;
-varying float vUp;
+varying vec3 vGN;
+// how the ground leans (in the world), its roughness and how open it lies, for the lighting further down
+vec3 ddLean = vec3(0.0);
+float ddRough = 0.96, ddOpen = 1.0;
 float ddType(ivec2 c) { c = clamp(c, ivec2(0), ivec2(uGridN) - 1); return texelFetch(uPaint, c, 0).r * 255.0; }
-vec3 ddPal(float t, float tone) { int i = int(t + 0.5); return mix(uPalA[i], uPalB[i], tone); }
-float ddGrainOf(float t) { return uGrain[int(t + 0.5)]; }
+vec4 ddKind(float t, int row) { return texelFetch(uKinds, ivec2(int(t + 0.5), row), 0); }
+// what is gathered of a photograph: its colour and height, its maps, and its slope along the plane it is laid on
+vec4 ddC, ddM;
+vec2 ddS;
+void ddRead(vec2 layer, vec2 p, vec2 dx, vec2 dy, float w) {
+  vec3 at = vec3(p * layer.y, layer.x);
+  dx *= layer.y; dy *= layer.y;
+  vec4 m = textureGrad(phMaps, at, dx, dy);
+  vec2 n = m.xy * 2.0 - 1.0;
+  ddC += textureGrad(phColour, at, dx, dy) * w; ddM += m * w; ddS += n / max(sqrt(max(0.0, 1.0 - dot(n, n))), 0.4) * w;
+}
+// a photograph on one plane: twice, turned and at another size, so that it never shows itself repeating
+void ddSpread(vec2 layer, vec2 p, vec2 dx, vec2 dy, float w, float other) {
+  if (other > 0.02 && phDeep.x > 0.5) {
+    const mat2 turn = mat2(0.7986, 0.6018, -0.6018, 0.7986);
+    vec2 keep = ddS; ddS = vec2(0.0);
+    ddRead(layer, turn * p * 0.61 + 17.3, turn * dx * 0.61, turn * dy * 0.61, w * other);
+    ddS = keep + ddS * turn;
+    w *= 1.0 - other;
+  }
+  if (w > 0.0) ddRead(layer, p, dx, dy, w);
+}
+/**
+ * The photograph of a kind of ground here: laid flat, or against a steep side. Gives its colour and the height of its
+ * surface; the way it leans, its roughness and its shade.
+ */
+void ddPhoto(float number, vec3 dx, vec3 dy, float other, float side, vec3 way, out vec4 c, out vec3 lean, out vec2 rest) {
+  vec4 row = texelFetch(phTable, ivec2(int(number + 0.5), 0), 0);
+  ddC = ddM = vec4(0.0); lean = vec3(0.0);
+  if (side < 0.98) {
+    ddS = vec2(0.0);
+    ddSpread(row.xy, vec2(vGW.x, -vGW.z), vec2(dx.x, -dx.z), vec2(dy.x, -dy.z), 1.0 - side, other);
+    lean += vec3(ddS.x, 0.0, -ddS.y);
+  }
+  if (side > 0.02) {
+    vec2 s = sign(way.xz), k = pow(abs(way.xz), vec2(4.0)); k /= max(k.x + k.y, 1e-5);
+    if (k.x > 0.02) { ddS = vec2(0.0); ddSpread(row.xy, vec2(-vGW.z * s.x, vGW.y), vec2(-dx.z * s.x, dx.y), vec2(-dy.z * s.x, dy.y), side * k.x, other); lean += vec3(0.0, ddS.y, -ddS.x * s.x); }
+    if (k.y > 0.02) { ddS = vec2(0.0); ddSpread(row.xy, vec2(vGW.x * s.y, vGW.y), vec2(dx.x * s.y, dx.y), vec2(dy.x * s.y, dy.y), side * k.y, other); lean += vec3(ddS.x * s.y, ddS.y, 0.0); }
+  }
+  c = ddC; rest = vec2(ddM.b, row.w > 0.5 ? 1.0 : ddM.a);
+}
 // distance to a free-form selection's outline (negative inside), bilinear between grid vertices
 float ddSelSd(vec2 p) {
   vec2 g = (p - uSelMap.xy) * uSelMap.zw;
@@ -133,10 +208,10 @@ float ddLine = 0.0;
 vec3 ddLineCol = vec3(0.0);
 {
   vec2 p = vGW.xz;
-  vec4 nl = texture2D(uNoise, p * 0.02);
-  vec4 nm = texture2D(uNoise, p * 0.11 + vec2(0.37, 0.61));
-  vec4 nj = texture2D(uNoise, p * 0.23 + vec2(0.13, 0.29));
-  vec4 nh = texture2D(uNoise, p * 2.1 + vec2(0.71, 0.53));
+  vec4 nl = texture2D(weNoise, p * 0.02);
+  vec4 nm = texture2D(weNoise, p * 0.11 + vec2(0.37, 0.61));
+  vec4 nj = texture2D(weNoise, p * 0.23 + vec2(0.13, 0.29));
+  vec4 nh = texture2D(weNoise, p * 2.1 + vec2(0.71, 0.53));
   // warp the lookup so edges between kinds of ground wander naturally
   vec2 g = (p + (nl.rg - 0.5) * 0.9 + (nm.rg - 0.5) * 0.36 - uGrid.xy) * uGrid.zw;
   vec2 b = floor(g);
@@ -164,25 +239,65 @@ vec3 ddLineCol = vec3(0.0);
     sc[s] += dot(nj - 0.5, k) * 0.7;
     best = max(best, sc[s]);
   }
-  float tone = clamp((nl.b - 0.5) * 1.6 + (nm.b - 0.5) * 0.5 + 0.5, 0.0, 1.0);
+  float tone = clamp((nl.b - 0.5) * 1.6 + (nm.b - 0.5) * 0.5 + 0.5, 0.0, 1.0), up = normalize(vGN).y;
   vec3 col = vec3(0.0);
-  float grain = 0.0, wsum = 0.0;
+  float grain = 0.0, ripple = 0.0, sea = 0.0, wsum = 0.0, t0 = st[0], t1 = -1.0, s0 = -9.0, s1 = -9.0;
   for (int s = 0; s < 4; s++) {
     if (st[s] < 0.0) continue;
     float w = exp((sc[s] - best) * sharp);
-    col += ddPal(st[s], tone) * w;
-    grain += ddGrainOf(st[s]) * w;
+    vec4 a = ddKind(st[s], 0), b = ddKind(st[s], 1);
+    col += mix(a.rgb, b.rgb, tone) * w;
+    grain += a.a * w; ripple += b.a * w; sea += ddKind(st[s], 2).b * w;
     wsum += w;
+    if (sc[s] > s0) { t1 = t0; s1 = s0; t0 = st[s]; s0 = sc[s]; } else if (sc[s] > s1) { t1 = st[s]; s1 = sc[s]; }
   }
-  col /= wsum;
-  grain /= wsum;
+  col /= wsum; grain /= wsum; ripple /= wsum; sea /= wsum;
+  float dw = weLevelAt(p) - vGW.y, steep = smoothstep(0.92, 0.6, up), shown = 0.0;
   col *= 1.0 + (nh.a - 0.5) * grain * 2.0 + (nh.b - 0.5) * 0.06;
-  // bare rock shows through on steep slopes
-  float steep = smoothstep(0.92, 0.6, vUp);
-  col = mix(col, uRockTint * (0.85 + 0.3 * nm.a), steep * 0.55);
-  // silt and algae on the bed
-  float dw = weLevelAt(p) - vGW.y;
-  if (dw > 0.0) col = mix(col, col * vec3(0.78, 0.82, 0.68), 0.35 + 0.65 * smoothstep(0.3, 2.0, dw));
+  // bare rock shows through on steep slopes; a reef's own sides are reef, uneven in its light and dark
+  col = mix(mix(col, uRockTint * (0.85 + 0.3 * nm.a), steep * 0.55), col * mix(1.0, 0.66 + 0.68 * nm.a, steep), sea);
+  if (phReal > 0.5) {
+    // the photographs of the two kinds that count most here; the one whose surface stands higher shows
+    vec3 dx = dFdx(vGW), dy = dFdy(vGW), way = normalize(vGN), lean, lean1;
+    float side = smoothstep(0.78, 0.58, abs(up)), other = smoothstep(0.38, 0.62, nm.g * 0.7 + nj.b * 0.3);
+    vec4 c0, c1 = vec4(0.0); vec2 r0, r1 = vec2(0.96, 1.0);
+    vec4 k = ddKind(t0, 2);
+    float number = side > 0.5 ? k.a : k.r;
+    vec4 row = texelFetch(phTable, ivec2(int(number + 0.5), 1), 0);
+    if (number > 0.5 && texelFetch(phTable, ivec2(int(number + 0.5), 0), 0).x >= 0.0) {
+      ddPhoto(number, dx, dy, other, side, way, c0, lean, r0);
+      vec3 want = mix(ddKind(t0, 0).rgb, ddKind(t0, 1).rgb, tone);
+      c0.rgb *= mix(vec3(1.0), clamp(want / max(row.rgb, vec3(0.02)), 0.25, 3.0), side > 0.5 && k.b < 0.5 ? 0.0 : k.g);
+      shown = 1.0;
+      float near = exp((s1 - s0) * 5.0);
+      if (t1 >= 0.0 && near > 0.08) {
+        vec4 k1 = ddKind(t1, 2);
+        float n1 = side > 0.5 ? k1.a : k1.r;
+        vec4 row1 = texelFetch(phTable, ivec2(int(n1 + 0.5), 1), 0);
+        if (n1 > 0.5 && n1 != number && texelFetch(phTable, ivec2(int(n1 + 0.5), 0), 0).x >= 0.0) {
+          ddPhoto(n1, dx, dy, other, side, way, c1, lean1, r1);
+          want = mix(ddKind(t1, 0).rgb, ddKind(t1, 1).rgb, tone);
+          c1.rgb *= mix(vec3(1.0), clamp(want / max(row1.rgb, vec3(0.02)), 0.25, 3.0), side > 0.5 && k1.b < 0.5 ? 0.0 : k1.g);
+          float a = c0.a * 0.6 + 1.0 / (1.0 + near), b = c1.a * 0.6 + near / (1.0 + near), top = max(a, b) - 0.16, wa = max(a - top, 0.0), wb = max(b - top, 0.0), k2 = wb / (wa + wb);
+          c0 = mix(c0, c1, k2); lean = mix(lean, lean1, k2); r0 = mix(r0, r1, k2);
+        }
+      }
+      col = c0.rgb * (0.86 + 0.28 * tone);
+      ddLean = lean; ddRough = r0.x; ddOpen = r0.y;
+    }
+  }
+  // silt and algae on the bed of fresh water
+  if (dw > 0.0) col = mix(col, col * vec3(0.78, 0.82, 0.68), (0.35 + 0.65 * smoothstep(0.3, 2.0, dw)) * (1.0 - sea));
+  // sand under water lies in ripples, across the run of the waves and branching like them
+  if (ripple > 0.01 && dw > 0.04) {
+    vec2 q = p + (nm.rg - 0.5) * 1.5 + (nl.rg - 0.5) * 4.0;
+    float a = dot(q, vec2(0.94, 0.34)) * 17.0 + sin(dot(q, vec2(-0.34, 0.94)) * 2.1) * 0.9;
+    float much = ripple * smoothstep(0.04, 0.35, dw) * (1.0 - smoothstep(0.7, 2.4, fwidth(a))) * smoothstep(0.75, 0.93, up) * (0.45 + 0.55 * nm.b) * mix(1.0, 0.55, shown);
+    float r = sin(a);
+    // (steep on the lee side, gentle on the other)
+    ddLean += vec3(0.94, 0.0, 0.34) * (cos(a) + 0.35 * cos(a * 2.0)) * 0.3 * much;
+    col *= 1.0 + r * 0.075 * much;
+  }
   diffuseColor.rgb *= col;
   if (uOverlay > 0.5) {
     if (uGridOn > 0.0) {
@@ -245,8 +360,7 @@ export interface GroundLocalUniforms {
  * from above. Every ground material shares one compiled program.
  */
 export function createGroundMaterial(o: GroundMaterialOpts) {
-  GROUND_UNIFORMS.uNoise.value = noiseTexture();
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0 });
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
   const local: GroundLocalUniforms = {
     uPaint: { value: o.paint },
     uGrid: { value: new THREE.Vector4(o.x0, o.z0, 1 / o.dx, 1 / o.dz) },
@@ -254,18 +368,22 @@ export function createGroundMaterial(o: GroundMaterialOpts) {
     uOverlay: { value: o.overlay === false ? 0 : 1 },
   };
   mat.userData.ground = local;
-  mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, GROUND_UNIFORMS, local);
+  mat.onBeforeCompile = (sh, renderer) => {
+    Object.assign(sh.uniforms, GROUND_UNIFORMS, photosOf(renderer).uniforms, { phReal: LOOK }, local);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vGW;\nvarying float vUp;')
-      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvUp = objectNormal.y;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGW;\nvarying vec3 vGN;')
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvGN = objectNormal;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\n' + FRAG_PARS)
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + FRAG_COLOR)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= ddRough;')
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(normal + (viewMatrix * vec4(ddLean, 0.0)).xyz);')
+      .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= mix(0.4, 1.0, ddOpen); reflectedLight.directDiffuse *= mix(0.75, 1.0, ddOpen); reflectedLight.directSpecular *= ddOpen;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += ddLineCol * ddLine * 0.55;');
   };
   mat.customProgramCacheKey = () => 'we-ground';
+  mat.onBeforeRender = (renderer) => { if (LOOK.value > 0) photosOf(renderer).want(photosIn(o.paint)); };
   weathered(mat, 'ground');
   return mat;
 }

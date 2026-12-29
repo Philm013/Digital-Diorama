@@ -329,11 +329,11 @@ export class Engine {
     return a;
   }
 
-  /** lets the weather at a model, and the wind at a plant */
+  /** lets the weather at a model, and the wind or the swell at a plant */
   private decorate(actor: Actor) {
     const d = actor.def, m = actor.model!;
-    const sway = d.category === 'plants' && d.family !== 'water' ? { height: m.height / (m.exhibitScale || 1), strength: d.family === 'plant' ? 0.6 : 0.35 } : undefined;
-    this.scenery.adopt(m.object, d.category === 'animals' ? 'skin' : 'solid', sway);
+    const under = d.water === 'bed', strength = d.sway ?? (d.category !== 'plants' || d.family === 'water' ? 0 : under ? 1 : d.family === 'plant' ? 0.6 : 0.35);
+    this.scenery.adopt(m.object, d.category === 'animals' ? 'skin' : 'solid', { sway: strength ? { height: m.height / (m.exhibitScale || 1), strength, under } : undefined, bleaches: d.bleaches });
   }
 
   clearWorld() {

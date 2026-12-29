@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { AIR, MANY_LEVELS, WEATHER_NOW, useAir } from '../core/air.ts';
 import type { BaseDoc, EnvDoc, Quality, TerrainDoc, Weather } from '../core/types.ts';
 import { clamp, disposeObject, smoothstep } from '../core/util.ts';
+import { SEA, applyBleach, applySurge } from '../core/sea.ts';
 import { WIND, applyWind } from '../core/wind.ts';
 import { Frame, type BackdropSetup } from '../backdrop/Frame.ts';
 import { BACKDROPS, resolveBackdrop } from '../backdrop/backdrops.ts';
@@ -281,12 +282,15 @@ export class Scenery {
     this.snap = true;
   }
 
-  /** lets the wind and the weather at a model; `sway` is how much of the wind a plant takes */
-  adopt(object: THREE.Object3D, kind: Surface = 'solid', sway?: { height: number; strength: number }) {
-    if (sway) object.traverse((o) => {
+  /** lets the wind and the weather at a model; `sway` is how much of the wind a plant takes, or `under` water of the swell; `bleaches`: a coral, which heat turns white */
+  adopt(object: THREE.Object3D, kind: Surface = 'solid', { sway, bleaches }: { sway?: { height: number; strength: number; under?: boolean }; bleaches?: boolean } = {}) {
+    if (sway || bleaches) { const own = Math.random(); object.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (m.isMesh && !(m as THREE.SkinnedMesh).isSkinnedMesh) for (const mat of Array.isArray(m.material) ? m.material : [m.material]) applyWind(mat, sway.height, sway.strength);
-    });
+      if (m.isMesh) for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
+        if (sway && !(m as THREE.SkinnedMesh).isSkinnedMesh) (sway.under ? applySurge : applyWind)(mat, sway.height, sway.strength);
+        if (bleaches) applyBleach(mat, false, own);
+      }
+    }); }
     weatherModel(object, kind);
     this.moved();
   }
@@ -576,6 +580,10 @@ export class Scenery {
     WEATHER_NOW.wind = now.wind; WEATHER_NOW.gust = now.wind * gust; WEATHER_NOW.heading = now.heading; WEATHER_NOW.night = this.skyState.night;
     // waves on open sea in proportion to the small worlds they roll toward
     WEATHER_NOW.swell = 0.05 + Math.min(1.1, 0.006 * now.wind * now.wind);
+    // the same waves swing what grows on the bed: hardly in a lake, to and fro on a reef
+    const { waves = 1, water: kind, bleach = 0 } = this.env, open = lookOf(kind, this.waterKind).waves !== 'inland';
+    SEA.uSurge.value.set(Math.sin(now.heading), Math.cos(now.heading), (open ? 0.3 + 0.8 * Math.min(1, now.wind / 9) : 0.18) * Math.sqrt(waves), open ? 0.95 : 1.4);
+    SEA.uBleach.value = this.snap ? bleach : SEA.uBleach.value + clamp(bleach - SEA.uBleach.value, -dt * 0.35, dt * 0.35);
     AIR.weDrift.value.x += Math.sin(now.heading) * now.wind * dt * 1.3;
     AIR.weDrift.value.y += Math.cos(now.heading) * now.wind * dt * 1.3;
     camera.getWorldPosition(this.eye);
