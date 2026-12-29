@@ -250,6 +250,7 @@ async function run(layout, ctxOpts, phone, suite) {
       quests: { open: () => clickTour('quests-link'), name: async () => { await pg.keyboard.press('Escape'); await wait(400); await pg.click(T('title'), { clickCount: 3 }); await pg.keyboard.type('Our forest'); await pg.keyboard.press('Enter'); } },
       landforms: { pick: () => clickTour('stamp-hill'), stamp: tapLand, top: () => clickTour('top-view'), back: () => clickTour('top-view') },
       paint: { open: () => clickTour('landtab-paint'), ground: () => pg.evaluate(() => [...document.querySelectorAll('[data-tour="paint-tools"] button')].find((b) => /sand/i.test(b.title))?.click()), brush: () => dragLand(), water: async () => { await clickTour('landtab-landforms'); await clickTour('stamp-lake'); await tapLand(); } },
+      plant: { open: () => clickTour('landtab-plant'), brush: () => dragLand(), kind: () => pg.evaluate(() => document.querySelector('[data-tour="plant-kinds"] button')?.click()) },
       labels: { select: tapLiving, tab: () => clickTour('insp-label'), label: async () => { await pg.fill(T('label-text'), 'Consumer: eats plants'); }, notes: async () => { await pg.fill(T('notes'), 'It hides in the bracken during the day.'); await pg.keyboard.press('Tab'); } },
       time: { open: () => clickTour('explore-time'), night: () => pressedIn('time-pop', '🌙'), cycle: () => setRange('time-pop', 1, 4) },
       walk: { enter: () => clickTour('explore-walk'), move: () => walkFor(20000), ant: () => pressedIn('walk-eyes', 'Ant'), leave: () => clickTour('walk-leave') },
@@ -264,9 +265,10 @@ async function run(layout, ctxOpts, phone, suite) {
       tour: { start: () => clickTour('explore-tour'), watch: async () => { for (let k = 0; k < 40; k++) { const end = await pg.evaluate(() => { const b = [...document.querySelectorAll('[data-tour="tour-panel"] button')].find((x) => x.textContent.includes('Next')); if (!b || b.disabled) return true; b.click(); return false; }); if (end) break; await wait(250); } }, end: () => clickTour('tour-end') },
       seasons: { open: () => clickTour('explore-weather'), season: () => pressedIn('season-pick', '🍂') },
       area: { open: () => clickTour('landtab-area'), select: () => dragLand(160, 90), go: () => clickTour('area-generate') },
+      seafloor: { switch: () => pg.evaluate(() => [...document.querySelectorAll('[data-tour="land-sea"] button')].find((b) => b.textContent.includes('Sea floor'))?.click()), flood: () => clickTour('flood'), stamp: async () => { await clickTour('stamp-bommie'); await tapLand(); }, plant: async () => { await clickTour('landtab-plant'); await dragLand(); } },
       roam: { start: () => clickTour('explore-roam'), out: () => walkFor(40000, true), home: () => clickTour('walk-home'), leave: () => clickTour('walk-leave') },
     };
-    const order = String(args.lessons ?? 'health,foodweb,quests,landforms,paint,labels,time,walk,code,weather,sculpt,tour,seasons,area,roam').split(',');
+    const order = String(args.lessons ?? 'health,foodweb,quests,landforms,paint,plant,labels,time,walk,code,weather,sculpt,tour,seasons,area,seafloor,roam').split(',');
     for (const id of order) {
       const t0 = Date.now();
       // start it from the hub, as a student would
@@ -491,7 +493,7 @@ async function run(layout, ctxOpts, phone, suite) {
   await pg.click('[aria-label="Back to all dioramas"]');
   await wait(2500);
   await shot('16-home-after');
-  check('home shows lesson progress', await pg.evaluate(() => document.body.textContent.includes('5/20 lessons')));
+  check('home shows lesson progress', await pg.evaluate(() => document.body.textContent.includes('5/22 lessons')));
   check('no page errors', errors.length === 0, errors.join('\n'));
   await browser.close();
 }

@@ -14,6 +14,8 @@ import { Btn } from './common';
 import { audio } from '../code/sound';
 
 type Target = string; // actor id, or '' for the World
+/** what the World can change about a land's water (0 to 1; waves and currents up to 2) */
+const WATER_SETTINGS = [{ key: 'waves', label: 'waves' }, { key: 'clarity', label: 'how clear the water is' }, { key: 'flow', label: 'currents' }, { key: 'bleach', label: 'coral bleaching' }];
 
 export function CodePanel({ compact }: { compact?: boolean }) {
   const { engine, runtime } = useStudio();
@@ -47,7 +49,7 @@ export function CodePanel({ compact }: { compact?: boolean }) {
   }, [engine]);
   useEffect(() => {
     let live = true;
-    codeContext.params = () => [];
+    codeContext.params = () => (!current && engine.terrain ? WATER_SETTINGS : []);
     const def = current ? current.def : engine.base?.def;
     if (def) void getSchema(def).then((s) => {
       if (!live) return;

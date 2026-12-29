@@ -605,7 +605,12 @@ class ThreadApi {
   setLabel(t: unknown) { const a = this.me; if (a) { a.doc.label = { show: true, text: String(t ?? '') }; this.e.syncActorLabel(a); } }
   async setParam(key: string, value: unknown) {
     if (!key) return;
-    if (!this.me) { await this.e.rebuildBase({ [key]: value }, false); this.check(); return; } // World: change the habitat tile
+    if (!this.me) {
+      // the World: how its water is, or a setting of the habitat tile
+      if (this.e.terrain) this.e.setEnv({ [key]: clamp(Number(value) || 0, 0, key === 'waves' || key === 'flow' ? 2 : 1) }, false); else await this.e.rebuildBase({ [key]: value }, false);
+      this.check();
+      return;
+    }
     const a = this.me;
     a.doc.params = { ...a.doc.params, [key]: value };
     await this.e.rebuildActor(a);

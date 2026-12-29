@@ -69,7 +69,7 @@ try {
     );
   }
 
-  console.log('\n=== 2. Running 140 Full Match Simulations (10 per Biome, Classic/Expanded, 2P/4P, Alt/Sim) ===');
+  console.log(`\n=== 2. Running ${BIOMES.length * 10} Full Match Simulations (10 per Biome, Classic/Expanded, 2P/4P, Alt/Sim) ===`);
   const tierWins = { primary: 0, secondary: 0, tertiary: 0 };
   const tierEntries = { primary: 0, secondary: 0, tertiary: 0 };
   let extinctionCount = 0;
@@ -169,7 +169,7 @@ try {
     }
   }
 
-  console.log('  140 matches completed cleanly + 14/14 deterministic replays bit-identical.');
+  console.log(`  ${BIOMES.length * 10} matches completed cleanly + ${BIOMES.length}/${BIOMES.length} deterministic replays bit-identical.`);
   console.log(`  Totem extinctions observed: ${extinctionCount}, successful re-introductions: ${comebackCount}`);
   for (const r of ['primary', 'secondary', 'tertiary']) {
     const rate = tierEntries[r] ? ((tierWins[r] / tierEntries[r]) * 100).toFixed(1) : '0.0';

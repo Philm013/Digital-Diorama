@@ -28,7 +28,7 @@ world-engine/          this app's copy of the World Engine: everything that make
                        them, in a worker)
   src/cover/           grass, reeds and flowers scattered over the ground
   src/motion/          legIK.ts (plants a rigged mammal's feet and fits it to the ground), turnBlend.ts
-  src/biomes/          the 14 habitat templates (templates.ts) and what lays their plants and animals out (populate.ts)
+  src/biomes/          the 15 habitat templates (templates.ts), what grows on each kind of ground (gardens.ts) and what lays their plants and animals out (populate.ts)
   world-engine/src/assets/          what the library holds and how it is built
     catalog.ts         every library entry (AssetDef): id, module path, params, biomes, taxonomy, diet, food tags
     data-*.ts          species tables (mammals, birds, reptiles, Wildform), diets and body masses, remaps

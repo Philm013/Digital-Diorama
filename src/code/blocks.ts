@@ -212,7 +212,7 @@ Blockly.Blocks['dd_set_param'] = {
     this.appendValueInput('V').appendField('to');
     this.setPreviousStatement(true); this.setNextStatement(true); this.setInputsInline(true);
     this.setStyle('looks_blocks');
-    this.setTooltip('Change one of my design settings, e.g. coral bleaching or lake size (rebuilds the model).');
+    this.setTooltip(() => (codeContext.isWorld() ? 'Change how the water is: waves, clear or murky, currents, coral bleaching (0 to 1).' : 'Change one of my design settings, e.g. how big or old I am (rebuilds the model).'));
   },
 };
 

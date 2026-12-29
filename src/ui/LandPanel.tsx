@@ -212,7 +212,7 @@ function NeedsSea() {
   return (
     <div className="flex items-center gap-2 rounded-2xl bg-sky-50 px-3 py-2 text-[12px] text-sky-950 ring-1 ring-sky-200">
       <span className="flex-1">These belong under the sea, and this land is dry.</span>
-      <Btn size="sm" data-act="flood" onClick={flood}>🌊 Flood it</Btn>
+      <Btn size="sm" data-act="flood" data-tour="flood" onClick={flood}>🌊 Flood it</Btn>
     </div>
   );
 }

@@ -2,6 +2,8 @@
  * The Learn hub's reference: answers to "How do I…?" (each with the lesson that shows it, when
  * there is one), keyboard shortcuts, touch gestures, coding challenges and notes for teachers.
  */
+import { GROUNDS } from './lessons';
+
 export interface HelpItem { q: string; a: string; lesson?: string }
 export interface HelpTopic { id: string; emoji: string; title: string; items: HelpItem[] }
 
@@ -35,10 +37,13 @@ export const HELP: HelpTopic[] = [
   {
     id: 'land', emoji: '🏔️', title: 'Land & water', items: [
       { q: 'How do I make hills, mountains or valleys?', a: 'Build with nothing selected → World & land → Landforms. Pick one, then tap the land — or press and drag to size and point it. A see-through preview shows it first.', lesson: 'landforms' },
-      { q: 'How do I paint the ground?', a: 'Land tools → 🎨 Paint: choose one of 22 grounds (or ✨ Auto) and drag across the land.', lesson: 'paint' },
+      { q: 'How do I paint the ground?', a: `Land tools → 🎨 Paint: choose one of ${GROUNDS} grounds (or ✨ Auto) and drag across the land.`, lesson: 'paint' },
       { q: 'How do I add water?', a: 'Stamp a 💧 Lake landform, or switch Water on in the land tools and set its level.', lesson: 'paint' },
       { q: 'Where are the rocks, the geyser and the iceberg?', a: 'With the land: Build with nothing selected → World & land → Landforms, under 🪨 Rocks & outcrops and 💧 Water features. Tap one to add it, or drag it onto the land; a search in the inventory finds them too.' },
-      { q: 'How do I make a coral reef, a tide pool or a frozen lake?', a: 'World & land → 🗺️ Habitat tiles (once unlocked) swaps the whole land for a ready-made one; your plants and animals stay. “Use sculptable land instead” brings back land you can shape.' },
+      { q: 'How do I plant a whole wood or meadow at once?', a: 'Land tools → 🌱 Plant, then drag across the land. It plants a mix of what grows in your habitat, or one kind you pick; Take out thins it again. Tap anything planted to look at it, pick it up or take it out.', lesson: 'plant' },
+      { q: 'How do I build a coral reef or a kelp forest?', a: 'Start an expedition in one, or turn the land tools to 🌊 Sea floor (once unlocked) in any diorama: they stamp bommies, reefs, walls and sandbanks, paint coral rock and seagrass, and plant corals. On dry land, Flood it brings in the sea.', lesson: 'seafloor' },
+      { q: 'How do I bleach a coral reef?', a: 'World & land → 🌊 Water → Bleaching. The corals, anemones and giant clams lose their colour, as they do when the sea gets too warm; turn it back and they recover. The World can do it in a script too.' },
+      { q: 'Can I swap my land for a finished one?', a: 'World & land → 🗺️ Ready-made lands (once unlocked): every habitat’s own land, grown anew each time you tap Another, and habitat tiles such as a cave or a frozen lake. Everything you placed yourself stays, and Undo brings your land back.' },
       { q: 'How do I raise or dig the land by hand?', a: 'Land tools → ✋ Sculpt (once unlocked): Raise, Dig, Smooth, Flatten and Rocky brushes. Hold still to keep building in one spot.', lesson: 'sculpt' },
       { q: 'How do I make my box bigger or smaller?', a: 'Build with nothing selected → World & land → Diorama size. Growing adds new land of the same habitat around the edges.' },
       { q: 'How do I change the picture on the walls?', a: 'Build with nothing selected → World & land → Backdrop. Pick a scene, mix the far, middle and close-up parts from different scenes, change their colours, make the mountains taller, or turn the birds and fireflies on or off.' },

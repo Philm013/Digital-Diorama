@@ -1,6 +1,6 @@
 # Food Fight — design and plan
 
-Food Fight is Digital Diorama's turn-based food-web game for one to four players, played in any of the 14 habitats
+Food Fight is Digital Diorama's turn-based food-web game for one to four players, played in any of the 15 habitats
 or in a student's own diorama. Each player grows the food web beneath their **totem animal** on one shared ecosystem,
 and every move ripples up and down a living 3D food web.
 
@@ -95,7 +95,8 @@ Players are ranked by score, then totem population, then the totem's highest pop
 - **Phytoplankton** and **Marine Algae**, two producer cards that exist only in Food Fight (`ff:plankton`, `ff:algae`),
   in the Coral Reef, Kelp Forest, Rocky Shore, Arctic Tundra and Wetland Marsh, and in any habitat with water where a
   species eats plankton or algae. In the diorama they show as seagrass under water and the algae as water lilies on
-  land; plankton on land shows nothing.
+  land; plankton on land shows nothing;
+- **Vent Bacteria** (`ff:bacteria`), the producer of the Deep-Sea Vents, where no light reaches for plankton or algae.
 
 **Totem candidates** (`getTotemCandidates`) are animals that are plant-eaters, hunters or top predators, not
 parasites, at least 1 cm long, with a food chain down to a producer among the habitat's species. Top predators come
@@ -134,6 +135,7 @@ water, and every habitat gets the Ranger Sanctuary with Expanded rules.
 | Coral Reef | 36 | 27 | ✓ | — |
 | Kelp Forest | 23 | 17 | ✓ | — |
 | Rocky Shore | 49 | 34 | ✓ | — |
+| Deep-Sea Vents | 17 | 8 | bacteria | — |
 | Backyard Habitat | 82 | 48 | ✓ | Mycorrhizal Boom, Thunderstorm Squall, Nightfall Ambush |
 | Blank Diorama | 301 | 163 | | Mycorrhizal Boom, Thunderstorm Squall, Sudden Blizzard, Nightfall Ambush |
 
@@ -359,8 +361,8 @@ sequenceDiagram
 `node tools/foodfight-check.mjs` (`npm run check:foodfight`, about 30 s; it exits non-zero on a failure) checks:
 1. **Hands**: in every habitat, 30 hands for random totems under both rules, each with 14 cards (or the whole pool)
    and a food chain from every totem down to a producer inside the hand;
-2. **Matches**: 140 bot matches, 10 per habitat, across both rules, 2 and 4 seats and both turn modes: every board
-   state valid, every match finished, every turn logged with valid recap beats, and 14 of them replayed from their seed
+2. **Matches**: 150 bot matches, 10 per habitat, across both rules, 2 and 4 seats and both turn modes: every board
+   state valid, every match finished, every turn logged with valid recap beats, and 15 of them replayed from their seed
    and moves to identical results. It also reports how often plant-eater, hunter and top-predator totems win;
 3. **Bots**: over 56 games each (8 rounds, taking turns), Ranger must beat Sprout at least 55% of the time and Apex
    must beat Ranger at least 52%. The games come in pairs: each setup (habitat, totems, rules, seed) is played twice
@@ -379,8 +381,8 @@ browsers.
 - **The host never times a player out.** Clients ping every 5 s, but the host does not watch for silence, so a player
   who vanishes without the connection closing keeps their seat until WebRTC gives up.
 - **Sea Wild Cards.** Coral bleaching and marine sanctuary cards were planned for the Coral Reef, Kelp Forest and Rocky
-  Shore; for now the sea habitats get sea names for the Classic cards and, with Expanded rules, the Ranger Sanctuary
-  only.
+  Shore; for now the sea habitats get sea names for the Classic cards (and the Deep-Sea Vents names of their own) and,
+  with Expanded rules, the Ranger Sanctuary only.
 - **Water in the Blank Diorama.** Pond water was planned for a blank arena once an aquatic species is chosen; the
   Blank Diorama has no water, and no plankton or algae cards.
 - **Egg-eaters and scavengers** count as threats on a species' gauge but take nothing from it in the tick unless a
