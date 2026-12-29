@@ -134,9 +134,10 @@ async function get(url, { bytes = false } = {}) {
     let res;
     try { res = await fetch(url, { headers: { 'user-agent': UA, accept: bytes ? 'image/*' : '*/*' }, redirect: 'follow' }); }
     catch (e) { if (attempt < 3) { await sleep(2000 * (attempt + 1)); continue; } throw e; }
-    // (a picture smaller than the width asked for redirects to its original file, which Wikimedia may
-    // refuse to scripts with 429: the caller then asks for a smaller size, so don't wait for it)
-    if ((res.status === 429 || res.status >= 500) && attempt < (bytes ? 0 : 6)) { await sleep(Math.max(4000 * (attempt + 1), 1000 * (Number(res.headers.get('retry-after')) || 0) + 1000)); continue; }
+    // (a picture smaller than the width asked for redirects to its original file, which Wikimedia may refuse to scripts
+    // with 429: then the caller asks for a smaller size, so a picture is not waited for as long as a page)
+    const after = 1000 * (Number(res.headers.get('retry-after')) || 0) + 1000;
+    if ((res.status === 429 || res.status >= 500) && attempt < (bytes ? 3 : 6)) { await sleep(bytes ? Math.min(after * (attempt + 1), 8000) : Math.max(4000 * (attempt + 1), after)); continue; }
     const body = bytes ? Buffer.from(await res.arrayBuffer()) : await res.text();
     const meta = { status: res.status, url: res.url, type: res.headers.get('content-type') ?? '' };
     if (res.status === 200) { fs.writeFileSync(bodyFile, body); fs.writeFileSync(metaFile, JSON.stringify(meta)); }

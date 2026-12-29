@@ -16,5 +16,17 @@
   "wild/velvet-worm": {"skip": ["Peripatus juliformis illustration.jpg"], "also": ["Peripatus", "Onychophora"]},
   "wild/little-jaw-animal": {"noPhoto": true},
   "wild/orthonectid": {"noPhoto": true},
-  "wild/dicyemid": {"skip": ["Dicyema macrocephalum.png"], "also": ["Dicyemida", "Dicyema"]}
+  "wild/dicyemid": {"skip": ["Dicyema macrocephalum.png"], "also": ["Dicyemida", "Dicyema"]},
+  "mammal/blackPanther": {"commons": "Black Panther - India.jpg"},
+  "mammal/gingerCat": {"commons": "Orange Tabby Full Body.JPG"},
+  "mammal/draftHorse": {"commons": "Avon Valley Country Park Shires.JPG"},
+  "mammal/palomino": {"commons": "Caballo criollo (10620218994).jpg"},
+  "mammal/germanShepherd": {"commons": "Pastor aleman a.jpg"},
+  "mammal/husky": {"commons": "Husky sibérienne.JPG"},
+  "mammal/bulldog": {"commons": "Racibórz 2007 082.jpg"},
+  "mammal/beagle": {"commons": "MiloSmet.JPG"},
+  "mammal/jerboa": {"commons": "Mus in Jahraa reserve farms.jpg"},
+  "mammal/lioness": {"commons": "African lion, Panthera leo at Kgalagadi Transfrontier Park, Northern Cape, South Africa (34637887591).jpg", "noMap": true, "noInat": true},
+  "mammal/elephantCalf": {"inat": 402594435, "noMap": true},
+  "mammal/pangolin": {"inat": 246955251}
 }
