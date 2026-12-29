@@ -27,8 +27,8 @@ export interface DioramaDoc {
   updated: number;
   base: BaseDoc;
   env: EnvDoc;
-  /** a large environment: the plan it was made from, what grows where, and its roads */
-  region?: Pick<Region, 'plan' | 'zones' | 'roads'>;
+  /** a large environment: the plan it was made from, what grows where, its roads and its fields */
+  region?: Pick<Region, 'plan' | 'zones' | 'roads' | 'fields'>;
   actors: ActorDoc[];
   worldScripts?: unknown;
   tour?: string[];

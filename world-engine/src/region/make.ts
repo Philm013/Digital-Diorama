@@ -49,7 +49,7 @@ export function makeRegion(plan: RegionPlan, opts: MakeOptions = {}): { region: 
   const survey = surveyLand(plan, place, g, h, waters, low, high), paint = paintLand(plan, place, g, h, waters, survey);
   paintPeople(place, g, waters, people, paint);
   say?.('Planting', 0.76);
-  const plants = plantLand(plan, place, g, h, waters, survey, people, preview ? 3000 : 6000 + Math.round(9000 * Math.min(1, (plan.width * plan.depth) / 262144)));
+  const plants = plantLand(plan, place, g, h, waters, survey, people, preview ? 5000 : 6500 + Math.round(9500 * Math.min(1, (plan.width * plan.depth) / 262144)));
   say?.('Letting the animals in', 0.9);
   const items = [...people.items, ...populateRegion(plan, place, g, h, waters, survey, people)];
   // where the land ends, the scene does not look into a cut-away: the sea is the only water that may reach its edge
@@ -59,7 +59,8 @@ export function makeRegion(plan: RegionPlan, opts: MakeOptions = {}): { region: 
   };
   const zones: ZoneMap = { nx: survey.g.nx, nz: survey.g.nz, cell: survey.g.cell, names: survey.list.map(({ id, name, colour }) => ({ id, name, colour })), grid: bytesToB64(survey.zone) };
   say?.('Done', 1);
-  return { region: { plan, terrain, plants, zones, items, roads: people.roads }, draft: { plan, place, g, h, paint, waters, survey, people } };
+  const fields = people.fields.map(({ x, z, w, d, turn, kind }) => ({ x, z, w, d, turn, kind: kind.id }));
+  return { region: { plan, terrain, plants, zones, items, roads: people.roads, fields }, draft: { plan, place, g, h, paint, waters, survey, people } };
 }
 
 /** the ground under roads, yards and fields */

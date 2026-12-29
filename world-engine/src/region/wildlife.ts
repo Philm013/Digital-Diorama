@@ -64,10 +64,19 @@ export function populateRegion(plan: RegionPlan, place: Place, g: Grid, h: Float
   }
 
   // how many of each: herds as large as the country carries, hunters few
-  const groups = chosen.map((b) => { const d = byId.get(b[0])!, lv = levelOf(d); return { b, d, lv, n: b[2][0] + Math.floor(R() * (b[2][1] - b[2][0] + 1)) }; });
-  const count = (f: (q: typeof groups[number]) => boolean) => groups.filter(f).reduce((a, q) => a + q.n, 0);
-  for (let t = 0; t < 40 && count(() => true) > room; t++) { const big = groups.filter((q) => q.n > q.b[2][0]).sort((a, b) => b.n - a.n)[0]; if (big) big.n--; else { const i = groups.reduce((m, q, j) => (q.b[1] < groups[m].b[1] ? j : m), 0); groups.splice(i, 1); } }
-  for (let t = 0; t < 40 && count((q) => q.lv >= 2) > Math.max(2, count(() => true) * 0.16); t++) { const big = groups.filter((q) => q.lv >= 2).sort((a, b) => b.n - a.n)[0]; if (big.n > 1) big.n--; else groups.splice(groups.indexOf(big), 1); }
+  const group = (b: Beast) => { const d = byId.get(b[0])!, lv = levelOf(d); return { b, d, lv, n: b[2][0] + Math.floor(R() * (b[2][1] - b[2][0] + 1)) }; }, groups = chosen.map(group);
+  const count = (f: (q: typeof groups[number]) => boolean) => groups.filter(f).reduce((a, q) => a + q.n, 0), all = () => count(() => true), drop = (q: typeof groups[number]) => { if (q.n > q.b[2][0]) q.n--; else groups.splice(groups.indexOf(q), 1); };
+  // plant eaters are the most by far: herds grow, and more of their kind come in, before anyone else has to go
+  for (let t = 0; t < 60 && count((q) => q.lv === 0) < all() * 0.5; t++) {
+    const herd = groups.filter((q) => q.lv === 0 && q.n < Math.round(q.b[2][1] * 1.4)).sort((a, b) => a.n / a.b[2][1] - b.n / b.b[2][1])[0], more = rest.find((b) => levelOf(byId.get(b[0])!) === 0);
+    if (herd && (t % 4 || !more)) herd.n++;
+    else if (more) { rest.splice(rest.indexOf(more), 1); groups.push(group(more)); }
+    else { const many = groups.filter((q) => q.lv === 1 && q.n > 1).sort((a, b) => b.n - a.n)[0]; if (!many) break; many.n--; }
+  }
+  for (let t = 0; t < 60 && count((q) => q.lv >= 2) > Math.max(2, all() * 0.16); t++) drop(groups.filter((q) => q.lv >= 2).sort((a, b) => b.n - a.n)[0]);
+  for (let t = 0; t < 80 && all() > room; t++) drop(groups.filter((q) => q.n > q.b[2][0]).sort((a, b) => b.n / (b.lv ? 1 : 2) - a.n / (a.lv ? 1 : 2))[0] ?? groups.reduce((m, q) => (q.b[1] < m.b[1] ? q : m)));
+  // (whoever lost its last prey on the way goes with it)
+  for (let t = 0; t < 3; t++) for (let i = groups.length - 1; i >= 0; i--) if (!fed(groups[i].d, groups.map((q) => q.b))) groups.splice(i, 1);
 
   const place1 = (id: string, x: number, z: number, more: Partial<RegionItem> = {}) => {
     const b = boxOf(id), r = b ? Math.max(b[3] - b[0], b[5] - b[2]) / 2 : 0.5;
@@ -76,6 +85,9 @@ export function populateRegion(plan: RegionPlan, place: Place, g: Grid, h: Float
   };
   const free = (x: number, z: number, r: number) => taken.every((t) => Math.hypot(t.x - x, t.z - z) > t.r + r + 0.3) && people.plots.every((p) => Math.hypot(p.x - x, p.z - z) > Math.hypot(p.w, p.d) + r);
   const heart = people.heart ?? [0, 0];
+  // every part of the land gets something to come upon
+  const B = Math.max(3, Math.round(S / 64)), blocks = new Float32Array(B * B), block = (x: number, z: number) => clamp(Math.floor((z / plan.depth + 0.5) * B), 0, B - 1) * B + clamp(Math.floor((x / plan.width + 0.5) * B), 0, B - 1);
+  for (const i of people.items) blocks[block(i.x, i.z)] += i.role === 'yard' ? 0.3 : 1;
   for (const { b, d, n } of groups.sort((a, c) => (boxOf(c.d.id)?.[4] ?? 0) - (boxOf(a.d.id)?.[4] ?? 0))) {
     const [id, , , where, how = {}] = b, more: Partial<RegionItem> = { ...(how.name ? { name: how.name } : {}), ...(how.params ? { params: how.params } : {}), ...(how.scale ? { scale: how.scale } : {}) }, box = boxOf(id), r = box ? Math.max(box[3] - box[0], box[5] - box[2]) / 2 : 0.5;
     let list = land(where);
@@ -86,10 +98,11 @@ export function populateRegion(plan: RegionPlan, place: Place, g: Grid, h: Float
     let best: number | null = null, score = -Infinity;
     for (let q = 0; q < 26; q++) {
       const k = list[Math.floor(R() * list.length)], [x, z] = at(k), far = Math.hypot(x - heart[0], z - heart[1]), shy = where === 'home' || where === 'farm' || !people.plots.length ? 0 : Math.min(1, far / 45);
-      const crowd = taken.reduce((a, t) => a + (Math.hypot(t.x - x, t.z - z) < 22 ? 1 : 0), 0), v = shy - Math.hypot(x / plan.width, z / plan.depth) * 1.5 - crowd * 0.12 + R() * 0.4;
+      const crowd = taken.reduce((a, t) => a + (Math.hypot(t.x - x, t.z - z) < 22 ? 1 : 0), 0), v = shy - Math.hypot(x / plan.width, z / plan.depth) * 0.6 - crowd * 0.12 + R() * 0.4 + (blocks[block(x, z)] < 0.5 ? 1.1 : 0);
       if (v > score) { score = v; best = k; }
     }
     if (best === null) continue;
+    blocks[block(...at(best))] += n;
     const [cx, cz] = at(best), spread = 1.6 + r * 2.1, turn = R() * Math.PI * 2;
     for (let q = 0; q < n; q++) for (let t = 0; t < 24; t++) {
       const a = R() * 7, m = q === 0 && t === 0 ? 0 : spread * Math.sqrt(n) * Math.sqrt(R()) * (1 + t * 0.06), x = cx + Math.cos(a) * m, z = cz + Math.sin(a) * m;

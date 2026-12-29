@@ -91,6 +91,9 @@ export interface ZoneMap {
   grid: string;
 }
 
+/** a field: its middle, half its sides, how it is turned, and what grows on it */
+export interface FieldArea { x: number; z: number; w: number; d: number; turn: number; kind: string }
+
 export interface Region {
   plan: RegionPlan;
   terrain: TerrainDoc;
@@ -98,4 +101,5 @@ export interface Region {
   zones: ZoneMap;
   items: RegionItem[];
   roads: Road[];
+  fields: FieldArea[];
 }

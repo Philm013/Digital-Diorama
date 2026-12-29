@@ -5,7 +5,7 @@ import type { Region } from 'world-engine/region/types';
 import { DEFAULT_ENV, type ActorDoc, type DioramaDoc } from '../engine/types';
 
 /** A large environment as a diorama: its land and plants are its base, its buildings and animals are its actors. */
-export function regionDoc({ plan, terrain, plants, items, zones, roads }: Region, opts: { title?: string; author?: string } = {}): DioramaDoc {
+export function regionDoc({ plan, terrain, plants, items, zones, roads, fields }: Region, opts: { title?: string; author?: string } = {}): DioramaDoc {
   const now = Date.now(), place = placeById(plan.place), names = new Map<string, number>(), flagged = new Set<string>(), title = opts.title ?? place.name;
   const actors: ActorDoc[] = [];
   for (const it of items) {
@@ -20,6 +20,6 @@ export function regionDoc({ plan, terrain, plants, items, zones, roads }: Region
   }
   return {
     format: 'digital-diorama', version: 1, id: uid('d'), title, author: opts.author ?? '', description: place.about, biome: place.biome, kind: 'model', created: now, updated: now,
-    base: { kind: 'terrain', terrain, plants }, region: { plan, zones, roads }, env: { ...DEFAULT_ENV, frame: 'open', ...place.env }, actors,
+    base: { kind: 'terrain', terrain, plants }, region: { plan, zones, roads, fields }, env: { ...DEFAULT_ENV, frame: 'open', ...place.env }, actors,
   };
 }

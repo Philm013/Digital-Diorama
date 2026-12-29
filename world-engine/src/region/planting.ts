@@ -45,7 +45,6 @@ export function plantLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Arr
   for (const stand of place.afloat) beds.push({ stand, at: (x, z) => { const d = deep[g.near(x, z)]; return d > 0.2 && d < (stand[0].startsWith('tree/') ? 0.9 : 1.5) && still(x, z) ? 1 : 0; } });
 
   const order = beds.map((b) => ({ b, ...size(b.stand[0]), up: canopy(b.stand[0], size(b.stand[0]).tall) })).filter((o) => o.b.stand[1] > 0.001).sort((a, b) => Number(b.up) - Number(a.up) || b.wide - a.wide);
-  // more than can be drawn: every kind gives up the same share
   const area = (W * D) / 100, cells = 5, near = new Map<number, Plant[]>(), cellOf = (x: number, z: number) => Math.floor((x + W / 2) / cells) * 4096 + Math.floor((z + D / 2) / cells);
   const crowded = (x: number, z: number, r: number, up: boolean) => {
     const n = Math.ceil(r / cells);
@@ -54,9 +53,11 @@ export function plantLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Arr
   };
   const room = new Map<Plant, { r: number; up: boolean }>();
   const put = (p: Plant, r: number, up: boolean) => { plants.push(p); room.set(p, { r, up }); const c = cellOf(p.x, p.z); if (near.has(c)) near.get(c)!.push(p); else near.set(c, [p]); };
-  const wanted = order.reduce((a, o) => { let v = 0; for (let q = 0; q < 160; q++) v += o.b.at((((q * 0.7548) % 1) - 0.5) * W, (((q * 0.5698) % 1) - 0.5) * D); return a + (v / 160) * o.b.stand[1] * area; }, 0), thin = Math.min(1, (most * 0.9) / Math.max(1, wanted));
+  // more than can be drawn: the trees make the country, so what grows under them gives way first
+  const wanted = (up: boolean) => order.reduce((a, o) => { if (o.up !== up) return a; let v = 0; for (let q = 0; q < 160; q++) v += o.b.at((((q * 0.7548) % 1) - 0.5) * W, (((q * 0.5698) % 1) - 0.5) * D); return a + (v / 160) * o.b.stand[1] * area; }, 0);
+  const tall = wanted(true), thinTall = Math.min(1, (most * 0.7) / Math.max(1, tall)), thinLow = Math.min(1, (most * 0.92 - tall * thinTall) / Math.max(1, wanted(false)));
   order.forEach(({ b, wide, up }, q) => {
-    const [asset, n, how = {}] = b.stand, [least, large] = how.s ?? (up ? [0.8, 1.15] : [0.85, 1.2]), clump = how.clump ?? 0, grownAs = { ...GROWN[asset], ...how.params }, shapes = up && n > 0.3 && !how.params?.seed ? SHAPES.map((seed) => kindOf(asset, { ...grownAs, seed })) : [kindOf(asset, Object.keys(grownAs).length ? grownAs : undefined)], tries = Math.round(area * n * thin * (1 + clump * 1.6)), off = q * 9.7;
+    const [asset, n, how = {}] = b.stand, [least, large] = how.s ?? (up ? [0.8, 1.15] : [0.85, 1.2]), clump = how.clump ?? 0, grownAs = { ...GROWN[asset], ...how.params }, shapes = up && n > 0.3 && !how.params?.seed ? SHAPES.map((seed) => kindOf(asset, { ...grownAs, seed })) : [kindOf(asset, Object.keys(grownAs).length ? grownAs : undefined)], tries = Math.round(area * n * (up ? thinTall : thinLow) * (1 + clump * 1.6)), off = q * 9.7;
     if (shapes[shapes.length - 1] > 250) return;
     for (let t = 0; t < tries; t++) {
       const x = (R() - 0.5) * (W - 1.5), z = (R() - 0.5) * (D - 1.5), k = g.near(x, z), fit = b.at(x, z);

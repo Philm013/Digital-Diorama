@@ -75,6 +75,7 @@ export function surveyLand(plan: RegionPlan, place: Place, fine: Grid, h: Float3
     zone[k] = at;
   }
   for (let t = 0; t < 2; t++) tidy(zone, nx, nz);
+  absorb(zone, nx, 90 / (cell * cell));
   return { g, alt, wet, steep, sea, wood, sun, zone, list };
 }
 
@@ -88,6 +89,26 @@ function tidy(zone: Uint8Array, nx: number, nz: number) {
     votes.fill(0, 0, 32);
     for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const v = was[k + b * nx + a]; if (v === 255) continue; votes[v]++; if (votes[v] > most || (votes[v] === most && v === was[k])) { most = votes[v]; best = v; } }
     zone[k] = best;
+  }
+}
+
+/** gives patches of fewer than `least` vertices to the community around them */
+function absorb(zone: Uint8Array, nx: number, least: number) {
+  const seen = new Uint8Array(zone.length);
+  for (let s = 0; s < zone.length; s++) {
+    if (seen[s] || zone[s] === 255) continue;
+    const list = [s], own = zone[s], round = new Map<number, number>();
+    seen[s] = 1;
+    for (let q = 0; q < list.length; q++) {
+      const k = list[q], x = k % nx;
+      for (const m of [x > 0 ? k - 1 : -1, x < nx - 1 ? k + 1 : -1, k - nx, k + nx]) {
+        if (m < 0 || m >= zone.length || zone[m] === 255) continue;
+        if (zone[m] !== own) round.set(zone[m], (round.get(zone[m]) ?? 0) + 1); else if (!seen[m]) { seen[m] = 1; list.push(m); }
+      }
+    }
+    if (list.length >= least || !round.size) continue;
+    const to = [...round].reduce((a, b) => (b[1] > a[1] ? b : a))[0];
+    for (const k of list) zone[k] = to;
   }
 }
 
