@@ -4,6 +4,7 @@
   "aqua/vallisneria": {"skip": ["Vallisneria spiralis Erasmus Darwin 1789.jpg"], "also": ["Vallisneria spiralis", "Vallisneria americana"]},
   "plant/dandelions": {"skip": ["Taraxacum officinale - Köhler–s Medizinal-Pflanzen-135.jpg"]},
   "plant/geranium": {"skip": ["Jan Moninckx08.jpg"], "also": ["Pelargonium zonale", "Pelargonium × hortorum"]},
+  "plant/hosta": {"skip": ["Hosta fortunei1Sten Porse.jpg"]},
   "plant/lavender-shrub": {"skip": ["Lavandula angustifolia - Köhler–s Medizinal-Pflanzen-087.jpg"]},
   "plant/reeds": {"skip": ["Typha flwrs.jpg"]},
   "tree/palm": {"commons": "2009 Yucatán beach palms.jpg"},

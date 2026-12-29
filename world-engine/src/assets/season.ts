@@ -5,6 +5,6 @@ import type { AssetDef } from './types.ts';
 export function seasonParams(def: AssetDef, season: Season): Record<string, unknown> {
   if (def.family === 'deciduous') return { leafHueAndSeason: { spring: 'freshSpring', summer: 'deepSummer', autumn: 'peakAutumn', winter: 'moonlit' }[season] };
   if (def.family === 'water' && def.id.startsWith('grove/') && season === 'autumn') return { colorway: 'autumn' };
-  if (def.family === 'flora' && def.seasonal) return { season };
+  if ((def.family === 'flora' || def.family === 'garden') && def.seasonal) return { season };
   return {};
 }

@@ -519,7 +519,7 @@ export class EndlessWorld {
     let { beds } = garden;
     if (!this.sea) {
       const counts = new Map<string, { def: AssetDef; n: number }>();
-      const count = (def: AssetDef, n: number) => { if (!def.water && ['plants', 'fungi', 'land'].includes(def.category) && ['flora', 'deciduous', 'rock', 'plant'].includes(def.family)) counts.set(def.id, { def, n: n + (counts.get(def.id)?.n ?? 0) }); };
+      const count = (def: AssetDef, n: number) => { if (!def.water && ['plants', 'fungi', 'land'].includes(def.category) && ['flora', 'garden', 'deciduous', 'rock', 'plant'].includes(def.family)) counts.set(def.id, { def, n: n + (counts.get(def.id)?.n ?? 0) }); };
       for (const a of e.actorList) if (!a.isClone) count(a.def, 1);
       for (const p of e.planted) count(p.def, p.n);
       const { on } = beds.find((b) => !b.on.rock) ?? { on: {} }, area = Math.max(200, t.width * t.depth) / 100;

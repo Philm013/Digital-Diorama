@@ -58,6 +58,7 @@ export const MODULE_PATHS = {
   structure: (id: string) => `structures/${id}.mjs`,
   vehicle: (id: string) => `vehicles/${id}.mjs`,
   weather: (id: string) => `weather/${id}.mjs`,
+  garden: (id: string) => `garden/${id}.mjs`,
   added: (id: string) => `added/${id}.mjs`,
 } as const;
 

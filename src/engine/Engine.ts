@@ -152,7 +152,8 @@ export class Engine {
     this.scenery = new Scenery({ renderer: this.renderer, scene: this.scene, camera: this.camera, quality, staged: true });
     this.scenery.target = this.controls.target;
     this.scenery.calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    this.scenery.solids = () => [...this.actors.values()].filter((a) => a.def.category !== 'animals' && a.def.category !== 'sky').map((a) => a.root);
+    // (snow and rain fall through a small plant)
+    this.scenery.solids = () => [...this.actors.values()].filter((a) => a.def.category !== 'animals' && a.def.category !== 'sky' && !(a.def.category === 'plants' && a.height < 2.5)).map((a) => a.root);
     this.scenery.standing = () => [...this.actors.values()].filter((a) => a.def.category !== 'animals' && a.def.category !== 'sky' && a.def.water !== 'surface').map((a) => a.root);
     this.scenery.covers = () => this.coveredSpots();
     this.scenery.onNight = (lamps) => { for (const a of this.actors.values()) a.model?.setNight?.(lamps); this.endless?.setNight(lamps); };

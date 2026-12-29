@@ -1,8 +1,9 @@
 import type { ItemDoc } from '../core/types.ts';
 
 /**
- * Dioramas keep an animal's settings by name, and files from before the mammals of rigs/mammal-rig.mjs name them differently.
- * This puts such an item in today's terms, in place; anything else stays as it is.
+ * Dioramas keep a model's settings by name, and some files name those of the mammals (rigs/mammal-rig.mjs) and of the
+ * garden's plants (garden/) differently. This puts such an item in the terms of the library, in place; anything else
+ * stays as it is.
  */
 const NAMES: Record<string, string> = { bodyLen: 'bodyLength', legLen: 'legLength', neckLen: 'neckLength', muzzleLen: 'muzzleLength', tailLen: 'tailLength' };
 const GONE = ['age', 'showHorns', 'showTusks', 'hide', 'seed', 'colorway', 'body', 'belly', 'marking', 'coatPattern', 'countershading', 'earStyle', 'tailStyle', 'skin', 'mane', 'lid', 'hoof', 'horn', 'eye', 'pupil', 'nose', 'mouth',
@@ -16,8 +17,25 @@ const PATTERNS: Record<string, string> = {
   none: 'Plain', stripes: 'Stripes', tiger: 'Tiger', tabby: 'Tiger', spots: 'Spots', hyena: 'Spots', rosettes: 'Rosettes', giraffe: 'Net', patches: 'Patches', panda: 'Belt', raccoon: 'Points', anteater: 'Saddle', chipmunk: 'Stripes',
 };
 
+/** the plants of models/garden/ that have been in the library under other settings: the part that `bloom` coloured, and how many grow together */
+const GARDEN: Record<string, [string, number]> = {
+  'plant/sunflower': ['petal', 1], 'plant/daisies': ['petal', 2], 'plant/poppies': ['petal', 2], 'plant/foxglove': ['bell', 1], 'plant/bluebells': ['bell', 3], 'plant/dandelions': ['petal', 2], 'plant/clover': ['bloom', 1],
+  'plant/monstera': ['', 1], 'plant/bird-of-paradise': ['', 1], 'plant/pampas-grass': ['', 1], 'plant/lavender-shrub': ['', 1], 'plant/hydrangea-shrub': ['', 1],
+};
+function readPlant(old: Record<string, unknown>, [flower, together]: [string, number]) {
+  const { bloom, density, spread, potStyle, species, mergeForProduction, detail, ...now } = old;
+  // (as a patch, `spread` was how many times its usual size: 0.4 to 2.5; as a plant it is how far its stems lean out, under 0.5 m)
+  const wide = typeof spread === 'number' && (spread > 0.5 || density !== undefined) ? spread : undefined;
+  if (wide === undefined && spread !== undefined) now.spread = spread;
+  if (wide !== undefined || density !== undefined) now.plants = Math.min(9, Math.max(1, Math.round(together * (wide ?? 1) ** 2 * Number(density ?? 1))));
+  if (bloom && flower) now[flower] = bloom;
+  if (potStyle && potStyle !== 'none') now.potted = true;
+  return now;
+}
+
 export function readSaved<T extends Pick<ItemDoc, 'asset' | 'params'>>(item: T): T {
   const old = item.params;
+  if (old && item.asset in GARDEN) { if (['bloom', 'density', 'potStyle', 'species'].some((k) => k in old) || Number(old.spread) > 0.5) item.params = readPlant(old, GARDEN[item.asset]); return item; }
   if (!old || !/^(mammal|wild)\//.test(item.asset) || !Object.keys(old).some((k) => k in NAMES || GONE.includes(k))) return item;
   const now: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(old)) if (k in NAMES) now[NAMES[k]] = v; else if (!GONE.includes(k) && !(k === 'pattern' && String(v).startsWith('#'))) now[k] = v;

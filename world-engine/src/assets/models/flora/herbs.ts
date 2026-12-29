@@ -2,10 +2,10 @@
  * WILDFLOWERS, GRASSES, FERNS, LICHENS & WATER PLANTS — Digital Diorama flora library (CC0).
  *
  * Patches and clumps of herbaceous plants at diorama scale: composite flowers
- * (sunflower, daisy, coneflower, dandelion), cups (poppy), spikes (lupine,
- * foxglove, heather), umbels (milkweed), plumes (goldenrod), nodding bells
- * (bluebells), grasses with seed heads, bracken, lichen and moss mats, cushion
- * plants, prickly pear, papyrus and lotus.
+ * (coneflower, edelweiss), spikes (lupine, heather), umbels (milkweed), plumes
+ * (goldenrod), grasses with seed heads, bracken, lichen and moss mats, cushion
+ * plants, prickly pear, papyrus and lotus. More wild flowers and the garden's
+ * plants are in models/garden/.
  *
  * createAsset({ species, height, spread, density, bloom, season, detail, seed })
  */
@@ -18,7 +18,7 @@ interface Herb { label: string; height: [number, number, number]; bloom?: string
 const S: Record<string, Herb> = {};
 
 export const params: Record<string, ParamSpec> = {
-  species: { type: 'choice', default: 'oxeye-daisy', options: [], label: 'Species' },
+  species: { type: 'choice', default: 'coneflower', options: [], label: 'Species' },
   height: { type: 'range', default: 0.5, min: 0.02, max: 12, step: 0.01, unit: 'm', label: 'Height' },
   spread: { type: 'range', default: 1, min: 0.4, max: 2.5, step: 0.01, label: 'Patch size' },
   density: { type: 'range', default: 1, min: 0.3, max: 2, step: 0.01, label: 'Plants' },
@@ -28,14 +28,14 @@ export const params: Record<string, ParamSpec> = {
   seed: { type: 'range', default: 5, min: 1, max: 999, step: 1, label: 'Variation' },
 };
 export function getSchema(cfg: { species?: string } = {}) {
-  const sp = S[String(cfg.species)] ?? S['oxeye-daisy'];
+  const sp = S[String(cfg.species)] ?? S.coneflower;
   const out: Record<string, ParamSpec> = { ...params, species: { ...params.species, options: Object.keys(S) }, height: { ...params.height, default: sp.height[1], min: sp.height[0], max: sp.height[2] } };
   if (sp.bloom) out.bloom = { ...params.bloom, default: sp.bloom };
   else delete out.bloom;
   return out;
 }
 export function createAsset(p: Record<string, unknown> = {}) {
-  const sp = S[String(p.species)] ?? S['oxeye-daisy'];
+  const sp = S[String(p.species)] ?? S.coneflower;
   const P = defaults(params, { height: sp.height[1], bloom: sp.bloom ?? '#ffffff', ...p });
   if (!/^#?[0-9a-f]{6}$/i.test(String(P.bloom))) P.bloom = sp.bloom ?? '#ffffff';
   const ctx = makeCtx(P);
@@ -113,7 +113,6 @@ function composite(ctx: Ctx, at: THREE.Vector3, face: THREE.Vector3, o: { rays: 
   }
 }
 const GREEN = ['#3f7a34', '#4a8a3a', '#56963f'].map(rgb);
-const DRY = ['#a08a5a', '#8a7448', '#b09a64'].map(rgb);
 function greens(ctx: Ctx, list0: (RGB | string)[] = GREEN, autumn?: string[], winter?: string[]): RGB[] {
   const list = list0.map((c) => (typeof c === 'string' ? rgb(c) : c));
   if (ctx.season === 'autumn' && autumn) return autumn.map(rgb);
@@ -124,62 +123,6 @@ function greens(ctx: Ctx, list0: (RGB | string)[] = GREEN, autumn?: string[], wi
 const blooming = (ctx: Ctx, ...when: Season[]) => when.includes(ctx.season);
 
 /* =============================== wildflowers =============================== */
-S.sunflower = {
-  label: 'Sunflower', height: [0.8, 1.7, 3], bloom: '#f2b81c',
-  build: (ctx) => {
-    const H = H_(ctx), R = ctx.R, ray = rgb(String(ctx.P.bloom));
-    const dead = ctx.season === 'winter' || ctx.season === 'spring';
-    const n = Math.max(1, Math.round(3 * Number(ctx.P.density) * SP(ctx)));
-    for (const b of spots(ctx, n, 0.35 * SP(ctx))) {
-      const h = H * rnd(R, 0.8, 1.1);
-      const pts = stem(ctx, b, h, 0.018, dead ? rgb('#6a5a3a') : rgb('#5a7a34'), { lean: 0.05, nod: 0.2 });
-      if (!dead) stemLeaves(ctx, pts, Math.round(lerp(6, 10, ctx.q)), 0.26, 0.85, greens(ctx), { shape: 'heart', from: 0.08, to: 0.85, droop: 0.7 });
-      const top = pts[pts.length - 1];
-      // mature heads face east-ish (+Z, the viewer) and nod a little
-      const face = V((R() - 0.5) * 0.3, dead ? -0.8 : 0.25, 1).normalize();
-      composite(ctx, top.clone().addScaledVector(face, 0.03), face, dead
-        ? { rays: 0, rayLen: 0, rayW: 0, ray, disc: rgb('#4a3a28'), discR: 0.13, cone: 0.3 }
-        : { rays: Math.round(lerp(16, 26, ctx.q)), rayLen: 0.11, rayW: 0.035, ray, disc: rgb('#4a2e18'), discR: 0.12, rings: 2, cone: 0.25 });
-    }
-  },
-};
-S['oxeye-daisy'] = {
-  label: 'Oxeye daisies', height: [0.2, 0.55, 1], bloom: '#f6f4ec',
-  build: (ctx) => {
-    const H = H_(ctx), R = ctx.R, ray = rgb(String(ctx.P.bloom));
-    for (const b of spots(ctx, count(ctx, 9), 0.45 * SP(ctx))) {
-      blades(ctx, b, 4, 0.12, 0.04, greens(ctx), { spread: 1.2, curl: 0.6, shape: (t) => Math.sin(Math.PI * Math.pow(t, 0.6)) });
-      const k = pick(R, [1, 3]);
-      for (let j = 0; j < k; j++) {
-        const pts = stem(ctx, b, H * rnd(R, 0.7, 1.05), 0.005, rgb('#4f7a34'), { lean: 0.25 });
-        stemLeaves(ctx, pts, 3, 0.07, 0.3, greens(ctx), { from: 0.1, to: 0.5 });
-        if (blooming(ctx, 'spring', 'summer')) composite(ctx, pts[pts.length - 1], V((R() - 0.5) * 0.6, 1, (R() - 0.5) * 0.6 + 0.3), { rays: Math.round(lerp(12, 20, ctx.q)), rayLen: 0.04, rayW: 0.012, ray, disc: rgb('#f2c21e'), discR: 0.013, cone: 0.4 });
-      }
-    }
-  },
-};
-S.poppy = {
-  label: 'Red poppies', height: [0.2, 0.55, 0.9], bloom: '#d8241c',
-  build: (ctx) => {
-    const H = H_(ctx), R = ctx.R, red = rgb(String(ctx.P.bloom));
-    for (const b of spots(ctx, count(ctx, 10), 0.45 * SP(ctx))) {
-      blades(ctx, b, 4, 0.13, 0.05, greens(ctx), { spread: 1.1, curl: 0.5, shape: (t) => (Math.round(t * 8) % 2 ? 1 : 0.5) * Math.sin(Math.PI * t) });
-      const pts = stem(ctx, b, H * rnd(R, 0.7, 1.05), 0.004, rgb('#5f8a3a'), { lean: 0.3 });
-      const top = pts[pts.length - 1];
-      if (!blooming(ctx, 'spring', 'summer')) { if (ctx.season === 'autumn') blob(ctx.bark, top, 0.012, 0.016, 0.012, () => rgb('#8a7a4a')); continue; }
-      if (R() < 0.18) { blob(ctx.bark, top.clone().add(V(0.01, -0.02, 0)), 0.01, 0.016, 0.01, () => rgb('#6a8a3a')); continue; } // a nodding bud
-      const f = V((R() - 0.5) * 0.5, 1, (R() - 0.5) * 0.5).normalize();
-      const e1 = sideOf(f), e2 = V().crossVectors(f, e1);
-      for (let i = 0; i < 4; i++) {
-        const a = (i / 4) * TAU + R() * 0.2;
-        const out = e1.clone().multiplyScalar(Math.cos(a)).addScaledVector(e2, Math.sin(a));
-        const d = out.clone().addScaledVector(f, 0.9).normalize();
-        leaf(ctx.leaf, top, d, V().crossVectors(out, f), 0.045, 0.055, { shape: (t) => Math.sin(Math.PI * Math.pow(t, 0.7)) * 1.1, segs: 3, color: jitter(red, R, 0.05), tip: shade(red, 1.1), curl: -0.35, fold: 0.1, bias: out, biasAmt: 0.4 });
-      }
-      blob(ctx.bark, top.clone().addScaledVector(f, 0.012), 0.008, 0.01, 0.008, () => rgb('#1a1a1c'));
-    }
-  },
-};
 S.lupine = {
   label: 'Lupines', height: [0.4, 0.95, 1.5], bloom: '#6a4ac0',
   build: (ctx) => {
@@ -203,28 +146,6 @@ S.lupine = {
         const s = 0.016 * (1 - t * 0.5);
         const fc = mixc(col, rgb('#f6f0f8'), t > 0.9 ? 0.4 : 0);
         blob(ctx.leaf, at.p.clone().addScaledVector(out, s * 1.2), s, s * 0.8, s, () => jitter(fc, R, 0.06), { w: 5, h: 3 });
-      }
-    }
-  },
-};
-S.foxglove = {
-  label: 'Foxgloves', height: [0.6, 1.3, 2], bloom: '#c45a9e',
-  build: (ctx) => {
-    const H = H_(ctx), R = ctx.R, bloom = rgb(String(ctx.P.bloom));
-    for (const b of spots(ctx, count(ctx, 3), 0.3 * SP(ctx))) {
-      blades(ctx, b, Math.round(lerp(6, 10, ctx.q)), 0.32, 0.11, greens(ctx), { spread: 1.25, curl: 0.5, shape: LEAF.lance });
-      if (!blooming(ctx, 'spring', 'summer')) continue;
-      const pts = stem(ctx, b, H * rnd(R, 0.85, 1.1), 0.012, rgb('#4a6a34'), { lean: 0.08, nod: 0.08 });
-      stemLeaves(ctx, pts, 4, 0.14, 0.3, greens(ctx), { from: 0.1, to: 0.4 });
-      const nf = Math.round(lerp(12, 26, ctx.q));
-      const face = R() * TAU;
-      for (let i = 0; i < nf; i++) {
-        const t = lerp(0.42, 0.97, i / nf), at = along(pts, t);
-        const a = face + (R() - 0.5) * 1.6, out = V(Math.cos(a), -0.6, Math.sin(a)).normalize();
-        const s = 0.045 * (1 - t * 0.45);
-        // a drooping tubular bell, pale and spotted inside the mouth
-        const tube = [at.p.clone(), at.p.clone().addScaledVector(out, s * 0.6), at.p.clone().addScaledVector(out, s * 1.3)];
-        sweep(ctx.leaf, tube, (u) => s * (0.18 + u * 0.32), { sides: 6, color: (u, ang) => u > 0.85 && Math.sin(ang) < 0 ? rgb('#f6e8f0') : mixc(bloom, shade(bloom, 0.8), u), capEnd: false });
       }
     }
   },
@@ -287,60 +208,6 @@ S.goldenrod = {
         sweep(ctx.bark, br, () => 0.002, { sides: 3, color: () => rgb('#6a7a3a'), smooth: false });
         for (let m = 0; m < 6; m++) blob(ctx.leaf, along(br, 0.2 + m * 0.14).p.add(V(0, 0.008, 0)), 0.009, 0.007, 0.009, () => jitter(head, R, 0.08), { w: 4, h: 3 });
       }
-    }
-  },
-};
-S.bluebells = {
-  label: 'Bluebells', height: [0.15, 0.35, 0.5], bloom: '#4f5fd0',
-  build: (ctx) => {
-    const H = H_(ctx), R = ctx.R, blue = rgb(String(ctx.P.bloom));
-    if (ctx.season === 'winter') return blades(ctx, V(), 1, 0.01, 0.01, DRY);
-    for (const b of spots(ctx, count(ctx, 16), 0.55 * SP(ctx))) {
-      blades(ctx, b, 4, 0.26, 0.022, greens(ctx), { spread: 0.9, curl: 1.0 });
-      if (!blooming(ctx, 'spring')) continue;
-      const pts = stem(ctx, b, H * rnd(R, 0.8, 1.1), 0.003, rgb('#4a7a3a'), { lean: 0.2, nod: 0.6 });
-      const side = V(Math.cos(R() * TAU), 0, Math.sin(R() * TAU));
-      for (let i = 0; i < Math.round(lerp(5, 9, ctx.q)); i++) {
-        const at = along(pts, 0.45 + i * 0.065).p;
-        const d = side.clone().add(V(0, -1.2, 0)).normalize();
-        sweep(ctx.leaf, [at, at.clone().addScaledVector(d, 0.012), at.clone().addScaledVector(d, 0.022)], (u) => 0.0045 + u * 0.004, { sides: 6, color: () => jitter(blue, R, 0.06), capEnd: false });
-      }
-    }
-  },
-};
-S.dandelion = {
-  label: 'Dandelions', height: [0.06, 0.2, 0.4], bloom: '#f2c21c',
-  build: (ctx) => {
-    const H = H_(ctx), R = ctx.R, yellow = rgb(String(ctx.P.bloom));
-    for (const b of spots(ctx, count(ctx, 6), 0.45 * SP(ctx))) {
-      blades(ctx, b, Math.round(lerp(6, 9, ctx.q)), 0.15, 0.035, greens(ctx), { spread: 1.35, curl: 0.4, shape: (t) => (Math.round(t * 8) % 2 ? 1 : 0.4) * Math.sin(Math.PI * Math.pow(t, 0.7)) });
-      if (ctx.season === 'winter') continue;
-      for (let k = 0; k < pick(R, [1, 3]); k++) {
-        const pts = stem(ctx, b, H * rnd(R, 0.7, 1.15), 0.003, rgb('#7a9a4a'), { lean: 0.3 });
-        const top = pts[pts.length - 1];
-        if (R() < (ctx.season === 'autumn' ? 0.6 : 0.3)) blob(ctx.leaf, top.clone().add(V(0, 0.02, 0)), 0.026, 0.026, 0.026, (n) => mixc(rgb('#f8f6f0'), rgb('#d8d4c8'), n.y < 0 ? 0.5 : 0), { w: 8, h: 6, bump: (n) => 0.18 * Math.max(0, Math.sin(n.x * 24) * Math.sin(n.y * 24) * Math.sin(n.z * 24)) });
-        else composite(ctx, top, V((R() - 0.5) * 0.4, 1, (R() - 0.5) * 0.4), { rays: Math.round(lerp(14, 22, ctx.q)), rayLen: 0.018, rayW: 0.006, ray: yellow, disc: yellow, discR: 0.011, rings: 2, cone: 0.4 });
-      }
-    }
-  },
-};
-S.clover = {
-  label: 'White clover', height: [0.05, 0.12, 0.25], bloom: '#f4f0ea',
-  build: (ctx) => {
-    const H = H_(ctx), R = ctx.R, white = rgb(String(ctx.P.bloom));
-    const lf = greens(ctx, ['#3f7a34', '#4a8a3a']);
-    for (const b of spots(ctx, count(ctx, 40), 0.5 * SP(ctx))) {
-      const pts = stem(ctx, b, H * rnd(R, 0.5, 0.9), 0.0025, rgb('#6a8a4a'), { lean: 0.5 });
-      const top = pts[pts.length - 1];
-      const a0 = R() * TAU;
-      for (let i = 0; i < 3; i++) {
-        const a = a0 + (i / 3) * TAU, d = V(Math.cos(a), 0.15, Math.sin(a)).normalize();
-        leaf(ctx.leaf, top, d, V(-Math.sin(a), 0, Math.cos(a)), 0.045, 0.04, { shape: LEAF.heart, segs: 2, color: jitter(lf[i % lf.length], R, 0.06), edge: mixc(lf[0], rgb('#dfe8c8'), 0.4), curl: 0.1, bias: V(0, 1, 0), flat: true });
-      }
-    }
-    if (blooming(ctx, 'spring', 'summer')) for (const b of spots(ctx, count(ctx, 9), 0.45 * SP(ctx))) {
-      const pts = stem(ctx, b, H * rnd(R, 1.1, 1.5), 0.002, rgb('#7a9a5a'), { lean: 0.3 });
-      blob(ctx.leaf, pts[pts.length - 1].clone().add(V(0, 0.008, 0)), 0.012, 0.011, 0.012, (n) => mixc(white, rgb('#e8b0c0'), n.y < -0.2 ? 0.5 : 0), { w: 6, h: 5, bump: (n) => 0.12 * Math.max(0, Math.sin(n.x * 22) * Math.sin(n.z * 22)) });
     }
   },
 };
