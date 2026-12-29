@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { clsx } from 'clsx';
-import { Search, Copy, Trash2, Crosshair, Blocks, ArrowDown, Wand2, Sun, Moon, RotateCcw, RotateCw, PanelLeftClose, PanelRightClose, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { Search, Copy, Trash2, Crosshair, Blocks, Hand, ArrowDown, Wand2, Sun, Moon, RotateCcw, RotateCw, PanelLeftClose, PanelRightClose, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { CATALOG, CATEGORY_META, getDef } from 'world-engine/assets/catalog';
 import type { AssetDef } from 'world-engine/assets/types';
+import type { PlantHit } from 'world-engine/cover/Planting';
 import { getSchema } from 'world-engine/assets/builder';
 import type { ParamSpec } from 'world-engine/assets/modules';
 import { roleOf, ROLE_META } from 'world-engine/assets/foodweb';
 import { BackdropControls } from './BackdropPanel';
-import { FeaturePicker, HabitatTilesSection, LandTools, SizeSection } from './LandPanel';
+import { FeaturePicker, LandTools, ReadyLandsSection, SizeSection, readyLandNames } from './LandPanel';
 import type { FrameStyle, Season, Weather } from '../engine/types';
 import { BIOME_BY_ID } from 'world-engine/biomes/templates';
 import { STAMPS } from 'world-engine/land/landforms';
@@ -21,7 +22,7 @@ import { haptic, uiSound } from './feedback';
 import { habitatUnlocked, isUnlocked, showLocked, type FeatureId } from '../game/unlocks';
 import { LockBadge } from './game/Locked';
 
-// (the land itself is shaped in World & land: its landforms, rocks, water features and habitat tiles are there)
+// (the land itself is shaped in World & land: its landforms, rocks, water features and ready-made lands are there)
 const CATS: readonly string[] = ['animals', 'plants', 'fungi', 'sky', 'finds', 'human'];
 
 /* =============================== Library (inventory) =============================== */
@@ -39,10 +40,10 @@ export function LibraryPanel({ compact, onAdded, onCollapse, onOpenLand }: { com
   const [fits, setFits] = useState(true);
   useEffect(() => { try { localStorage.setItem('dd-lib-cat', cat); } catch { /* ignore */ } }, [cat]);
   const biome = engine.doc?.biome ?? 'blank';
-  const inScene = useMemo(() => new Set(engine.actorList.map((a) => a.def.id)), [engine, engine.version]); // eslint-disable-line react-hooks/exhaustive-deps
+  const inScene = useMemo(() => new Set([...engine.actorList, ...engine.planted].map((a) => a.def.id)), [engine, engine.version]); // eslint-disable-line react-hooks/exhaustive-deps
   // species of habitats further along the ranger path stay hidden until they are unlocked
   const everywhere = isUnlocked('lib-all', profile);
-  // (habitat tiles replace the land, so they are offered in World & land; a search still finds rocks and water features)
+  // (habitat tiles take the place of the land, so they are offered in World & land; a search still finds rocks and water features)
   const allowed = useMemo(() => {
     const ok = (d: AssetDef) => !d.base && (everywhere || !d.biomes.length || d.biomes.includes(biome) || d.biomes.some((b) => habitatUnlocked(b, profile)));
     return ok;
@@ -69,7 +70,7 @@ export function LibraryPanel({ compact, onAdded, onCollapse, onOpenLand }: { com
     const s = q.trim().toLowerCase();
     if (s.length < 3) return { forms: [], tiles: [] };
     const hit = (n: string) => n.toLowerCase().includes(s);
-    return { forms: STAMPS.filter((d) => hit(d.name)).map((d) => `${d.emoji} ${d.name}`), tiles: CATALOG.filter((d) => d.base && hit(d.name)).map((d) => `${d.emoji} ${d.name}`) };
+    return { forms: STAMPS.filter((d) => hit(d.name)).map((d) => `${d.emoji} ${d.name}`), tiles: readyLandNames().filter(hit) };
   }, [q]);
 
   const add = async (d: AssetDef, e?: React.MouseEvent) => {
@@ -126,7 +127,7 @@ export function LibraryPanel({ compact, onAdded, onCollapse, onOpenLand }: { com
         {(landHits.forms.length > 0 || landHits.tiles.length > 0) && (
           <div className="mb-3 space-y-1 rounded-2xl bg-sky-50 px-3 py-2 text-[12px] font-semibold text-sky-900 ring-1 ring-sky-200" data-tour="inv-land-hint">
             {landHits.forms.length > 0 && <p>{landHits.forms.join(', ')}: {engine.terrain ? 'a landform, stamped right onto the land from 🌍 World & land → Landforms.' : 'a landform, which needs sculptable land (this diorama is a habitat tile).'}</p>}
-            {landHits.tiles.length > 0 && <p>{landHits.tiles.join(', ')}: a habitat tile that replaces the land, in 🌍 World & land → Habitat tiles.</p>}
+            {landHits.tiles.length > 0 && <p>{landHits.tiles.join(', ')}: a whole land to lay in place of this one, in 🌍 World & land → Ready-made lands.</p>}
             {onOpenLand && <button type="button" onClick={() => { uiSound('tick'); onOpenLand(); }} className="mt-0.5 rounded-xl bg-sky-600 px-3 py-1 font-display text-[12.5px] font-bold text-white active:scale-95">Go to World & land</button>}
           </div>
         )}
@@ -170,9 +171,43 @@ export function LibraryPanel({ compact, onAdded, onCollapse, onOpenLand }: { com
 export function InspectorPanel({ onCollapse, compact }: { onCollapse?: () => void; compact?: boolean } = {}) {
   const engine = useEngine();
   useEngineVersion();
-  const a = engine.getActor(engine.selectedId);
+  const a = engine.getActor(engine.selectedId), plant = engine.garden.picked;
+  if (!a && plant) return <PlantedInspector plant={plant} onCollapse={onCollapse} compact={compact} />;
   if (!a) return <DioramaPanel onCollapse={onCollapse} compact={compact} />;
   return <ActorInspector key={a.id} id={a.id} onCollapse={onCollapse} compact={compact} />;
+}
+
+/** one of the many things that are planted: what it is, and how to take it out or make it an object of its own */
+function PlantedInspector({ plant, onCollapse, compact }: { plant: PlantHit; onCollapse?: () => void; compact?: boolean }) {
+  const engine = useEngine(), { garden } = engine, def = getDef(plant.asset)!, rm = def.living !== false ? ROLE_META[roleOf(def)] : null, n = garden.count(def.id);
+  const act = (sound: 'trash' | 'pop', what: Promise<unknown>) => { uiSound(sound); haptic(10); void what; };
+  return (
+    <div className="flex h-full flex-col" data-tour="planted-inspector">
+      <div className={clsx(compact ? 'px-2.5 pb-1.5 pt-2' : 'px-3 pb-2 pt-3')} style={{ background: `linear-gradient(135deg, ${rm?.color ?? '#9aa3ab'}1f, transparent 70%)` }}>
+        <div className="flex items-start gap-2.5">
+          <div className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-white shadow-sm ring-1 ring-black/5"><AssetThumb id={def.id} emoji={def.emoji} size={50} /></div>
+          <div className="min-w-0 flex-1">
+            <div className="font-display text-lg font-bold leading-tight">{def.name}</div>
+            <div className="truncate text-xs italic text-ink/60">{def.info.scientific ?? def.group}</div>
+            <div className="mt-1 flex flex-wrap gap-1">{rm && <Chip color={rm.color}>{rm.emoji} {rm.label}</Chip>}<Chip color="#4b5b6b">🌱 {n} planted here</Chip></div>
+          </div>
+          <IconBtn label="Deselect" onClick={() => { uiSound('tick'); garden.pick(null); }} className="h-8 w-8 rounded-xl bg-black/[0.05] text-ink/70 hover:bg-black/10"><X size={16} /></IconBtn>
+          {onCollapse && <IconBtn label="Hide panel" onClick={onCollapse} className="h-8 w-8 text-ink/50"><PanelRightClose size={18} /></IconBtn>}
+        </div>
+      </div>
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-4 pt-3 text-sm">
+        <div className="grid grid-cols-2 gap-1.5">
+          <Btn variant="solid" className="col-span-2" data-act="lift" onClick={() => act('pop', garden.lift(plant))} title="Make it an object of its own: move it, label it, code it"><Hand size={15} /> Pick it up</Btn>
+          <Btn onClick={() => engine.focusOn(garden.spot(plant), plant.r, plant.tall)}><Crosshair size={15} /> Focus</Btn>
+          <Btn variant="danger" data-act="take-out" onClick={() => act('trash', garden.remove(plant))}><Trash2 size={15} /> Take out</Btn>
+        </div>
+        <p className="text-[12px] text-ink/60">It was planted with many others. Pick it up to move it, write a label for it or give it code.</p>
+        {(def.info.fact || def.info.blurb) && <p className="leading-relaxed text-ink/85">💡 {def.info.fact ?? def.info.blurb}</p>}
+        <Btn size="sm" className="w-full" onClick={() => { garden.choose({ what: def.id, erase: false }); engine.setLandTool('plant'); uiSound('tick'); }}>🌱 Plant more of it</Btn>
+        {n > 1 && <Btn size="sm" className="w-full" onClick={() => { if (confirm(`Take out all ${n} of the planted ${def.name}? You can undo this.`)) act('trash', garden.remove(plant, true)); }}><Trash2 size={14} /> Take out all {n}</Btn>}
+      </div>
+    </div>
+  );
 }
 
 function ActorInspector({ id, onCollapse, compact }: { id: string; onCollapse?: () => void; compact?: boolean }) {
@@ -554,7 +589,7 @@ function DioramaPanel({ onCollapse, compact }: { onCollapse?: () => void; compac
         {t && <Section title="Land tools" tour="land-section"><LandTools /></Section>}
         {t && <SizeSection />}
         {engine.base && <BaseTileSection />}
-        <HabitatTilesSection />
+        <ReadyLandsSection />
         <Section title="Sky & weather"><EnvironmentControls /></Section>
         <Section title="Backdrop" tour="backdrop-section"><BackdropControls /></Section>
         <Section title="Display">

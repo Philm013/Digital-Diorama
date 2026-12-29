@@ -241,7 +241,8 @@ export function Studio({ doc, settings, setSettings, initialFoodFight, onExit }:
       if (engine.walk?.active) { if (e.key === 'Escape') { engine.walk.exit(); force((x) => x + 1); } return; }
       if (!mod && !runtime.running && ['1', '2', '3'].includes(e.key)) { setMode(MODES[Number(e.key) - 1][0]); return; }
       const sel = engine.selectedId;
-      if ((e.key === 'Delete' || e.key === 'Backspace') && sel && mode === 'build' && !runtime.running) { e.preventDefault(); engine.removeActor(sel); uiSound('trash'); }
+      const plant = engine.garden.picked;
+      if ((e.key === 'Delete' || e.key === 'Backspace') && (sel || plant) && mode === 'build' && !runtime.running) { e.preventDefault(); if (sel) engine.removeActor(sel); else void engine.garden.remove(plant!); uiSound('trash'); }
       else if (e.key.toLowerCase() === 'd' && sel && mode === 'build' && !runtime.running) void engine.duplicateActor(sel);
       else if (e.key.toLowerCase() === 'f' && sel) engine.focusActor(sel);
       else if (e.key.toLowerCase() === 'r' && mode === 'build' && engine.brush.tool === 'stamp') { engine.land.stamp.angle += (e.shiftKey ? -1 : 1) * Math.PI / 8; engine.changed(false); }
@@ -255,7 +256,7 @@ export function Studio({ doc, settings, setSettings, initialFoodFight, onExit }:
           engine.commitTransform(a); engine.changed(); uiSound('tick');
         }
       }
-      else if (e.key === 'Escape') { if (runtime.running) runtime.stop(); else if (engine.brush.tool) engine.setLandTool(null); else engine.select(null); }
+      else if (e.key === 'Escape') { if (runtime.running) runtime.stop(); else if (engine.brush.tool) engine.setLandTool(null); else { engine.select(null); engine.garden.pick(null); } }
       else if (e.key.toLowerCase() === 't' && !mod && mode === 'build' && engine.terrain) engine.setTopView(!engine.topView);
       else if ((e.key === '[' || e.key === ']') && mode === 'build' && engine.brush.tool) {
         // [ and ] size the brush or the landform
@@ -277,7 +278,7 @@ export function Studio({ doc, settings, setSettings, initialFoodFight, onExit }:
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); };
   }, [engine, runtime, mode, saveNow, setMode, togglePanel]);
 
-  const biome = BIOME_BY_ID[doc.biome];
+  const biome = BIOME_BY_ID[engine?.doc?.biome ?? doc.biome];
   // dialogs are drawn at the top of the page, outside the studio: they find the habitat's colour on the root
   useEffect(() => {
     const root = document.documentElement;
@@ -620,7 +621,7 @@ function MobileSheet({ mode, index, setIndex, side, showActions, onCode }: { mod
   useEffect(() => {
     if (!api) return;
     const off = api.engine.on((e) => {
-      if ((e.type === 'tap' && e.id) || (e.type === 'select' && e.id && e.id !== engineSel.current)) { setTab('inspector'); if (index === 0) setIndex(1); }
+      if ((e.type === 'tap' && (e.id || e.plant)) || (e.type === 'select' && e.id && e.id !== engineSel.current)) { setTab('inspector'); if (index === 0) setIndex(1); }
       if (e.type === 'select') engineSel.current = e.id;
     });
     return () => { off(); };

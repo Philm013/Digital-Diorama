@@ -484,7 +484,7 @@ function Details({ web, node, whatIf, setWhatIf, impact, onPick, onClose, onVisi
         </div>
         <p className={clsx('mt-2 text-[12.5px] leading-snug text-ink/70', short && 'line-clamp-2')}>
           {node.source ? node.source.blurb
-            : node.role === 'producer' ? 'Makes its own food from sunlight, water and air — the start of every food chain here.'
+            : node.role === 'producer' ? (d?.category === 'animals' ? 'Bacteria inside it make its food from chemicals in the vent water — down here, in the dark, that is where the food chains start.' : 'Makes its own food from sunlight, water and air — the start of every food chain here.')
               : d ? <>In the wild it eats {dietText(d)}.{node.hungry ? '' : levelText(tl, node.role)}</> : null}
         </p>
         {!node.source && (

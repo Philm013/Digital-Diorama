@@ -17,7 +17,7 @@ import { getProfile, type Profile } from '../game/progress';
 export interface Snapshot {
   /** placed objects as saved: position, turn, size, label and notes (clones aside) */
   actors: Map<string, { x: number; z: number; rot: number; scale: number; label: string; note: string }>;
-  /** living things by their place in the food web */
+  /** living things by their place in the food web, placed and planted */
   roles: Record<Role, number>;
   living: number;
   /** size of all scripts (objects and World), and whether any has an event block to start it */
@@ -64,6 +64,7 @@ export function snapshot(engine: Engine, runtime: ScriptRuntime): Snapshot {
     living++;
     roles[roleOf(a.def)]++;
   }
+  for (const { def, n } of engine.planted) if (def.living !== false) { living += n; roles[roleOf(def)] += n; }
   if (engine.doc?.worldScripts) scriptSize += JSON.stringify(engine.doc.worldScripts).length;
   const env = engine.env;
   const w = engine.walk;

@@ -16,7 +16,8 @@ import { Rings } from './Rings.ts';
 import { EDGE, gridFor, ShallowWater, type FlowConfig } from './Shallow.ts';
 import { Sheet } from './Sheet.ts';
 
-export interface WaterDials { look: WaterLook; clarity?: number; waves?: number; flow?: number }
+/** (`see`: 0..1, how far the water is cleared for somebody at work on its bed) */
+export interface WaterDials { look: WaterLook; clarity?: number; waves?: number; flow?: number; see?: number }
 export interface WaterFrame {
   dt: number; time: number; eye: THREE.Vector3;
   /** wind (m/s) and the way it blows (radians, 0 toward +z) */
@@ -259,9 +260,9 @@ export class RealWater {
     this.tune();
   }
   private tune() {
-    const { look, clarity } = this.dials, c = cleared(look, clarity), w = WAVES[look.waves], [, , width, depth] = this.basin?.rect ?? [0, 0, 40, 40];
-    AIR.weAbsorb.value.set(...c.absorb);
-    AIR.weScatter.value.setRGB(...c.scatter);
+    const { look, clarity, see = 0 } = this.dials, c = cleared(look, clarity), clear = 1 - 0.8 * see, w = WAVES[look.waves], [, , width, depth] = this.basin?.rect ?? [0, 0, 40, 40];
+    AIR.weAbsorb.value.set(...c.absorb).multiplyScalar(clear);
+    AIR.weScatter.value.setRGB(...c.scatter).multiplyScalar(clear * clear);
     AIR.weCausGain.value = look.net;
     W.uShoal.value = w.shoal;
     this.sheet.look({ ...w.sheet, reflect: Math.min(w.sheet.reflect, Math.max(width, depth) * 0.4), shore: this.flow && !this.basin?.river ? 0.1 : w.sheet.shore, turbulence: this.flow || this.basin?.levels ? 1.8 : w.sheet.turbulence });

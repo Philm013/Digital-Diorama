@@ -1,4 +1,7 @@
-import { generateTerrain, scaleRecipe } from '../land/terrainGen.ts';
+import { boxOf } from '../assets/sizes.ts';
+import { generateTerrain, scaleRecipe, type TerrainRecipe } from '../land/terrainGen.ts';
+import { plantsDoc } from '../region/plants.ts';
+import { gardenOf, growGarden, type GardenLand } from './gardens.ts';
 import { cellFor } from '../core/sizes.ts';
 import type { BaseDoc, ItemDoc, Quality } from '../core/types.ts';
 import { rng, uid, clamp } from '../core/util.ts';
@@ -14,9 +17,11 @@ export interface BiomeLand {
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   groundAt(x: number, z: number): number;
   wetAt(x: number, z: number): boolean;
+  /** the land as a garden needs to know it (none on a habitat tile) */
+  soil: GardenLand | null;
 }
 
-/** habitat tiles (reef, kelp, tide pools) take their size from their own parameters */
+/** habitat tiles take their size from their own parameters */
 function sizedTileParams(p: Record<string, unknown>, size?: { width: number; depth: number }): Record<string, unknown> {
   if (!size) return { ...p };
   if ('size' in p) return { ...p, size: clamp(Math.round((size.width + size.depth) / 2 / 2) * 2, 16, 60) };
@@ -28,16 +33,18 @@ function sizedTileParams(p: Record<string, unknown>, size?: { width: number; dep
  * A biome's land at a size. Its rivers, ponds and hills are fitted to the size, on a grid fine enough to sculpt and
  * coarse enough to stay smooth; a biome that is a habitat tile gives the tile's parameters.
  */
-export function landOf(biome: BiomeTemplate, size?: { width: number; depth: number }): BiomeLand {
-  if (biome.terrain) {
+export function landOf(biome: BiomeTemplate, size?: { width: number; depth: number }, recipe: TerrainRecipe | undefined = biome.terrain): BiomeLand {
+  if (recipe) {
     const { width, depth } = size ?? DEFAULT_SIZE;
-    const t = generateTerrain({ ...scaleRecipe(biome.terrain, width, depth), cell: cellFor(width, depth) });
+    const t = generateTerrain({ ...scaleRecipe(recipe, width, depth), cell: cellFor(width, depth) });
     const land: BiomeLand = {
       base: { kind: 'terrain', terrain: t.toDoc() },
       bounds: { minX: -t.width / 2, maxX: t.width / 2, minZ: -t.depth / 2, maxZ: t.depth / 2 },
       groundAt: (x, z) => t.heightAt(x, z),
       wetAt: (x, z) => t.isUnderwater(x, z, 0.05),
+      soil: t,
     };
+    // (its numbers stay readable: only what the graphics card holds of it goes)
     t.dispose();
     return land;
   }
@@ -48,7 +55,16 @@ export function landOf(biome: BiomeTemplate, size?: { width: number; depth: numb
     bounds: { minX: -w / 2, maxX: w / 2, minZ: -d / 2, maxZ: d / 2 },
     groundAt: () => 0,
     wetAt: () => under,
+    soil: null,
   };
+}
+
+/** grows a biome's garden on its land, clear of the things that stand on it; `amount`: how thickly (1 as the garden says) */
+export function plantLand(biome: BiomeTemplate, { base, soil }: BiomeLand, items: ItemDoc[] = [], amount = 1, seed = biome.terrain?.seed ?? 5) {
+  if (!soil || base.kind !== 'terrain') return;
+  const low = items.filter((i) => !(i.lift && i.lift > 0.6)), wide = (i: ItemDoc) => { const b = boxOf(i.asset); return (b ? Math.max(b[3] - b[0], b[5] - b[2]) : 1) * i.scale; };
+  const list = growGarden(soil, gardenOf(biome.id).beds, { seed, amount, taken: low.map((i) => ({ x: i.pos[0], z: i.pos[2], r: Math.max(0.3, wide(i) * 0.42) })) });
+  if (list.length) base.plants = plantsDoc(list, soil.width, soil.depth);
 }
 
 /** the random numbers a biome scatters by: the same biome is laid out the same way every time */

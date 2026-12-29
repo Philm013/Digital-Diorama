@@ -45,6 +45,10 @@ uniform float uTime;
 uniform float uHorizonV;
 uniform float uAspect;
 uniform float uUnderwater;
+// where the water's surface meets the wall: the sea below it, the sky above (over 1: the sea to the top)
+uniform float uWaterV;
+uniform vec3 uSeaTop;
+uniform vec3 uSeaHorizon;
 uniform float uMist;
 uniform float uValley;
 uniform float uRain;
@@ -62,6 +66,8 @@ uniform vec2 uSun;
 uniform vec2 uMoon;
 uniform vec2 uLightPos;
 varying vec2 vUv;
+// the horizon of the sky, and the mist over the painted land
+float skyV, mistB;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float hash1(float n) { return fract(sin(n * 91.345) * 47453.12); }
 float vnoise(vec2 p) {
@@ -82,7 +88,7 @@ vec3 shadeBand(vec4 t, float relief, float h, float depth, float side) {
   float diff = clamp(0.62 + 0.62 * nx * side, 0.06, 1.3);
   vec3 own = max(t.rgb - h * uRefHaze, 0.0);
   vec3 c = own * (uAmbient + uLightCol * diff) + h * uLiveHaze;
-  return mix(c, uMistColor, clamp(uMist * depth, 0.0, 1.0));
+  return mix(c, uMistColor, clamp(mistB * depth, 0.0, 1.0));
 }
 
 // water mirrors the sky (most at its far edge), with the sun's or moon's glitter path running down it toward you
@@ -137,16 +143,16 @@ vec3 birds(vec3 c, vec2 p, float aspect) {
     float lift;
     if (kind > 2.5 && kind < 3.5) {
       float ang = uTime * uFlock.w * (0.6 + r1 * 0.5) * 8.0 + r2 * 6.283;
-      vec2 ctr = vec2((0.15 + 0.7 * r3) * aspect, uHorizonV + 0.2 + 0.12 * r1);
+      vec2 ctr = vec2((0.15 + 0.7 * r3) * aspect, skyV + 0.2 + 0.12 * r1);
       q = ctr + vec2(cos(ang) * 0.07, sin(ang) * 0.02);
       lift = 0.35 + 0.08 * sin(uTime * 1.5 + fi);
     } else if (kind > 1.5 && kind < 2.5) {
       float rank = floor((fi + 1.0) * 0.5), side = mod(fi, 2.0) * 2.0 - 1.0;
-      q = vec2(lead - rank * 0.045, uHorizonV + 0.32 + side * rank * 0.018 + 0.006 * sin(uTime * 0.7));
+      q = vec2(lead - rank * 0.045, skyV + 0.32 + side * rank * 0.018 + 0.006 * sin(uTime * 0.7));
       lift = 0.6 * sin(uTime * 5.0 + fi * 0.8);
     } else {
       float x = mod(r1 * (aspect + 0.6) + uTime * uFlock.w * (0.7 + 0.6 * r2), aspect + 0.6) - 0.3;
-      q = vec2(x, uHorizonV + 0.12 + r3 * (0.8 - uHorizonV) * 0.6 + 0.012 * sin(uTime * 1.3 + fi * 2.0));
+      q = vec2(x, skyV + 0.12 * (1.0 - skyV) + r3 * max(0.1, 0.8 - skyV) * 0.6 + 0.012 * sin(uTime * 1.3 + fi * 2.0));
       lift = kind > 3.5 && kind < 4.5 ? 0.45 + 0.25 * sin(uTime * 3.0 + fi) : 0.7 * sin(uTime * (9.0 + r2 * 5.0) + fi * 1.7);
     }
     float b = birdShape((p - q) / uFlock.z, lift);
@@ -162,14 +168,16 @@ void main() {
   vec2 uv = vUv;
   float v = uv.y;
   vec2 p = vec2(uv.x * uAspect, v);
-  float hgt = clamp((v - uHorizonV) / (1.0 - uHorizonV), 0.0, 1.0);
-  vec3 sky = mix(uHorizon, uTop, pow(hgt, 0.55));
+  float topV = min(uWaterV, 1.0), split = uUnderwater * step(uWaterV, 1.0), under = uUnderwater * step(v, uWaterV);
+  skyV = split > 0.5 ? uWaterV : uHorizonV; mistB = uMist * (1.0 - split);
+  float hgt = under > 0.5 ? clamp((v - uHorizonV) / max(0.05, topV - uHorizonV), 0.0, 1.0) : clamp((v - skyV) / max(0.05, 1.0 - skyV), 0.0, 1.0);
+  vec3 sky = under > 0.5 ? mix(uSeaHorizon, uSeaTop, pow(hgt, 0.55)) : mix(uHorizon, uTop, pow(hgt, 0.55));
   vec2 ds = (uv - uSun) * vec2(uAspect, 1.0);
   float rs = length(ds);
   vec2 dm = (uv - uMoon) * vec2(uAspect, 1.0);
   float rm = length(dm);
-  float closed = uUnderwater < 0.5 ? smoothstep(0.35, 0.85, uOvercast) : 0.0;
-  if (uUnderwater < 0.5) {
+  float closed = under < 0.5 ? smoothstep(0.35, 0.85, uOvercast) : 0.0;
+  if (under < 0.5) {
     // a pale band of haze along the horizon, the sun's glow, and at dusk the whole horizon alight on its side
     sky = mix(sky, uHorizon * 1.08 + 0.03, exp(-hgt * 14.0) * 0.35);
     sky += uSunColor * (exp(-rs * 2.8) * 0.28 + exp(-rs * 10.0) * 0.45) * uSunUp * (0.6 + 0.8 * uDusk) * (1.0 - uOvercast * 0.75);
@@ -181,10 +189,10 @@ void main() {
     sky += vec3(0.6, 0.7, 1.0) * exp(-rm * 14.0) * 0.18 * uNight * (1.0 - uOvercast * 0.7);
     if (uNight > 0.02) {
       // the Milky Way, and stars thicker along it: many faint, a few bright, some warm, some blue
-      float mwy = uHorizonV + 0.45 + 0.18 * sin(p.x * 0.55 + 1.0);
+      float mwy = skyV + 0.45 + 0.18 * sin(p.x * 0.55 + 1.0);
       float band = exp(-pow((v - mwy) * 4.5, 2.0));
       float mw = band * (0.45 + 0.55 * vnoise(p * vec2(9.0, 14.0))) * (0.6 + 0.4 * vnoise(p * 40.0));
-      float clear = (1.0 - uOvercast) * smoothstep(uHorizonV, uHorizonV + 0.2, v);
+      float clear = (1.0 - uOvercast) * smoothstep(skyV, skyV + 0.2, v);
       sky += vec3(0.55, 0.6, 0.8) * mw * 0.14 * uNight * clear;
       vec2 sp = floor(uv * vec2(uAspect * 220.0, 220.0));
       float hs = hash(sp);
@@ -194,7 +202,7 @@ void main() {
       // northern lights: curtains of green fading to violet, rippling slowly along the walls
       if (uLife.y > 0.0) {
         float wave = sin(p.x * 1.7 + uTime * 0.07) * 0.06 + sin(p.x * 4.3 - uTime * 0.11) * 0.025;
-        float b = uHorizonV + 0.28 + wave;
+        float b = skyV + 0.28 + wave;
         float curtain = smoothstep(b - 0.02, b + 0.03, v) * (1.0 - smoothstep(b + 0.03, b + 0.34, v));
         float rays = 0.65 + 0.35 * sin(p.x * 38.0 + sin(p.x * 3.0 + uTime * 0.3) * 4.0);
         float fade = 0.35 + 0.65 * smoothstep(-0.3, 0.8, sin(p.x * 0.9 + uTime * 0.05));
@@ -215,13 +223,13 @@ void main() {
       float xr = p.x * (0.9 + fk * 0.6) + (1.0 - v) * (0.3 + 0.1 * fk) + sin(uTime * 0.12 + fk * 2.1) * 0.15;
       rays += pow(max(0.0, sin(xr * 5.0 + fk * 1.7)), 12.0) * (0.55 - fk * 0.15);
     }
-    sky += vec3(0.55, 0.85, 0.95) * rays * smoothstep(uHorizonV - 0.15, 1.0, v) * 0.35 * (1.0 - uNight * 0.8);
+    sky += vec3(0.55, 0.85, 0.95) * rays * smoothstep(uHorizonV - 0.15, topV, v) * 0.35 * (1.0 - uNight * 0.8);
     float cs = abs(sin(p.x * 18.0 + sin(v * 30.0 + uTime * 0.9) * 1.5 + uTime * 0.3) * sin(p.x * 11.0 - v * 22.0 + uTime * 0.7));
-    sky += vec3(0.5, 0.8, 0.85) * pow(cs, 3.0) * smoothstep(0.8, 1.0, v) * 0.22 * (1.0 - uNight * 0.8);
+    sky += vec3(0.5, 0.8, 0.85) * pow(cs, 3.0) * smoothstep(topV - 0.2, topV, v) * 0.22 * (1.0 - uNight * 0.8);
   }
   // clouds, lit from wherever the sun is: bright where they face it, sky-blue in their own shade, gold at dusk
   vec4 cl = tex(uClouds, uv + vec2(uCloudShift - uShiftX.x * 1.3, -uShiftY.x));
-  if (cl.a > 0.004) {
+  if (cl.a > 0.004 && under < 0.5) {
     vec3 l3 = cl.rgb / cl.a;
     float cside = clamp((uLightPos.x - uv.x) * uAspect * 0.6, -1.0, 1.0);
     float lt = cside < 0.0 ? mix(l3.g, l3.r, -cside) : mix(l3.g, l3.b, cside);
@@ -231,11 +239,17 @@ void main() {
     vec3 cc = mix(shadeCol, litCol, lt) * mix(1.0, 0.16, uNight);
     cc += vec3(0.5, 0.55, 0.7) * lt * 0.12 * uNight;
     cc += uSunColor * cl.a * (1.0 - cl.a) * 4.0 * exp(-rs * 5.0) * uSunUp * 0.8;
-    cc = mix(cc, uHorizon, smoothstep(uHorizonV + 0.25, uHorizonV, v) * 0.45);
+    cc = mix(cc, uHorizon, smoothstep(skyV + 0.25, skyV, v) * 0.45);
     cc = mix(cc, vec3(lum(cc) * 0.85), uOvercast * 0.55);
     sky = mix(sky, cc, min(1.0, cl.a * (1.0 + uOvercast * 0.6)) * (1.0 - closed * 0.8));
   }
-  sky += vec3(0.75, 0.8, 1.0) * uFlash * 0.8;
+  sky += vec3(0.75, 0.8, 1.0) * uFlash * 0.8 * (1.0 - under);
+  // over the sea floor's own sea: its surface far off, up to the horizon, and whatever fog lies on it
+  if (split > 0.5 && under < 0.5) {
+    float far = (v - uWaterV) / 0.022;
+    if (far < 1.0) sky = seaShade(vec4(mix(vec3(0.04, 0.2, 0.28), vec3(0.09, 0.28, 0.38), far), 1.0), 0.5 * (1.0 - far), uv, p, 0.0);
+    sky = mix(sky, uMistColor, clamp(uMist * exp(-hgt * 2.5), 0.0, 1.0));
+  }
 
   // treetops sway with the wind (kelp with the swell); heat haze wobbles the horizon
   float above = clamp((v - uHorizonV + 0.02) / 0.14, 0.0, 1.0);
@@ -248,22 +262,25 @@ void main() {
   vec2 uvM = uv - vec2(uShiftX.y - shimmer * 0.6 - (uUnderwater > 0.5 ? sway : 0.0), uShiftY.y);
   vec2 uvN = uv - vec2(uShiftX.z - sway, uShiftY.z);
   vec4 tf = tex(uFar, uvF), tm = tex(uMid, uvM), tn = tex(uNear, uvN);
+  // (no painted reef or kelp stands above the water)
+  float shows = 1.0 - split * (1.0 - under);
+  tf.a *= shows; tm.a *= shows; tn.a *= shows;
   float side = uUnderwater > 0.5 ? 0.0 : clamp((uLightPos.x - uv.x) * uAspect * 0.7, -1.0, 1.0) * uLightLow;
   vec3 mistCol = mix(uHorizon, vec3(0.95), 0.5) * clamp(lum(uAmbient + uLightCol * 0.62), 0.1, 1.1);
 
   vec3 col = sky;
   col = mix(col, land(tf, tex(uFarR, uvF).r, uBandHaze.x, 1.0, side, uv, p), tf.a);
-  col = birds(col, p, uAspect);
+  if (under < 0.5) col = birds(col, p, uAspect);
   col = mix(col, mistCol, valleyMist(p, uHorizonV + 0.065, 0.03) * 0.45);
   col = mix(col, land(tm, tex(uMidR, uvM).r, uBandHaze.y, 0.6, side, uv, p), tm.a);
   // fish schools and bubbles swim between the middle and the near band
-  if (uLife.w > 0.0 && v > uHorizonV && v < 0.95) {
+  if (uLife.w > 0.0 && v > uHorizonV && v < min(0.95, topV - 0.02)) {
     float a = 0.0;
     for (int s = 0; s < 3; s++) {
       float fs = float(s);
       float dir = hash1(fs + 3.0) > 0.5 ? 1.0 : -1.0;
       vec2 ctr = vec2(mod(hash1(fs + 9.0) * uAspect + dir * uTime * 0.06 * (0.6 + hash1(fs + 2.0)), uAspect + 0.6) - 0.3,
-                      uHorizonV + 0.12 + hash1(fs + 5.0) * 0.32 + 0.02 * sin(uTime * 0.3 + fs));
+                      uHorizonV + (0.12 + hash1(fs + 5.0) * 0.32) * (topV - uHorizonV) / (1.0 - uHorizonV) + 0.02 * sin(uTime * 0.3 + fs));
       if (abs(p.x - ctr.x) > 0.12 || abs(v - ctr.y) > 0.06) continue;
       for (int k = 0; k < 7; k++) {
         float fk = float(k);
@@ -278,7 +295,7 @@ void main() {
     }
     col = mix(col, mix(uLiveHaze * 0.55, vec3(0.04, 0.1, 0.13), 0.45), a * 0.75 * uLife.w);
   }
-  if (uBubbles > 0.0) {
+  if (uBubbles > 0.0 && under > 0.5) {
     vec2 g = vec2(p.x * 14.0, v * 6.0 - uTime * 0.22);
     vec2 cell = floor(g);
     float h = hash(cell);
@@ -308,7 +325,7 @@ void main() {
   float landA = max(tf.a, max(tm.a, tn.a));
   col *= 1.0 + (hash(floor(uv * uTexSize)) - 0.5) * 0.05 * landA;
   // distant rain and snow falling across the scene; underwater, specks of marine snow drifting down
-  if (uRain > 0.0) {
+  if (uRain > 0.0 && under < 0.5) {
     vec2 g = vec2(p.x * 160.0 + v * (8.0 + uWind * 40.0), v * 9.0 + uTime * 12.0);
     vec2 cell = floor(g);
     float h = hash(cell);
@@ -316,18 +333,18 @@ void main() {
     float streak = step(1.0 - 0.4 * uRain, h) * smoothstep(0.1, 0.0, lx) * smoothstep(0.0, 0.4, fract(g.y)) * smoothstep(1.0, 0.6, fract(g.y));
     col = mix(col * (1.0 - 0.1 * uRain), vec3(0.8, 0.85, 0.9) * (1.0 - uNight * 0.7), streak * 0.3);
   }
-  float flakes = max(uSnow, uUnderwater * 0.35);
+  float flakes = max(uSnow * (1.0 - under), under * 0.35);
   if (flakes > 0.0) {
     for (int k = 0; k < 2; k++) {
       float sc = k == 0 ? 50.0 : 90.0;
-      float fall = (k == 0 ? 2.2 : 1.4) * (uUnderwater > 0.5 ? 0.08 : 1.0);
+      float fall = (k == 0 ? 2.2 : 1.4) * (under > 0.5 ? 0.08 : 1.0);
       vec2 g = vec2(p.x * sc + sin(v * 9.0 + uTime * 0.8 + float(k)) * 0.4 + uTime * uWind * 0.6, v * sc + uTime * fall);
       vec2 cell = floor(g);
       float h = hash(cell + float(k) * 17.0);
       if (h > 1.0 - 0.35 * flakes) {
         float d = length(fract(g) - 0.25 - 0.5 * vec2(hash(cell + 1.3), hash(cell + 2.9)));
-        float size = uUnderwater > 0.5 ? 0.05 : (k == 0 ? 0.12 : 0.09);
-        col = mix(col, vec3(1.0) * (1.0 - uNight * 0.6), smoothstep(size, 0.02, d) * (uUnderwater > 0.5 ? 0.35 : 0.85));
+        float size = under > 0.5 ? 0.05 : (k == 0 ? 0.12 : 0.09);
+        col = mix(col, vec3(1.0) * (1.0 - uNight * 0.6), smoothstep(size, 0.02, d) * (under > 0.5 ? 0.35 : 0.85));
       }
     }
   }
@@ -440,7 +457,7 @@ export interface FrameBounds { minX: number; maxX: number; minZ: number; maxZ: n
 export interface BackdropSetup { resolved: ResolvedBackdrop; season: Season; snow: number; ground?: string }
 
 /** What the weather and the moment do to the backdrop, besides the sky colours. */
-export interface BackdropWeather { under: boolean; mist: number; mistColor: THREE.Color; rain: number; snow: number; flash: number; wind: number;
+export interface BackdropWeather { mist: number; mistColor: THREE.Color; rain: number; snow: number; flash: number; wind: number;
   /** how tall the clouds tower (0..1): a storm's sky is dark */
   deep: number }
 
@@ -499,6 +516,9 @@ export class Frame {
   private job = 0;
   private onPainted?: () => void;
   private horizonV = 0.3;
+  /** the foot and the top of the wall (m), and the water's surface where the sea round the box has one */
+  private wall: [number, number] = [0, 1];
+  private surface: number | null = null;
   private aspect = 4;
   private painted = '';
   private center = new THREE.Vector2();
@@ -526,7 +546,7 @@ export class Frame {
       uAmbient: { value: new THREE.Color(0.38, 0.38, 0.38) }, uLightCol: { value: new THREE.Color(1, 1, 1) },
       uBandHaze: { value: new THREE.Vector3() }, uShiftX: { value: new THREE.Vector3() }, uShiftY: { value: new THREE.Vector3() },
       uNight: { value: 0 }, uDusk: { value: 0 }, uSunUp: { value: 1 }, uOvercast: { value: 0 }, uTime: { value: 0 },
-      uHorizonV: { value: 0.3 }, uAspect: { value: 4 }, uUnderwater: { value: 0 }, uLightLow: { value: 0.5 },
+      uHorizonV: { value: 0.3 }, uAspect: { value: 4 }, uUnderwater: { value: 0 }, uWaterV: { value: 2 }, uSeaTop: { value: new THREE.Color() }, uSeaHorizon: { value: new THREE.Color() }, uLightLow: { value: 0.5 },
       uMist: { value: 0 }, uValley: { value: 0 }, uRain: { value: 0 }, uSnow: { value: 0 }, uFlash: { value: 0 }, uDeep: { value: 0 }, uWind: { value: 0.3 }, uCloudShift: { value: 0 },
       uFlock: { value: new THREE.Vector4() }, uLife: { value: new THREE.Vector4() }, uBubbles: { value: 0 },
       uTexSize: { value: new THREE.Vector2(w, h) },
@@ -553,6 +573,7 @@ export class Frame {
     this.horizonV = Math.min(0.62, Math.max(0.12, (b.backGroundY + 1.2 - yb) / (yt - yb)));
     this.uniforms.uHorizonV.value = this.horizonV;
     this.uniforms.uAspect.value = this.aspect;
+    this.wall = [yb, yt];
     this.setBackdrop(setup);
     // The strip winds left→back→right, so its triangles face into the box: from outside the
     // walls are back-face culled and simply vanish, which keeps every viewing angle unobstructed.
@@ -632,6 +653,11 @@ export class Frame {
     this.group.add(this.table);
   }
 
+  /** where the surface of the water stands: a scene of the sea floor has its sky above it (null: there is no surface to see) */
+  setSurface(y: number | null) { this.surface = y; this.uniforms.uWaterV.value = this.waterV ?? 2; }
+  /** the same on the wall (0..1), where the painting is of the sea floor and has a sky */
+  private get waterV() { const [a, b] = this.wall, { underwater, gloom } = this.setup.resolved.style; return underwater && !gloom && this.surface !== null && this.surface < b - 0.4 ? Math.max(this.horizonV, (this.surface - a) / (b - a)) : null; }
+
   setTitle(title: string, subtitle: string) {
     this.title = title; this.subtitle = subtitle;
     if (this.plaque) {
@@ -646,16 +672,17 @@ export class Frame {
   setBackdrop(setup: BackdropSetup) {
     this.setup = setup;
     const r = setup.resolved, u = this.uniforms;
-    u.uUnderwater.value = r.style.underwater ? 1 : 0;
+    const sky = this.waterV;
+    u.uUnderwater.value = r.style.underwater ? 1 : 0; u.uWaterV.value = sky ?? 2;
     (u.uRefHaze.value as THREE.Color).set(r.style.haze);
     (u.uBandHaze.value as THREE.Vector3).set(bandHaze(r.bands.far), bandHaze(r.bands.mid), bandHaze(r.bands.near));
-    const f = r.life.flock ? FLOCKS[r.life.flock] : [0, 0, 0, 0];
+    const flock = sky === null ? r.life.flock : r.life.fish && 'gulls', f = flock ? FLOCKS[flock] : [0, 0, 0, 0];
     (u.uFlock.value as THREE.Vector4).set(f[0], f[1], f[2], f[3]);
     (u.uLife.value as THREE.Vector4).set(r.life.fireflies ? 1 : 0, r.life.aurora ? 1 : 0, r.life.shimmer ? 1 : 0, r.life.fish ? 1 : 0);
     u.uBubbles.value = r.life.bubbles ? 1 : 0;
     if (!this.backdrop && this.style !== 'shoebox' && this.style !== 'museum') return;
     const under = !!r.style.underwater;
-    const key = JSON.stringify([r.bands, r.tint, r.height, r.clouds, r.seed, under ? '' : setup.season, under ? 0 : setup.snow, setup.ground, this.horizonV]);
+    const key = JSON.stringify([r.bands, r.tint, r.height, r.clouds, r.seed, under ? '' : setup.season, under ? 0 : setup.snow, setup.ground, this.horizonV, sky && sky.toFixed(2)]);
     if (key === this.painted) return;
     this.painted = key;
     const horizon = 1 - this.horizonV, [W, H] = this.size;
@@ -666,7 +693,7 @@ export class Frame {
         W: b === 'far' ? W / 2 : W, H: b === 'far' ? H / 2 : H, layers: r.bands[b],
         opts: { horizon, seed: r.seed, haze: r.style.haze, season: under ? 'summer' : setup.season, snow: under ? 0 : setup.snow, tint: r.tint[b], height: r.height, ground: setup.ground, flags: true },
       })),
-      clouds: { W: W / 2, H: H / 2, amount: r.clouds, kind: r.style.cloudKind, horizon, seed: r.seed + 2 },
+      clouds: { W: W / 2, H: H / 2, amount: sky === null ? r.clouds : Math.max(r.clouds, 0.5), kind: r.style.cloudKind, horizon: sky === null ? horizon : 1 - sky, seed: r.seed + 2 },
     };
     this.ready = new Promise((res) => { this.onPainted = res; });
     const w = this.painter();
@@ -700,18 +727,14 @@ export class Frame {
   }
 
   applySky(s: SkyState, overcast: number, w: BackdropWeather) {
-    const u = this.uniforms;
-    const top = u.uTop.value as THREE.Color, hor = u.uHorizon.value as THREE.Color;
-    if (w.under) {
-      top.copy(UNDER_TOP).multiplyScalar(1 - s.night * 0.75);
-      hor.copy(UNDER_HORIZON).multiplyScalar(1 - s.night * 0.7);
-    } else {
-      top.copy(s.top);
-      hor.copy(s.horizon);
-    }
+    const u = this.uniforms, { gloom: dark = 0, underwater: under } = this.setup.resolved.style;
+    (u.uTop.value as THREE.Color).copy(s.top);
+    (u.uHorizon.value as THREE.Color).copy(s.horizon);
+    (u.uSeaTop.value as THREE.Color).copy(UNDER_TOP).multiplyScalar((1 - s.night * 0.75) * (1 - dark));
+    (u.uSeaHorizon.value as THREE.Color).copy(UNDER_HORIZON).multiplyScalar((1 - s.night * 0.7) * (1 - dark * 0.8));
     // the haze of the moment: the preset's haze, coloured the way the sky's horizon differs from noon's
     const live = (u.uLiveHaze.value as THREE.Color).copy(u.uRefHaze.value as THREE.Color);
-    if (w.under) live.multiplyScalar(1 - s.night * 0.7);
+    if (under) live.multiplyScalar(1 - s.night * 0.7);
     else {
       // land seen against a low sun is in shadow, so at golden hour and in twilight its haze is darker than the sky behind it
       const k = (1 - 0.35 * s.dusk) * (1 - 0.5 * s.night);
@@ -726,9 +749,9 @@ export class Frame {
     // light on the painted land: the sky's own light from above, and the sun (or moon) from where it is painted
     const flat = overcast * 0.6;
     const amb = (u.uAmbient.value as THREE.Color).copy(s.hemiSky).lerp(WHITE, 0.65);
-    amb.multiplyScalar((w.under ? 0.5 : 0.38) * (1 - s.night * 0.85) + 0.05 + 0.62 * flat * s.sunUp + Math.min(1, w.flash) * 0.4);
+    amb.multiplyScalar((under ? 0.5 * (1 - dark * 0.5) : 0.38) * (1 - s.night * 0.85) + 0.05 + 0.62 * flat * s.sunUp + Math.min(1, w.flash) * 0.4);
     const lc = (u.uLightCol.value as THREE.Color);
-    if (w.under) lc.setRGB(0.72, 0.9, 0.95).multiplyScalar(0.55 * (1 - s.night * 0.8));
+    if (under) lc.setRGB(0.72, 0.9, 0.95).multiplyScalar(0.55 * (1 - s.night * 0.8) * (1 - dark));
     else lc.copy(WHITE).lerp(s.sunColor, 0.15 + 0.55 * s.dusk).multiplyScalar(s.sunUp * (1 - flat)).add(MOON.clone().multiplyScalar(0.13 * s.night));
     u.uNight.value = s.night;
     u.uDusk.value = s.dusk;
@@ -740,7 +763,7 @@ export class Frame {
     u.uFlash.value = Math.min(1, w.flash);
     u.uDeep.value = w.deep;
     u.uWind.value = w.wind;
-    const hv = this.horizonV;
+    const hv = this.waterV ?? this.horizonV;
     const dayT = (s.hour - 6) / 12; // 0 sunrise .. 1 sunset
     const ang = dayT * Math.PI;
     (u.uSun.value as THREE.Vector2).set(0.82 - 0.64 * dayT, hv + (1 - hv) * 0.82 * Math.max(-0.2, Math.sin(ang)));
@@ -751,7 +774,7 @@ export class Frame {
     u.uLightLow.value = 1 - THREE.MathUtils.smoothstep((lp.y - hv) / (1 - hv), 0.3, 0.85);
     // mist gathers in the valleys in the early morning, and in fog and rain
     const morning = THREE.MathUtils.smoothstep(s.hour, 4.5, 6.5) * (1 - THREE.MathUtils.smoothstep(s.hour, 8.5, 11));
-    u.uValley.value = Math.min(1, this.setup.resolved.style.mist * (0.25 + 0.6 * morning) + w.mist * 0.5);
+    u.uValley.value = under ? 0 : Math.min(1, this.setup.resolved.style.mist * (0.25 + 0.6 * morning) + w.mist * 0.5);
   }
 
   /** Every frame: the clock, clouds drifting with the wind, and the bands sliding apart as the camera turns. */

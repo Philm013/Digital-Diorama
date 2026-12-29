@@ -1,6 +1,7 @@
 import { CATALOG, getDef } from '../assets/catalog.ts';
 import { boxOf } from '../assets/sizes.ts';
 import { Noise2D, clamp, rng, smoothstep } from '../core/math.ts';
+import { GROUND_TYPES } from '../land/groundTypes.ts';
 
 /**
  * What grows where: gardens are lists of plants (corals, sponges and seaweeds too), each with the ground, the depth of
@@ -55,48 +56,51 @@ export const GARDENS: Garden[] = [
   { id: 'reef', name: 'Coral reef', emoji: '🪸', beds: REEF_BEDS },
   { id: 'lagoon', name: 'Seagrass lagoon', emoji: '🌱', beds: [{ asset: 'plant/seagrass', n: 26, on: { seagrass: 1, seabed: 0.02 }, deep: [0.2, 14], s: [0.6, 1.5], clump: 0.2 }, ...REEF_BEDS.filter((b) => /finger|leather|stony|star|sponge|lettuce|staghorn/.test(b.asset))] },
   { id: 'kelp', name: 'Kelp forest', emoji: '🌿', beds: [
-    { asset: 'plant/kelp', n: 9, on: { ...KELP, gravel: 0.25 }, deep: [3, 40], steep: [0, 1.6], reach: [0.86, 1.06], clump: 0.45 },
-    { asset: 'plant/bull-kelp', n: 5, on: KELP, deep: [2.2, 24], steep: [0, 1.6], reach: [0.7, 0.98], clump: 0.75 },
-    { asset: 'plant/sugar-kelp', n: 12, on: { ...KELP, gravel: 0.5, shells: 0.12 }, deep: [0.8, 22], steep: [0, 2], s: [0.7, 1.4], clump: 0.4 },
-    { asset: 'plant/red-seaweed', n: 14, on: { ...KELP, coralline: 1 }, deep: [0.5, 24], steep: [0, 5], s: [0.7, 1.4], clump: 0.3 },
+    { asset: 'plant/kelp', n: 19, on: { ...KELP, gravel: 0.25 }, deep: [3, 40], steep: [0, 1.6], reach: [0.86, 1.06], clump: 0.45 },
+    { asset: 'plant/bull-kelp', n: 11, on: KELP, deep: [2.2, 24], steep: [0, 1.6], reach: [0.7, 0.98], clump: 0.75 },
+    { asset: 'plant/sugar-kelp', n: 24, on: { ...KELP, gravel: 0.5, shells: 0.12 }, deep: [0.8, 22], steep: [0, 2], s: [0.7, 1.4], clump: 0.4 },
+    { asset: 'plant/red-seaweed', n: 26, on: { ...KELP, coralline: 1 }, deep: [0.5, 24], steep: [0, 5], s: [0.7, 1.4], clump: 0.3 },
     { asset: 'plant/sea-lettuce', n: 6, on: { algae: 1, kelpbed: 0.2 }, deep: [0.1, 5], s: [0.7, 1.2], clump: 0.4 },
-    { asset: 'plant/rockweed', n: 34, on: TIDE, deep: [-0.7, 0.9], steep: [0, 3], s: [0.7, 1.3], clump: 0.25 },
+    { asset: 'plant/rockweed', n: 60, on: TIDE, deep: [-0.7, 0.9], steep: [0, 3], s: [0.7, 1.3], clump: 0.25 },
     { asset: 'reef/sea-fan', n: 1.6, on: { coralline: 1, kelpbed: 0.2 }, deep: [3.5, 40], steep: [0.25, 6], s: [0.5, 0.9], clump: 0.6, params: { colour: '#b8452e' } },
     { asset: 'rock/seaweed-boulders', n: 0.8, on: { seabed: 0.25, gravel: 1, shells: 0.4, kelpbed: 0.5 }, deep: [0.6, 30], steep: [0, 0.6], s: [0.5, 1.2], clump: 0.4 },
   ] },
   { id: 'shore', name: 'Rocky shore', emoji: '🦀', beds: [
-    { asset: 'plant/rockweed', n: 46, on: TIDE, deep: [-0.6, 1], steep: [0, 3], s: [0.6, 1.2], clump: 0.35 },
-    { asset: 'plant/sea-lettuce', n: 14, on: { algae: 1, kelpbed: 0.4, mussels: 0.3, coralline: 0.2 }, deep: [0.05, 3], s: [0.6, 1.1], clump: 0.4 },
-    { asset: 'plant/red-seaweed', n: 12, on: { coralline: 1, kelpbed: 0.6, algae: 0.6 }, deep: [0.2, 14], steep: [0, 4], s: [0.6, 1.2], clump: 0.35 },
-    { asset: 'plant/sugar-kelp', n: 12, on: { ...KELP, shingle: 0.3 }, deep: [0.9, 14], s: [0.7, 1.3], clump: 0.4 },
-    { asset: 'plant/bull-kelp', n: 5, on: KELP, deep: [1.8, 20], steep: [0, 1.6], reach: [0.7, 1], clump: 0.7 },
-    { asset: 'plant/kelp', n: 5, on: KELP, deep: [2.6, 30], steep: [0, 1.6], reach: [0.85, 1.05], clump: 0.6 },
+    { asset: 'plant/rockweed', n: 80, on: TIDE, deep: [-0.6, 1], steep: [0, 3], s: [0.6, 1.2], clump: 0.35 },
+    { asset: 'plant/sea-lettuce', n: 26, on: { algae: 1, kelpbed: 0.4, mussels: 0.3, coralline: 0.2 }, deep: [0.05, 3], s: [0.6, 1.1], clump: 0.4 },
+    { asset: 'plant/red-seaweed', n: 22, on: { coralline: 1, kelpbed: 0.6, algae: 0.6 }, deep: [0.2, 14], steep: [0, 4], s: [0.6, 1.2], clump: 0.35 },
+    { asset: 'plant/sugar-kelp', n: 24, on: { ...KELP, shingle: 0.3 }, deep: [0.9, 14], s: [0.7, 1.3], clump: 0.4 },
+    { asset: 'plant/bull-kelp', n: 12, on: KELP, deep: [1.8, 20], steep: [0, 1.6], reach: [0.7, 1], clump: 0.7 },
+    { asset: 'plant/kelp', n: 14, on: KELP, deep: [2.6, 30], steep: [0, 1.6], reach: [0.85, 1.05], clump: 0.6 },
     { asset: 'plant/seagrass', n: 14, on: { seagrass: 1 }, deep: [0.4, 10], s: [0.6, 1.2] },
     { asset: 'rock/seaweed-boulders', n: 1.2, on: { shingle: 0.6, kelpbed: 0.5, seabed: 0.2 }, deep: [0.4, 12], steep: [0, 0.7], s: [0.5, 1.1] },
     { asset: 'rock/boulder', n: 1.4, on: { shingle: 1, sand: 0.12, rock: 0.4 }, deep: [-4, 0.2], s: [0.25, 0.6], clump: 0.4 },
-    { asset: 'plant/red-oat-grass', n: 26, on: { dry: 1, sand: 0.05, grass: 0.1 }, deep: [-9, -0.7], s: [0.55, 0.9], clump: 0.35 },
+    { asset: 'plant/red-oat-grass', n: 40, on: { dry: 1, sand: 0.05, grass: 0.1 }, deep: [-9, -0.7], s: [0.55, 0.9], clump: 0.35 },
     { asset: 'plant/heather', n: 16, on: { heath: 1 }, deep: [-12, -0.9], s: [0.7, 1.1], clump: 0.3 },
     { asset: 'plant/daisies', n: 5, on: { meadow: 1, grass: 0.3 }, deep: [-12, -0.9], s: [0.6, 1], clump: 0.6 },
   ] },
   { id: 'deep', name: 'Deep-sea vents', emoji: '🌋', beds: [
-    { asset: 'rock/vent-chimney', n: 1.5, on: { vent: 1 }, deep: [2, 200], steep: [0, 1], s: [0.6, 1.5], clump: 0.6 },
-    { asset: 'reef/tube-worms', n: 11, on: { vent: 1, gravel: 0.2 }, deep: [2, 200], steep: [0, 2.5], s: [0.6, 1.4], clump: 0.75 },
-    { asset: 'wild/venus-flower-basket', n: 1.2, on: { ooze: 1, gravel: 0.6 }, deep: [2, 200], s: [0.8, 1.5], clump: 0.6 },
-    { asset: 'wild/glass-sponge', n: 1, on: { ooze: 1, gravel: 0.5 }, deep: [2, 200], s: [0.8, 1.4], clump: 0.6 },
+    { asset: 'rock/vent-chimney', n: 2.4, on: { vent: 1 }, deep: [2, 200], steep: [0, 1], s: [0.6, 1.5], clump: 0.6 },
+    { asset: 'reef/tube-worms', n: 20, on: { vent: 1, gravel: 0.2 }, deep: [2, 200], steep: [0, 2.5], s: [0.6, 1.4], clump: 0.75 },
+    { asset: 'wild/venus-flower-basket', n: 3, on: { ooze: 1, gravel: 0.6 }, deep: [2, 200], s: [0.8, 1.5], clump: 0.6 },
+    { asset: 'wild/glass-sponge', n: 3, on: { ooze: 1, gravel: 0.5 }, deep: [2, 200], s: [0.8, 1.4], clump: 0.6 },
     { asset: 'reef/sea-whip', n: 1.6, on: { vent: 0.5, gravel: 1, ooze: 0.25 }, deep: [2, 200], s: [0.6, 1.1], clump: 0.6, params: { colour: '#d9cfc0' } },
   ] },
 ];
 export const GARDEN_BY_ID: Record<string, Garden> = Object.fromEntries(GARDENS.map((g) => [g.id, g]));
 
+const wideOf = (asset: string) => { const b = boxOf(asset); return b ? Math.max(b[3] - b[0], b[5] - b[2]) : 1; }, tallOf = (asset: string) => boxOf(asset)?.[4] ?? 1;
+/** the room something planted takes round its foot (m): something tall lets others stand under it */
+export const roomOf = (asset: string, size: number) => { const wide = wideOf(asset); return wide * size * (tallOf(asset) > 3 * wide ? 0.42 : 0.36); };
+
 /** grounds that nothing grows on, or only under water */
 const BARE = new Set(['rock', 'cliff', 'scree', 'snow', 'ice', 'road', 'crop', 'ash', 'shingle']);
-const wideOf = (asset: string) => { const b = boxOf(asset); return b ? Math.max(b[3] - b[0], b[5] - b[2]) : 1; }, tallOf = (asset: string) => boxOf(asset)?.[4] ?? 1;
 
 /** the garden of a biome: the sea's own, or for dry land its trees, shrubs, herbs, fungi and stones, as thick as a wood or a meadow of its kind */
-export function gardenOf(biome: string, grounds: readonly { id: string; sea?: boolean }[]): Garden {
+export function gardenOf(biome: string): Garden {
   const own = { reef: 'reef', kelp: 'kelp', shore: 'shore', deep: 'deep' }[biome];
   if (own) return GARDEN_BY_ID[own];
-  const on = Object.fromEntries(grounds.filter((g) => !g.sea && !BARE.has(g.id)).map((g) => [g.id, g.id === 'mud' || g.id === 'sand' || g.id === 'gravel' ? 0.25 : 1]));
+  const on = Object.fromEntries(GROUND_TYPES.filter((g) => !g.sea && !BARE.has(g.id)).map((g) => [g.id, g.id === 'mud' || g.id === 'sand' || g.id === 'gravel' ? 0.25 : 1]));
   const open = ['savanna', 'desert', 'tundra', 'grassland', 'garden'].includes(biome), beds: Bed[] = [];
   for (const d of CATALOG) {
     if (!d.biomes.includes(biome) || d.group === 'Groves' || d.water) continue;
@@ -110,7 +114,7 @@ export function gardenOf(biome: string, grounds: readonly { id: string; sea?: bo
 /** a garden of one kind of plant, wherever it can stand; `like`: the way it grows in the sea's gardens, if it is one of theirs */
 export function bedOf(asset: string): Bed {
   const like = GARDENS.flatMap((g) => g.beds).find((b) => b.asset === asset), d = getDef(asset), wide = wideOf(asset);
-  return { ...like, asset, on: {}, n: clamp(70 / Math.max(0.35, wide * wide), 4, 260), s: like?.s ?? [0.8, 1.2], clump: 0, deep: d?.water === 'bed' ? [-0.6, 999] : [-999, 0.1], steep: [0, d?.water === 'bed' ? 9 : 1.4] };
+  return { ...like, asset, on: {}, n: clamp(70 / Math.max(0.35, wide * wide), 4, 260), s: like?.s ?? [0.8, 1.2], clump: 0, deep: like?.reach ? like.deep : d?.category === 'land' ? [-999, 999] : d?.water === 'bed' ? [-0.6, 999] : [-999, 0.1], steep: [0, d?.water === 'bed' ? 9 : 1.4] };
 }
 
 /** the land a garden is planted on (a Terrain is one) */
@@ -157,7 +161,7 @@ export function growGarden(land: GardenLand, beds: Bed[], { seed, amount = 1, re
       // patches: a kind keeps to its own, and stands thicker in their middle
       const patch = 0.5 + 0.5 * N.fbm(x / across + off, z / across - off, 2);
       if (clump > 0 && R() > smoothstep(0.4 * clump, 0.4 * clump + 0.34, patch) / (1 - 0.3 * clump)) continue;
-      const size = clamp(b.reach ? (over * (b.reach[0] + (b.reach[1] - b.reach[0]) * R())) / tall : least + (large - least) * Math.pow(R(), 1.2), 0.1, 3), r = wide * size * (tall > 3 * wide ? 0.42 : 0.36);
+      const size = clamp(b.reach ? (over * (b.reach[0] + (b.reach[1] - b.reach[0]) * R())) / tall : least + (large - least) * Math.pow(R(), 1.2), 0.1, 3), r = roomOf(b.asset, size);
       if (crowded(x, z, r)) continue;
       stand({ x, z, r });
       const hue = b.colours && b.colours[clamp(Math.floor(b.colours.length * (0.5 + 0.7 * N.noise(x / 9 + off, z / 9)) + (R() - 0.5) * 0.7), 0, b.colours.length - 1)];

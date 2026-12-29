@@ -9,12 +9,15 @@ import { scenarioById } from 'world-engine/sky/forecast';
 import { makeRegion } from 'world-engine/region/make';
 import { planFor } from 'world-engine/region/places';
 import { packPlants } from 'world-engine/region/plants';
+import { LOOK } from 'world-engine/materials/dress.mjs';
 
 Engine.recipeFor = (b) => BIOME_BY_ID[b]?.terrain;
 
 const root = document.getElementById('root')!;
 root.style.position = 'relative';
 const params = new URLSearchParams(location.search);
+// ?real=1 dresses the ground and the buildings in photographs
+if (params.get('real')) LOOK.value = 1;
 const q = (params.get('q') as Quality) || 'medium';
 const engine = new Engine(root, q);
 (window as any).__engine = engine;
@@ -27,7 +30,7 @@ if (params.get('still')) {
 const biome = params.get('biome') || 'forest';
 // ?region=vale&seed=3&size=256 makes a large environment (&bare=1 leaves out what stands in it)
 const region = params.get('region'), size = Number(params.get('size') || 256);
-const doc = region ? regionDoc(makeRegion(planFor(region, { seed: Number(params.get('seed') || 1), width: size, depth: size, ...JSON.parse(params.get('plan') || '{}') })).region) : newDocById(biome, q, { model: params.get('starter') === null });
+const doc = region ? regionDoc(makeRegion(planFor(region, { seed: Number(params.get('seed') || 1), width: size, depth: size, ...JSON.parse(params.get('plan') || '{}') })).region) : newDocById(biome, q, { model: params.get('starter') === null, plants: params.get('starter') === 'plants', land: params.get('land') ?? undefined });
 if (params.get('bare')) doc.actors = [];
 // ?plants=tree/oak,tree/birch&gap=12 stands one of each in a row on level ground, drawn as a large environment draws them
 const plants = params.get('plants')?.split(',');

@@ -47,6 +47,10 @@ export interface BiomeTemplate {
   base?: { asset: string; params: Record<string, unknown> };
   env: Partial<EnvDoc>;
   placements: Placement[];
+  /** the finished example also grows its garden (gardens.ts) among what is placed: how thickly, 1 as the garden says */
+  garden?: number;
+  /** other lands of the same habitat a new world can start on */
+  lands?: { id: string; name: string; emoji: string; terrain: TerrainRecipe }[];
   guide: BiomeGuide;
   /** the same for the world itself: names of what the app may start with it */
   worldRecipes?: string[];

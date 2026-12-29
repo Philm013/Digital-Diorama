@@ -50,7 +50,8 @@ uniform vec3 uSunDir, uSun, uAmbient, uAbsorb, uScatter, fogColor;
 uniform float uTime, uGlow, fogNear, fogFar;
 vec3 unproject(vec2 uv, float z) { return cameraPosition + rayAt(uv, viewMatrix) * z; }
 vec3 toScreen(vec3 p) { vec4 c = uProj * viewMatrix * vec4(p, 1.); return vec3(c.xy / c.w * .5 + .5, c.w); }
-vec3 skyRadiance(vec3 d, float lod) { return textureLod(uSky, skyUv(d), lod).rgb; }
+uniform float uSkyLit;
+vec3 skyRadiance(vec3 d, float lod) { return textureLod(uSky, skyUv(d), lod).rgb * uSkyLit; }
 vec3 inAir(vec3 c, vec3 p) {
   c = weMisted(c, p);
   #ifdef USE_FOG
@@ -255,7 +256,7 @@ export class Sheet {
   constructor(foam: THREE.Texture, rays: number, seek: number) {
     this.seek = seek;
     const shared: Uniforms = useAir({
-      ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...pick(...FIELD_KEYS, ...SHADOW_KEYS, 'uSky', 'uRes', 'uSunDir', 'uSun', 'uAmbient', 'uAbsorb', 'uScatter', 'uNear', 'uFar', 'uTime', 'uGlow', 'uBox', 'uBoxOn', 'uProj'),
+      ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...pick(...FIELD_KEYS, ...SHADOW_KEYS, 'uSky', 'uSkyLit', 'uRes', 'uSunDir', 'uSun', 'uAmbient', 'uAbsorb', 'uScatter', 'uNear', 'uFar', 'uTime', 'uGlow', 'uBox', 'uBoxOn', 'uProj'),
       uScene: this.scene, uSceneZ: this.depth,
     });
     this.surface = new THREE.ShaderMaterial({

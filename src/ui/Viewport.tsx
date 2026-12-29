@@ -4,8 +4,10 @@ import { clsx } from 'clsx';
 import { LogOut, Footprints, Map as MapIcon, Box, Home, Maximize } from 'lucide-react';
 import type { Mode } from '../engine/types';
 import type { Actor } from '../engine/Actor';
+import type { Engine } from '../engine/Engine';
 import { useStudio, useEngineVersion } from './store';
 import { STAMP_BY_ID } from 'world-engine/land/landforms';
+import { getDef } from 'world-engine/assets/catalog';
 import { Btn, Segmented } from './common';
 import { haptic, uiSound } from './feedback';
 import { confetti } from './game/Celebrate';
@@ -63,14 +65,14 @@ export function Viewport({ mode, playing, toast }: { mode: Mode; playing: boolea
     let lastTap = { t: 0, id: '' };
     let lastStroke = 0;
     const dragEvent = (on: boolean) => document.dispatchEvent(new CustomEvent('dd-drag', { detail: on }));
-    const RING: Record<string, string> = { raise: '#ffffff', lower: '#ffb4a8', smooth: '#c6ecff', flatten: '#e4dcff', roughen: '#d6ffc4', paint: '#ffe28a' };
+    const RING: Record<string, string> = { raise: '#ffffff', lower: '#ffb4a8', smooth: '#c6ecff', flatten: '#e4dcff', roughen: '#d6ffc4', paint: '#ffe28a', plant: '#b9f59a' };
     /** the brush outline, drawn on the ground by the terrain shader (`flip`: Alt held, the selection brush takes away) */
     const placeRing = (point: THREE.Vector3 | null, flip = false) => {
       const tool = engine.brush.tool;
       const area = engine.land.area;
       if (!point || !tool || tool === 'stamp' || (tool === 'area' && area.select !== 'brush')) { engine.land.setCursor(null); return; }
       if (tool === 'area') { engine.land.setCursor({ x: point.x, z: point.z, rx: area.brush, color: area.erase !== flip ? '#ff9a8a' : '#ffd84a' }); return; }
-      engine.land.setCursor({ x: point.x, z: point.z, rx: engine.brush.radius, color: RING[tool] ?? '#ffffff' });
+      engine.land.setCursor({ x: point.x, z: point.z, rx: engine.brush.radius, color: tool === 'plant' && engine.garden.brush.erase ? '#ff9a8a' : RING[tool] ?? '#ffffff' });
     };
     /** a ground point under the pointer; off the land, the flat plane at a reference height */
     const groundOrPlane = (x: number, y: number, h: number) => {
@@ -301,8 +303,11 @@ export function Viewport({ mode, playing, toast }: { mode: Mode; playing: boolea
         engine.emit({ type: 'tap', id: hit.actor.id });
         haptic(6);
       } else if (m !== 'code') {
+        const plant = engine.pickPlanted(e.clientX, e.clientY);
         engine.select(null);
-        engine.emit({ type: 'tap', id: null });
+        engine.garden.pick(plant);
+        engine.emit({ type: 'tap', id: null, plant: plant ?? undefined });
+        if (plant) haptic(6);
       }
     };
     const onCancel = (e: PointerEvent) => {
@@ -401,6 +406,13 @@ function areaHint(select: 'box' | 'oval' | 'lasso' | 'brush', selected: boolean,
   return select === 'lasso' ? '➰ Draw a loop around the land you want' : select === 'oval' ? '⬭ Drag across the land to select an oval' : '⬚ Drag across the land to select a box';
 }
 
+/** what the planting brush does: with a mix, with one kind, or taking out */
+function plantHint({ garden }: Engine) {
+  const { what, erase } = garden.brush, mix = garden.garden, one = mix ? null : getDef(what);
+  if (erase) return `✂️ Drag over ${one ? `${one.emoji} ${one.name}` : 'plants'} to take ${one ? 'it' : 'them'} out`;
+  return one ? `${one.emoji} ${one.name}: tap to plant one, or drag to plant many` : `${mix!.emoji} ${mix!.name}: drag on the land to plant`;
+}
+
 /** Build mode, over the 3D view: the top-view switch and what the armed land tool does */
 function BuildViewTools() {
   const { engine } = useStudio();
@@ -411,7 +423,7 @@ function BuildViewTools() {
     : tool === 'stamp' ? `${st.emoji} ${st.name}: tap the land to place it · drag to size${st.aspect ? ' & point' : ''} it`
       : tool === 'area' ? areaHint(engine.land.area.select, !!engine.land.area.shape, engine.land.area.erase)
         : tool === 'paint' ? '🎨 Drag on the land to paint'
-          : `✋ ${{ raise: 'Raise', lower: 'Dig', smooth: 'Smooth', flatten: 'Flatten', roughen: 'Rocky' }[tool]}: press and drag on the land`;
+          : tool === 'plant' ? plantHint(engine) : `✋ ${{ raise: 'Raise', lower: 'Dig', smooth: 'Smooth', flatten: 'Flatten', roughen: 'Rocky' }[tool]}: press and drag on the land`;
   return (
     <>
       <div className="pointer-events-none absolute right-2 top-2 z-20 flex flex-col items-end gap-1.5">

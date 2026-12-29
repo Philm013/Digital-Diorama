@@ -69,6 +69,8 @@ export interface BackdropStyle {
   mist: number;
   life: BackdropLife;
   underwater?: boolean;
+  /** 0..1 how little daylight reaches down here */
+  gloom?: number;
 }
 
 const L = (kind: LayerKind, at: number, color: string, o: Partial<BackdropLayer> = {}): BackdropLayer => ({ kind, at, color, ...o });
@@ -138,6 +140,11 @@ export const BACKDROPS: Record<string, BackdropStyle> = {
     far: [L('kelp', 0.07, '#305f4c', { density: 1.2, size: 0.55, haze: 0.5 })],
     mid: [L('reef', 0.06, '#335a5d', { amp: 0.05, haze: 0.34 }), L('kelp', 0.04, '#3f6a45', { density: 0.8, size: 0.62, haze: 0.3, seed: 2 })],
     near: [L('reef', 0.02, '#4a6460', { amp: 0.03, haze: 0.16, seed: 5 }), L('kelp', 0.0, '#5a7a3e', { density: 0.6, size: 0.75, haze: 0.12, seed: 4 }), L('ground', -0.02, '#8a8a72')],
+  } },
+  deep: { id: 'deep', name: 'Ocean depths', emoji: '🌋', haze: '#16334c', clouds: 0, cloudKind: 'cumulus', mist: 0, underwater: true, gloom: 0.72, life: { bubbles: true }, bands: {
+    far: [L('volcano', 0.08, '#24425a', { amp: 0.16, haze: 0.62, seed: 4 }), L('reef', 0.06, '#20384c', { amp: 0.07, haze: 0.5 })],
+    mid: [L('reef', 0.045, '#2b3e4a', { amp: 0.09, haze: 0.34, seed: 9 }), L('rocks', 0.03, '#33424a', { density: 0.5, size: 0.07, haze: 0.3 })],
+    near: [L('reef', 0.02, '#3a4246', { amp: 0.04, haze: 0.16, seed: 11 }), L('rocks', 0.002, '#3f4346', { density: 0.45, size: 0.05, haze: 0.08 }), L('ground', -0.02, '#57585a')],
   } },
 };
 

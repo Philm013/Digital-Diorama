@@ -26,11 +26,12 @@ export const WATER_LOOKS = {
   glacier: { name: 'Glacier water', emoji: '🧊', absorb: [0.62, 0.14, 0.12], scatter: [0.16, 0.3, 0.31], clarity: 0.35, net: 0.7, waves: 'inland', plain: { absorb: [1.5, 0.6, 0.5], colour: '#6fb0b4' } },
   sea: { name: 'Sea', emoji: '🌊', absorb: [0.36, 0.062, 0.034], scatter: [0.005, 0.014, 0.017], clarity: 0.75, net: 1.1, waves: 'sea', plain: { absorb: [0.62, 0.2, 0.15], colour: '#12506b' } },
   lagoon: { name: 'Tropical lagoon', emoji: '🏝️', absorb: [0.24, 0.046, 0.034], scatter: [0.004, 0.015, 0.018], clarity: 0.9, net: 1.45, waves: 'reef', plain: { absorb: [0.42, 0.075, 0.055], colour: '#2aa8ad' } },
+  deep: { name: 'Deep ocean', emoji: '🌌', absorb: [0.4, 0.105, 0.062], scatter: [0.0012, 0.0028, 0.0046], clarity: 0.8, net: 0, waves: 'sea', plain: { absorb: [0.7, 0.3, 0.2], colour: '#06182c' } },
 } satisfies Record<string, WaterLook>;
 export type WaterKind = keyof typeof WATER_LOOKS;
 
 const BY_BIOME: Record<string, WaterKind> = {
-  forest: 'lake', taiga: 'peat', grassland: 'lake', savanna: 'silt', rainforest: 'silt', desert: 'green', tundra: 'clear', wetland: 'peat', mountain: 'glacier', garden: 'green', shore: 'sea', reef: 'lagoon', kelp: 'sea',
+  forest: 'lake', taiga: 'peat', grassland: 'lake', savanna: 'silt', rainforest: 'silt', desert: 'green', tundra: 'clear', wetland: 'peat', mountain: 'glacier', garden: 'green', shore: 'sea', reef: 'lagoon', kelp: 'sea', deep: 'deep',
 };
 export const waterFor = (biome?: string): WaterKind => BY_BIOME[biome ?? ''] ?? 'lake';
 export const lookOf = (kind: string | undefined, biome: WaterKind): WaterLook => WATER_LOOKS[kind as WaterKind] ?? WATER_LOOKS[biome] ?? WATER_LOOKS.lake;

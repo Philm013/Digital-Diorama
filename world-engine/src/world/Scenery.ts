@@ -22,6 +22,7 @@ import { WeatherFX } from '../sky/Weather.ts';
 import { lookOf, type WaterKind } from '../water/looks.ts';
 import { landBasin, modelBasin, type Basin } from '../water/basin.ts';
 import { RealWater } from '../water/RealWater.ts';
+import { W } from '../water/field.ts';
 import { Water } from '../water/Water.ts';
 import { getDef } from '../assets/catalog.ts';
 import { buildModel, type BuiltModel } from '../assets/builder.ts';
@@ -206,7 +207,7 @@ export class Scenery {
     this.group.add(this.water.mesh);
     this.seaLevel = t.waterLevel;
     this.fillWater();
-    if (this.plants.count) this.plants.regroup(t);
+    if (this.plants.count) this.plants.regroup(t); else this.plants.on(t, this.env?.season ?? 'summer');
     this.bounds = { minX: -t.width / 2, maxX: t.width / 2, minZ: -t.depth / 2, maxZ: t.depth / 2, bottom: t.bottomY, top: t.maxHeight() + 12 };
     this.shelter.touch();
   }
@@ -246,7 +247,10 @@ export class Scenery {
     return true;
   }
   private get look() { return lookOf(this.env?.water, this.waterKind); }
-  private get waterDials() { const e = this.env; return { look: this.look, clarity: e.clarity, waves: e.waves, flow: e.flow }; }
+  private get waterDials() { const e = this.env, { waves = 1 } = e; return { look: this.look, clarity: e.clarity, waves: this.atWork ? Math.min(waves, 0.12) : waves, flow: e.flow, see: this.see }; }
+  /** somebody is shaping the bed: the water grows clear and calm, so that they see what they do */
+  atWork = false;
+  private see = 0;
   /** the water is a body in this world, and drawn as one now */
   get deepWater() { return !!this.real && this.flat < 1 && AIR.weBody.value > 0; }
   /** above 0 while the world is drawn by other means than render() (a headset): its water is then a plain surface */
@@ -275,7 +279,7 @@ export class Scenery {
     this.real?.empty();
     this.cover.clear();
     this.field.clear();
-    this.plants.clear();
+    this.plants.clear(); this.plants.on(null, 'summer');
     this.frame.clear();
     this.shelter.clear();
     this.day = null; this.dayKey = ''; this.report = null;
@@ -313,6 +317,10 @@ export class Scenery {
 
   /* ================= the frame around it ================= */
   get underwater() { return !!BACKDROPS[this.env.backdrop]?.underwater; }
+  /** the sea round the world has a surface, with the sky above it */
+  private get surface() { return this.terrain ? (this.terrain.hasWater ? this.terrain.waterLevel : null) : this.seaLevel; }
+  /** nothing but water all round: the scenery is under the sea and shows no surface, or the eye is below one that is only drawn from above */
+  private get immersed() { const y = this.surface; return this.underwater && (y === null || (!this.deepWater && this.eye.y < y - 0.1)); }
   /** the sky can be seen from here */
   get openSky() { return this.bare || this.env.frame === 'island' || this.env.frame === 'open' || this.walking || !!this.around; }
 
@@ -325,6 +333,7 @@ export class Scenery {
       for (let i = 0; i < t.nx; i += 4) { s += t.h(i, Math.floor(t.nz / 2)); bs += t.h(i, 0); n++; }
       groundY = s / n; backY = Math.max(bs / n, groundY);
     }
+    this.frame.setSurface(this.surface);
     this.frame.build(env.frame, this.backdropSetup(), { minX: b.minX, maxX: b.maxX, minZ: b.minZ, maxZ: b.maxZ, bottomY: b.bottom, topY: b.top, groundY, backGroundY: backY }, this.title, this.subtitle);
     const far = !!this.around, room = (env.frame === 'shoebox' || env.frame === 'museum') && !far;
     this.sky.mesh.visible = this.openSky;
@@ -416,27 +425,28 @@ export class Scenery {
   apply() {
     const { env, now } = this, bare = this.bare;
     const s = skyAt(env.time, this.skyState, env.forecast?.place);
-    const night = s.night, under = this.underwater, flash = this.weather.flash, over = now.overcast;
+    const night = s.night, under = this.immersed, gloom = BACKDROPS[env.backdrop]?.gloom ?? 0, flash = this.weather.flash, over = now.overcast;
+    W.uSkyLit.value = 1 - gloom;
     this.lightDir.copy(night > 0.5 ? s.moonDir : s.sunDir);
     const mist = tmpA.copy(under ? DEEP : s.horizon);
     if (under) mist.multiplyScalar(1 - night * 0.7); else mist.lerp(GREY, over * 0.6).multiplyScalar(1 - 0.35 * over * over);
     if (!bare) {
       this.placeSun();
       this.sun.color.copy(s.lightColor);
-      this.sun.intensity = s.lightIntensity * (1 - over * 0.55 - 0.3 * now.deep * over) * (under ? 0.85 : 1) + flash * 6;
+      this.sun.intensity = s.lightIntensity * (1 - over * 0.55 - 0.3 * now.deep * over) * (under ? 0.85 : 1) * (1 - 0.45 * gloom) + flash * 6;
       this.hemi.color.copy(s.hemiSky);
       if (under) this.hemi.color.lerp(tmpB.set('#5fb2c8'), 0.6);
       this.hemi.groundColor.copy(s.hemiGround);
       // snow on the ground lights everything from below
       this.hemi.groundColor.lerp(tmpB.copy(s.hemiSky), now.cover * 0.55);
-      this.hemi.intensity = s.hemiIntensity * (1 + over * 0.3) * (1 - 0.35 * now.deep * over) * (under ? 1.55 : 1) + flash * 2;
+      this.hemi.intensity = s.hemiIntensity * (1 + over * 0.3) * (1 - 0.35 * now.deep * over) * (under ? 1.55 : 1) * (1 - 0.6 * gloom) + flash * 2;
       this.fill.intensity = 0.35 * (1 - night * 0.8);
       this.renderer.toneMappingExposure = 1.05 + night * 0.25;
     }
     const rain = under || now.rain < 0.05 ? 0 : Math.min(1, 0.5 + 0.03 * now.rain) * smoothstep(0, 1, now.rain), snow = under ? 0 : Math.min(1, now.snow / 2);
     const haze = clamp(env.fog * 0.8 + now.fog * 0.73 + rain * 0.3 + snow * 0.25, 0, 0.95);
     if (!bare) {
-      this.frame.applySky(s, over, { under, wind: clamp(now.wind / FULL_WIND, 0, 1), rain, snow, flash, mist: haze, mistColor: mist, deep: under ? 0 : now.deep });
+      this.frame.applySky(s, over, { wind: clamp(now.wind / FULL_WIND, 0, 1), rain, snow, flash, mist: haze, mistColor: mist, deep: under ? 0 : now.deep });
       this.sky.apply(s, over, this.time, tmpB.copy(s.horizon).lerp(BELOW, 0.4).multiplyScalar(1 - night * 0.7), { fog: now.fog, mist, deep: now.deep, cloud: now.cloud });
       const inside = this.walking || !!this.around;
       this.applyHaze(clamp(env.fog + now.fog * (inside ? 0.8 : 0.2) + (inside ? Math.min(0.42, now.snow * 0.08 + now.rain * 0.013) : 0) + (under ? (this.walking ? 0.45 : 0.12) : 0), 0, 1), mist);
@@ -554,6 +564,8 @@ export class Scenery {
     if (!this.terrain) return;
     this.terrain.setWaterLevel(v);
     this.fillWater();
+    this.plants.follow();
+    this.frame.setSurface(v);
     this.apply();
   }
   setWaterLevel(v: number | null) {
@@ -561,6 +573,7 @@ export class Scenery {
     if (!t) return;
     t.setWaterLevel(v);
     this.landSettled();
+    this.plants.follow();
     this.buildFrame();
     this.apply();
   }
@@ -589,8 +602,9 @@ export class Scenery {
     camera.getWorldPosition(this.eye);
     if (this.report) { const kind = kindOf(this.report); if (kind !== this.env.weather) this.onWeather?.(kind); }
     const b = this.bounds, closed = !this.around && !(this.walking && this.env.frame === 'open'), size = Math.max(b.maxX - b.minX, b.maxZ - b.minZ), large = size > 160;
-    const wetFloor = this.terrain ? this.terrain.minHeight() : this.seaLevel ?? 0;
-    this.weather.group.visible = !this.underwater;
+    // (over a sea floor the rain falls onto the sea, not through it)
+    const wetFloor = this.underwater ? this.surface ?? 0 : this.terrain ? this.terrain.minHeight() : this.seaLevel ?? 0;
+    this.weather.group.visible = !this.immersed;
     this.weather.update(now, this.skyState, {
       dt, eye: this.eye, open: this.openSky, scale: clamp(size / 260, 1, 3), ground: closed && !large ? wetFloor : this.groundAt(this.eye.x, this.eye.z), sea: !!this.water?.sea, snap: this.snap,
       area: closed && !large ? { minX: b.minX + 0.3, maxX: b.maxX - 0.3, minZ: b.minZ + 0.3, maxZ: b.maxZ - 0.3, bottom: wetFloor - 0.5, top: b.top } : null,
@@ -599,6 +613,7 @@ export class Scenery {
     if (this.snap || this.weather.flash > 0 || (this.changing && this.applied < 0.2) || this.applied <= 0) { this.applied = 0.25; this.apply(); }
     this.snap = false;
     this.terrain?.surface.view(this.eye, this.quality);
+    if (this.see !== +this.atWork) { this.see = clamp(this.see + (this.atWork ? dt : -dt) * 2.5, 0, 1); this.real?.set(this.waterDials); }
     this.water?.update();
     if (this.deepWater) {
       if (this.bedDue && t > this.bedDue) { this.bedDue = 0; this.real!.recast(this.standing()); }

@@ -15,7 +15,7 @@ import { BIOME_BY_ID } from 'world-engine/biomes/templates';
 import { CATALOG } from 'world-engine/assets/catalog';
 import type { AssetDef } from 'world-engine/assets/types';
 import { ROLE_META, roleOf, type Role } from 'world-engine/assets/foodweb';
-import { quests, starsFor } from '../game/ecology';
+import { kindsHere, quests, starsFor } from '../game/ecology';
 
 type Tab = 'habitat' | 'species' | 'checklist';
 const ROLES: Role[] = ['producer', 'primary', 'secondary', 'tertiary', 'decomposer'];
@@ -42,7 +42,7 @@ export function Guide() {
   const bar = useRef<HTMLDivElement>(null);
   const hero = useBiomeThumb(b.env.backdrop ?? 'meadow', wide ? 1100 : 720, wide ? 260 : 240, true);
   // the species of this habitat (the blank box: whatever lives in this diorama)
-  const here = useMemo(() => new Set(engine.actorList.filter((a) => !a.isClone).map((a) => a.def.id)), [engine, engine.version]); // eslint-disable-line react-hooks/exhaustive-deps
+  const here = useMemo(() => kindsHere(engine), [engine, engine.version]); // eslint-disable-line react-hooks/exhaustive-deps
   const species = useMemo(() => CATALOG.filter((d) => d.living !== false && d.category !== 'habitats' && (b.id === 'blank' ? here.has(d.id) : d.biomes.includes(b.id))), [b.id, here]);
   const found = species.filter((d) => profile.discovered.includes(d.id)).length;
   const pick = (t: Tab) => {

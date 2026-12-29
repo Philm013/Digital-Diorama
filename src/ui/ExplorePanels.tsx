@@ -8,13 +8,16 @@ import { useBackLayer } from './backStack';
 import { Modal } from './Modal';
 import type { PanelId } from './Studio';
 import { ROLE_META, LINK_META, dietText, partnersOf, roleOf } from 'world-engine/assets/foodweb';
-import { dioramaWeb } from '../game/ecology';
+import { PLANTED, dioramaWeb } from '../game/ecology';
 import { FoodWebView } from './FoodWebView';
 import { Guide } from './Guide';
 import { getDef } from 'world-engine/assets/catalog';
 import { BIOME_BY_ID } from 'world-engine/biomes/templates';
 import { speak, stopSpeech, audio } from '../code/sound';
 import { timeLabel } from './BuildPanels';
+import type { Vector3 } from 'three';
+import type { AssetDef } from 'world-engine/assets/types';
+import type { PlantHit } from 'world-engine/cover/Planting';
 import type { Actor } from '../engine/Actor';
 import type { Engine } from '../engine/Engine';
 import type { Weather } from '../engine/types';
@@ -38,7 +41,15 @@ export function ExploreLayer({ wide, landscape, panel, webAt, onPanel, onClosePa
   const engine = useEngine();
   useEngineVersion();
   useProfile();
+  // (something planted goes by its kind, and by the one of them that was tapped)
   const [card, setCard] = useState<string | null>(null);
+  const [plant, setPlant] = useState<PlantHit | null>(null);
+  /** opens the card of something in the diorama: a placed object, or the planted thing of a kind that is nearest */
+  const visit = (id: string, dur?: number) => {
+    const near = id.startsWith(PLANTED) ? engine.garden.nearest(id.slice(PLANTED.length)) : null;
+    if (near) { engine.select(null); engine.garden.pick(near); setPlant(near); engine.focusOn(engine.garden.spot(near), near.r, near.tall, dur); } else { engine.garden.pick(null); engine.select(id); engine.focusActor(id, dur); }
+    setCard(id);
+  };
   const [tour, setTour] = useState(false);
   const [pop, setPop] = useState<'time' | 'weather' | null>(null);
   // the time and weather popovers close when the view or anything else is tapped (the hotbar's own
@@ -55,7 +66,7 @@ export function ExploreLayer({ wide, landscape, panel, webAt, onPanel, onClosePa
     return () => window.removeEventListener('pointerdown', away, true);
   }, [pop]);
   useEngineEvent((e) => {
-    if (e.type === 'tap') setCard(e.id);
+    if (e.type === 'tap') { setPlant(e.plant ?? null); setCard(e.plant ? PLANTED + e.plant.asset : e.id); }
     if (e.type === 'select' && e.id === null) setCard(null);
   });
   const walking = !!engine.walk?.active;
@@ -89,9 +100,9 @@ export function ExploreLayer({ wide, landscape, panel, webAt, onPanel, onClosePa
       </div>
     </div>
   );
-  const actor = engine.getActor(card);
-  const closeCard = useCallback(() => { setCard(null); engine.select(null); }, [engine]);
-  useBackLayer(!!actor && !walking && !tour, closeCard);
+  const subject = subjectOf(engine, card, plant);
+  const closeCard = useCallback(() => { setCard(null); engine.select(null); engine.garden.pick(null); }, [engine]);
+  useBackLayer(!!subject && !walking && !tour, closeCard);
   // (after every hook: React needs the same hooks on every render, tour or not)
   if (tour) return <Tour landscape={!!landscape} onExit={() => setTour(false)} />;
   const tools: { key: string; icon: React.ReactNode; label: string; on?: boolean; fn: () => void; sep?: boolean; needs?: FeatureId }[] = [
@@ -112,24 +123,18 @@ export function ExploreLayer({ wide, landscape, panel, webAt, onPanel, onClosePa
   ];
   return (
     <>
-      {actor && !walking && (
+      {subject && !walking && (
         <InfoCard
-          actor={actor}
+          subject={subject}
           wide={wide}
           landscape={!!landscape}
-          onSelectActor={(id) => {
-            uiSound('tick');
-            haptic(6);
-            engine.select(id);
-            engine.focusActor(id, 0.7);
-            setCard(id);
-          }}
+          onVisit={(id) => { uiSound('tick'); haptic(6); visit(id, 0.7); }}
           onClose={closeCard}
           onWalk={walkIn}
-          onWeb={() => onPanel('web', actor.id)}
+          onWeb={() => onPanel('web', subject.id)}
         />
       )}
-      {!walking && !actor && (
+      {!walking && !subject && (
         <div className={clsx('pointer-events-none absolute inset-x-0 z-20 flex justify-center px-2', wide ? 'bottom-4' : 'bottom-2')}>
           <div className="dd-hotbar dd-scroll-x pointer-events-auto relative flex max-w-full items-center gap-1 overflow-x-auto rounded-[22px] p-1.5" data-tour="hotbar">
             {tools.map((t) => (
@@ -156,7 +161,7 @@ export function ExploreLayer({ wide, landscape, panel, webAt, onPanel, onClosePa
       )}
       {xrOverlay}
       <Modal open={panel === 'web'} onClose={() => onClosePanel('web')} wide="xl" fill icon="🕸️" accent="#3d85c6" title="Food web" subtitle="Who eats whom in this diorama">
-        <FoodWebView initial={webAt} onVisit={(id) => { onClosePanel('web'); engine.select(id); engine.focusActor(id); setCard(id); }} />
+        <FoodWebView initial={webAt} onVisit={(id) => { onClosePanel('web'); visit(id); }} />
       </Modal>
       <Modal open={panel === 'guide'} onClose={() => onClosePanel('guide')} wide fill icon={BIOME_BY_ID[engine.doc.biome]?.emoji ?? '📦'} accent={BIOME_BY_ID[engine.doc.biome]?.accent} title="Habitat guide" subtitle={BIOME_BY_ID[engine.doc.biome]?.name}><Guide /></Modal>
     </>
@@ -196,24 +201,30 @@ function WeatherPop() {
 }
 
 /* ---------------- docked selected-asset bottom panel ---------------- */
-function factText(a: Actor) {
-  const d = a.def;
-  return [a.doc.note, d.info.fact ?? d.info.blurb].filter(Boolean).join(' ');
+function factText(d: AssetDef, note?: string) { return [note, d.info.fact ?? d.info.blurb].filter(Boolean).join(' '); }
+
+/** what a field card is about: an object placed in the diorama, or one of the many things planted in it (`actor`: null) */
+interface Subject { id: string; def: AssetDef; name: string; note?: string; at: Vector3; radius: number; height: number; grown: number; actor: Actor | null }
+function subjectOf(e: Engine, id: string | null, plant: PlantHit | null): Subject | null {
+  const a = e.getActor(id);
+  if (a) return { id: a.id, def: a.def, name: a.name, note: a.doc.note, at: a.root.position.clone(), radius: a.radius, height: a.height, grown: a.model?.exhibitScale ?? 1, actor: a };
+  const def = plant && id === PLANTED + plant.asset ? getDef(plant.asset) : null;
+  return def && plant ? { id: id!, def, name: def.name, at: e.garden.spot(plant), radius: plant.r, height: plant.tall, grown: 1, actor: null } : null;
 }
 
 function InfoCard({
-  actor,
+  subject,
   wide,
   landscape,
-  onSelectActor,
+  onVisit,
   onClose,
   onWalk,
   onWeb,
 }: {
-  actor: Actor;
+  subject: Subject;
   wide: boolean;
   landscape: boolean;
-  onSelectActor: (id: string) => void;
+  onVisit: (id: string) => void;
   onClose: () => void;
   onWalk: (eye: number) => void;
   onWeb: () => void;
@@ -221,14 +232,14 @@ function InfoCard({
   const engine = useEngine();
   const version = useEngineVersion();
   const titleId = useId();
-  const d = actor.def;
+  const { id, def: d, name, note, actor } = subject;
   const web = useMemo(() => dioramaWeb(engine), [engine, version]); // eslint-disable-line react-hooks/exhaustive-deps
-  const wnode = web.nodes.find((n) => n.ids.includes(actor.id));
+  const wnode = web.nodes.find((n) => n.ids.includes(id));
   const role = wnode?.role ?? (d.category === 'plants' ? 'producer' : 'abiotic');
   const rm = ROLE_META[role];
   const info = d.info;
   const chain = [info.kingdom, info.phylum, info.class, info.order, info.family].filter(Boolean) as string[];
-  const ex = actor.model?.exhibitScale ?? 1;
+  const ex = subject.grown;
   const [following, setFollowing] = useState(false);
 
   // Measure parent viewport height for responsive bottom-sheet snaps (Peek / Comfort / Expanded)
@@ -280,16 +291,16 @@ function InfoCard({
     scrollRef.current?.scrollTo({ top: 0 });
     setSnapIdx((cur) => (cur === 0 ? 1 : cur));
     if (d.living !== false && !isDiscovered(d.id)) {
-      setDiscoveredNow(actor.id);
+      setDiscoveredNow(id);
     } else {
       setDiscoveredNow(null);
     }
     if (d.living !== false) discover(d.id, d.name, d.emoji);
-  }, [actor.id, d]);
+  }, [id, d]);
 
-  const isNew = discoveredNow === actor.id;
+  const isNew = discoveredNow === id;
 
-  useEffect(() => () => { engine.follow(null); stopSpeech(); }, [engine, actor.id]);
+  useEffect(() => () => { engine.follow(null); stopSpeech(); }, [engine, id]);
 
   // Optically frame the 3D scene in the visible viewport above the docked bottom panel
   useEffect(() => {
@@ -302,25 +313,23 @@ function InfoCard({
     apply();
     const ro = new ResizeObserver(apply);
     ro.observe(el);
-    const p = actor.root.position.clone().setY(actor.root.position.y + actor.height * 0.5);
+    const p = subject.at.clone();
+    p.y += subject.height * 0.5;
     engine.centerOn(p);
     return () => { ro.disconnect(); engine.setViewInset(0, 0); };
-  }, [engine, actor, parentH, wide]);
+  }, [engine, id, parentH, wide]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const selectableActors = useMemo(
-    () => engine.actorList.filter((a) => !a.isClone && a.root.visible && a.def.category !== 'sky' && a.def.category !== 'habitats'),
+  // everything there is to visit: the objects, then each kind of planted thing
+  const stops = useMemo(
+    () => [...engine.actorList.filter((a) => !a.isClone && a.root.visible && a.def.category !== 'sky' && a.def.category !== 'habitats').map((a) => a.id), ...engine.planted.map((p) => PLANTED + p.def.id)],
     [engine, version], // eslint-disable-line react-hooks/exhaustive-deps
   );
-  const curIdx = selectableActors.findIndex((a) => a.id === actor.id);
-  const stepActor = (dir: -1 | 1) => {
-    if (selectableActors.length <= 1) return;
-    const next = selectableActors[(curIdx + dir + selectableActors.length) % selectableActors.length];
-    onSelectActor(next.id);
-  };
+  const step = (dir: -1 | 1) => { if (stops.length > 1) onVisit(stops[(stops.indexOf(id) + dir + stops.length) % stops.length]); };
+  const focus = (dur?: number, done?: () => void) => engine.focusOn(actor ? actor.root.position : subject.at, subject.radius, subject.height, dur, done);
 
   const readAloud = () => {
     audio();
-    void speak(`${actor.name}. ${info.scientific ? 'Scientific name: ' + info.scientific + '.' : ''} ${factText(actor)}`);
+    void speak(`${name}. ${info.scientific ? 'Scientific name: ' + info.scientific + '.' : ''} ${factText(d, note)}`);
   };
 
   // Drag handle pointer gestures (resize between Peek / Comfort / Expanded, or fling below Peek to dismiss)
@@ -397,7 +406,7 @@ function InfoCard({
 
   const eatsList = wnode ? web.food(wnode.id).map((e) => ({ n: web.byId.get(e.from)!, kind: e.kind })) : [];
   const eatenBy = wnode ? web.eaters(wnode.id).map((e) => ({ n: web.byId.get(e.to)!, kind: e.kind })) : [];
-  const partners = partnersOf(d.id).filter((p) => engine.actorList.some((o) => o.def.id === p.other));
+  const partners = partnersOf(d.id).filter((p) => web.nodes.some((n) => n.def?.id === p.other));
   const media = useSpeciesMedia(d.living !== false ? d.id : undefined);
   const tall = d.living !== false && media !== null && (media === undefined || !!media.photo);
 
@@ -468,7 +477,7 @@ function InfoCard({
             <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-white shadow-xs ring-1 ring-black/10">
               <AssetThumb id={d.id} emoji={d.emoji} size={22} />
             </span>
-            <span className="truncate font-display text-[14px] font-bold leading-none text-ink">{actor.name}</span>
+            <span className="truncate font-display text-[14px] font-bold leading-none text-ink">{name}</span>
             <span className="hidden shrink-0 items-center gap-1 rounded-full bg-black/[0.06] px-1.5 py-0.5 text-[10.5px] font-bold text-ink/75 min-[360px]:inline-flex">
               <span className="h-2 w-2 rounded-full" style={{ backgroundColor: rm.color }} />
               {rm.label}
@@ -481,7 +490,7 @@ function InfoCard({
               <>
                 <button
                   type="button"
-                  aria-label={`Read ${actor.name} aloud`}
+                  aria-label={`Read ${name} aloud`}
                   onClick={() => { uiSound('tick'); readAloud(); }}
                   className={clsx('grid h-7 w-7 place-items-center rounded-xl transition active:scale-95', topBtnCls)}
                 >
@@ -489,20 +498,20 @@ function InfoCard({
                 </button>
                 <button
                   type="button"
-                  aria-label={`Focus camera on ${actor.name}`}
-                  onClick={() => { uiSound('tick'); engine.focusActor(actor.id); }}
+                  aria-label={`Focus camera on ${name}`}
+                  onClick={() => { uiSound('tick'); focus(); }}
                   className={clsx('grid h-7 w-7 place-items-center rounded-xl transition active:scale-95', topBtnCls)}
                 >
                   <Crosshair size={15} aria-hidden="true" />
                 </button>
               </>
             )}
-            {!isSlim && selectableActors.length > 1 && (
+            {!isSlim && stops.length > 1 && (
               <>
                 <button
                   type="button"
                   aria-label="Previous organism in diorama"
-                  onClick={() => stepActor(-1)}
+                  onClick={() => step(-1)}
                   className={clsx('grid h-7 w-7 place-items-center rounded-xl transition active:scale-95', topBtnCls)}
                 >
                   <ChevronLeft size={16} aria-hidden="true" />
@@ -510,7 +519,7 @@ function InfoCard({
                 <button
                   type="button"
                   aria-label="Next organism in diorama"
-                  onClick={() => stepActor(1)}
+                  onClick={() => step(1)}
                   className={clsx('grid h-7 w-7 place-items-center rounded-xl transition active:scale-95', topBtnCls)}
                 >
                   <ChevronRight size={16} aria-hidden="true" />
@@ -589,7 +598,7 @@ function InfoCard({
                     </span>
                   )}
                   <h2 id={titleId} className="font-display text-[20px] font-bold leading-tight sm:text-[22px]">
-                    {actor.name}
+                    {name}
                   </h2>
                   {info.scientific && <div className="truncate text-[13px] italic text-white/90">{info.scientific}</div>}
                 </div>
@@ -620,7 +629,7 @@ function InfoCard({
                   </span>
                 )}
                 <h2 id={titleId} className="font-display text-[20px] font-bold leading-tight sm:text-[22px]">
-                  {actor.name}
+                  {name}
                 </h2>
                 {info.scientific && <div className="truncate text-[13px] italic text-white/90">{info.scientific}</div>}
               </div>
@@ -638,41 +647,44 @@ function InfoCard({
             {info.status && <Chip color={statusColor(info.status)}>{info.status}</Chip>}
           </div>
 
-          <div className="grid grid-cols-4 gap-1.5" role="group" aria-label="Organism camera and audio actions">
-            <CardBtn icon={<Crosshair size={15} aria-hidden="true" />} label="Focus" onClick={() => engine.focusActor(actor.id)} />
+          <div className={clsx('grid gap-1.5', actor ? 'grid-cols-4' : 'grid-cols-3')} role="group" aria-label="Organism camera and audio actions">
+            <CardBtn icon={<Crosshair size={15} aria-hidden="true" />} label="Focus" onClick={() => focus()} />
             <CardBtn icon={<Volume2 size={15} aria-hidden="true" />} label="Read" onClick={readAloud} />
-            <CardBtn
-              icon={<Video size={15} aria-hidden="true" />}
-              label={following ? 'Stop' : 'Follow'}
-              on={following}
-              onClick={() => {
-                if (following) {
-                  engine.follow(null);
-                  setFollowing(false);
-                } else {
-                  engine.focusActor(actor.id, 0.8, () => engine.follow(actor.id));
-                  setFollowing(true);
-                }
-              }}
-            />
+            {actor && (
+              <CardBtn
+                icon={<Video size={15} aria-hidden="true" />}
+                label={following ? 'Stop' : 'Follow'}
+                on={following}
+                onClick={() => {
+                  if (following) {
+                    engine.follow(null);
+                    setFollowing(false);
+                  } else {
+                    focus(0.8, () => engine.follow(id));
+                    setFollowing(true);
+                  }
+                }}
+              />
+            )}
             <CardBtn
               icon={<Footprints size={15} aria-hidden="true" />}
               label="Eye level"
-              onClick={() => onWalk(Math.max(0.03, Math.min(1.6, actor.height * 0.9)))}
+              onClick={() => onWalk(Math.max(0.03, Math.min(1.6, subject.height * 0.9)))}
             />
           </div>
 
           {(info.fact || info.blurb) && <p className="leading-relaxed text-ink/90">💡 {info.fact ?? info.blurb}</p>}
-          {actor.doc.note && (
+          {note && (
             <div className="rounded-2xl bg-amber-50 p-3 text-ink/90 ring-1 ring-amber-200">
               <div className="mb-0.5 text-[11px] font-bold uppercase tracking-wide text-amber-800">My notes</div>
-              {actor.doc.note}
+              {note}
             </div>
           )}
 
           <div className="grid grid-cols-2 gap-2 text-[12px] sm:grid-cols-4">
             {info.habitat && <Fact k="Lives in" v={info.habitat} />}
             {info.size && <Fact k="Real size" v={info.size} />}
+            {!actor && <Fact k="Planted here" v={String(engine.garden.count(d.id))} />}
             {ex >= 1.05 && <Fact k="Shown at" v={`×${ex < 10 ? ex.toFixed(1) : Math.round(ex)} life size`} />}
             {d.loco !== 'sessile' && d.loco !== 'scenery' && (
               <Fact
@@ -787,7 +799,7 @@ function Tour({ onExit, landscape }: { onExit: () => void; landscape: boolean })
   const dock = useRef<HTMLDivElement>(null);
   const b = BIOME_BY_ID[engine.doc.biome];
   const stop = i >= 0 ? stops[i] : null;
-  const text = stop ? `${stop.name}. ${factText(stop)}` : `${engine.doc.title}${engine.doc.author ? ', by ' + engine.doc.author : ''}. ${engine.doc.description || b?.guide.summary || ''}`;
+  const text = stop ? `${stop.name}. ${factText(stop.def, stop.doc.note)}` : `${engine.doc.title}${engine.doc.author ? ', by ' + engine.doc.author : ''}. ${engine.doc.description || b?.guide.summary || ''}`;
   const role = stop ? ROLE_META[roleOf(stop.def)] : null;
   // frame the view in the room above the dock
   useEffect(() => {
@@ -838,7 +850,7 @@ function Tour({ onExit, landscape }: { onExit: () => void; landscape: boolean })
               {i < 0 ? 'Welcome to' : `Stop ${i + 1} of ${stops.length}`}{role ? <span className="text-white/55"> · {role.emoji} {role.label}</span> : null}
             </div>
             <div className="truncate font-display text-[20px] font-bold leading-tight sm:text-[22px]">{stop ? stop.name : engine.doc.title}</div>
-            <p className={clsx('mt-0.5 text-[13.5px] leading-snug text-white/85', landscape ? 'line-clamp-2' : 'line-clamp-3 sm:line-clamp-4')}>{stop ? factText(stop) : (engine.doc.description || b?.guide.summary)}</p>
+            <p className={clsx('mt-0.5 text-[13.5px] leading-snug text-white/85', landscape ? 'line-clamp-2' : 'line-clamp-3 sm:line-clamp-4')}>{stop ? factText(stop.def, stop.doc.note) : (engine.doc.description || b?.guide.summary)}</p>
           </div>
           <button type="button" onClick={onExit} data-tour="tour-end" aria-label="End tour" title="End tour"
             className="dd-ff-focus grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white/10 text-white hover:bg-white/20"><X size={18} /></button>

@@ -26,6 +26,8 @@ export const W = {
   uShadowMap: u<THREE.Texture>(noShadow()), uShadowMat: u(new THREE.Matrix4()), uShadowOn: u(0),
   /** the sky as the water mirrors it, laid out by direction */
   uSky: u<THREE.Texture>(black),
+  /** how much of it reaches the water (0 in the deep sea, where none does) */
+  uSkyLit: u(1),
   // what a metre of the water takes from the light, and what it throws back
   uAbsorb: AIR.weAbsorb, uScatter: AIR.weScatter,
   // waves: three stacked fields of different lengths, drawn over one another

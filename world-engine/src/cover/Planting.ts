@@ -16,7 +16,11 @@ import { CROWN, DITHER, ImpostorAtlas, TONE, impostorMaterial, type AtlasSize, t
 import { isPlain, lighten, takeApart, whole, type Crown } from './lighten.ts';
 
 /** what the plants stand on */
-export interface PlantGround { width: number; depth: number; heightAt(x: number, z: number): number }
+export interface PlantGround { width: number; depth: number; waterLevel: number | null; heightAt(x: number, z: number): number }
+/** a plant to be put in: which model, where, how it is turned, how large it grows and how light its colour is */
+export interface NewPlant { asset: string; params?: Record<string, unknown>; x: number; z: number; turn: number; size: number; tone: number }
+/** a plant found under the pointer */
+export interface PlantHit { index: number; plant: Plant; asset: string; params?: Record<string, unknown>; distance: number; y: number; /** how far it reaches round its foot, and how high (m) */ r: number; tall: number }
 
 /** how plants are drawn on each kind of device: up to how many triangles a plant close by may have and how far off (in
  *  its own heights) it is drawn that way, how far the light models go, the triangles all of them together may take, the
@@ -189,10 +193,13 @@ export class Planting {
   private shown: Int8Array<ArrayBuffer> = new Int8Array(0);
   private changing = new Map<number, { from: number; since: number }>();
   private heights: Float32Array<ArrayBuffer> = new Float32Array(0);
+  /** the ones that are out of their element for now: a coral on dry land, a flower on the bed of a lake. They are kept, but not drawn. */
+  private gone: Uint8Array<ArrayBuffer> = new Uint8Array(0);
   private ground: PlantGround | null = null;
   private season: Season = 'summer';
   private run = 0;
   private reach = 1;
+  private spare = { trees: 3, herbs: 4 };
   private stale = true;
   private eye = { value: new THREE.Vector3(0, 1e5, 0) };
   private seen = new THREE.Matrix4();
@@ -206,10 +213,13 @@ export class Planting {
 
   get count() { return this.plants.length; }
 
+  /** the land they stand on from now on (null: none), and the season they are dressed for */
+  on(ground: PlantGround | null, season: Season) { this.ground = ground; this.season = season; }
+
   /** plants a document's plants; tells how far it is, for a loading bar */
   async load(doc: PlantsDoc, ground: PlantGround, season: Season, say?: (share: number) => void) {
     this.clear();
-    this.ground = ground; this.season = season;
+    this.on(ground, season);
     this.kinds = doc.kinds.map((k) => ({ ...k }));
     this.plants.push(...unpackPlants(b64ToBytes(doc.data), ground.width, ground.depth));
     await this.make(say);
@@ -233,7 +243,20 @@ export class Planting {
     this.layOut();
   }
 
-  toDoc(): PlantsDoc { return packPlants(this.kinds, this.plants, this.ground?.width ?? 1, this.ground?.depth ?? 1); }
+  /** the plants as a document keeps them (with only the kinds there are plants of) */
+  toDoc(): PlantsDoc {
+    const n = this.kinds.map(() => 0), to = new Map<number, number>();
+    for (const p of this.plants) n[p.kind]++;
+    this.kinds.forEach((_, i) => { if (n[i]) to.set(i, to.size); });
+    return packPlants(this.kinds.filter((_, i) => n[i]), to.size === n.length ? this.plants : this.plants.map((p) => ({ ...p, kind: to.get(p.kind)! })), this.ground?.width ?? 1, this.ground?.depth ?? 1);
+  }
+
+  /** how many of each kind of thing grow here (one asset may come in several colours) */
+  tally(): Map<string, number> {
+    const out = new Map<string, number>();
+    this.plants.forEach((p, i) => { if (this.gone[i]) return; const { asset } = this.kinds[p.kind]; out.set(asset, (out.get(asset) ?? 0) + 1); });
+    return out;
+  }
 
   /** builds every kind again (another season) */
   async dress(season: Season) {
@@ -247,8 +270,8 @@ export class Planting {
 
   private async make(say?: (share: number) => void) {
     const run = ++this.run, { renderer, tier, eye } = this;
-    // (a few layers to spare, for kinds planted by hand later)
-    const defs = this.kinds.map((k) => getDef(k.asset)), tree = defs.map((d) => !!d && this.isTree(d)), some = { trees: tree.filter(Boolean).length + 3, herbs: tree.length - tree.filter(Boolean).length + 4 };
+    // (with layers to spare, for kinds planted by hand later)
+    const defs = this.kinds.map((k) => getDef(k.asset)), tree = defs.map((d) => !!d && this.isTree(d)), some = { trees: tree.filter(Boolean).length + this.spare.trees, herbs: tree.length - tree.filter(Boolean).length + this.spare.herbs };
     this.sheets = { trees: new Squares(new ImpostorAtlas(renderer, some.trees, tier.trees), some.trees, eye, tier.how, this.smooth), herbs: new Squares(new ImpostorAtlas(renderer, some.herbs, tier.herbs), some.herbs, eye, tier.how, this.smooth) };
     this.made = this.kinds.map(() => null);
     this.group.add(this.sheets.herbs.mesh, this.sheets.trees.mesh);
@@ -303,13 +326,15 @@ export class Planting {
     const { plants, sheets, ground } = this;
     if (!sheets || !ground) return;
     const n = { trees: 0, herbs: 0 };
+    for (const k of this.made) if (k) for (const l of k.levels) for (const m of l.meshes) { m.count = 0; m.visible = false; }
+    this.gone = new Uint8Array(plants.length);
     this.slots = new Int32Array(plants.length); this.heights = new Float32Array(plants.length); this.shown = new Int8Array(plants.length).fill(-1); this.changing.clear();
-    plants.forEach((p, i) => { const k = this.made[p.kind]; this.slots[i] = !k ? -1 : k.sheet === sheets.trees ? n.trees++ : n.herbs++; this.heights[i] = ground.heightAt(p.x, p.z); });
+    plants.forEach((p, i) => { const k = this.made[p.kind]; this.heights[i] = ground.heightAt(p.x, p.z); this.gone[i] = this.lost(p, this.heights[i]) ? 1 : 0; this.slots[i] = !k || this.gone[i] ? -1 : k.sheet === sheets.trees ? n.trees++ : n.herbs++; });
     sheets.trees.resize(n.trees); sheets.herbs.resize(n.herbs);
     plants.forEach((p, i) => {
-      const k = this.made[p.kind];
-      if (!k) return;
-      const s = this.slots[i], { extent: e, sheet } = k;
+      const k = this.made[p.kind], s = this.slots[i];
+      if (!k || s < 0) return;
+      const { extent: e, sheet } = k;
       sheet.at.setXYZW(s, p.x, this.heights[i], p.z, p.turn);
       sheet.size.setXYZW(s, e.r * p.size, ((e.y0 + e.y1) / 2) * p.size, ((e.y1 - e.y0) / 2) * p.size, k.layer);
       const keep = sheet.keep.array as Uint8Array;
@@ -318,45 +343,80 @@ export class Planting {
     this.stale = true;
   }
 
-  /** the land under part of it changed */
-  follow(x0: number, x1: number, z0: number, z1: number) {
-    const { plants, ground } = this;
-    if (!ground || !plants.length) return;
-    plants.forEach((p, i) => {
-      if (p.x < x0 || p.x > x1 || p.z < z0 || p.z > z1 || this.slots[i] < 0) return;
+  /** a plant that could not live where the land has it stand now: its foot too far out of the water, or too much of it under the water */
+  private lost(p: Plant, y: number) {
+    const def = getDef(this.kinds[p.kind].asset), wl = this.ground!.waterLevel;
+    if (!def || (def.category !== 'plants' && def.category !== 'fungi' && !(def.category === 'animals' && def.water))) return false;
+    if (def.water === 'bed') return wl === null || y > wl + 0.8;
+    return wl !== null && !def.water && wl - y > Math.max(0.35, 0.25 * p.size * (this.made[p.kind]?.tall ?? 1));
+  }
+
+  /** the land under part of it changed, or (with nothing given) the water rose or fell */
+  follow(x0 = -Infinity, x1 = Infinity, z0 = -Infinity, z1 = Infinity) {
+    const { plants, ground, gone } = this;
+    if (!ground || !this.sheets) return;
+    let other = false;
+    for (let i = 0; i < plants.length; i++) {
+      const p = plants[i];
+      if (p.x < x0 || p.x > x1 || p.z < z0 || p.z > z1) continue;
+      const y = (this.heights[i] = ground.heightAt(p.x, p.z));
+      if (+this.lost(p, y) !== gone[i]) { other = true; break; }
+      if (this.slots[i] < 0) continue;
       const { sheet } = this.made[p.kind]!;
-      this.heights[i] = ground.heightAt(p.x, p.z);
-      sheet.at.setY(this.slots[i], this.heights[i]);
+      sheet.at.setY(this.slots[i], y);
       sheet.at.needsUpdate = true;
-    });
+    }
+    if (other) this.layOut();
     this.stale = true;
   }
 
+  /** the number of a kind among `kinds`, which it joins if it is new (-1: there is no room for more) */
+  private kindOf(asset: string, params?: Record<string, unknown>): number {
+    const key = JSON.stringify([asset, params ?? null]), at = this.kinds.findIndex((o) => JSON.stringify([o.asset, o.params ?? null]) === key);
+    if (at >= 0 || this.kinds.length > 254) return at;
+    this.kinds.push(params ? { asset, params } : { asset });
+    this.made.push(null);
+    return this.kinds.length - 1;
+  }
+
+  /** builds kinds that are about to be planted, so that they show the moment they are; or (not `now`) only sees to it that there is room for their pictures */
+  async prepare(kinds: { asset: string; params?: Record<string, unknown> }[], now = true) {
+    if (!this.ground) return;
+    const had = this.kinds.length;
+    if (now) { for (const k of kinds) this.kindOf(k.asset, k.params); if (this.kinds.length > had) await this.build(had); return; }
+    const known = new Set(this.kinds.map((k) => JSON.stringify([k.asset, k.params ?? null]))), fresh = kinds.filter((k) => !known.has(JSON.stringify([k.asset, k.params ?? null]))), trees = fresh.filter((k) => { const d = getDef(k.asset); return !!d && this.isTree(d); }).length;
+    this.spare = { trees: Math.max(3, trees), herbs: Math.max(4, fresh.length - trees) };
+    const s = this.sheets;
+    if (s && (s.trees.used + trees > s.trees.layers || s.herbs.used + fresh.length - trees > s.herbs.layers)) { this.drop(true); await this.make(); }
+  }
+
   /** plants more, or takes some away (by their place in `plants`), and draws the rest where it was */
-  async change(add: { asset: string; params?: Record<string, unknown>; x: number; z: number; turn: number; size: number; tone: number }[], remove?: Set<number>) {
+  async change(add: NewPlant[], remove?: Set<number>) {
+    if (!this.ground) return;
     if (remove?.size) { const left = this.plants.filter((_, i) => !remove.has(i)); this.plants.length = 0; this.plants.push(...left); }
-    const run = this.run, fresh = new Set<number>();
-    for (const a of add) {
-      const key = JSON.stringify([a.asset, a.params ?? null]);
-      let k = this.kinds.findIndex((o) => JSON.stringify([o.asset, o.params ?? null]) === key);
-      if (k < 0) { if (this.kinds.length > 254) continue; k = this.kinds.length; this.kinds.push(a.params ? { asset: a.asset, params: a.params } : { asset: a.asset }); this.made.push(null); fresh.add(k); }
-      this.plants.push({ x: a.x, z: a.z, kind: k, turn: a.turn, size: a.size, tone: a.tone });
-    }
-    if (!this.sheets) { await this.make(); return; }
+    const had = this.kinds.length;
+    for (const { asset, params, x, z, turn, size, tone } of add) { const kind = this.kindOf(asset, params); if (kind >= 0) this.plants.push({ x, z, kind, turn, size, tone }); }
     this.layOut();
-    for (const k of fresh) { await this.makeKind(k, run); if (run !== this.run) return; }
-    if (!fresh.size) return;
-    // (no layer left for a new kind: draw them all again, on a larger sheet)
-    if ([...fresh].some((k) => !this.made[k] && getDef(this.kinds[k].asset))) { this.drop(true); await this.make(); } else { this.sheets.trees.atlas.done(); this.sheets.herbs.atlas.done(); this.layOut(); }
+    if (this.kinds.length > had || !this.sheets) await this.build(had);
+  }
+  /** builds the kinds from number `from` on */
+  private async build(from: number) {
+    if (!this.sheets) { await this.make(); return; }
+    const fresh = this.kinds.map((_, i) => i).slice(from), { trees, herbs } = this.sheets, tree = fresh.filter((i) => { const d = getDef(this.kinds[i].asset); return !!d && this.isTree(d); }).length, run = this.run;
+    // (too few layers left for them: all kinds are drawn again, on larger sheets)
+    const waiting = this.made.slice(0, from).filter((k) => !k).length;
+    if (trees.used + tree + waiting > trees.layers || herbs.used + fresh.length - tree + waiting > herbs.layers) { this.drop(true); await this.make(); return; }
+    for (const k of fresh) { await this.makeKind(k, run); if (run !== this.run) return; this.layOut(); }
+    trees.atlas.done(); herbs.atlas.done();
   }
 
   /** the plant a ray meets first, and how far along it */
-  pick(ray: THREE.Ray, most = Infinity): { index: number; plant: Plant; asset: string; params?: Record<string, unknown>; distance: number; y: number } | null {
+  pick(ray: THREE.Ray, most = Infinity): PlantHit | null {
     const { origin: o, direction: d } = ray;
     let best = most, at = -1;
     this.plants.forEach((p, i) => {
       const k = this.made[p.kind];
-      if (!k) return;
+      if (!k || this.gone[i]) return;
       // each stands for an upright egg a little smaller than itself
       const r = Math.max(0.12, k.extent.r * p.size * 0.72), b = Math.max(0.12, ((k.extent.y1 - Math.max(0, k.extent.y0)) / 2) * p.size), ox = (o.x - p.x) / r, oy = (o.y - this.heights[i] - b) / b, oz = (o.z - p.z) / r, dx = d.x / r, dy = d.y / b, dz = d.z / r;
       const A = dx * dx + dy * dy + dz * dz, B = ox * dx + oy * dy + oz * dz, q = B * B - A * (ox * ox + oy * oy + oz * oz - 1);
@@ -364,9 +424,14 @@ export class Planting {
       const t = (-B - Math.sqrt(q)) / A;
       if (t > 0.05 && t < best) { best = t; at = i; }
     });
-    if (at < 0) return null;
-    const plant = this.plants[at], k = this.kinds[plant.kind];
-    return { index: at, plant, asset: k.asset, params: k.params, distance: best, y: this.heights[at] };
+    return at < 0 ? null : { ...this.at(at)!, distance: best };
+  }
+  /** one plant and where it stands, by its place in `plants` */
+  at(index: number): PlantHit | null {
+    const plant = this.plants[index], made = plant && this.made[plant.kind];
+    if (!made) return null;
+    const k = this.kinds[plant.kind], e = made.extent;
+    return { index, plant, asset: k.asset, params: k.params, distance: 0, y: this.heights[index], r: e.r * plant.size, tall: e.y1 * plant.size };
   }
 
   /** chooses, for the eye of a camera, how each plant is drawn */
@@ -498,8 +563,9 @@ export class Planting {
     if (!keep) this.plants.length = 0;
     this.stale = true;
   }
-  clear() { this.drop(); this.kinds = []; this.ground = null; this.reach = 1; this.drawn = 0; }
-  dispose() { this.clear(); this.group.removeFromParent(); }
+  /** takes everything out (the land stays) */
+  clear() { this.drop(); this.kinds = []; this.reach = 1; this.drawn = 0; }
+  dispose() { this.clear(); this.ground = null; this.group.removeFromParent(); }
 }
 
 /** the meshes of a model as one geometry for each material, standing where the model stands */

@@ -216,7 +216,8 @@ export interface FoodWeb {
   eaters(id: string): WebEdge[];
 }
 
-interface Item { id: string; def: AssetDef; name: string }
+/** (`n`: how many it stands for) */
+interface Item { id: string; def: AssetDef; name: string; n?: number }
 const FEEDS: LinkKind[] = ['eats', 'eggs', 'scavenges', 'parasite'];
 
 /**
@@ -224,17 +225,17 @@ const FEEDS: LinkKind[] = ['eats', 'eggs', 'scavenges', 'parasite'];
  * matter and — when there is water — plankton and algae. Edges run from the food to the eater.
  */
 export function buildFoodWeb(items: Item[], opts: { water?: boolean } = {}): FoodWeb {
-  const bySpecies = new Map<string, { id: string; def: AssetDef; name: string; ids: string[] }>();
+  const bySpecies = new Map<string, { id: string; def: AssetDef; name: string; ids: string[]; n: number }>();
   for (const i of items) {
     if (i.def.living === false && i.def.category !== 'fungi') continue;
     if (i.def.category === 'habitats') continue;
-    const s = bySpecies.get(i.def.id);
-    if (s) s.ids.push(i.id); else bySpecies.set(i.def.id, { id: i.id, def: i.def, name: i.name, ids: [i.id] });
+    const s = bySpecies.get(i.def.id), n = i.n ?? 1;
+    if (s) { s.ids.push(i.id); s.n += n; } else bySpecies.set(i.def.id, { id: i.id, def: i.def, name: i.name, ids: [i.id], n });
   }
   const living = [...bySpecies.values()];
   const nodes = new Map<string, WebNode>();
   for (const s of living) {
-    nodes.set(s.id, { id: s.id, def: s.def, name: s.ids.length > 1 ? s.def.name : s.name, emoji: s.def.emoji, role: roleOf(s.def), tl: 1, level: 1, count: s.ids.length, ids: s.ids, hungry: false });
+    nodes.set(s.id, { id: s.id, def: s.def, name: s.n > 1 ? s.def.name : s.name, emoji: s.def.emoji, role: roleOf(s.def), tl: 1, level: 1, count: s.n, ids: s.ids, hungry: false });
   }
   const edges: WebEdge[] = [];
   for (const a of living) for (const b of living) {
