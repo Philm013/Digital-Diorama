@@ -3,9 +3,9 @@ import * as THREE from 'three';
 /**
  * Procedural geometry kit shared by the built-in flora and fauna.
  *
- * Everything is vertex-coloured (no textures): parts are written straight into
+ * Everything is vertex-coloured: parts are written straight into
  * flat arrays (`Geo`) and become one BufferGeometry per material, so a whole tree
- * is two draw calls. Smooth parts get area-weighted normals; foliage gets normals
+ * is two draw calls. What wears a photograph (`Geo.wears`) also knows where each corner lies on it. Smooth parts get area-weighted normals; foliage gets normals
  * bent towards the crown's outward direction so canopies shade like volumes.
  */
 
@@ -65,13 +65,21 @@ export class Geo {
   n: number[] = [];
   c: number[] = [];
   i: number[] = [];
+  /** where each corner lies on the picture it wears, for geometry that wears one, and how many metres go across that picture */
+  u: number[] | null = null;
+  tile = 1;
+  /** from now on it wears a photograph (of bark, say) that shows this many metres */
+  wears(metres: number) { this.u = []; this.tile = metres; return this; }
   get vcount() { return this.p.length / 3; }
   v(p: THREE.Vector3, n: THREE.Vector3, c: RGB) {
     this.p.push(p.x, p.y, p.z);
     this.n.push(n.x, n.y, n.z);
     this.c.push(c[0], c[1], c[2]);
+    this.u?.push((p.x + p.z) / this.tile, p.y / this.tile);
     return this.p.length / 3 - 1;
   }
+  /** says where a corner lies on the picture (a corner has a place by its height and its way across until then) */
+  lay(corner: number, x: number, y: number) { if (this.u) { this.u[corner * 2] = x; this.u[corner * 2 + 1] = y; } }
   tri(a: number, b: number, c: number) { this.i.push(a, b, c); }
   quad(a: number, b: number, c: number, d: number) { this.i.push(a, b, c, a, c, d); }
   /** area-weighted smooth normals for everything written since (v0, i0) */
@@ -104,6 +112,7 @@ export class Geo {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
+    if (this.u) g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2));
     if (this.vcount > 65535) g.setIndex(new THREE.Uint32BufferAttribute(this.i, 1));
     else g.setIndex(this.i);
     g.computeBoundingSphere();
@@ -174,6 +183,8 @@ export interface SweepOpts {
   twist?: number;
   smooth?: boolean;
 }
+/** how many times a picture goes round a body of this radius: a whole number of times, or on a thin one part of it (its seam is not seen there) */
+const round = (g: Geo, r: number) => { const n = (TAU * r) / g.tile; return n > 0.45 ? Math.max(1, Math.round(n)) : n; };
 /** tube swept along points with per-point radius */
 export function sweep(g: Geo, pts: THREE.Vector3[], radius: (t: number) => number, o: SweepOpts) {
   const sides = o.sides ?? 8;
@@ -181,9 +192,11 @@ export function sweep(g: Geo, pts: THREE.Vector3[], radius: (t: number) => numbe
   const { N, B } = frames(pts, o.up);
   const L = pts.length;
   const ring: number[][] = [];
-  const tmp = V(), off = V();
+  const tmp = V(), off = V(), across = g.u ? round(g, radius(0.3)) : 0;
+  let far = 0;
   for (let k = 0; k < L; k++) {
     const t = k / (L - 1);
+    if (k) far += pts[k].distanceTo(pts[k - 1]);
     const r = Math.max(1e-5, radius(t));
     const row: number[] = [];
     for (let s = 0; s <= sides; s++) {
@@ -192,12 +205,14 @@ export function sweep(g: Geo, pts: THREE.Vector3[], radius: (t: number) => numbe
       off.copy(N[k]).multiplyScalar(Math.cos(a) * rr).addScaledVector(B[k], Math.sin(a) * rr * (o.aspect ?? 1));
       tmp.copy(pts[k]).add(off);
       row.push(g.v(tmp, off.clone().normalize(), o.color(t, a, tmp)));
+      g.lay(row[s], (s / sides) * across, far / g.tile);
     }
     ring.push(row);
   }
   for (let k = 0; k < L - 1; k++) for (let s = 0; s < sides; s++) g.quad(ring[k][s], ring[k][s + 1], ring[k + 1][s + 1], ring[k + 1][s]);
   if (o.capEnd !== false) {
     const tip = g.v(pts[L - 1], V(), o.color(1, 0, pts[L - 1]));
+    g.lay(tip, across / 2, far / g.tile);
     for (let s = 0; s < sides; s++) g.tri(ring[L - 1][s], ring[L - 1][s + 1], tip);
   }
   if (o.capStart) {
@@ -212,7 +227,7 @@ export function sweep(g: Geo, pts: THREE.Vector3[], radius: (t: number) => numbe
 export function lathe(g: Geo, profile: [number, number][], center: THREE.Vector3, segs: number, color: (t: number, a: number, p: THREE.Vector3) => RGB, radial?: (t: number, a: number) => number, capTop = true) {
   const m = g.mark();
   const rows: number[][] = [];
-  const p = V();
+  const p = V(), across = g.u ? round(g, Math.max(...profile.map(([r]) => r))) : 0;
   for (let k = 0; k < profile.length; k++) {
     const t = k / (profile.length - 1);
     const row: number[] = [];
@@ -221,6 +236,7 @@ export function lathe(g: Geo, profile: [number, number][], center: THREE.Vector3
       const r = profile[k][0] * (radial ? radial(t, a) : 1);
       p.set(center.x + Math.cos(a) * r, center.y + profile[k][1], center.z + Math.sin(a) * r);
       row.push(g.v(p, V(Math.cos(a), 0, Math.sin(a)), color(t, a, p)));
+      g.lay(row[s], (s / segs) * across, profile[k][1] / g.tile);
     }
     rows.push(row);
   }

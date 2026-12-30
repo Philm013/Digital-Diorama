@@ -3,7 +3,8 @@
  * A botanical, stylized-natural procedural broadleaf tree for three.js with
  * multi-tier ramified branching, full canopy foliage coverage, and species profiles:
  * gnarled oak, slender aspen, domed maple, weeping willow, and stylized hero tree.
- * One import, no loaders, no external textures, one draw call option.
+ * One import, no loaders, one draw call option. With the setting `real` it wears photographed bark and leaves
+ * (see materials/dress.mjs and materials/leaves.mjs), in three draws.
  *
  * QUICK START
  *   import { createAsset } from './parametric-deciduous.mjs';
@@ -24,6 +25,9 @@
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { dress, LOOK } from '../../../materials/dress.mjs';
+import { materialById } from '../../../materials/find.mjs';
+import { crownShade, inPhoto, LeafCards, spray } from '../../../materials/leaves.mjs';
 
 const BASE = {
   bark:      '#534336',
@@ -284,6 +288,8 @@ export const night = {
  * Botanical species profiles:
  * maxDepth: 4 levels of recursive branching (0: Scaffold -> 1: Major Limb -> 2: Branchlet -> 3: Fine Twig)
  * scaffoldStart/scaffoldEnd: range of trunk height where main limbs attach
+ * bark, wood, fall: in a realistic world, the photograph the wood wears and its colour low down and higher up, and the
+ * species' own autumn colours
  */
 const PROFILE = {
   oak: {
@@ -295,6 +301,7 @@ const PROFILE = {
     crownWidth: 1.05, crownLift: 0.95,
     leaves: 9, leafLength: 0.14, leafWidth: 0.62, petiole: 0.22,
     phyllotaxy: 'alternate', seedType: 'acorn', foliage: 'oakLeaves',
+    bark: 'bark-oak', wood: ['#5d5145', '#73665a'], fall: ['#6b3d17', '#9c6325', '#c08f3c'],
     lengthTune: 0.82
   },
   aspen: {
@@ -306,6 +313,7 @@ const PROFILE = {
     crownWidth: 0.65, crownLift: 1.25,
     leaves: 10, leafLength: 0.11, leafWidth: 0.96, petiole: 0.60,
     phyllotaxy: 'alternate', seedType: 'catkin', foliage: 'aspenLeaves',
+    bark: 'bark-pale', wood: ['#a9a28c', '#d3d0bd'], fall: ['#c98f17', '#e0ae22', '#f0cc4a'],
     lengthTune: 0.75
   },
   maple: {
@@ -317,6 +325,7 @@ const PROFILE = {
     crownWidth: 1.0, crownLift: 1.05,
     leaves: 8, leafLength: 0.16, leafWidth: 1.15, petiole: 0.42,
     phyllotaxy: 'opposite', seedType: 'samara', foliage: 'mapleLeaves',
+    bark: 'bark-ash', wood: ['#6b6054', '#857a6b'], fall: ['#a3271a', '#d2561f', '#eb932f'],
     lengthTune: 0.85
   },
   willow: {
@@ -328,6 +337,7 @@ const PROFILE = {
     crownWidth: 1.1, crownLift: 1.12,
     leaves: 14, leafLength: 0.12, leafWidth: 0.22, petiole: 0.12,
     phyllotaxy: 'alternate', seedType: 'catkin', foliage: 'willowWithes',
+    bark: 'bark-willow', wood: ['#6a5d4b', '#84775f'], fall: ['#9a8a2c', '#c4ae3b', '#dccb62'],
     lengthTune: 0.78,
     weeping: true, withes: [4, 7], witheLength: 0.38
   },
@@ -340,6 +350,7 @@ const PROFILE = {
     crownWidth: 0.95, crownLift: 1.1,
     leaves: 7, leafLength: 0.25, leafWidth: 0.88, petiole: 0.26,
     phyllotaxy: 'alternate', seedType: 'blossom', foliage: 'stylizedCanopy',
+    bark: 'bark-oak', wood: ['#66594a', '#7d705f'], fall: ['#96461a', '#c9772a', '#e3ae45'],
     lengthTune: 0.92,
     puffs: true
   }
@@ -460,6 +471,28 @@ function finish(list, material = MAT, name = 'solid', merge = true) {
   return group;
 }
 
+/** the wood of a tree in a realistic world: smooth, in photographed bark, which goes round a limb a whole number of times */
+function barked(list, id) {
+  const size = materialById(id)?.size ?? 1;
+  const merged = mergeGeometries(list.map(({ g, c }) => {
+    const { position, normal, uv } = g.attributes, geo = new THREE.BufferGeometry(), girth = g.userData.girth;
+    const round = girth ? Math.max(1, Math.round(girth / size)) / girth : 1, up = girth ? 1 / size : 1;
+    geo.setAttribute('position', position); geo.setAttribute('normal', normal);
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(Float32Array.from(uv.array, (v, i) => v * (i % 2 ? up : round)), 2));
+    const one = new THREE.Color(c), colors = new Float32Array(position.count * 3);
+    for (let i = 0; i < position.count; i++) one.toArray(colors, i * 3);
+    geo.setAttribute('color', g.attributes.color ?? new THREE.BufferAttribute(colors, 3));
+    // (the faces of a swept limb look inwards)
+    geo.setIndex(girth ? [...g.index.array].map((v, i, all) => all[i - (i % 3) + ((3 - (i % 3)) % 3)]) : g.index);
+    return geo;
+  }));
+  const mesh = new THREE.Mesh(merged, dress(new THREE.MeshStandardMaterial({ name: 'bark', vertexColors: true, roughness: 0.92, metalness: 0 }), { id, wrap: 'uv' }, { look: LOOK }));
+  mesh.name = 'wood';
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
 function addWire(parts, p1, p2, hex, radius = 0.01, radialSegments = 5, name = '') {
   const a = new THREE.Vector3(...p1);
   const b = new THREE.Vector3(...p2);
@@ -532,11 +565,14 @@ function tangentFrame(direction) {
   return { tangent, side, normal };
 }
 
-function sweptTube(points, radii, radialSegments = 6, colors = null) {
+function sweptTube(points, radii, radialSegments = 6, colors = null, ends = true) {
   const vertices = [];
   const vertexColors = [];
+  const normals = [];
+  const uvs = [];
   const indices = [];
   const frames = [];
+  const ring = radialSegments + 1;
   const worldUp = new THREE.Vector3(0, 1, 0);
 
   for (let i = 0; i < points.length; i++) {
@@ -555,33 +591,41 @@ function sweptTube(points, radii, radialSegments = 6, colors = null) {
   }
 
   const hasColors = Array.isArray(colors) && colors.length === points.length;
+  // (metres round and along; the ring's last corner lies on its first, one turn on)
+  const girth = 2 * Math.PI * radii.reduce((sum, r) => sum + r, 0) / radii.length;
+  let run = 0;
 
   for (let i = 0; i < points.length; i++) {
     const c = hasColors ? new THREE.Color(colors[i]) : null;
-    for (let j = 0; j < radialSegments; j++) {
-      const angle = (j / radialSegments) * Math.PI * 2;
+    if (i > 0) run += points[i].distanceTo(points[i - 1]);
+    for (let j = 0; j < ring; j++) {
+      const angle = ((j % radialSegments) / radialSegments) * Math.PI * 2;
       const offset = frames[i].side.clone()
         .multiplyScalar(Math.cos(angle) * radii[i])
         .add(frames[i].normal.clone().multiplyScalar(Math.sin(angle) * radii[i]));
       const vertex = points[i].clone().add(offset);
       vertices.push(vertex.x, vertex.y, vertex.z);
+      offset.normalize();
+      normals.push(offset.x, offset.y, offset.z);
+      uvs.push((j / radialSegments) * girth, run);
       if (hasColors) vertexColors.push(c.r, c.g, c.b);
     }
   }
 
   for (let i = 0; i < points.length - 1; i++) {
     for (let j = 0; j < radialSegments; j++) {
-      const next = (j + 1) % radialSegments;
-      const a = i * radialSegments + j;
-      const b = i * radialSegments + next;
-      const c = (i + 1) * radialSegments + next;
-      const d = (i + 1) * radialSegments + j;
+      const a = i * ring + j;
+      const b = a + 1;
+      const c = b + ring;
+      const d = a + ring;
       indices.push(a, b, d, b, c, d);
     }
   }
 
   const bottomCenter = vertices.length / 3;
   vertices.push(points[0].x, points[0].y, points[0].z);
+  normals.push(...frames[0].side.clone().cross(frames[0].normal).toArray());
+  uvs.push(girth / 2, 0);
   if (hasColors) {
     const c0 = new THREE.Color(colors[0]);
     vertexColors.push(c0.r, c0.g, c0.b);
@@ -590,28 +634,32 @@ function sweptTube(points, radii, radialSegments = 6, colors = null) {
   const topCenter = vertices.length / 3;
   const last = points[points.length - 1];
   vertices.push(last.x, last.y, last.z);
+  normals.push(...frames[points.length - 1].normal.clone().cross(frames[points.length - 1].side).toArray());
+  uvs.push(girth / 2, run);
   if (hasColors) {
     const cLast = new THREE.Color(colors[colors.length - 1]);
     vertexColors.push(cLast.r, cLast.g, cLast.b);
   }
 
-  for (let j = 0; j < radialSegments; j++) {
-    const next = (j + 1) % radialSegments;
-    indices.push(bottomCenter, next, j);
-    const lastRing = (points.length - 1) * radialSegments;
-    indices.push(topCenter, lastRing + j, lastRing + next);
+  for (let j = 0; ends && j < radialSegments; j++) {
+    indices.push(bottomCenter, j + 1, j);
+    const lastRing = (points.length - 1) * ring;
+    indices.push(topCenter, lastRing + j, lastRing + j + 1);
   }
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   if (hasColors) geo.setAttribute('color', new THREE.Float32BufferAttribute(vertexColors, 3));
   geo.setIndex(indices);
+  geo.userData.girth = girth;
   return geo;
 }
 
-function addPath(parts, points, radii, hex, radialSegments = 5, name = '', colors = null) {
+function addPath(parts, points, radii, hex, radialSegments = 5, name = '', colors = null, ends = true) {
   parts.push({
-    g: sweptTube(points, radii, radialSegments, colors),
+    g: sweptTube(points, radii, radialSegments, colors, ends),
     c: hex,
     name
   });
@@ -1007,11 +1055,38 @@ function addSeedStructure(ctx, position, direction, label) {
  * ROBUST FOLIAGE PLACEMENT (GUARANTEED PER-BRANCH COVERAGE)
  * ------------------------------------------------------------------------ */
 
+/** a photographed spray along a path, in one of the crown's greens (or its autumn colours) */
+function addSpray(ctx, path, wide) {
+  const { cards, random, center, tones } = ctx, L = path[0].distanceTo(path[path.length - 1]), { on, broad } = spray(random);
+  const d = path[path.length - 1].clone().sub(path[0]).normalize(), up = tangentFrame(d).side.applyAxisAngle(d, random() * Math.PI * 2);
+  const lit = 0.88 + random() * 0.24, other = tones[random() < 0.5 ? 0 : 2], k0 = random() * 0.5, tone = tones[1].map((v, i) => lerp(v, other[i], k0) * lit);
+  cards.add(path, {
+    wide: L * broad * wide, up, on, sag: 0.2,
+    normal: (at) => at.clone().sub(center).normalize().add(YAXIS.clone().multiplyScalar(0.45)).normalize(),
+    color: (s) => { const k = lerp(0.42, 1, s); return [tone[0] * k, tone[1] * k, tone[2] * k]; }
+  });
+}
+/** sprays in place of a twig's leaves: the first goes on where the twig goes, the others spread from it */
+function addSprays(ctx, base, tip, outer) {
+  const { random, p, H, center, detail } = ctx, axis = tip.clone().sub(base), frame = tangentFrame(axis);
+  const size = clamp(H * 0.13, 0.7, 1.5) * (detail === 'low' ? 1.3 : 1), n = (outer === 1 ? 1.1 : 0.55) * lerp(0.6, 1.3, p.foliageDensity), count = Math.floor(n) + (random() < n % 1 ? 1 : 0);
+  for (let i = 0; i < count; i++) {
+    const from = base.clone().lerp(tip, 0.75 - 0.5 * random()), out = from.clone().sub(center).normalize(), roll = random() * Math.PI * 2;
+    const way = frame.tangent.clone().addScaledVector(frame.side, Math.cos(roll) * (i ? 1 : 0.4)).addScaledVector(frame.normal, Math.sin(roll) * (i ? 1 : 0.4)).addScaledVector(out, 0.4).addScaledVector(YAXIS, 0.1).normalize();
+    // (short where the crown ends: a species' crown is round however its limbs reach)
+    const far = Math.hypot((from.x - center.x) / ctx.reach, (from.y - center.y) / (H * 0.4), (from.z - center.z) / ctx.reach);
+    if (far > 1.25) continue;
+    const L = size * (0.75 + random() * 0.5) * clamp(1.75 - far * 0.85, 0.45, 1), end = from.clone().addScaledVector(way, L).addScaledVector(YAXIS, -0.1 * L * (1 + p.leafDroop));
+    addSpray(ctx, [from, from.clone().addScaledVector(way, L * 0.5), end], 0.9 + random() * 0.4);
+  }
+}
+
 function addSpeciesFoliage(ctx, base, tip, outer, label) {
   const { species, detail, p, C, random, profile, H } = ctx;
   const axis = tip.clone().sub(base);
   const length = axis.length();
   if (length < 1e-5) return;
+  if (p.real) { if (ctx.cards) addSprays(ctx, base, tip, outer); return; }
 
   const frame = tangentFrame(axis);
   const detailFactor = detail === 'high' ? 1.25 : detail === 'low' ? 0.65 : 1.0;
@@ -1141,7 +1216,9 @@ function addWithes(ctx, woodList, points, label) {
       witheRadii.push(Math.max(ctx.minRadius, H * 0.003 * (1 - t * 0.8)));
     }
 
-    addPath(woodList, withePoints, witheRadii, C.twig, 4, `${label}_withe_${i + 1}`);
+    if (!p.real || i % 2 === 0) addPath(woodList, withePoints, witheRadii, C.twig, p.real ? 3 : 4, `${label}_withe_${i + 1}`, null, !p.real);
+    // (a spray drawn out along a withe has a willow's long leaves)
+    if (p.real) { for (let k = 0; ctx.cards && k < 2; k++) addSpray(ctx, k ? withePoints.slice(1) : withePoints, 0.42 + random() * 0.2); continue; }
 
     for (let s = 0; s < stations; s++) {
       addSpeciesFoliage(
@@ -1186,8 +1263,8 @@ function growBranch(ctx, woodList, base, direction, length, radius, depth, label
 
   addPath(
     woodList, points, radii, woodHex,
-    depth <= 1 ? 5 : 4,
-    `${label}_limb`
+    p.real ? (depth === 0 ? 7 : depth === 1 ? 5 : 3) : depth <= 1 ? 5 : 4,
+    `${label}_limb`, null, !p.real
   );
 
   const tip = points[points.length - 1];
@@ -1284,6 +1361,10 @@ export function createAsset(userParams = {}) {
 
   const C = zonesFor(p.colorway, explicitOverrides);
   const profile = PROFILE[p.speciesProfile] || PROFILE.oak;
+  if (p.real && p.colorway === params.colorway.default) {
+    const [low, high] = profile.wood, wood = { bark: low, upperBark: high, barkDark: mixHex(low, '#000000', 0.4), branch: mixHex(low, high, 0.4), twig: mixHex(low, high, 0.7) };
+    for (const key of Object.keys(wood)) if (!(key in explicitOverrides)) C[key] = wood[key];
+  }
   const seedValue = Math.floor(Number(p.seed)) || 419;
   const random = mulberry32(seedValue);
 
@@ -1488,8 +1569,18 @@ export function createAsset(userParams = {}) {
     );
   }
 
+  // photographed bark closes over the fork
+  if (p.real) {
+    const top = trunkPoints[trunkRings], r = trunkRadii[trunkRings];
+    for (const a of [0.4, 0.8, 1.15, 1.45]) {
+      trunkPoints.push(top.clone().setY(top.y + r * 1.3 * Math.sin(a)));
+      trunkRadii.push(r * Math.cos(a));
+      trunkColors.push(trunkColors[trunkRings]);
+    }
+  }
+
   trunkParts.push({
-    g: sweptTube(trunkPoints, trunkRadii, 8, trunkColors),
+    g: sweptTube(trunkPoints, trunkRadii, p.real ? 11 : 8, trunkColors),
     c: C.bark,
     name: 'swept_continuous_trunk'
   });
@@ -1572,7 +1663,12 @@ export function createAsset(userParams = {}) {
     minLength: H * 0.01,
     maxDepth: profile.maxDepth,
     rollSeed: seedValue * 0.017,
-    seedSize
+    seedSize,
+    // photographed sprays, but for a tree that is bare
+    cards: p.real && p.leafHueAndSeason !== 'moonlit' ? new LeafCards('twig', 2) : null,
+    center: new THREE.Vector3(0, H * 0.58, 0),
+    reach: W * 0.5 * (0.55 + 0.6 * profile.crownWidth),
+    tones: (p.leafHueAndSeason === 'peakAutumn' ? profile.fall : [C.leafDark, C.leafMid, C.leafLight]).map((hex) => inPhoto('twig', new THREE.Color(hex).toArray()))
   };
 
   for (let i = 0; i < scaffoldCount; i++) {
@@ -1685,6 +1781,16 @@ export function createAsset(userParams = {}) {
   asset.name = 'parametricDeciduous';
 
   const scaffoldAll = scaffoldLists.flatMap((list) => list);
+  if (p.real) {
+    asset.add(barked([...rootParts, ...trunkParts, ...barkParts, ...scaffoldAll], profile.bark));
+    if (ctx.cards) {
+      crownShade(ctx.cards, 0, ctx.center, W * 0.5, H * 0.8, 0.6);
+      asset.add(ctx.cards.mesh('sprigs'));
+    }
+    const rest = finish([...groundParts, ...litterParts, ...seedParts, ...fallingParts], MAT, 'fruit', true);
+    if (rest) asset.add(rest);
+    return asset;
+  }
   const allGeometry = [
     ...rootParts, ...groundParts, ...litterParts,
     ...trunkParts, ...barkParts,

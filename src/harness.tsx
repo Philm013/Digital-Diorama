@@ -9,15 +9,12 @@ import { scenarioById } from 'world-engine/sky/forecast';
 import { makeRegion } from 'world-engine/region/make';
 import { planFor } from 'world-engine/region/places';
 import { packPlants } from 'world-engine/region/plants';
-import { LOOK } from 'world-engine/materials/dress.mjs';
 
 Engine.recipeFor = (b) => BIOME_BY_ID[b]?.terrain;
 
 const root = document.getElementById('root')!;
 root.style.position = 'relative';
 const params = new URLSearchParams(location.search);
-// ?real=1 dresses the ground and the buildings in photographs
-if (params.get('real')) LOOK.value = 1;
 const q = (params.get('q') as Quality) || 'medium';
 const engine = new Engine(root, q);
 (window as any).__engine = engine;
@@ -50,6 +47,8 @@ if (lineup) {
     doc.actors.push({ id: 'l' + i, asset: id, name: id.split('/')[1], params: {}, pos: [x, 0, z], rotY: 0, scale: 1, lift: 0, grounded: true, label: { show: true } });
   });
 }
+// ?real=1 shows it in photographs, ?real=0 in plain colours (left out: as a new diorama is on this quality)
+if (params.get('real') === '1') doc.env.look = 'real'; else if (params.get('real')) delete doc.env.look;
 const frame = params.get('frame');
 if (frame) doc.env.frame = frame as any;
 const time = params.get('time');

@@ -20,13 +20,19 @@ export class Nearby {
   /** time that passed for an actor since it was last moved */
   private owed = new WeakMap<Actor, number>();
 
+  /** how often an actor was asked for */
+  private asked = new WeakMap<Actor, number>();
+
   constructor(private e: Engine) {}
 
-  /** what an actor is drawn as when it is placed */
-  async first(a: Actor, params: Record<string, unknown>): Promise<BuiltModel> {
-    a.full = null;
-    a.shell = this.e.scenery.large && hasShell(a.def) ? await buildShell(a.def, params, this.e.env.trueScale) : null;
-    return a.shell ?? buildModel(a.def, params, this.e.quality, this.e.env.trueScale);
+  /** what an actor is drawn as when it is placed or made anew; null when it was asked for again meanwhile */
+  async first(a: Actor, params: Record<string, unknown>): Promise<BuiltModel | null> {
+    const { quality, env: { trueScale } } = this.e, turn = (this.asked.get(a) ?? 0) + 1;
+    this.asked.set(a, turn);
+    const shell = this.e.scenery.large && hasShell(a.def) ? await buildShell(a.def, params, trueScale) : null, model = shell ?? await buildModel(a.def, params, quality, trueScale);
+    if (this.asked.get(a) !== turn) return null;
+    a.full = null; a.shell = shell;
+    return model;
   }
 
   /** once a frame, before the actors move */

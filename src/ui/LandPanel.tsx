@@ -371,6 +371,7 @@ export function ReadyLandsSection() {
         <div className="space-y-3">
           <p className="text-[12px] text-ink/60">Lay a whole new land in place of this one, then go on shaping it. The guide and the inventory follow the new habitat.</p>
           <Toggle label="With its plants growing" checked={grown} onChange={setGrown} />
+          {busy && <p role="status" className="animate-pulse text-[12px] font-bold text-emerald-700">🌱 Laying the land{grown ? ' and growing its plants' : ''}…</p>}
           {laid && !current && <Btn className="w-full" disabled={busy} data-act="another" onClick={() => void lay(laid, true)}><Dices size={15} /> Another {laid.name}</Btn>}
           {(sea ? groups : [...groups].reverse()).map((g) => (
             <div key={g.title}>

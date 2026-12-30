@@ -14,14 +14,19 @@ import * as THREE from 'three';
 import type { ParamSpec } from '../../modules.ts';
 import { blob, bentPath, wobble, spline, lathe, fbm3, noise3, type RGB } from '../proc/kit.ts';
 import {
-  type Ctx, type Arch, type BarkLook, type LeafLook, type Season, makeCtx, finish, defaults, pick, rnd, barkPaint, grow, leafTwig, crownShade, trunkPath, flare, blossom, seasonal, bromeliad,
+  type Ctx, type Arch, type BarkLook, type LeafLook, type Season, makeCtx, finish, defaults, pick, rnd, barkPaint, grow, leafTwig, trunkPath, flare, blossom, seasonal, bromeliad,
   V, TAU, clamp, lerp, sstep, rgb, mixc, shade, jitter, sweep, leaf, LEAF, along, sideOf,
 } from './common.ts';
+import { crownShade, inPhoto, SHOOT, spray, type LeafCards } from '../../../materials/leaves.mjs';
 
 /* ======================================================================== */
 /*  species table                                                           */
 /* ======================================================================== */
-interface Species { label: string; height: [number, number, number]; spread?: number; build: (ctx: Ctx) => void; seasonal?: boolean }
+interface Species {
+  label: string; height: [number, number, number]; spread?: number; build: (ctx: Ctx) => void; seasonal?: boolean;
+  /** the photographed bark its wood wears in a realistic world, and how large that is laid on */
+  photo?: [id: string, scale?: number];
+}
 const S: Record<string, Species> = {};
 
 export const params: Record<string, ParamSpec> = {
@@ -45,7 +50,7 @@ export function createAsset(p: Record<string, unknown> = {}): THREE.Group {
   const sp = S[String(p.species)] ?? S['norway-spruce'];
   const P = defaults(params, { height: sp.height[1], ...p });
   P.height = clamp(Number(P.height), sp.height[0] * 0.5, sp.height[2] * 1.5);
-  const ctx = makeCtx(P);
+  const ctx = makeCtx(P, sp.photo);
   sp.build(ctx);
   const g = finish(ctx, `tree-${P.species}`);
   g.userData.species = P.species;
@@ -87,7 +92,9 @@ function conifer(ctx: Ctx, c0: Conifer) {
     return upper && level === 0 ? mixc(col, upper, sstep(0.45, 0.75, p.y / H)) : col;
   };
   sweep(ctx.bark, trunk, rAt, { sides: ctx.q > 0.6 ? 10 : 7, color: (t, a, p) => paint(t, a, p, 0), radial: c.flareAmt ? flare(c.flareAmt, c.lobes ?? 6, ctx.seed) : undefined, capStart: true });
-  const colors = seasonal(ctx, c.colors);
+  // (a tuft is too small to be bent)
+  if (ctx.cards && c.foliage === 'pine') ctx.cards.bough.rows = 1;
+  const colors = seasonal(ctx, c.colors)?.map((k) => (ctx.cards ? inPhoto('bough', k) : k)) ?? null;
   const tipCol = colors ? mixc(colors[colors.length - 1], rgb('#d8f0a0'), 0.18) : null;
   const leaf0 = ctx.leaf.vcount;
   const yb = c.crownBase * H;
@@ -106,6 +113,8 @@ function conifer(ctx: Ctx, c0: Conifer) {
       const az = wi * 2.2 + (k / n) * TAU + (R() - 0.5) * 0.7;
       const d = V(Math.cos(az) * Math.cos(tilt), Math.sin(tilt), Math.sin(az) * Math.cos(tilt));
       const start = at.clone().addScaledVector(V(d.x, 0, d.z).normalize(), rAt(tt) * 0.8);
+      // (whole boughs lie like plates if they all leave the trunk at one height)
+      if (ctx.cards && c.foliage !== 'pine') start.y += (R() - 0.5) * step * 0.8;
       const len = reach / Math.max(0.35, Math.cos(tilt));
       const segs = 5;
       const pts = [start.clone()];
@@ -119,7 +128,8 @@ function conifer(ctx: Ctx, c0: Conifer) {
       }
       const rb = Math.max(0.01, c.r0 * 0.32 * Math.pow(1 - u, 0.6) * clamp(len / (W * 0.5), 0.4, 1.1));
       sweep(ctx.bark, pts, (t) => rb * lerp(1, 0.2, t), { sides: 4, color: (t, a, p) => paint(t, a, p, 2) });
-      if (colors) coniferFoliage(ctx, c, pts, len, colors, tipCol!, dens, u);
+      if (colors && ctx.cards && c.foliage !== 'pine') boughs(ctx, ctx.cards.bough, c.foliage, pts, len, colors, u);
+      else if (colors) coniferFoliage(ctx, c, pts, len, colors, tipCol!, dens, u);
       if (c.cones && u > 0.55 && R() < c.cones.count / 30) cones.push(along(pts, 0.6 + R() * 0.35));
     }
   }
@@ -127,17 +137,30 @@ function conifer(ctx: Ctx, c0: Conifer) {
   if (colors) {
     const top = trunk[trunk.length - 1];
     if (c.foliage === 'pine') tuft(ctx, top, V(0, 1, 0), 0.32, colors, tipCol!);
-    else for (let k = 0; k < 4; k++) leaf(ctx.leaf, top.clone().add(V(0, -0.35, 0)), V(Math.cos(k * 1.57) * 0.25, 1, Math.sin(k * 1.57) * 0.25), V(Math.cos(k * 1.57 + 1.57), 0, Math.sin(k * 1.57 + 1.57)), 0.5, 0.18, { shape: comb, segs: 5, color: colors[0], tip: tipCol!, curl: -0.1, fold: 0.1 });
+    else if (ctx.cards) {
+      const L = Math.min(H * 0.125, 1.3), at = top.clone().add(V(0, -L * 0.62, 0));
+      for (let k = 0; k < 3; k++) { const a = k * 1.05, across = V(Math.cos(a), 0, Math.sin(a)); ctx.cards.bough.add([at, at.clone().add(V(0, L, 0))], { wide: L * 0.5, up: across, normal: (_p, side, q) => side.clone().multiplyScalar(q * 0.7).addScaledVector(across, 0.2).add(V(0, 0.8, 0)).normalize(), color: (s) => shade(colors[0], lerp(0.8, 1.15, s)) }); }
+    } else for (let k = 0; k < 4; k++) leaf(ctx.leaf, top.clone().add(V(0, -0.35, 0)), V(Math.cos(k * 1.57) * 0.25, 1, Math.sin(k * 1.57) * 0.25), V(Math.cos(k * 1.57 + 1.57), 0, Math.sin(k * 1.57 + 1.57)), 0.5, 0.18, { shape: comb, segs: 5, color: colors[0], tip: tipCol!, curl: -0.1, fold: 0.1 });
     crownShade(ctx.leaf, leaf0, V(0, lerp(yb, H, 0.45), 0), W * 0.5, H - yb, c.foliage === 'pine' ? 0.35 : 0.5);
+    if (ctx.cards) crownShade(ctx.cards.bough, 0, V(0, lerp(yb, H, 0.45), 0), W * 0.5, H - yb, 0.3);
   }
   if (c.cones) for (const cn of cones) {
     const cc = rgb(c.cones.color), L = c.cones.len;
     const d = c.cones.mode === 'hang' ? V(0, -1, 0) : c.cones.mode === 'up' ? V(0, 1, 0) : cn.d;
     const q = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.clone().normalize());
-    blob(ctx.bark, cn.p.clone().addScaledVector(d, L * 0.5), L * 0.24, L * 0.5, L * 0.24, (nn) => mixc(cc, shade(cc, 0.6), (Math.sin(nn.y * 20) + 1) * 0.25), { w: 7, h: 6, rot: q });
+    blob(ctx.fruit, cn.p.clone().addScaledVector(d, L * 0.5), L * 0.24, L * 0.5, L * 0.24, (nn) => mixc(cc, shade(cc, 0.6), (Math.sin(nn.y * 20) + 1) * 0.25), { w: 7, h: 6, rot: q });
   }
 }
 
+/** how the photographed bough lies on the branches of each kind: how wide next to its length, how far its edges hang, and how wide a second one is that hangs from it */
+const BOUGH: Record<Exclude<Foliage, 'pine'>, [wide: number, sag: number, hang: number]> = { spruce: [1, 0.17, 0.5], fir: [0.95, 0.07, 0.3], cedar: [1.05, 0.03, 0], larch: [0.62, 0.26, 0.75], redwood: [0.8, 0.14, 0.35], cypress: [0.8, 0.14, 0.35] };
+function boughs(ctx: Ctx, g: LeafCards, kind: Exclude<Foliage, 'pine'>, pts: THREE.Vector3[], len: number, colors: RGB[], u: number) {
+  const { R } = ctx, [wide, sag, hang] = BOUGH[kind], out = V(pts[pts.length - 1].x - pts[0].x, 0, pts[pts.length - 1].z - pts[0].z).normalize(), col = jitter(colors[Math.floor(R() * colors.length)], R, 0.1);
+  const lit = (up: number) => (_p: THREE.Vector3, side: THREE.Vector3, q: number) => out.clone().multiplyScalar(0.75).addScaledVector(side, q * 0.35).add(V(0, up, 0)).normalize(), color = (s: number) => shade(col, lerp(0.4, 1.12, Math.pow(s, 0.7)) * lerp(0.82, 1.05, u));
+  const w = Math.max(0.3, len * wide * (0.92 + R() * 0.2));
+  g.add(pts, { wide: w, up: V((R() - 0.5) * 0.3, 1, (R() - 0.5) * 0.3), sag, normal: lit(0.72), color });
+  if (hang && ctx.q > 0.6) g.add(pts.map((p, i) => p.clone().add(V(0, -w * hang * 0.22 * Math.sin((Math.PI * i) / (pts.length - 1)), 0))), { wide: w * hang, up: V(-out.z, 0.12, out.x), normal: lit(0.35), color: (s) => shade(color(s), 0.85) });
+}
 function coniferFoliage(ctx: Ctx, c: Conifer, pts: THREE.Vector3[], len: number, colors: RGB[], tip: RGB, dens: number, u: number) {
   const R = ctx.R;
   const lk = 1 / Math.sqrt(lerp(0.55, 1, ctx.q));
@@ -190,6 +213,13 @@ function coniferFoliage(ctx: Ctx, c: Conifer, pts: THREE.Vector3[], len: number,
 /** pine needle tuft: a fan of long needles around `d` */
 export function tuft(ctx: Ctx, at: THREE.Vector3, d: THREE.Vector3, len: number, colors: RGB[], tip: RGB) {
   const R = ctx.R;
+  if (ctx.cards) {
+    for (let i = 0; i < 3; i++) {
+      const nd = wobble(d, 0.75, R), L = len * (1 + R() * 0.35), col = jitter(colors[Math.floor(R() * colors.length)], R, 0.1), from = at.clone().addScaledVector(nd, -L * 0.18), side = sideOf(nd).applyAxisAngle(nd, i * 1.05 + R());
+      ctx.cards.bough.add([from, from.clone().addScaledVector(nd, L)], { wide: L * 1.1, up: side, on: SHOOT, sag: 0.12, normal: (p) => p.clone().sub(at).normalize().multiplyScalar(0.4).addScaledVector(d, 0.7).add(V(0, 0.3, 0)).normalize(), color: (s) => shade(col, lerp(0.6, 1.15, s)) });
+    }
+    return;
+  }
   const n = Math.round(lerp(12, 24, ctx.q));
   for (let i = 0; i < n; i++) {
     const nd = wobble(d, 1.15, R);
@@ -211,7 +241,7 @@ function rosette(ctx: Ctx, at: THREE.Vector3, len: number, colors: RGB[], tip: R
 const cone = (_k = 1) => (u: number) => Math.pow(1 - u, 0.92) * sstep(-0.05, 0.12, u) + 0.02;
 
 S['norway-spruce'] = {
-  label: 'Norway spruce', height: [3, 10, 20],
+  label: 'Norway spruce', height: [3, 10, 20], photo: ['bark-pine', 0.6],
   build: (ctx) => conifer(ctx, {
     refH: 10, r0: Number(ctx.P.height) * 0.024, crownBase: 0.07, width: 4.4, shape: cone(1), whorl: 0.34, perWhorl: [5, 7], tilt: -0.05, tiltTop: 0.5, droop: 0.55, tipUp: 0.32,
     foliage: 'spruce', colors: { summer: ['#173f2c', '#1f4b33', '#24553a'], spring: ['#1d4a32', '#24553a', '#3f7a3c'], winter: ['#173a2a', '#1b4130'], autumn: ['#183f2c', '#1f4a33'] },
@@ -219,7 +249,7 @@ S['norway-spruce'] = {
   }),
 };
 S['balsam-fir'] = {
-  label: 'Balsam fir', height: [3, 9, 18],
+  label: 'Balsam fir', height: [3, 9, 18], photo: ['bark-pale', 0.8],
   build: (ctx) => conifer(ctx, {
     refH: 9, r0: Number(ctx.P.height) * 0.02, crownBase: 0.05, width: 3.4, shape: (u) => Math.pow(1 - u, 1.05) * sstep(-0.05, 0.08, u) + 0.02, whorl: 0.3, perWhorl: [4, 6], tilt: 0.08, tiltTop: 0.55, droop: 0.12, tipUp: 0.1,
     foliage: 'fir', colors: { summer: ['#1b4733', '#245a3e', '#2a6143'], spring: ['#245a3e', '#3a7a46'], winter: ['#1a4230', '#20503a'], autumn: ['#1c4733', '#245a3e'] },
@@ -227,7 +257,7 @@ S['balsam-fir'] = {
   }),
 };
 S['scots-pine'] = {
-  label: 'Scots pine', height: [3, 10, 22],
+  label: 'Scots pine', height: [3, 10, 22], photo: ['bark-pine', 0.8],
   build: (ctx) => {
     const H = Number(ctx.P.height), young = H < 6;
     conifer(ctx, {
@@ -239,7 +269,7 @@ S['scots-pine'] = {
   },
 };
 S['atlas-cedar'] = {
-  label: 'Blue Atlas cedar', height: [4, 11, 22],
+  label: 'Blue Atlas cedar', height: [4, 11, 22], photo: ['bark-oak', 0.8],
   build: (ctx) => conifer(ctx, {
     refH: 11, r0: Number(ctx.P.height) * 0.03, crownBase: 0.1, width: 6.4, shape: (u) => Math.pow(1 - u, 0.75) * sstep(-0.05, 0.1, u) + 0.03, whorl: 0.42, perWhorl: [4, 6], tilt: 0.04, tiltTop: 0.6, droop: 0.06, tipUp: 0.05,
     foliage: 'cedar', colors: { summer: ['#4f7f7f', '#5d8e8a', '#6b9c95'], spring: ['#5d8e8a', '#76a59a'], winter: ['#4a7878', '#57888a'], autumn: ['#4f7f7f', '#5d8e8a'] },
@@ -247,7 +277,7 @@ S['atlas-cedar'] = {
   }),
 };
 S.larch = {
-  label: 'European larch', height: [4, 11, 22], seasonal: true,
+  label: 'European larch', height: [4, 11, 22], seasonal: true, photo: ['bark-pine', 0.7],
   build: (ctx) => conifer(ctx, {
     refH: 11, r0: Number(ctx.P.height) * 0.021, crownBase: 0.18, width: 4.2, shape: cone(1), whorl: 0.45, perWhorl: [4, 6], tilt: 0.12, tiltTop: 0.6, droop: 0.4, tipUp: 0.2,
     foliage: 'cypress', colors: { summer: ['#5f9a46', '#6fa84e', '#7fb45a'], spring: ['#8cc45c', '#a3d36a'], autumn: ['#d9a52e', '#e2b542', '#c98a26'] },
@@ -255,7 +285,7 @@ S.larch = {
   }),
 };
 S['coast-redwood'] = {
-  label: 'Coast redwood', height: [6, 18, 24],
+  label: 'Coast redwood', height: [6, 18, 24], photo: ['bark-cedar', 1.4],
   build: (ctx) => conifer(ctx, {
     refH: 18, r0: Number(ctx.P.height) * 0.05, crownBase: 0.3, width: 6.4, shape: (u) => Math.pow(1 - u, 0.7) * (0.75 + 0.25 * sstep(0, 0.2, u)) + 0.04, whorl: 0.3, perWhorl: [5, 7], tilt: -0.12, tiltTop: 0.35, droop: 0.45, tipUp: 0.22,
     foliage: 'redwood', colors: { summer: ['#2f5a2e', '#3a6834', '#466f36'], spring: ['#3a6834', '#557d3c'], winter: ['#2c552c', '#355f30'], autumn: ['#2f5a2e', '#3a6834'] },
@@ -263,7 +293,7 @@ S['coast-redwood'] = {
   }),
 };
 S['bald-cypress'] = {
-  label: 'Bald cypress', height: [5, 13, 22], seasonal: true,
+  label: 'Bald cypress', height: [5, 13, 22], seasonal: true, photo: ['bark-willow', 0.7],
   build: (ctx) => {
     const H = Number(ctx.P.height);
     conifer(ctx, {
@@ -352,17 +382,17 @@ function palm(ctx: Ctx, s: Palm) {
       if (s.fruit.long) {
         // date bunches: a strand of small oval fruits
         sweep(ctx.bark, [top.clone().add(V(0, -0.2, 0)), p], () => 0.015, { sides: 3, color: () => rgb('#c9a44a'), smooth: false });
-        for (let m = 0; m < 6; m++) blob(ctx.bark, p.clone().add(V((R() - 0.5) * 0.18, -R() * 0.4, (R() - 0.5) * 0.18)), s.fruit.r, s.fruit.r * 1.4, s.fruit.r, () => jitter(fc, R, 0.1), { w: 5, h: 4 });
-      } else blob(ctx.bark, p, s.fruit.r, s.fruit.r * 1.08, s.fruit.r, (nn) => mixc(fc, shade(fc, 0.7), nn.y < 0 ? 0.4 : 0), { w: 8, h: 6 });
+        for (let m = 0; m < 6; m++) blob(ctx.fruit, p.clone().add(V((R() - 0.5) * 0.18, -R() * 0.4, (R() - 0.5) * 0.18)), s.fruit.r, s.fruit.r * 1.4, s.fruit.r, () => jitter(fc, R, 0.1), { w: 5, h: 4 });
+      } else blob(ctx.fruit, p, s.fruit.r, s.fruit.r * 1.08, s.fruit.r, (nn) => mixc(fc, shade(fc, 0.7), nn.y < 0 ? 0.4 : 0), { w: 8, h: 6 });
     }
   }
 }
 S['coconut-palm'] = {
-  label: 'Coconut palm', height: [3, 8, 16],
+  label: 'Coconut palm', height: [3, 8, 16], photo: ['bark-palm'],
   build: (ctx) => palm(ctx, { r: 0.16, curve: 0.12, fronds: 16, frondLen: 3.6, pinnae: 34, pinnaLen: 0.85, pinnaW: 0.07, droop: 1.1, stiff: 0.15, boots: false, trunk: ['#8a7660', '#5f5040'], leaves: ['#3e7a32', '#4b8a38', '#5a963e'], dead: 3, fruit: { color: '#5b7a2e', r: 0.13, count: 9 } }),
 };
 S['date-palm'] = {
-  label: 'Date palm', height: [3, 8, 16],
+  label: 'Date palm', height: [3, 8, 16], photo: ['bark-willow', 0.6],
   build: (ctx) => palm(ctx, { r: 0.22, curve: 0.02, fronds: 26, frondLen: 3.2, pinnae: 30, pinnaLen: 0.55, pinnaW: 0.05, droop: 0.55, stiff: 0.75, boots: true, trunk: ['#8d7454', '#5a4632'], leaves: ['#5f7f5a', '#6d8c64', '#7a9a6c'], dead: 4, fruit: { color: '#d07a26', r: 0.04, count: 7, long: true } }),
 };
 
@@ -416,11 +446,12 @@ function broadleaf(ctx: Ctx, o: {
     scaffolds(ctx, o.arch, tr, rAt, sc.from, sc.to, Math.round(sc.n / Math.sqrt(stems)), sc.angle, (u) => sc.len(u) * sp, paint, twig);
   }
   if (cols) crownShade(ctx.leaf, leaf0, center, Math.max(1, H * 0.35 * sp), H - o.trunkH, 0.4);
+  if (ctx.cards) crownShade(ctx.cards.twig, 0, center, Math.max(1, H * 0.35 * sp), H - o.trunkH, 0.6);
 }
 
 const BIRCH_ARCH: Arch = { levels: 3, kids: [[0, 0], [3, 5], [3, 4]], angle: [0, 0.75, 0.7], ratio: [0, 0.55, 0.5], start: 0.2, up: 0.25, sag: 1.6, gnarl: 0.08, rRatio: 0.55, segs: 6 };
 S['paper-birch'] = {
-  label: 'Paper birch', height: [4, 11, 20], seasonal: true,
+  label: 'Paper birch', height: [4, 11, 20], seasonal: true, photo: ['bark-pale', 0.7],
   build: (ctx) => {
     const H = Number(ctx.P.height);
     broadleaf(ctx, {
@@ -439,16 +470,16 @@ S['paper-birch'] = {
 };
 const CHERRY_ARCH: Arch = { levels: 3, kids: [[0, 0], [3, 4], [3, 4]], angle: [0, 0.6, 0.7], ratio: [0, 0.6, 0.55], start: 0.25, up: 0.35, sag: 0.5, gnarl: 0.12, rRatio: 0.6, segs: 5 };
 S.cherry = {
-  label: 'Japanese cherry', height: [3, 7, 12], seasonal: true,
+  label: 'Japanese cherry', height: [3, 7, 12], seasonal: true, photo: ['bark-ash', 0.6],
   build: (ctx) => {
     const H = Number(ctx.P.height), spring = ctx.season === 'spring';
     const pink = rgb('#f4b3cc'), pink2 = rgb('#fbd3e2'), dark = rgb('#c04878');
     broadleaf(ctx, {
-      trunkH: H * 0.28, r0: H * 0.03, arch: CHERRY_ARCH,
+      trunkH: H * 0.28, r0: H * 0.03, arch: CHERRY_ARCH, leader: 0.5,
       bark: { base: '#5a3a30', dark: '#3a2620', furrow: 0.15, bands: '#9a7a66', twig: '#5a3a30' },
       leaf: { shape: 'ellipse', len: 0.22, width: 0.5, per: spring ? 2 : 7, clusters: spring ? 2 : 4, droop: 0.4, colors: [] },
       pal: { summer: ['#3f7a34', '#4a8a3a', '#55963e'], spring: ['#8aa84a', '#9ab85a'], autumn: ['#c9502a', '#d9732e', '#b84028', '#e09a3a'] },
-      scaff: { from: 0.28, to: 0.42, n: 5, angle: 0.75, len: (u) => H * 0.55 * (1 - u * 0.2) },
+      scaff: { from: 0.56, to: 0.96, n: 6, angle: 0.72, len: (u) => H * 0.55 * (1 - u * 0.1) },
       flowers: (pts) => {
         if (!spring) return;
         const n = Math.round(lerp(4, 9, ctx.q));
@@ -463,16 +494,16 @@ S.cherry = {
 };
 const APPLE_ARCH: Arch = { levels: 3, kids: [[0, 0], [3, 4], [3, 4]], angle: [0, 0.75, 0.8], ratio: [0, 0.55, 0.5], start: 0.2, up: 0.2, sag: 0.7, gnarl: 0.25, rRatio: 0.6, segs: 5 };
 S.apple = {
-  label: 'Apple tree', height: [2.5, 5.5, 9], seasonal: true,
+  label: 'Apple tree', height: [2.5, 5.5, 9], seasonal: true, photo: ['bark-oak', 0.6],
   build: (ctx) => {
     const H = Number(ctx.P.height), season = ctx.season;
     const white = rgb('#f8eef0'), blush = rgb('#efc6d4'), apple = rgb(season === 'autumn' ? '#c4322a' : '#8fb33a');
     broadleaf(ctx, {
-      trunkH: H * 0.3, r0: H * 0.035, arch: APPLE_ARCH, lean: 0.06,
+      trunkH: H * 0.3, r0: H * 0.035, arch: APPLE_ARCH, lean: 0.06, leader: 0.62,
       bark: { base: '#6a5444', dark: '#433428', furrow: 0.55, moss: 0.3 },
       leaf: { shape: 'oval', len: 0.21, width: 0.62, per: 7, clusters: 4, droop: 0.4, colors: [] },
       pal: { summer: ['#3f7a34', '#4c8a3a', '#5a9640'], spring: ['#7aae4a', '#8cbc56'], autumn: ['#8aa83a', '#b8a83a', '#c9962e'] },
-      scaff: { from: 0.28, to: 0.6, n: 7, angle: 0.9, len: (u) => H * 0.6 * (1 - u * 0.25) },
+      scaff: { from: 0.44, to: 0.96, n: 7, angle: 0.88, len: (u) => H * 0.58 * (1 - u * 0.2) },
       flowers: (pts) => {
         const R = ctx.R;
         if (season === 'spring') {
@@ -483,7 +514,7 @@ S.apple = {
           }
         } else if ((season === 'summer' || season === 'autumn') && R() < 0.4) {
           const at = along(pts, 0.6 + R() * 0.4);
-          blob(ctx.bark, at.p.clone().add(V(0, -0.07, 0)), 0.06, 0.055, 0.06, (nn) => mixc(apple, shade(apple, 0.7), nn.x * 0.5 + 0.5), { w: 8, h: 6 });
+          blob(ctx.fruit, at.p.clone().add(V(0, -0.07, 0)), 0.06, 0.055, 0.06, (nn) => mixc(apple, shade(apple, 0.7), nn.x * 0.5 + 0.5), { w: 8, h: 6 });
         }
       },
     });
@@ -492,7 +523,7 @@ S.apple = {
 
 /* ---------------- umbrella thorn acacia ---------------- */
 S['umbrella-acacia'] = {
-  label: 'Umbrella thorn acacia', height: [3, 6, 10],
+  label: 'Umbrella thorn acacia', height: [3, 6, 10], photo: ['bark-oak', 0.7],
   build: (ctx) => {
     const { R, P } = ctx;
     const H = Number(P.height), sp = Number(P.spread);
@@ -507,6 +538,14 @@ S['umbrella-acacia'] = {
     const leaders = pick(R, [3, 5]);
     const pad = (c: THREE.Vector3, r: number) => {
       // a flat pad of tiny leaves: acacia crowns are layered like plates
+      if (ctx.cards) {
+        const wide = r * 1.3;
+        for (let k = Math.ceil(lerp(9, 15, ctx.q) * wide * wide * Number(P.density)); k > 0; k--) {
+          const a = R() * TAU, d = Math.sqrt(R()) * wide, at = c.clone().add(V(Math.cos(a) * d, (R() - 0.5) * 0.3 + (1 - d / wide) * 0.12, Math.sin(a) * d)), L = rnd(R, 0.75, 1.1), { on, broad } = spray(R), way = a + (R() - 0.5) * 1.6, end = at.clone().add(V(Math.cos(way) * L, (R() - 0.2) * 0.16, Math.sin(way) * L)), col = inPhoto('twig', jitter(cols[Math.floor(R() * cols.length)], R, 0.1));
+          ctx.cards.twig.add([at, end], { wide: L * broad * 1.35, up: V((R() - 0.5) * 0.7, 1, (R() - 0.5) * 0.7), on, sag: 0.1, normal: () => V(Math.cos(a) * d * 0.35, 1, Math.sin(a) * d * 0.35).normalize(), color: (s) => shade(col, lerp(0.75, 1.1, s)) });
+        }
+        return;
+      }
       const n = Math.round(lerp(14, 34, ctx.q) * r * Number(P.density));
       for (let k = 0; k < n; k++) {
         const a = R() * TAU, d = Math.sqrt(R()) * r;
@@ -536,12 +575,13 @@ S['umbrella-acacia'] = {
     }
     pad(V(0, crownY + 0.2, 0), R0 * 0.32);
     crownShade(ctx.leaf, leaf0, V(0, crownY - 0.5, 0), R0 * 0.6, 1.2, 0.35);
+    if (ctx.cards) crownShade(ctx.cards.twig, 0, V(0, crownY - 0.5, 0), R0 * 0.6, 1.2, 0.35);
   },
 };
 
 /* ---------------- baobab ---------------- */
 S.baobab = {
-  label: 'African baobab', height: [5, 12, 20], seasonal: true,
+  label: 'African baobab', height: [5, 12, 20], seasonal: true, photo: ['bark-pale', 1.5],
   build: (ctx) => {
     const { R, P } = ctx;
     const H = Number(P.height), sp = Number(P.spread);
@@ -570,17 +610,18 @@ S.baobab = {
           const tip = pts[pts.length - 1];
           const pod = tip.clone().add(V(0, -0.45, 0));
           sweep(ctx.bark, [tip, pod], () => 0.01, { sides: 3, color: () => rgb('#6a5a40'), smooth: false });
-          blob(ctx.bark, pod.add(V(0, -0.12, 0)), 0.07, 0.15, 0.07, () => rgb('#a8987a'), { w: 7, h: 5 });
+          blob(ctx.fruit, pod.add(V(0, -0.12, 0)), 0.07, 0.15, 0.07, () => rgb('#a8987a'), { w: 7, h: 5 });
         }
       });
     }
     if (cols) crownShade(ctx.leaf, leaf0, center, H * 0.4, H * 0.4, 0.35);
+    if (ctx.cards) crownShade(ctx.cards.twig, 0, center, H * 0.4, H * 0.4, 0.35);
   },
 };
 
 /* ---------------- kapok (rainforest emergent) ---------------- */
 S.kapok = {
-  label: 'Kapok tree', height: [8, 16, 24],
+  label: 'Kapok tree', height: [8, 16, 24], photo: ['bark-pale', 1.4],
   build: (ctx) => {
     const { R, P } = ctx;
     const H = Number(P.height), sp = Number(P.spread);
@@ -608,6 +649,7 @@ S.kapok = {
       limbs.push(bentPath(top, d, H * 0.25, 4, {}));
     }
     crownShade(ctx.leaf, leaf0, center, H * 0.42 * sp, H * 0.25, 0.4);
+    if (ctx.cards) crownShade(ctx.cards.twig, 0, center, H * 0.42 * sp, H * 0.25, 0.6);
     // lianas hanging from the limbs and epiphytes (bromeliads) perched on them
     const vine = rgb('#5a6a3a');
     for (let i = 0; i < Math.round(lerp(4, 9, ctx.q)); i++) {
@@ -626,7 +668,7 @@ S.kapok = {
 };
 /* ---------------- red mangrove ---------------- */
 S.mangrove = {
-  label: 'Red mangrove', height: [3, 6, 10],
+  label: 'Red mangrove', height: [3, 6, 10], photo: ['bark-ash', 0.7],
   build: (ctx) => {
     const { R, P } = ctx;
     const H = Number(P.height), sp = Number(P.spread);
@@ -655,6 +697,7 @@ S.mangrove = {
       if (R() < 0.15) { const tip = pts[pts.length - 1]; sweep(ctx.bark, [tip, tip.clone().add(V(0.02, -0.35, 0))], (t) => 0.012 * (1 - t * 0.5), { sides: 4, color: () => rgb('#5f7a2e') }); }
     });
     crownShade(ctx.leaf, leaf0, center, H * 0.42 * sp, H * 0.4, 0.4);
+    if (ctx.cards) crownShade(ctx.cards.twig, 0, center, H * 0.42 * sp, H * 0.4, 0.6);
   },
 };
 
@@ -678,9 +721,10 @@ function shrub(ctx: Ctx, o: { stems: [number, number]; angle: number; arch: Arch
     });
   }
   if (cols) crownShade(ctx.leaf, leaf0, center, Math.max(0.3, H * 0.6 * sp), H, 0.45);
+  if (ctx.cards) crownShade(ctx.cards.twig, 0, center, Math.max(0.3, H * 0.6 * sp), H, 0.45);
 }
 S.hawthorn = {
-  label: 'Hawthorn shrub', height: [1, 2.4, 5], seasonal: true,
+  label: 'Hawthorn shrub', height: [1, 2.4, 5], seasonal: true, photo: ['bark-oak', 0.4],
   build: (ctx) => {
     const R = ctx.R, s = ctx.season;
     const haw = rgb('#b8221e');
@@ -696,14 +740,14 @@ S.hawthorn = {
         }
         if ((s === 'autumn' || s === 'winter') && R() < 0.6) {
           const at = along(pts, 0.6 + R() * 0.4).p;
-          for (let k = 0; k < 4; k++) blob(ctx.bark, at.clone().add(V((R() - 0.5) * 0.08, -0.02 - R() * 0.05, (R() - 0.5) * 0.08)), 0.018, 0.02, 0.018, () => jitter(haw, R, 0.1), { w: 6, h: 4 });
+          for (let k = 0; k < 4; k++) blob(ctx.fruit, at.clone().add(V((R() - 0.5) * 0.08, -0.02 - R() * 0.05, (R() - 0.5) * 0.08)), 0.018, 0.02, 0.018, () => jitter(haw, R, 0.1), { w: 6, h: 4 });
         }
       },
     });
   },
 };
 S['creosote-bush'] = {
-  label: 'Creosote bush', height: [0.6, 1.5, 3],
+  label: 'Creosote bush', height: [0.6, 1.5, 3], photo: ['bark-ash', 0.4],
   build: (ctx) => {
     const R = ctx.R;
     shrub(ctx, {
@@ -718,7 +762,7 @@ S['creosote-bush'] = {
   },
 };
 S['arctic-willow'] = {
-  label: 'Arctic willow', height: [0.08, 0.2, 0.5], spread: 1,
+  label: 'Arctic willow', height: [0.08, 0.2, 0.5], spread: 1, photo: ['bark-willow', 0.3],
   build: (ctx) => {
     const R = ctx.R;
     shrub(ctx, {
@@ -737,7 +781,7 @@ S['arctic-willow'] = {
 };
 
 S.blueberry = {
-  label: 'Blueberry bush', height: [0.3, 0.7, 1.8], seasonal: true,
+  label: 'Blueberry bush', height: [0.3, 0.7, 1.8], seasonal: true, photo: ['bark-ash', 0.3],
   build: (ctx) => {
     const R = ctx.R, s = ctx.season;
     const berry = rgb('#3a4a8a'), bloom = rgb('#7a8ac0');
@@ -748,7 +792,7 @@ S.blueberry = {
       pal: { summer: ['#3f7a3a', '#4a8a40'], spring: ['#5a9a48', '#6aaa52'], autumn: ['#c23a2a', '#d0502e', '#a8302a'] },
       extra: (pts) => {
         if (s === 'spring' && R() < 0.5) { const at = pts[pts.length - 1]; for (let k = 0; k < 4; k++) blob(ctx.leaf, at.clone().add(V((R() - 0.5) * 0.04, -0.02 - k * 0.012, (R() - 0.5) * 0.04)), 0.008, 0.012, 0.008, () => rgb('#f2ece6'), { w: 5, h: 4 }); }
-        if (s === 'summer' && R() < 0.75) { const at = along(pts, 0.7 + R() * 0.3).p; for (let k = 0; k < 6; k++) blob(ctx.bark, at.clone().add(V((R() - 0.5) * 0.05, -0.015 - R() * 0.03, (R() - 0.5) * 0.05)), 0.011, 0.01, 0.011, (nn) => mixc(berry, bloom, nn.y * 0.5 + 0.3), { w: 6, h: 4 }); }
+        if (s === 'summer' && R() < 0.75) { const at = along(pts, 0.7 + R() * 0.3).p; for (let k = 0; k < 6; k++) blob(ctx.fruit, at.clone().add(V((R() - 0.5) * 0.05, -0.015 - R() * 0.03, (R() - 0.5) * 0.05)), 0.011, 0.01, 0.011, (nn) => mixc(berry, bloom, nn.y * 0.5 + 0.3), { w: 6, h: 4 }); }
       },
     });
   },
@@ -798,7 +842,7 @@ S.saguaro = {
   },
 };
 S['joshua-tree'] = {
-  label: 'Joshua tree', height: [2, 6, 12], seasonal: true,
+  label: 'Joshua tree', height: [2, 6, 12], seasonal: true, photo: ['bark-willow', 0.6],
   build: (ctx) => {
     const { R, P } = ctx;
     const H = Number(P.height);
@@ -873,7 +917,7 @@ S.banana = {
   },
 };
 S['tree-fern'] = {
-  label: 'Tree fern', height: [1.5, 4, 8],
+  label: 'Tree fern', height: [1.5, 4, 8], photo: ['bark-cedar', 0.6],
   build: (ctx) => {
     const { R, P } = ctx;
     const H = Number(P.height), sp = Number(P.spread);

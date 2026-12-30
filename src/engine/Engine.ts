@@ -17,7 +17,7 @@ import { Scenery } from 'world-engine/world/Scenery';
 import { DEFAULT_ENV, type ActorDoc, type BaseDoc, type DioramaDoc, type EnvDoc, type Mode, type Quality, type TerrainDoc } from './types';
 import { boxOf } from 'world-engine/assets/sizes';
 import { getDef } from 'world-engine/assets/catalog';
-import type { BuiltModel } from 'world-engine/assets/builder';
+import { inPhotographs, type BuiltModel } from 'world-engine/assets/builder';
 import { footprintOf, isCovered } from 'world-engine/assets/footprint';
 import { readSaved } from 'world-engine/assets/saved';
 import { seasonParams } from 'world-engine/assets/season';
@@ -106,6 +106,9 @@ export class Engine {
   walk: import('./WalkMode').WalkMode | null = null;
   /** what is drawn closely, and what simply, on a large land */
   private nearby = new Nearby(this);
+  /** objects that are to be made anew, and the work on them */
+  private due = new Set<Actor>();
+  private rebuilding: Promise<void> | null = null;
   /** landform stamps, area generation and the ground outlines */
   land: LandEditor;
   /** what is planted: the planting brush, and single plants picked by hand */
@@ -318,7 +321,7 @@ export class Engine {
     try {
       const model = await this.nearby.first(actor, this.paramsFor(a, def));
       if (!this.actors.has(a.id)) return actor; // removed while building
-      this.showModel(actor, model);
+      if (model) this.showModel(actor, model);
       actor.setHome();
     } catch (e) {
       console.error('Failed to build', def.id, e);
@@ -399,11 +402,12 @@ export class Engine {
     // choosing a weather (by hand, or from a script) ends a forecast that was running
     if (patch.weather !== undefined && !('forecast' in patch)) delete this.doc.env.forecast;
     if (!this.doc.env.forecast) delete this.doc.env.forecast;
+    if (!this.doc.env.look) delete this.doc.env.look;
     this.nameFrame();
     this.scenery.changed(prev);
     if (patch.labels !== undefined) for (const a of this.actors.values()) this.syncActorLabel(a);
     if (patch.trueScale !== undefined && patch.trueScale !== prev.trueScale) void this.rebuildAll();
-    else if (patch.season !== undefined && patch.season !== prev.season) void this.rebuildWhere((a) => JSON.stringify(seasonParams(a.def, prev.season)) !== JSON.stringify(seasonParams(a.def, patch.season!)));
+    else if ((patch.season !== undefined && patch.season !== prev.season) || this.env.look !== prev.look) void this.rebuildWhere((a) => (this.env.look !== prev.look && inPhotographs(a.def)) || JSON.stringify(seasonParams(a.def, prev.season)) !== JSON.stringify(seasonParams(a.def, this.env.season)));
     this.changed();
   }
 
@@ -547,20 +551,25 @@ export class Engine {
   }
 
   async rebuildActor(a: Actor) {
-    try { this.showModel(a, await this.nearby.first(a, this.paramsFor(a.doc, a.def))); } catch (e) {
+    try {
+      const model = await this.nearby.first(a, this.paramsFor(a.doc, a.def));
+      if (model && this.actors.has(a.id)) this.showModel(a, model);
+    } catch (e) {
       console.error(e);
       this.toast(`Couldn’t rebuild ${a.def.name}`, 'error');
     }
   }
 
-  async rebuildWhere(fn: (a: Actor) => boolean) {
-    for (const a of [...this.actors.values()]) if (fn(a)) { await this.rebuildActor(a); await nextFrame(); }
+  /** makes these anew, one after the other; those asked for meanwhile join the end of the row */
+  rebuildWhere(fn: (a: Actor) => boolean): Promise<void> {
+    for (const a of this.actors.values()) if (fn(a)) { this.due.delete(a); this.due.add(a); }
+    return (this.rebuilding ??= (async () => {
+      for (const a of this.due) { this.due.delete(a); if (this.actors.has(a.id)) { await this.rebuildActor(a); await nextFrame(); } }
+      this.rebuilding = null;
+    })());
   }
 
-  async rebuildAll() {
-    for (const a of this.actors.values()) { await this.rebuildActor(a); await nextFrame(); }
-    this.changed(false);
-  }
+  async rebuildAll() { await this.rebuildWhere(() => true); this.changed(false); }
 
   /** write the live transform back into the document */
   commitTransform(a: Actor) {
@@ -917,7 +926,7 @@ export class Engine {
     // env
     const envChanged = JSON.stringify(s.env) !== JSON.stringify(this.doc.env);
     // these are spelled out: the snapshot is JSON, which drops them when they were unset
-    if (envChanged) this.setEnv({ ...s.env, backdropOpts: s.env.backdropOpts, forecast: s.env.forecast, water: s.env.water, waves: s.env.waves, clarity: s.env.clarity, flow: s.env.flow, bleach: s.env.bleach }, false);
+    if (envChanged) this.setEnv({ ...s.env, backdropOpts: s.env.backdropOpts, forecast: s.env.forecast, water: s.env.water, waves: s.env.waves, clarity: s.env.clarity, flow: s.env.flow, bleach: s.env.bleach, look: s.env.look }, false);
     // actors: reconcile
     const want = new Map(s.actors.map((a) => [a.id, a]));
     for (const a of [...this.actors.values()]) if (!want.has(a.id) && !a.isClone) this.removeActor(a.id, false);

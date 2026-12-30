@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { AIR, withoutWeather } from '../core/air.ts';
 import { BLEACH_GLSL, SEA, SURGE_GLSL } from '../core/sea.ts';
+import { cloneMaterial } from '../core/util.ts';
 import { WIND } from '../core/wind.ts';
 import { weathered } from '../sky/surface.ts';
 
@@ -49,15 +50,16 @@ export class ImpostorAtlas {
   readonly target: THREE.WebGLArrayRenderTarget;
   private sheets: [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget] | null = null;
   private copy = new THREE.ShaderMaterial({
-    uniforms: { tValue: { value: null }, tCover: { value: null }, uForm: { value: 0 } },
+    uniforms: { tValue: { value: null }, uForm: { value: 0 } },
     vertexShader: 'varying vec2 vAt; void main() { vAt = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
     // where a view shows nothing, the colour nearest to it is carried on, so that edges don't fade to black
-    fragmentShader: /* glsl */ `varying vec2 vAt; uniform sampler2D tValue, tCover; uniform float uForm;
+    fragmentShader: /* glsl */ `varying vec2 vAt; uniform sampler2D tValue; uniform float uForm;
       void main() {
         vec4 v = vec4(0.0);
-        for (int l = 0; l < 7; l++) { float a = textureLod(tCover, vAt, float(l)).a; if (a > 0.03) { v = textureLod(tValue, vAt, float(l)) / a; break; } }
-        float cover = textureLod(tCover, vAt, 0.0).a;
-        gl_FragColor = uForm > 0.5 ? clamp(v, 0.0, 1.0) : vec4(sqrt(clamp(v.rgb, 0.0, 1.0)), cover);
+        for (int l = 0; l < 7; l++) { vec4 t = textureLod(tValue, vAt, float(l)); if (t.a > 0.03) { v = clamp(t / t.a, 0.0, 1.0); break; } }
+        vec2 e = v.xy * 2.0 - 1.0; vec3 n = vec3(e.x, 1.0 - abs(e.x) - abs(e.y), e.y);
+        if (n.y < 0.0) n.xz = (1.0 - abs(e.yx)) * vec2(e.x < 0.0 ? -1.0 : 1.0, e.y < 0.0 ? -1.0 : 1.0);
+        gl_FragColor = uForm > 0.5 ? vec4(normalize(n) * 0.5 + 0.5, v.z) : vec4(sqrt(v.rgb), textureLod(tValue, vAt, 0.0).a);
       }`,
     depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false,
   });
@@ -102,17 +104,19 @@ export class ImpostorAtlas {
     WIND.uWind.value = 0;
     try {
       withoutWeather(() => {
+        const looks = meshes.map((m) => m.material), firsts = looks.map((l) => (Array.isArray(l) ? l[0] : l) as THREE.MeshStandardMaterial), own: THREE.Material[] = [];
+        // (leaves cut out of a photograph go in by the share of a pixel they cover)
+        meshes.forEach((m, i) => { if (firsts[i].userData.sheet) { const c = cloneMaterial(firsts[i]); c.defines = { ...c.defines, LEAF_SHEET: '' }; c.premultipliedAlpha = true; own.push((m.material = c)); } });
         renderer.setRenderTarget(this.sheets![0]);
         renderer.render(scene, camera);
         // again, for the way each surface faces and how far it stands out
-        const looks = meshes.map((m) => m.material);
-        for (const m of meshes) { const first = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial; m.material = formMaterial(!!first.flatShading || !m.geometry.attributes.normal, first.side, extent.r, half, mid); }
+        meshes.forEach((m, i) => { m.material = formMaterial(firsts[i], !m.geometry.attributes.normal, extent.r, half, mid); });
         renderer.setRenderTarget(this.sheets![1]);
         renderer.render(scene, camera);
         meshes.forEach((m, i) => { m.material = looks[i]; });
+        for (const c of own) c.dispose();
       });
       const { copy, screen, flat } = this, u = copy.uniforms;
-      u.tCover.value = this.sheets[0].texture;
       for (const form of [0, 1]) {
         u.tValue.value = this.sheets[form].texture; u.uForm.value = form;
         this.target.texture.generateMipmaps = form === 1;
@@ -135,13 +139,17 @@ export class ImpostorAtlas {
 }
 
 const forms = new Map<string, THREE.ShaderMaterial>();
-function formMaterial(flat: boolean, side: THREE.Side, r: number, half: number, mid: number) {
-  const key = `${flat}|${side}`;
+/** draws the way a surface faces (folded onto a square) and how far it stands out, each times the share of the pixel it covers */
+function formMaterial({ flatShading, side, map, userData: { sheet } }: THREE.MeshStandardMaterial, bare: boolean, r: number, half: number, mid: number) {
+  const flat = !!flatShading || bare, key = `${flat}|${side}|${sheet ? map!.uuid : ''}`;
   let m = forms.get(key);
   if (!m) {
     m = new THREE.ShaderMaterial({
-      uniforms: { uBox: { value: new THREE.Vector3() } }, side, defines: flat ? { FLAT: 1 } : {}, blending: THREE.NoBlending, toneMapped: false,
+      uniforms: { uBox: { value: new THREE.Vector3() }, uMap: { value: sheet ? map : null } }, side, defines: { ...(flat ? { FLAT: 1 } : {}), ...(sheet ? { CUT: 1 } : {}) }, blending: THREE.NoBlending, toneMapped: false, alphaToCoverage: !!sheet,
       vertexShader: /* glsl */ `varying vec3 vN, vP; varying float vOut; uniform vec3 uBox;
+        #ifdef CUT
+        varying vec2 vMapUv; varying vec3 vViewPosition;
+        #endif
         void main() {
           vec4 p = vec4(position, 1.0); vec3 n = normal;
           #ifdef USE_INSTANCING
@@ -152,15 +160,28 @@ function formMaterial(flat: boolean, side: THREE.Side, r: number, half: number, 
           vN = mat3(modelMatrix) * n; vP = p.xyz;
           vOut = dot(p.xyz - vec3(0.0, uBox.z, 0.0), to) / (abs(to.y) * uBox.y + length(to.xz) * uBox.x);
           gl_Position = projectionMatrix * viewMatrix * p;
+          #ifdef CUT
+          vMapUv = uv; vViewPosition = -(viewMatrix * p).xyz;
+          #endif
         }`,
       fragmentShader: /* glsl */ `varying vec3 vN, vP; varying float vOut;
+        #ifdef CUT
+        varying vec2 vMapUv; varying vec3 vViewPosition; uniform sampler2D uMap;
+        #endif
         void main() {
-          #ifdef FLAT
+          vec4 diffuseColor = vec4(1.0);
+          #ifdef CUT
+          diffuseColor.a = texture2D(uMap, vMapUv).a;
+          ${sheet ?? ''}
+          vec3 n = normalize(vN);
+          #elif defined(FLAT)
           vec3 n = normalize(cross(dFdx(vP), dFdy(vP)));
           #else
           vec3 n = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);
           #endif
-          gl_FragColor = vec4(n * 0.5 + 0.5, clamp(vOut * 0.5 + 0.5, 0.0, 1.0));
+          n /= abs(n.x) + abs(n.y) + abs(n.z);
+          vec2 e = n.y >= 0.0 ? n.xz : (1.0 - abs(n.zx)) * vec2(n.x < 0.0 ? -1.0 : 1.0, n.z < 0.0 ? -1.0 : 1.0);
+          gl_FragColor = vec4(vec3(e, clamp(vOut, -1.0, 1.0)) * 0.5 + 0.5, 1.0) * diffuseColor.a;
         }`,
     });
     forms.set(key, m);
@@ -272,7 +293,12 @@ export function impostorMaterial(atlas: ImpostorAtlas, eye: { value: THREE.Vecto
       diffuseColor.rgb = ipColour.rgb / max(ipColour.a, 1e-3) * ipTone(vKeep.z) * crownLight(ipAt, uSun * vCrown.yzy / vCrown.y, vCrown.w);
       if (vTurn.w > 0.5 && uBleach > 0.0) diffuseColor.rgb = weBleached(diffuseColor.rgb, vTurn.w - 1.0);
       vec3 ipN = normalize(vec3(ipForm.x * vTurn.x + ipForm.z * vTurn.y, ipForm.y + 1e-3, -ipForm.x * vTurn.y + ipForm.z * vTurn.x));
-      ipN = normalize(mix(ipN, normalize(ipAt * vCrown.yzy + 1e-4), 0.45 * vCrown.w * step(dot(ipAt, ipAt), 1.7)));
+      float ipLeafy = min(1.0, vCrown.w * 2.0) * smoothstep(2.6, 1.2, dot(ipAt, ipAt));
+      ipN = normalize(mix(ipN, normalize(ipAt * vCrown.yzy + 1e-4), 0.45 * ipLeafy));
+      // the light that comes through the leaves on the far side from the sun
+      float ipBack = min(dot(ipN, uSun), 0.0) * ipLeafy;
+      ipN = normalize(ipN - 1.6 * ipBack * uSun);
+      diffuseColor.rgb *= mix(vec3(1.0), vec3(0.78, 0.8, 0.5), smoothstep(0.0, 0.25, -ipBack));
       ipN = normalize((viewMatrix * vec4(ipN, 0.0)).xyz);
       #endif`).replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = ipN; vec3 nonPerturbedNormal = normal;');
   };

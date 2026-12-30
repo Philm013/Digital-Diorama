@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import type { ParamSpec } from '../../modules.ts';
+import { dress, LOOK } from '../../../materials/dress.mjs';
+import { materialById } from '../../../materials/find.mjs';
+import { inPhoto, LeafCards, spray } from '../../../materials/leaves.mjs';
 import { Geo, V, TAU, clamp, lerp, sstep, mulberry, rgb, mixc, shade, jitter, fbm3, noise3, sweep, leaf, LEAF, along, bentPath, sideOf, vcMaterial, meshOf, type RGB, type RNG } from '../proc/kit.ts';
 
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
@@ -11,6 +14,11 @@ export interface Ctx {
   seed: number;
   bark: Geo;
   leaf: Geo;
+  /** cones, fruit and the like: part of the wood, unless that wears a photograph */
+  fruit: Geo;
+  /** in a world of photographs: the bark its wood wears, and cards with photographed needles or leaves on them (see materials/leaves.mjs) */
+  photo: { id: string; scale: number } | null;
+  cards: { bough: LeafCards; twig: LeafCards } | null;
   /** mouths that smoke (see assets/outlets.ts): where, and how wide next to a chimney pot */
   mouths: { at: THREE.Vector3; size: number }[];
   /** detail multiplier: ~0.45 phones, 0.75 balanced, 1 detailed */
@@ -19,17 +27,25 @@ export interface Ctx {
   P: Record<string, any>;
 }
 
-export function makeCtx(P: Record<string, any>): Ctx {
+/** `photo`: the bark (and how large it is laid on) that its wood wears when the world shows photographs, which `P.real` says */
+export function makeCtx(P: Record<string, any>, photo?: [id: string, scale?: number]): Ctx {
   const q = P.detail === 'low' ? 0.45 : P.detail === 'high' ? 1 : 0.75;
   const season = (SEASONS.includes(P.season) ? P.season : 'summer') as Season;
-  return { R: mulberry(Number(P.seed) || 1), seed: Number(P.seed) || 1, bark: new Geo(), leaf: new Geo(), mouths: [], q, season, P };
+  const bark = new Geo(), worn = P.real && photo ? { id: photo[0], scale: photo[1] ?? 1 } : null;
+  if (worn) bark.wears((materialById(worn.id)?.size ?? 1) * worn.scale);
+  const cards = P.real ? { bough: new LeafCards('bough', 3), twig: new LeafCards('twig', 2) } : null;
+  return { R: mulberry(Number(P.seed) || 1), seed: Number(P.seed) || 1, bark, leaf: new Geo(), fruit: worn ? new Geo() : bark, photo: worn, cards, mouths: [], q, season, P };
 }
 
 /** wrap the geometry into a group: woody parts (front-sided) + foliage (double-sided) */
 export function finish(ctx: Ctx, name: string, o: { leafRough?: number; barkRough?: number; glow?: Geo; glowColor?: string } = {}) {
   const g = new THREE.Group();
   g.name = name;
-  if (ctx.bark.triangles) g.add(meshOf(ctx.bark, vcMaterial({ roughness: o.barkRough ?? 0.92, name: 'bark' }), 'wood'));
+  const wood = vcMaterial({ roughness: o.barkRough ?? 0.92, name: 'bark' });
+  if (ctx.bark.triangles) g.add(meshOf(ctx.bark, ctx.photo ? dress(wood, { id: ctx.photo.id, wrap: 'uv' }, { look: LOOK }) : wood, 'wood'));
+  if (ctx.fruit !== ctx.bark && ctx.fruit.triangles) g.add(meshOf(ctx.fruit, vcMaterial({ roughness: 0.7, name: 'fruit' }), 'fruit'));
+  if (ctx.cards?.bough.triangles) g.add(ctx.cards.bough.mesh('boughs'));
+  if (ctx.cards?.twig.triangles) g.add(ctx.cards.twig.mesh('sprigs'));
   if (ctx.leaf.triangles) g.add(meshOf(ctx.leaf, vcMaterial({ roughness: o.leafRough ?? 0.78, side: THREE.DoubleSide, name: 'leaves' }), 'foliage'));
   if (o.glow && o.glow.triangles) g.add(meshOf(o.glow, vcMaterial({ roughness: 0.6, emissive: o.glowColor ?? '#ffffff', emissiveIntensity: 0.05, name: 'glow' }), 'glow', false));
   ctx.mouths.forEach(({ at, size }, i) => { const o = new THREE.Object3D(); o.name = `smoke_outlet_${i}`; o.position.copy(at); o.userData.size = size; g.add(o); });
@@ -156,8 +172,25 @@ export interface LeafLook {
   spread?: number;
 }
 
+/** photographed sprays on a twig, in place of its leaves: as much of them as there were leaves */
+function sprigs(ctx: Ctx, g: LeafCards, pts: THREE.Vector3[], look: LeafLook, center: THREE.Vector3, density: number) {
+  const R = ctx.R, size = look.len * 5.6 * lerp(1.3, 1, ctx.q), slim = clamp(look.width / 0.55, 0.5, 1.2);
+  const leaves = look.clusters * look.per * look.len * look.len * look.width * 0.7 * density, n = clamp((leaves * 2.6 * lerp(0.7, 1.15, ctx.q)) / (size * size * slim * 0.32), 1, 9);
+  const count = Math.floor(n) + (R() < n % 1 ? 1 : 0), ph = R() * TAU;
+  for (let i = 0; i < count; i++) {
+    const at = along(pts, count === 1 ? 0.6 : lerp(0.85, 0.2, i / (count - 1))), az = ph + i * 2.39996, out = V().subVectors(at.p, center).normalize();
+    // the first goes on where the twig goes, the others spread from it, and each is turned its own way
+    const d = at.d.clone().addScaledVector(sideOf(at.d).applyAxisAngle(at.d, az), i ? 1.1 : 0.3).addScaledVector(out, 0.3).add(V(0, 0.1, 0)).normalize(), L = size * (0.75 + R() * 0.5);
+    const face = sideOf(d).applyAxisAngle(d, R() * TAU), end = at.p.clone().addScaledVector(d, L).add(V(0, -(look.droop ?? 0.3) * L * 0.25, 0));
+    const col = inPhoto('twig', jitter(look.colors[Math.floor(R() * look.colors.length)], R, 0.08));
+    const { on, broad } = spray(R);
+    g.add([at.p, at.p.clone().addScaledVector(d, L * 0.5), end], { wide: L * broad * slim * rnd(R, 0.9, 1.3), up: face, on, sag: 0.2, normal: (p) => p.clone().sub(center).normalize().add(V(0, 0.45, 0)).normalize(), color: (s) => shade(col, lerp(0.42, 1, s)) });
+  }
+}
+
 /** leaf clusters along a twig; `center` is the crown centre used to face leaves outward */
 export function leafTwig(ctx: Ctx, pts: THREE.Vector3[], look: LeafLook, center: THREE.Vector3, density = 1) {
+  if (ctx.cards) { sprigs(ctx, ctx.cards.twig, pts, look, center, density); return; }
   const R = ctx.R;
   const shape = typeof look.shape === 'function' ? look.shape : LEAF[look.shape];
   const k = Math.max(1, Math.round(look.clusters * density * lerp(0.55, 1, ctx.q)));
@@ -180,18 +213,6 @@ export function leafTwig(ctx: Ctx, pts: THREE.Vector3[], look: LeafLook, center:
       const col = jitter(look.colors[Math.floor(R() * look.colors.length)], R, 0.1);
       leaf(ctx.leaf, base, d, V().crossVectors(d, out).normalize(), L, L * look.width, { shape, color: col, curl: look.droop ?? 0.35, fold: look.fold ?? 0.25, segs: 2, bias: out, biasAmt: 0.6, flat: ctx.q < 0.9 });
     }
-  }
-}
-
-/** darken foliage towards the inside and bottom of a crown (cheap ambient occlusion) */
-export function crownShade(g: Geo, from: number, center: THREE.Vector3, radius: number, height: number, amount = 0.45) {
-  const P = g.p, C = g.c;
-  for (let k = from; k < P.length / 3; k++) {
-    const dx = P[k * 3] - center.x, dy = (P[k * 3 + 1] - center.y) * 0.8, dz = P[k * 3 + 2] - center.z;
-    const r = Math.sqrt(dx * dx + dy * dy + dz * dz) / Math.max(0.01, radius);
-    const up = clamp((P[k * 3 + 1] - (center.y - height * 0.5)) / Math.max(0.01, height), 0, 1);
-    const f = lerp(1 - amount, 1.05, sstep(0.15, 1.05, r)) * lerp(0.82, 1.06, up);
-    C[k * 3] *= f; C[k * 3 + 1] *= f; C[k * 3 + 2] *= f;
   }
 }
 

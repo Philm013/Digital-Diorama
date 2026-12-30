@@ -91,6 +91,40 @@ function axesOf(points: Iterable<[number, number, number]>): { mid: THREE.Vector
   return { mid: new THREE.Vector3(mx, my, mz), axes: [axis(order[0]), axis(order[1]), axis(order[2])], spread: order.map((k) => Math.sqrt(Math.max(0, m[k][k]))) as [number, number, number] };
 }
 
+/** the round body that leaves make, from the distance of each from the stem and its height */
+function crownIn(out: number[], up: number[], span: number, dense: number): Crown {
+  const [, far] = range(out), [lo, hi] = range(up);
+  return { y: (lo + hi) / 2, r: Math.max(span * 0.08, far * 1.04), h: Math.max(span * 0.08, ((hi - lo) / 2) * 1.06), dense: Math.min(1, dense) };
+}
+/** the crown that photographed sprays make: cards of `geometry.userData.card` corners each (see materials/leaves.mjs), which are darker inside it as they are */
+export function crownOf(sprays: THREE.BufferGeometry[]): Crown {
+  const out: number[] = [], up: number[] = [];
+  for (const { attributes: { position: p }, userData: { card } } of sprays) for (let k = card >> 1; k < p.count; k += card) { out.push(Math.hypot(p.getX(k), p.getZ(k))); up.push(p.getY(k)); }
+  return crownIn(out, up, up.reduce((a, y) => Math.max(a, y), 0.1), Math.min(0.55, out.length / 160));
+}
+/** at most so many of the sprays, each as one flat square, and so much larger that they cover about as much as all of them do */
+export function fewer(g: THREE.BufferGeometry, most: number): THREE.BufferGeometry {
+  const { position: p, normal: n, color: c, uv } = g.attributes, card = g.userData.card as number, count = p.count / card, keep = Math.min(count, most), grow = Math.min(2.1, Math.sqrt(count / keep) * 0.97), four = [0, 2, card - 1, card - 3];
+  const pos: number[] = [], nor: number[] = [], col: number[] = [], at: number[] = [], idx: number[] = [], mid = new THREE.Vector3(), v = new THREE.Vector3();
+  for (let i = 0; i < count; i++) {
+    if (Math.floor(((i + 1) * keep) / count) === Math.floor((i * keep) / count)) continue;
+    const a = pos.length / 3;
+    mid.setScalar(0);
+    for (const q of four) mid.add(v.fromBufferAttribute(p, i * card + q).multiplyScalar(0.25));
+    for (const q of four) {
+      const k = i * card + q;
+      v.fromBufferAttribute(p, k).sub(mid).multiplyScalar(grow).add(mid);
+      pos.push(v.x, v.y, v.z); nor.push(n.getX(k), n.getY(k), n.getZ(k)); col.push(c.getX(k), c.getY(k), c.getZ(k)); at.push(uv.getX(k), uv.getY(k));
+    }
+    idx.push(a, a + 1, a + 2, a, a + 2, a + 3);
+  }
+  const out = new THREE.BufferGeometry();
+  for (const [key, list, size] of [['position', pos, 3], ['normal', nor, 3], ['color', col, 3], ['uv', at, 2]] as const) out.setAttribute(key, new THREE.Float32BufferAttribute(list, size));
+  out.setIndex(idx);
+  out.userData.card = 4;
+  return out;
+}
+
 /** what a light model is put together from */
 class Body {
   pos: number[] = []; nor: number[] = []; col: number[] = []; uv: number[] = []; idx: number[] = [];
@@ -304,16 +338,17 @@ export function takeApart(parts: Source[], full = 0, green = 0, bare = false): A
   const size = box.getSize(new THREE.Vector3()), span = Math.max(size.x, size.y, size.z) || 1, leaves: Leaf[] = [], limbs: Limb[] = [], rest: Anatomy['rest'] = [];
   let tris = 0;
   for (const part of parts) {
-    const soup = soupOf(part), pieces = piecesOf(part, soup), bark = part.material.name === 'bark';
+    // (a mesh of foliage alone has no twigs in it to tell from the leaves)
+    const soup = soupOf(part), pieces = piecesOf(part, soup), bark = part.material.name === 'bark', foliage = part.material.name === 'leaves';
     tris += soup.tris;
     for (const piece of pieces) {
       const s = piece.box.getSize(v), long = Math.max(s.x, s.y, s.z), { mid, axes, spread } = axesOf(corners(soup, piece.tris));
       // (a leaf is small and flat; a twig is as thick one way as the other)
-      if (!bark && pieces.length > 30 && piece.tris.length <= 24 && long < span * 0.3 && (piece.tris.length <= 4 || spread[2] < spread[1] * 0.55)) { if (bare) tris -= piece.tris.length; else leaves.push({ soup, piece }); }
+      if (!bark && pieces.length > 30 && piece.tris.length <= 24 && long < span * 0.3 && (foliage || piece.tris.length <= 4 || spread[2] < spread[1] * 0.55)) { if (bare) tris -= piece.tris.length; else leaves.push({ soup, piece }); }
       else {
-        // (a limb is slender: a seed head or a cone keeps the shape it has)
-        const reach = spread[0] * 3.4, thick = areaOf(soup, piece.tris) / (reach * 6.2);
-        if (spread[0] > spread[1] * 3.2 && piece.tris.length > 8 && reach > thick * 12) limbs.push({ soup, piece, long: reach, axis: axes[0].y < 0 ? axes[0].negate() : axes[0], mid, thick });
+        // (a limb is slender, a trunk with a wide foot less so: a seed head or a cone keeps the shape it has)
+        const reach = spread[0] * 3.4, thick = areaOf(soup, piece.tris) / (reach * 6.2), slender = long > span * 0.3 ? 0.6 : 1;
+        if (spread[0] > spread[1] * 3.2 * slender && piece.tris.length > 8 && reach > thick * 12 * slender) limbs.push({ soup, piece, long: reach, axis: axes[0].y < 0 ? axes[0].negate() : axes[0], mid, thick });
         else rest.push({ soup, piece, long });
       }
     }
@@ -321,8 +356,7 @@ export function takeApart(parts: Source[], full = 0, green = 0, bare = false): A
   limbs.sort((a, b) => b.long * b.thick - a.long * a.thick);
   let crown: Crown = { y: box.max.y / 2, r: Math.max(size.x, size.z) / 2, h: size.y / 2, dense: 0 };
   if (leaves.length) {
-    const xs = range(leaves.map((l) => Math.hypot(l.piece.box.getCenter(v).x, v.z))), ys = range(leaves.map((l) => l.piece.box.getCenter(v).y));
-    crown = { y: (ys[0] + ys[1]) / 2, r: Math.max(span * 0.08, xs[1] * 1.04), h: Math.max(span * 0.08, ((ys[1] - ys[0]) / 2) * 1.06), dense: Math.min(1, leaves.length / 500) };
+    crown = crownIn(leaves.map((l) => Math.hypot(l.piece.box.getCenter(v).x, v.z)), leaves.map((l) => l.piece.box.getCenter(v).y), span, leaves.length / 500);
     if (full) {
       const area = leaves.reduce((a, l) => a + areaOf(l.soup, l.piece.tris), 0), tone = [0, 0, 0], n = leaves.reduce((a, l) => a + l.piece.tris.length * 3, 0);
       for (const { soup: { col }, piece } of leaves) for (const t of piece.tris) for (let q = 0; q < 9; q++) tone[q % 3] += col[t * 9 + q] / n;

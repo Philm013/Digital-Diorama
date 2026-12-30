@@ -550,6 +550,8 @@ const WEATHERS: { value: Weather; label: string }[] = [{ value: 'clear', label: 
 const SEASONS: { value: Season; label: string }[] = [{ value: 'spring', label: '🌱 Spring' }, { value: 'summer', label: '☀️ Summer' }, { value: 'autumn', label: '🍂 Autumn' }, { value: 'winter', label: '❄️ Winter' }];
 const FRAMES: { value: FrameStyle; label: string }[] = [{ value: 'shoebox', label: '📦 Shoebox' }, { value: 'museum', label: '🏛️ Museum' }, { value: 'island', label: '🏝️ Floating' }];
 
+const LOOKS: { value: 'drawn' | 'real'; label: string }[] = [{ value: 'drawn', label: '🎨 Drawn' }, { value: 'real', label: '📷 Realistic' }];
+
 function LockedRow({ what, text }: { what: FeatureId; text: string }) {
   return <button type="button" onClick={() => showLocked(what)} className="flex h-10 w-full items-center gap-2 rounded-xl bg-black/[0.04] px-3 text-left text-[12px] font-semibold text-ink/55"><LockBadge /> {text}</button>;
 }
@@ -626,7 +628,12 @@ function DioramaPanel({ onCollapse, compact }: { onCollapse?: () => void; compac
         <ReadyLandsSection />
         <Section title="Sky & weather"><EnvironmentControls /></Section>
         <Section title="Backdrop" tour="backdrop-section"><BackdropControls /></Section>
-        <Section title="Display">
+        <Section title="Display" tour="look-section">
+          <div>
+            <div className="mb-1 text-[13px] font-semibold text-ink/80">Look</div>
+            <Segmented value={env.look ?? 'drawn'} onChange={(l) => engine.setEnv({ look: l === 'real' ? 'real' : undefined })} options={LOOKS} />
+            <p className="mt-1 text-[12px] text-ink/55">{env.look ? 'Photographed ground, rocks, bark, leaves and walls.' : 'Plain painted colours, lighter on small devices.'}</p>
+          </div>
           <div><div className="mb-1 text-[13px] font-semibold text-ink/80">Frame</div><Segmented size="sm" value={env.frame === 'open' ? 'island' : env.frame} onChange={(f) => engine.setEnv({ frame: f })} options={FRAMES} /></div>
           <Toggle label="Labels on toothpicks" checked={env.labels} onChange={(v) => engine.setEnv({ labels: v })} />
           <Toggle label="True sizes (no magnifying)" checked={env.trueScale} onChange={(v) => engine.setEnv({ trueScale: v })} />

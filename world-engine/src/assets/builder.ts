@@ -7,6 +7,8 @@ import type { AssetDef } from './types.ts';
 import { loadModule, type AssetModule, type RigSpec } from './modules.ts';
 import { outletsOf } from './outlets.ts';
 import { BUILTINS } from './models/builtin/index.ts';
+import { LOOK } from '../materials/dress.mjs';
+import { leavesReady } from '../materials/leaves.mjs';
 import type { Quality } from '../core/types.ts';
 
 export type RigRole = 'head' | 'tail' | 'wing' | 'leg' | 'jaw' | 'body' | 'other';
@@ -162,6 +164,10 @@ function jointSettings(rig: Record<string, RigSpec>) {
   return out;
 }
 
+/** models that are built in another way for a world of photographs (the ground, the rocks and the furniture take them on as they are) */
+export const inPhotographs = (def: AssetDef) => def.family === 'structure' || def.family === 'flora' || def.family === 'deciduous';
+const LEAFED = (def: AssetDef) => def.family === 'flora' || def.family === 'deciduous';
+
 function qualityParams(def: AssetDef, q: Quality): Record<string, unknown> {
   switch (def.family) {
     case 'mammal': return { detail: q === 'high' ? 'Fast' : q === 'medium' ? 'Light' : 'Low' };
@@ -245,7 +251,8 @@ async function buildRaw(def: AssetDef, params: Record<string, unknown>): Promise
 }
 
 export async function buildModel(def: AssetDef, userParams: Record<string, unknown>, quality: Quality, trueScale: boolean, cache = true): Promise<BuiltModel> {
-  const params = { ...def.params, ...stripUndefined(qualityParams(def, quality)), ...userParams };
+  const real = LOOK.value > 0 && inPhotographs(def) && (!LEAFED(def) || (await leavesReady()));
+  const params = { ...def.params, ...stripUndefined(qualityParams(def, quality)), ...(real ? { real } : {}), ...userParams };
   const key = def.id + '|' + JSON.stringify(params);
   let proto: Proto;
   let raw: THREE.Object3D;

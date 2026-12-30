@@ -28,7 +28,8 @@ export function newDoc(biome: BiomeTemplate, quality: Quality, opts: NewOptions 
     format: 'digital-diorama', version: 1, id: uid('d'),
     title: opts.title ?? biome.name, author: opts.author ?? '', description: opts.model ? biome.tagline : `A new ${biome.name.toLowerCase()} diorama.`,
     biome: biome.id, kind: opts.model ? 'model' : 'starter', created: now, updated: now, base: land.base,
-    env: { ...DEFAULT_ENV, ...biome.env, ...other?.env, ...example?.env, frame: biome.env.frame ?? 'shoebox' },
+    // (photographs take more of a device than plain colours do)
+    env: { ...DEFAULT_ENV, ...biome.env, ...other?.env, ...example?.env, frame: biome.env.frame ?? 'shoebox', ...(quality === 'low' ? {} : { look: 'real' }) },
     actors,
     worldScripts: opts.model && biome.worldRecipes?.length ? scriptsFor(biome.worldRecipes, opts.title ?? biome.name) : undefined,
   };

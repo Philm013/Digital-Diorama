@@ -6,15 +6,17 @@ import { outletsOf } from '../assets/outlets.ts';
 import { seasonParams } from '../assets/season.ts';
 import type { AssetDef } from '../assets/types.ts';
 import { b64ToBytes, type Quality, type Season } from '../core/types.ts';
-import { clamp, nextFrame, smoothstep } from '../core/util.ts';
+import { clamp, cloneMaterial, nextFrame, smoothstep } from '../core/util.ts';
 import { AIR } from '../core/air.ts';
 import { BLEACH_GLSL, SEA, SURGE_GLSL } from '../core/sea.ts';
 import { WIND } from '../core/wind.ts';
+import { LOOK } from '../materials/dress.mjs';
+import { THIN_SHADE } from '../materials/leaves.mjs';
 import { packPlants, unpackPlants, type Plant } from '../region/plants.ts';
 import type { PlantsDoc } from '../region/types.ts';
 import { weathered } from '../sky/surface.ts';
 import { CROWN, DITHER, ImpostorAtlas, TONE, impostorMaterial, type AtlasSize, type Extent } from './Impostors.ts';
-import { isPlain, lighten, takeApart, whole, type Crown } from './lighten.ts';
+import { crownOf, fewer, isPlain, lighten, takeApart, whole, type Crown } from './lighten.ts';
 
 /** what the plants stand on */
 export interface PlantGround { width: number; depth: number; /** the height water stands at over a point (null: none) */ levelAt(x: number, z: number): number | null; heightAt(x: number, z: number): number }
@@ -65,6 +67,8 @@ const STONE = new THREE.MeshBasicMaterial();
 /** a material that brings a shader of its own */
 const patched = (m: THREE.Material) => m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile;
 const trisOf = (parts: Part[]) => parts.reduce((a, { geometry: g }) => a + (g.index ? g.index.count : g.attributes.position.count) / 3, 0);
+/** how many photographed sprays a part consists of */
+const cardsIn = ({ geometry: g }: Part) => g.attributes.position.count / (g.userData.card as number);
 
 /** the squares of all plants whose pictures lie in one atlas */
 class Squares {
@@ -178,8 +182,6 @@ const CARD_NORMAL = /* glsl */ `#ifdef HAS_LEAVES
   if (leafy) { vec3 sun = (viewMatrix * vec4(uSunAt, 0.0)).xyz; float d = dot(normal, sun); if (d < 0.0) { normal = normalize(normal - 1.6 * d * sun); diffuseColor.rgb *= vec3(0.78, 0.8, 0.5); } }
 }
 #endif`;
-/** leaves let a third of the sun through to those in their shade */
-const THIN_SHADE = THREE.ShaderChunk.lights_fragment_begin.replace(/directLight\.color \*= \( directLight\.visible && receiveShadow \) \? (getShadow\( directionalShadowMap[^;]*) : 1\.0;/g, 'directLight.color *= ( directLight.visible && receiveShadow ) ? mix( 0.34, 1.0, $1 ) : 1.0;');
 
 /**
  * Plants (and rocks, fences, hay) by the thousand. The ones close to the eye are the library's own models; further off
@@ -203,6 +205,8 @@ export class Planting {
   private gone: Uint8Array<ArrayBuffer> = new Uint8Array(0);
   private ground: PlantGround | null = null;
   private season: Season = 'summer';
+  /** whether they are drawn in photographs */
+  private look = 0;
   private run = 0;
   private reach = 1;
   private spare = { trees: 3, herbs: 4 };
@@ -267,10 +271,11 @@ export class Planting {
     return out;
   }
 
-  /** builds every kind again (another season) */
+  /** builds every kind again, if this is another season or the world has taken on another look */
   async dress(season: Season) {
-    if (season === this.season || !this.plants.length) { this.season = season; return; }
+    const same = season === this.season && LOOK.value === this.look;
     this.season = season;
+    if (same || !this.plants.length) return;
     const kinds = this.kinds, plants = this.plants.slice(), ground = this.ground;
     this.drop();
     this.kinds = kinds; this.plants.push(...plants); this.ground = ground;
@@ -279,6 +284,7 @@ export class Planting {
 
   private async make(say?: (share: number) => void) {
     const run = ++this.run, { renderer, tier, eye } = this;
+    this.look = LOOK.value;
     // (with layers to spare, for kinds planted by hand later)
     const defs = this.kinds.map((k) => getDef(k.asset)), tree = defs.map((d) => !!d && this.isTree(d)), some = { trees: tree.filter(Boolean).length + this.spare.trees, herbs: tree.length - tree.filter(Boolean).length + this.spare.herbs };
     this.sheets = { trees: new Squares(new ImpostorAtlas(renderer, some.trees, tier.trees), some.trees, eye, tier.how, this.smooth), herbs: new Squares(new ImpostorAtlas(renderer, some.herbs, tier.herbs), some.herbs, eye, tier.how, this.smooth) };
@@ -310,13 +316,19 @@ export class Planting {
       if (run !== this.run || sheet.used >= sheet.layers || !parts.length) return;
       const layer = sheet.used++, sway = def.water === 'bed' ? -(def.sway ?? (def.category === 'plants' ? 1 : 0)) : def.sway ?? (def.category === 'plants' ? (def.family === 'plant' ? 0.6 : 0.35) : 0), casts = this.quality !== 'low';
       let near: Part[] = parts, light: Part[] = parts, crown: Crown | null = null;
-      if (parts.every((p) => isPlain(p.material))) {
-        const bare = this.season === 'winter' && def.family === 'deciduous', body = takeApart(parts, ...(LEAFY[asset] ?? [0, 0]), bare), material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.84, side: THREE.DoubleSide, name: 'plant' });
-        if (body.leaves.length) crown = body.crown;
-        near = [{ geometry: whole(body, tier.most), material, crown: casts ? undefined : body.crown }];
+      const plain = parts.filter((p) => isPlain(p.material)), sprays = parts.filter((p) => p.geometry.userData.card), worn = parts.filter((p) => !plain.includes(p) && !sprays.includes(p));
+      if (plain.length === parts.length || (def.family !== 'structure' && def.family !== 'rock' && worn.every((p) => p.material.userData.photo))) {
+        const drawn = plain.length === parts.length, bare = this.season === 'winter' && def.family === 'deciduous' && drawn, body = takeApart([...worn, ...plain], ...((drawn && LEAFY[asset]) || [0, 0]), bare), material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.84, side: THREE.DoubleSide, name: 'plant' });
+        const round = sprays.length ? crownOf(sprays.map((p) => p.geometry)) : body.crown, close = casts ? undefined : round;
+        if (sprays.length || body.leaves.length) crown = round;
+        // (what wears photographs keeps them close to the eye)
+        near = drawn ? [{ geometry: whole(body, tier.most), material, crown: close }] : [...[...worn, ...sprays].map((p) => ({ ...p, crown: close })), ...(plain.length ? [{ geometry: whole(takeApart(plain), tier.most), material, crown: close }] : [])];
         light = near;
-        if (body.tris > (tree ? 1600 : 900)) { const l = lighten(this.renderer, body, { wood: tree ? 620 : 320, leaf: tree ? 440 : 280, side: tree ? tier.sheet : tier.sheet / 2 }); light = [{ geometry: l.geometry, material, crown: body.crown, cards: l.cards ?? undefined }]; }
-        for (const p of parts) p.geometry.dispose();
+        if (trisOf(near) > (tree ? 1600 : 900)) {
+          const l = lighten(this.renderer, body, { wood: tree ? 620 : 320, leaf: tree ? 440 : 280, side: tree ? tier.sheet : tier.sheet / 2 }), most = tree ? 320 : 160, all = sprays.reduce((a, p) => a + cardsIn(p), 0);
+          light = [{ geometry: l.geometry, material, crown: round, cards: l.cards ?? undefined }, ...sprays.map((p) => ({ geometry: fewer(p.geometry, Math.ceil((most * cardsIn(p)) / all)), material: p.material, crown: round }))];
+        }
+        for (const p of plain) p.geometry.dispose();
       } else if (tier.tier !== 'low' && def.family === 'structure') light = await build('low');
       if (run !== this.run || !this.sheets) return;
       const extent = extentOf(near), height = extent.y1 - extent.y0, tall = Math.max(extent.y1, extent.r * 2) || 0.1, stand = new THREE.Group();
@@ -562,7 +574,7 @@ export class Planting {
   private material({ material: of, crown: c, cards }: Part, k: Kind): THREE.Material {
     const key = `${of.uuid}|${!!c}|${!!cards}|${k.extent.y1.toFixed(2)}|${k.sway}|${!!k.def.bleaches}`, had = this.materials.get(key);
     if (had) return had;
-    const m = of.clone(), own = patched(of) && !of.userData.weathered ? of.onBeforeCompile : null, ownKey = own ? of.customProgramCacheKey.call(of) : '', sway = { value: new THREE.Vector2(1 / Math.max(0.3, k.extent.y1), k.sway < 0 ? k.sway : k.sway * Math.min(1.2, k.extent.y1 * 0.06 + 0.15)) };
+    const m = cloneMaterial(of), own = patched(of) && !of.userData.weathered ? of.onBeforeCompile : null, ownKey = own ? of.customProgramCacheKey.call(of) : '', sway = { value: new THREE.Vector2(1 / Math.max(0.3, k.extent.y1), k.sway < 0 ? k.sway : k.sway * Math.min(1.2, k.extent.y1 * 0.06 + 0.15)) };
     const leaves = of.name === 'plant', crown = c && { value: new THREE.Vector4(c.y, c.r, c.h, c.dense) }, texels = cards ? cards.height : 1;
     m.userData = {};
     if (cards) m.alphaToCoverage = this.smooth;
@@ -570,7 +582,7 @@ export class Planting {
       own?.call(of, sh, r);
       sh.uniforms.uWindTime = WIND.uTime; sh.uniforms.uWind = WIND.uWind; sh.uniforms.uSurge = SEA.uSurge; sh.uniforms.uBleach = SEA.uBleach; sh.uniforms.uPlantSway = sway;
       if (crown) sh.uniforms.uCrown = crown;
-      if (leaves) sh.uniforms.uSunAt = AIR.weSunDir;
+      if (leaves || crown) sh.uniforms.uSunAt = AIR.weSunDir;
       if (cards) sh.uniforms.uCards = { value: cards.texture };
       const head = `${this.smooth ? '#define IP_SMOOTH\n' : ''}${leaves ? '#define HAS_LEAVES\n' : ''}${crown ? '#define IN_CROWN\n' : ''}${cards ? '#define ON_CARDS\n' : ''}`;
       sh.vertexShader = head + sh.vertexShader.replace('#include <common>', `#include <common>\n${SWAY_PARS}`).replace('#include <begin_vertex>', SWAY)

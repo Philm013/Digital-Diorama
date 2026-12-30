@@ -39,6 +39,8 @@ export const AIR = {
   weBody: f(),
   /** the net of light that its waves lay on the bed (a picture that repeats every weCausL metres, for three depths), its strength, and the rings on the water that bend it: a window (centre x z, size, on) */
   weCaus: { value: null as THREE.Texture | null }, weCausL: f(16), weCausGain: f(), weRings: { value: null as THREE.Texture | null }, weRingBox: v4(0, 0, 1, 0),
+  /** how much of the sky and the ground shows in whatever shines (0 where materials are drawn in plain colours) */
+  weMirror: f(),
   /** the exposure of a picture that is developed later (see film.ts); 0 where colours go straight to the screen */
   weFilm: f(),
 };
@@ -57,7 +59,7 @@ export const WEATHER_NOW = {
 };
 
 export const AIR_GLSL = /* glsl */ `
-uniform float weTime, weSnow, weWet, weShade, weMist, weMistH, weMistY, weSunVis, weOvercast, weNight, weFlash, weRain, weWaterY, weCaustic, weBody, weCausL, weCausGain;
+uniform float weTime, weSnow, weWet, weShade, weMist, weMistH, weMistY, weSunVis, weOvercast, weNight, weFlash, weRain, weWaterY, weCaustic, weBody, weCausL, weCausGain, weMirror;
 uniform vec2 weDrift;
 uniform vec3 weMistCol, weMistSun, weSunDir, weSunCol, weHorizon, weTop, weOver, weAmb, weShelterY, weAbsorb, weScatter;
 uniform vec4 weShelterBox, weWaterBox, weWaterFit, weRingBox;
@@ -105,6 +107,12 @@ vec3 weMisted(vec3 c, vec3 wp) { return weMist <= 0.0 ? c : mix(c, weMistColour(
 vec3 weSkyIn(vec3 d) {
   vec3 c = mix(weHorizon, weTop, pow(max(d.y, 0.0), 0.55));
   return mix(c, weOver * (0.82 + 0.3 * exp(-max(d.y, 0.0) * 4.0)), weOvercast);
+}
+/** what a thing at a point has in front of it that way: the sky, or the lit ground under the horizon and whatever stands close by; blurred for a rough one */
+vec3 weSeen(vec3 at, vec3 d, float rough) {
+  vec3 p = at + d * 1.6, ground = weAmb * mix(vec3(0.24, 0.23, 0.18), vec3(0.8, 0.84, 0.88), weSnow * 0.8);
+  float open = smoothstep(-0.02 - rough * 0.75, 0.03 + rough * 0.75, d.y) * (1.0 - 0.8 * smoothstep(0.1, 1.4, weTopAt(p.xz) - p.y));
+  return mix(ground, mix(weSkyIn(d), weSkyIn(vec3(0.0, 0.4, 0.0)), rough), open);
 }
 `;
 

@@ -255,3 +255,9 @@ thanks. The rest came with a package of this repository, named beside it.
 | forest-mossy | Mossy woodland floor | forest.webp | Water 3 | not stated |
 | pebbles-mixed | Mixed river stones | pebbles.webp | Water 3 | not stated |
 | sand-soft | Soft rippled sand | sand.webp | Water 3 | not stated |
+
+## The leaves on the trees
+
+The two cut-outs in `leaves/` are made from pictures of the package Water 3 (licence not stated): `bough.webp` is its
+`conifer.webp` with the pale fringe taken off and the light evened out; `twig.webp` is four loose sprays put together from
+its `leaves.webp`.

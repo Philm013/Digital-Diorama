@@ -56,6 +56,18 @@ if (weSnow > 0.0 || weWet > 0.0 || weShade > 0.0) {
   ${rough ? 'roughnessFactor = mix(roughnessFactor, 0.85, weCover);' : ''}`}
 }`;
 
+/** the sky and the ground, mirrored in what shines */
+const mirror = (settles: boolean) => /* glsl */ `#if defined(RE_IndirectSpecular) && !defined(USE_ENVMAP)
+if (weMirror > 0.0) {
+  float weShine = weMirror * mix(smoothstep(0.62, 0.3, material.roughness), 1.0, metalnessFactor)${settles ? ' * (1.0 - max(weWetHere, wePuddle) * (1.0 - metalnessFactor))' : ''};
+  if (weShine > 0.0) radiance += weSeen(vWe, inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix), material.roughness) * weShine;
+  #ifdef USE_CLEARCOAT
+  clearcoatRadiance += weSeen(vWe, inverseTransformDirection(reflect(-geometryViewDir, geometryClearcoatNormal), viewMatrix), material.clearcoatRoughness) * weMirror;
+  #endif
+}
+#endif
+`;
+
 /** in a body of water: the sun as it gets down to a thing, bent, dimmed and gathered by the waves, the light of the sky from all round, and, just over the water, the light that it throws back up */
 const SUNK = /* glsl */ `#include <lights_fragment_end>
 if (weBody > 0.5 && weInWaters(vWe.xz)) {
@@ -119,7 +131,7 @@ export function weathered(material: THREE.Material, kind: Surface = 'solid') {
     let fs = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWe;\n' + AIR_GLSL + (material.toneMapped ? '' : UNFILM));
     const land = settles && fs.includes('#include <normal_fragment_maps>'), sunk = !!lit && fs.includes('#include <lights_fragment_end>');
     if (land) fs = fs.replace('#include <normal_fragment_maps>', settle(kind, !!m.isMeshStandardMaterial));
-    if (sunk) fs = fs.replace('#include <lights_fragment_end>', SUNK);
+    if (sunk) fs = fs.replace('#include <lights_fragment_end>', (m.isMeshStandardMaterial && kind !== 'ground' && kind !== 'blades' ? mirror(land) : '') + SUNK);
     shader.fragmentShader = fs.replace('#include <opaque_fragment>', veil(land, sunk, !material.toneMapped));
   };
   material.customProgramCacheKey = () => `${prevKey ? prevKey() : ''}|we-${kind}`;

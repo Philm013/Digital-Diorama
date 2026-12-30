@@ -27,6 +27,8 @@ import { W } from '../water/field.ts';
 import { Water } from '../water/Water.ts';
 import { getDef } from '../assets/catalog.ts';
 import { buildModel, type BuiltModel } from '../assets/builder.ts';
+import { LOOK } from '../materials/dress.mjs';
+import { setPhotoDetail } from '../materials/photos.mjs';
 import type { AssetDef } from '../assets/types.ts';
 import { Drift, type Outlet } from './Drift.ts';
 import { Stage } from './Stage.ts';
@@ -171,6 +173,7 @@ export class Scenery {
   async load(base: BaseDoc, env: EnvDoc) {
     this.clear();
     this.env = env;
+    this.wear();
     if (base.kind === 'terrain') this.setTerrain(Terrain.fromDoc(base.terrain));
     else {
       const def = getDef(base.asset);
@@ -192,6 +195,9 @@ export class Scenery {
     this.rebuildCover(true);
     if (base.kind === 'terrain' && base.plants && this.terrain) await this.plants.load(base.plants, this.terrain, env.season, (share) => this.onPlanting?.(share));
   }
+
+  /** puts the photographs on, or takes them off (what is built in another way for them is the host's to build again: see inPhotographs) */
+  private wear() { LOOK.value = AIR.weMirror.value = this.env.look === 'real' ? 1 : 0; setPhotoDetail(this.quality, this.renderer); }
 
   /** (re)builds a habitat tile with new settings */
   async setTile(params: Record<string, unknown>) {
@@ -251,6 +257,7 @@ export class Scenery {
   }
   setQuality(q: Quality) {
     this.quality = q;
+    setPhotoDetail(q, this.renderer);
     this.grade = this.staged && q !== 'low' && RealWater.runs(this.renderer) ? q : null;
     this.dropWater();
     if (this.env) { this.fillWater(); this.showWater(); this.apply(); }
@@ -434,7 +441,8 @@ export class Scenery {
     if (was('frame') || was('backdrop')) this.buildFrame();
     else if (was('backdropOpts') || was('season') || was('weather') || was('forecast')) this.frame.setBackdrop(this.backdropSetup());
     if (was('grass') || was('season') || this.snowy !== this.snowyCover) this.rebuildCover(true);
-    if (was('season')) void this.plants.dress(e.season);
+    if (was('look')) this.wear();
+    if (was('season') || was('look')) void this.plants.dress(e.season);
     if (this.real && (was('water') || was('waves') || was('clarity') || was('flow'))) { if (was('flow') || was('water')) this.fillWater(); else this.real.set(this.waterDials); }
     this.apply();
   }

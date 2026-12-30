@@ -3,11 +3,13 @@ import * as THREE from 'three';
 export * from './math.ts';
 export const uid = (prefix = 'o') => `${prefix}_${Math.random().toString(36).slice(2, 8)}${Date.now().toString(36).slice(-4)}`;
 
-/** a copy of a material with what is patched into its shader (the weather, the water, a rig's own), which three's clone leaves behind */
+/** a copy of a material with what is patched into its shader (the weather, the water, photographs, a rig's own), which three's clone leaves behind */
 export function cloneMaterial<T extends THREE.Material>(m: T): T {
   const c = m.clone() as T;
   c.onBeforeCompile = m.onBeforeCompile;
   c.customProgramCacheKey = m.customProgramCacheKey;
+  c.onBeforeRender = m.onBeforeRender;
+  if (m.defines) c.defines = { ...m.defines };
   return c;
 }
 

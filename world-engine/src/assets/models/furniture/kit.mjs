@@ -422,14 +422,14 @@ const NIGHT = 2.6, DAY = 0.45;
 
 const SHINE = {
   vertex: ['attribute vec4 shine; varying vec2 vShine;', 'vShine = shine.xy;'],
-  fragment: [['#include <common>', 'varying vec2 vShine;'], ['#include <roughnessmap_fragment>', 'roughnessFactor = vShine.x;'], ['#include <metalnessmap_fragment>', `#ifdef USE_ENVMAP
+  fragment: [['#include <common>', 'varying vec2 vShine; uniform float uReal;'], ['#include <roughnessmap_fragment>', 'roughnessFactor = vShine.x;'], ['#include <metalnessmap_fragment>', `#ifdef USE_ENVMAP
     metalnessFactor = vShine.y;
     #else
-    metalnessFactor = min(vShine.y, .35); // (a metal with nothing to mirror is black)
+    metalnessFactor = min(vShine.y, mix(.35, 1., uReal)); // (a metal with nothing to mirror is black)
     #endif`]],
 };
 // the drawn pattern gives way to the photograph
-const FADES = { fragment: [['#include <common>', 'uniform float uReal;'], ['#include <map_fragment>', `#ifdef USE_MAP
+const FADES = { fragment: [['#include <map_fragment>', `#ifdef USE_MAP
     diffuseColor.rgb *= mix(vec3(1.), .9 / max(sampledDiffuseColor.rgb, vec3(.05)), uReal);
     #endif`]] };
 // glow: the light it gives off in the dark, and the share of it by day (below 0: a flame, at its own beat)
