@@ -4,7 +4,7 @@ import { LandMesh } from './LandMesh.ts';
 import { Noise2D, clamp, median, smoothstep } from '../core/util.ts';
 import { b64ToBytes, bytesToB64, type TerrainDoc } from '../core/types.ts';
 import type { TerrainGen } from './terrainGen.ts';
-import { GROUND_TYPES, createGroundMaterial, createPaintTexture, dominantGround, type GroundType, type PaintGrid } from './ground.ts';
+import { GROUND_TYPES, PaintMap, createGroundMaterial, dominantGround, type GroundType, type PaintGrid } from './ground.ts';
 
 export { GROUND_TYPES, GROUND_INDEX, type GroundType } from './ground.ts';
 export { NO_WATER };
@@ -67,8 +67,9 @@ export class Terrain {
   river: River | null = null;
   /** level, depth (negative on dry land) and flow of the water at every vertex, for the shaders */
   waterMap: THREE.DataTexture;
-  /** ground-type index per vertex, uploaded for the ground shader */
-  paintTexture: THREE.DataTexture;
+  /** the painted ground as its shader reads it */
+  private paintMap: PaintMap;
+  readonly paintGrid: PaintGrid;
   version = 0;
   private noise: Noise2D;
   private surfaceMat: THREE.MeshStandardMaterial;
@@ -89,11 +90,12 @@ export class Terrain {
     this.group.name = 'terrain';
     // unknown ground types (a file from a newer version) fall back to grass
     for (let k = 0; k < this.paint.length; k++) if (this.paint[k] >= GROUND_TYPES.length) this.paint[k] = 0;
-    this.paintTexture = createPaintTexture(this.paint, this.nx, this.nz);
+    this.paintMap = new PaintMap(this.paint, this.nx, this.nz, this.dx, this.dz);
+    this.paintGrid = this.paintMap.grid(-this.width / 2, -this.depth / 2, this.dx, this.dz);
 
     // --- surface ---
     const n = this.nx * this.nz;
-    this.surfaceMat = createGroundMaterial({ paint: this.paintTexture, x0: -this.width / 2, z0: -this.depth / 2, dx: this.dx, dz: this.dz, nx: this.nx, nz: this.nz });
+    this.surfaceMat = createGroundMaterial({ paint: this.paintMap, x0: -this.width / 2, z0: -this.depth / 2, dx: this.dx, dz: this.dz });
     this.surface = new LandMesh(this, this.surfaceMat);
     this.surface.name = 'terrain-surface';
     for (let j = 0; j < this.nz; j++) for (let i = 0; i < this.nx; i++) this.surface.position3.setXYZ(j * this.nx + i, this.xOf(i), 0, this.zOf(j));
@@ -146,11 +148,9 @@ export class Terrain {
     return out.set(this.heightAt(x - e, z) - this.heightAt(x + e, z), 2 * e, this.heightAt(x, z - e) - this.heightAt(x, z + e)).normalize();
   }
   slopeAt(x: number, z: number) { const n = this.normalAt(x, z); return Math.sqrt(1 - n.y * n.y) / Math.max(n.y, 0.05); }
-  /** the paint grid in the form the ground shader (and its CPU twin) reads */
-  get paintGrid(): PaintGrid { return { paint: this.paint, nx: this.nx, nz: this.nz, x0: -this.width / 2, z0: -this.depth / 2, dx: this.dx, dz: this.dz }; }
-  /** the kind of ground that shows at a point (follows the shader's ragged edges) */
-  groundAt(x: number, z: number): GroundType {
-    return GROUND_TYPES[dominantGround(this.paintGrid, x, z)] ?? GROUND_TYPES[0];
+  /** the kind of ground that shows at a point, as its shader has it; with `chance` (0..1) one of those that run into each other there */
+  groundAt(x: number, z: number, chance?: number): GroundType {
+    return GROUND_TYPES[dominantGround(this.paintGrid, x, z, chance)] ?? GROUND_TYPES[0];
   }
   /** there is water somewhere on this land */
   get hasWater() { return this.waterLevel !== null; }
@@ -212,8 +212,8 @@ export class Terrain {
     };
   }
 
-  /** the paint grid changed: re-upload it for the shader */
-  paintChanged() { this.paintTexture.needsUpdate = true; this.version++; }
+  /** the paint changed (`rect`: only there) */
+  paintChanged(rect?: GridRect) { this.paintMap.update(rect); this.version++; }
 
   /* ---------- rebuild ---------- */
   /**
@@ -235,8 +235,7 @@ export class Terrain {
       if (rect.i0 <= 1 || rect.j0 <= 1 || rect.i1 >= nx - 2 || rect.j1 >= nz - 2 || this.bottomY !== this.sidesBottom) this.updateSides();
       this.updateWaterMap(r);
     }
-    this.paintTexture.needsUpdate = true;
-    this.version++;
+    this.paintChanged(rect ?? undefined);
   }
 
   /** height sampled at a world offset from a grid vertex (bilinear, clamped) */
@@ -497,6 +496,6 @@ export class Terrain {
     this.surface.dispose();
     for (const m of [this.sides, this.waterSides, this.bottom]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
     this.waterMap.dispose();
-    this.paintTexture.dispose();
+    this.paintMap.dispose();
   }
 }

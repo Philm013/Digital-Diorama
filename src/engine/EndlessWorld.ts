@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Engine } from './Engine';
 import type { Terrain } from 'world-engine/land/Terrain';
 import { Actor, type WorldQuery } from './Actor';
-import { GROUND_INDEX as G, GROUND_TYPES, createGroundMaterial, createPaintTexture, groundScores, type PaintGrid } from 'world-engine/land/ground';
+import { GROUND_INDEX as G, GROUND_TYPES, PaintMap, createGroundMaterial, dominantGround, type PaintGrid } from 'world-engine/land/ground';
 import { STYLE_BY_ID, isSeaFloor, styleForBiome, type GroundStyle } from 'world-engine/land/landforms';
 import { CoverKit, Groundcover } from 'world-engine/cover/Groundcover';
 import { waterMaterial } from 'world-engine/water/Water';
@@ -51,11 +51,13 @@ const LOW = 2, TALL_AT_SEA = 3;
 /** a plant is tall from this height on (m) */
 const TALL = 2.4;
 
+/** the grids of a chunk reach this many vertices beyond its ground, so that its edges match the next chunk's */
+const RIM = 2;
+
 interface Chunk {
   key: string; cx: number; cz: number; segs: number;
   mesh: THREE.Mesh; water: THREE.Mesh | null; cover: Groundcover | null;
-  paint: Uint8Array; grid: PaintGrid;
-  /** its heights, on a grid one vertex wider all round than its ground */
+  paint: PaintMap; grid: PaintGrid;
   heights: Float32Array;
 }
 interface Roamer { actor: Actor; home: THREE.Vector3 }
@@ -349,25 +351,23 @@ export class EndlessWorld {
     const t = this.terrain;
     const segs = w.segs, n = segs + 1, step = CHUNK / segs;
     const x0 = w.cx * CHUNK, z0 = w.cz * CHUNK;
-    // heights on a grid one vertex wider all round (for normals and the paint border)
-    const P = n + 2;
+    const P = n + 2 * RIM, gx = x0 - RIM * step, gz = z0 - RIM * step;
     const H = new Float32Array(P * P);
-    for (let j = 0; j < P; j++) for (let i = 0; i < P; i++) H[j * P + i] = this.heightAt(x0 + (i - 1) * step, z0 + (j - 1) * step);
+    for (let j = 0; j < P; j++) for (let i = 0; i < P; i++) H[j * P + i] = this.heightAt(gx + i * step, gz + j * step);
     const hw = t.width / 2 - 1e-3, hd = t.depth / 2 - 1e-3;
     const inside = (x: number, z: number) => Math.abs(x) < hw && Math.abs(z) < hd;
     const N = this.N;
-    // ground types, one texel per vertex plus a border so edges match the next chunk
-    const paint = new Uint8Array(P * P);
+    const kinds = new Uint8Array(P * P);
     for (let j = 0; j < P; j++) for (let i = 0; i < P; i++) {
-      const x = x0 + (i - 1) * step, z = z0 + (j - 1) * step;
+      const x = gx + i * step, z = gz + j * step;
       const hx = (H[j * P + Math.min(P - 1, i + 1)] - H[j * P + Math.max(0, i - 1)]) / (2 * step);
       const hz = (H[Math.min(P - 1, j + 1) * P + i] - H[Math.max(0, j - 1) * P + i]) / (2 * step);
-      paint[j * P + i] = this.groundFor(x, z, H[j * P + i], Math.hypot(hx, hz), N);
+      kinds[j * P + i] = this.groundFor(x, z, H[j * P + i], Math.hypot(hx, hz), N);
     }
     const skirt = n * 4;
     const pos = new Float32Array((n * n + skirt) * 3), nor = new Float32Array((n * n + skirt) * 3), col = new Float32Array((n * n + skirt) * 3);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const k = j * n + i, g = (j + 1) * P + (i + 1);
+      const k = j * n + i, g = (j + RIM) * P + i + RIM;
       const x = x0 + i * step, z = z0 + j * step;
       let y = H[g];
       if (inside(x, z)) y -= 0.08; // tucked under the diorama's own surface
@@ -410,8 +410,8 @@ export class EndlessWorld {
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     geo.setIndex(idx);
     geo.computeBoundingSphere();
-    const tex = createPaintTexture(paint, P, P);
-    const mat = createGroundMaterial({ paint: tex, x0: x0 - step, z0: z0 - step, dx: step, dz: step, nx: P, nz: P, overlay: false });
+    const paint = new PaintMap(kinds, P, P, step, step);
+    const mat = createGroundMaterial({ paint, x0: gx, z0: gz, dx: step, dz: step, overlay: false });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.receiveShadow = true;
     mesh.castShadow = w.ring <= 2;
@@ -419,8 +419,7 @@ export class EndlessWorld {
     const water = this.buildWater(x0, z0, segs, step, H, P);
     const old = this.chunks.get(w.key);
     const chunk: Chunk = {
-      key: w.key, cx: w.cx, cz: w.cz, segs, mesh, water, cover: null, paint,
-      grid: { paint, nx: P, nz: P, x0: x0 - step, z0: z0 - step, dx: step, dz: step }, heights: H,
+      key: w.key, cx: w.cx, cz: w.cz, segs, mesh, water, cover: null, paint, grid: paint.grid(gx, gz, step, step), heights: H,
     };
     if (old) this.disposeChunk(old);
     this.chunks.set(w.key, chunk);
@@ -447,7 +446,7 @@ export class EndlessWorld {
     };
     const low = (h: number, l: number | null) => l !== null && h < l + 0.02;
     for (let j = 0; j < segs; j++) for (let i = 0; i < segs; i++) {
-      const g = (j + 1) * P + (i + 1), k = j * n + i;
+      const g = (j + RIM) * P + i + RIM, k = j * n + i;
       if (!low(H[g], L[k]) && !low(H[g + 1], L[k + 1]) && !low(H[g + P], L[k + n]) && !low(H[g + P + 1], L[k + n + 1])) continue;
       const ax = x0 + i * step, az = z0 + j * step, bx = ax + step, bz = az + step;
       // cut the diorama's box out of the cell: up to four strips around it
@@ -479,10 +478,7 @@ export class EndlessWorld {
     const cover = new Groundcover();
     cover.buildPatch({
       heightAt: this.heightAt,
-      groundAt: (x, z) => {
-        if (this.inDiorama(x, z)) return GROUND_TYPES[G.salt];
-        return GROUND_TYPES[dominant(c.grid, x, z)] ?? GROUND_TYPES[0];
-      },
+      groundAt: (x, z, chance) => GROUND_TYPES[this.inDiorama(x, z) ? G.salt : dominantGround(c.grid, x, z, chance)] ?? GROUND_TYPES[0],
       slopeAt: (x, z) => { const e = 0.5; return Math.hypot(this.heightAt(x + e, z) - this.heightAt(x - e, z), this.heightAt(x, z + e) - this.heightAt(x, z - e)) / (2 * e); },
       levelAt: this.levelAt,
     }, this.kit, x0, x0 + CHUNK, z0, z0 + CHUNK, this.e.env.grass * 0.75, t.seed + c.cx * 7919 + c.cz * 104729);
@@ -493,9 +489,8 @@ export class EndlessWorld {
   private disposeChunk(c: Chunk) {
     this.group.remove(c.mesh);
     c.mesh.geometry.dispose();
-    const mat = c.mesh.material as THREE.MeshStandardMaterial;
-    (mat.userData.ground?.uPaint.value as THREE.Texture | undefined)?.dispose();
-    mat.dispose();
+    (c.mesh.material as THREE.Material).dispose();
+    c.paint.dispose();
     if (c.water) { this.group.remove(c.water); c.water.geometry.dispose(); }
     if (c.cover) { this.group.remove(c.cover.group); c.cover.clear(); }
   }
@@ -505,9 +500,9 @@ export class EndlessWorld {
   private drawnAt = (x: number, z: number) => {
     const c = this.chunks.get(`${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`);
     if (!c) return this.heightAt(x, z);
-    const { segs, heights: h } = c, P = segs + 3, u = ((x - c.cx * CHUNK) / CHUNK) * segs, v = ((z - c.cz * CHUNK) / CHUNK) * segs, i = Math.min(segs - 1, Math.floor(u)), j = Math.min(segs - 1, Math.floor(v));
+    const { segs, heights: h } = c, P = segs + 1 + 2 * RIM, u = ((x - c.cx * CHUNK) / CHUNK) * segs, v = ((z - c.cz * CHUNK) / CHUNK) * segs, i = Math.min(segs - 1, Math.floor(u)), j = Math.min(segs - 1, Math.floor(v));
     // (a cell is two triangles, which meet along the line from its near left to its far right corner)
-    const a = u - i, b = v - j, k = (j + 1) * P + i + 1;
+    const a = u - i, b = v - j, k = (j + RIM) * P + i + RIM;
     return a + b < 1 ? h[k] + (h[k + 1] - h[k]) * a + (h[k + P] - h[k]) * b : h[k + P + 1] + (h[k + P] - h[k + P + 1]) * (1 - a) + (h[k + 1] - h[k + P + 1]) * (1 - b);
   };
   private slopeOf = (x: number, z: number) => { const e = 0.6; return Math.hypot(this.drawnAt(x + e, z) - this.drawnAt(x - e, z), this.drawnAt(x, z + e) - this.drawnAt(x, z - e)) / (2 * e); };
@@ -544,7 +539,7 @@ export class EndlessWorld {
     const reach = { tall: this.sea ? TALL_AT_SEA : this.radius, low: LOW }, add: NewPlant[] = [], isTall = new Set(this.beds.tall.map((b) => b.asset));
     const land = {
       width: 1e6, depth: 1e6, levelAt: this.levelAt, heightAt: this.drawnAt, slopeAt: this.slopeOf, shore: () => this.shoreAt,
-      groundAt: (x: number, z: number) => { const c = chunks.get(`${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`); return GROUND_TYPES[c ? dominant(c.grid, x, z) : 0]; },
+      groundAt: (x: number, z: number) => { const c = chunks.get(`${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`); return GROUND_TYPES[c ? dominantGround(c.grid, x, z) : 0]; },
     };
     for (const what of ['tall', 'low'] as const) {
       // (what was planted stays a little longer than it takes to plant it, for a walker who turns back)
@@ -647,12 +642,4 @@ export class EndlessWorld {
 
   /** nights light up fireflies and glowing fungi out here too */
   setNight(v: number) { for (const r of this.roamers) r.actor.model?.setNight?.(v); }
-}
-
-const _types = [0, 0, 0, 0], _scores = [0, 0, 0, 0];
-function dominant(g: PaintGrid, x: number, z: number) {
-  const n = groundScores(g, x, z, _types, _scores);
-  let best = 0;
-  for (let k = 1; k < n; k++) if (_scores[k] > _scores[best]) best = k;
-  return _types[best];
 }

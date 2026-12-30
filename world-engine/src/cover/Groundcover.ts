@@ -8,33 +8,46 @@ import { applyWind } from '../core/wind.ts';
 import { weathered } from '../sky/surface.ts';
 import { SEA_KINDS, SEA_RULES, isSoft, makeSeaCover, type SeaCover, type SeaKind } from './seabed.ts';
 
-function tuftGeometry(blades: number, R: () => number) {
-  const pos: number[] = [], col: number[] = [], idx: number[] = [];
+/**
+ * A tuft of slender blades that bend over, one metre high, dark at the root and light at the tip (the grass of the user's
+ * Water 3). `aSide` holds how far a point lies from the middle of its blade, and the blade's own number (0..1).
+ */
+function tuftGeometry(blades: number, steps: number, R: () => number) {
+  const pos: number[] = [], nrm: number[] = [], col: number[] = [], side: number[] = [], idx: number[] = [];
   for (let b = 0; b < blades; b++) {
-    const a = R() * Math.PI * 2, lean = 0.12 + R() * 0.25;
-    const h = 0.22 + R() * 0.28, w = 0.018 + R() * 0.014;
-    const ox = (R() - 0.5) * 0.12, oz = (R() - 0.5) * 0.12;
-    const dx = Math.cos(a), dz = Math.sin(a);
-    const px = -dz * w, pz = dx * w;
-    const base = pos.length / 3;
-    const mid = h * 0.55;
-    pos.push(ox + px, 0, oz + pz, ox - px, 0, oz - pz,
-      ox + dx * lean * 0.35 + px * 0.6, mid, oz + dz * lean * 0.35 + pz * 0.6, ox + dx * lean * 0.35 - px * 0.6, mid, oz + dz * lean * 0.35 - pz * 0.6,
-      ox + dx * lean, h, oz + dz * lean);
-    const dark = 0.62, midc = 0.92, tip = 1.18;
-    col.push(dark, dark, dark, dark, dark, dark, midc, midc, midc, midc, midc, midc, tip, tip, tip);
-    idx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2, base + 2, base + 3, base + 4);
+    const az = R() * 6.283, d = Math.sqrt(R()) * 0.3, bx = Math.cos(az) * d, bz = Math.sin(az) * d;
+    const way = az + (R() - 0.5) * 1.6, h = 0.55 + R() * 0.45, lean = 0.6 * (0.35 + R() * 0.9), fx = Math.cos(way), fz = Math.sin(way), base = pos.length / 3;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps, w = 0.015 * (1 - t * t) + 0.0004, y = h * (t - lean * t * t * 0.35), o = lean * h * t * t, k = Math.pow(t, 0.8), v = 0.82 + (b % 5) * 0.07;
+      for (const s of i === steps ? [0] : [-1, 1]) {
+        pos.push(bx + fx * o - fz * w * s, y, bz + fz * o + fx * w * s);
+        nrm.push(fx * -0.25, 0.92, fz * -0.25);
+        col.push((0.146 + 0.854 * k) * v, (0.2 + 0.8 * k) * v, (0.167 + 0.833 * k) * v);
+        side.push(-fz * w * s, fx * w * s, (b + 0.5) / blades);
+      }
+      if (i < steps) { const a = base + i * 2; if (i < steps - 1) idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); else idx.push(a, a + 1, a + 2); }
+    }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('aSide', new THREE.Float32BufferAttribute(side, 3));
   g.setIndex(idx);
-  g.computeVertexNormals();
-  // grass looks best lit from above regardless of blade orientation
-  const n = g.attributes.normal as THREE.BufferAttribute;
-  for (let i = 0; i < n.count; i++) { n.setXYZ(i, n.getX(i) * 0.3, 1, n.getZ(i) * 0.3); }
-  n.needsUpdate = true;
   return g;
+}
+/** blades too far away to be drawn as thin as they are grow wider, and fewer: so a meadow keeps its colour and does not flicker */
+function slender(m: THREE.Material) {
+  m.onBeforeCompile = (sh) => {
+    // blades are lit like the ground beneath them: the up-facing normal counts on both faces
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize( vNormal );');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aSide;').replace('#include <begin_vertex>', `#include <begin_vertex>
+{ float away = -(modelViewMatrix * vec4(instanceMatrix[3].xyz, 1.0)).z, high = length(instanceMatrix[1].xyz), px = away * 0.0011 / (0.03 * high);
+  float keep = clamp(3.2 / max(px, 1.0), 0.34, 1.0);
+  transformed.xz += aSide.xy * clamp(px - 1.0, 0.0, 6.0);
+  transformed *= 1.0 - smoothstep(keep - 0.08, keep + 0.02, aSide.z) * step(keep, 0.999); }`);
+  };
+  m.customProgramCacheKey = () => 'grass';
 }
 
 function flowerGeometry() {
@@ -62,7 +75,8 @@ const SEASON_TINT: Record<Season, string> = { spring: '#b8e07a', summer: '#fffff
 /** where groundcover can grow: the diorama's terrain, or a chunk of the endless world */
 export interface CoverSource {
   heightAt(x: number, z: number): number;
-  groundAt(x: number, z: number): GroundType;
+  /** the kind of ground at a point; with `chance` (0..1) one of those that run into each other there */
+  groundAt(x: number, z: number, chance?: number): GroundType;
   slopeAt(x: number, z: number): number;
   /** the height water stands at over a point (null: none) */
   levelAt(x: number, z: number): number | null;
@@ -93,14 +107,10 @@ export class CoverKit {
   private seaCover = new Map<SeaKind, SeaCover>();
   /** `near`: for cover that is only drawn round a point, the point and how far it reaches (it shrinks away toward there) */
   constructor(public quality: Quality, public season: Season, private seed: number, private near?: { eye: { value: THREE.Vector3 }; reach: { value: number } }) {
-    this.tuft = tuftGeometry(quality === 'low' ? 3 : 5, rng(seed));
+    this.tuft = tuftGeometry(quality === 'low' ? 6 : 9, quality === 'high' ? 3 : 2, rng(seed));
     this.grassMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-    // blades are lit like the ground beneath them: keep the up-facing normal on both faces
-    this.grassMat.onBeforeCompile = (sh) => {
-      sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize( vNormal );');
-    };
-    this.grassMat.customProgramCacheKey = () => 'grassUpNormal';
-    applyWind(this.grassMat, 0.45, 2.2, true);
+    slender(this.grassMat);
+    applyWind(this.grassMat, 1, 2.2, true);
     this.flowerGeo = flowerGeometry();
     this.flowerMat = new THREE.MeshLambertMaterial({ vertexColors: true });
     // stems: tint the instance colour toward green on vertices flagged 0
@@ -169,8 +179,7 @@ export class Groundcover {
     const kit = this.kit!;
     const { quality, season } = kit;
     const R = rng(seed * 17 + 5);
-    const q = quality === 'high' ? 1 : quality === 'medium' ? 0.6 : 0.32;
-    const k = density * q;
+    const k = density * (quality === 'high' ? 1 : quality === 'medium' ? 0.6 : 0.32), drift = new Float32Array(4);
     const pts: Record<string, number[]> = { grass: [], flowers: [], pebbles: [], litter: [] };
     const cols: Record<string, THREE.Color[]> = { grass: [], flowers: [], pebbles: [], litter: [] };
     const tint = new THREE.Color(SEASON_TINT[season]);
@@ -183,24 +192,32 @@ export class Groundcover {
       for (let x = x0; x < x1; x += cell) {
         for (const kind of KINDS) {
           // candidates at the highest density any ground allows; each keeps its chance on the ground it lands on
-          let n = MAX_DENSITY[kind] * area * k * (kind === 'pebbles' ? 0.6 : 1);
+          let n = MAX_DENSITY[kind] * area * k * (kind === 'pebbles' ? 0.6 : kind === 'grass' ? 3.4 : 1);
           while (n > 0) {
             const chance = Math.min(1, n);
             n -= 1;
             if (R() >= chance) continue;
             const px = x + R() * cell, pz = z + R() * cell;
             if (px > x1 || pz > z1) continue;
-            const gt = src.groundAt(px, pz);
+            const gt = src.groundAt(px, pz, R());
             const dens = gt[kind] ?? 0;
             if (!dens || R() * MAX_DENSITY[kind] > dens) continue;
             const h = src.heightAt(px, pz), wl = src.levelAt(px, pz);
             if (wl !== null && !(gt.sea && kind === 'pebbles') && h < wl + (kind === 'pebbles' ? -0.6 : 0.03)) continue;
             if (kind !== 'pebbles' && src.slopeAt(px, pz) > 1.3) continue;
             if (avoid && kind !== 'pebbles' && avoid(px, pz)) continue;
-            pts[kind].push(px, h, pz, R() * Math.PI * 2, 0.7 + R() * 0.6);
+            let size = 0.7 + R() * 0.6;
             if (kind === 'grass') {
-              const base = new THREE.Color(gt.grassColor ?? '#6a9a3c');
-              base.offsetHSL((R() - 0.5) * 0.04, (R() - 0.5) * 0.1, (R() - 0.5) * 0.08);
+              // it stands high in some places and low in others, where it also lets the ground show
+              sampleNoise(px * 0.05, pz * 0.05, drift);
+              const lush = Math.min(1, Math.max(0, (drift[2] - 0.28) * 2.2));
+              if (R() > 0.35 + 0.65 * lush) continue;
+              size = (gt.tall ?? 0.36) * (0.5 + 0.5 * lush + 0.45 * R());
+            }
+            pts[kind].push(px, h - (kind === 'grass' ? 0.02 : 0), pz, R() * Math.PI * 2, size);
+            if (kind === 'grass') {
+              const base = new THREE.Color(gt.grassColor ?? '#8f9d52');
+              base.offsetHSL((R() - 0.5) * 0.035, (R() - 0.5) * 0.12, (R() - 0.5) * 0.08);
               if (gt.id !== 'dry') base.multiply(tint);
               cols.grass.push(base);
             } else if (kind === 'flowers') cols.flowers.push(flowerPalette[Math.floor(R() * flowerPalette.length)]);
@@ -229,7 +246,7 @@ export class Groundcover {
         if (R() >= Math.min(1, n)) continue;
         const px = x + R() * cell, pz = z + R() * cell, keep = R(), pick = R(), size = R();
         if (px > x1 || pz > z1) continue;
-        const dens = src.groundAt(px, pz)[kind] ?? 0;
+        const dens = src.groundAt(px, pz, R())[kind] ?? 0;
         if (!dens || keep * most > dens) continue;
         const h = src.heightAt(px, pz), wl = src.levelAt(px, pz);
         if (wl === null ? !rule.dry : h > wl + rule.above) continue;

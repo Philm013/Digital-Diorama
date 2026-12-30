@@ -32,7 +32,7 @@ export class GrassField {
     this.clear();
     if (density <= 0) return;
     this.terrain = terrain; this.density = density; this.avoid = avoid;
-    this.source = { heightAt: (x, z) => terrain.heightAt(x, z), groundAt: (x, z) => terrain.groundAt(x, z), slopeAt: (x, z) => terrain.slopeAt(x, z), levelAt: (x, z) => terrain.levelAt(x, z) };
+    this.source = { heightAt: (x, z) => terrain.heightAt(x, z), groundAt: (x, z, chance) => terrain.groundAt(x, z, chance), slopeAt: (x, z) => terrain.slopeAt(x, z), levelAt: (x, z) => terrain.levelAt(x, z) };
     this.kit = new CoverKit(this.quality, season, terrain.seed, this.near);
   }
 

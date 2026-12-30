@@ -17,23 +17,26 @@ bool dry(vec2 p) {
   float lv = uSurfOn > .5 && inside(p, uSurfRect) ? textureLod(uSurfA, (p - uSurfRect.xy) / uSurfRect.zw, 0.).x : uLevel;
   return textureLod(uBathy, (p - uBathyRect.xy) / uBathyRect.zw, 0.).r > lv - .01;
 }
+/** how much higher a neighbour stands than \`h\`: no higher, where it is land (which is marked with -1 in w) */
+float over(vec4 n, float h) { return n.w < -.3 ? 0. : n.x - h; }
 void main() {
-  vec2 p = uRect.xy + (vUv - .5) * uRect.z, uv = vUv + uShift; float wx = uRect.z * uPx;
+  vec2 p = uRect.xy + (vUv - .5) * uRect.z, uv = vUv + uShift, X = vec2(uPx, 0.), Y = vec2(0., uPx);
   if (uSurfOn > .5 && inside(p, uSurfRect)) uv -= textureLod(uSurfB, (p - uSurfRect.xy) / uSurfRect.zw, 0.).xy * uDt / uRect.z;
-  if (dry(p)) { o0 = vec4(0.); return; }
-  vec4 c = T(uv);
-  vec4 l = dry(p - vec2(wx, 0)) ? c : T(uv - vec2(uPx, 0)), r = dry(p + vec2(wx, 0)) ? c : T(uv + vec2(uPx, 0));
-  vec4 d = dry(p - vec2(0, wx)) ? c : T(uv - vec2(0, uPx)), t = dry(p + vec2(0, wx)) ? c : T(uv + vec2(0, uPx));
-  vec4 a = T(uv + uPx), b = T(uv - uPx), e = T(uv + vec2(uPx, -uPx)), f = T(uv + vec2(-uPx, uPx));
-  float lap = (l.x + r.x + d.x + t.x) * .6667 + (a.x + b.x + e.x + f.x) * .16667 - c.x * 3.33333;
-  // the stiffness is taken from the heights as they are now: from the step before, it would blow up
-  float two = T(uv - vec2(2. * uPx, 0)).x + T(uv + vec2(2. * uPx, 0)).x + T(uv - vec2(0, 2. * uPx)).x + T(uv + vec2(0, 2. * uPx)).x;
-  float bi = 20. * c.x - 8. * (l.x + r.x + d.x + t.x) + 2. * (a.x + b.x + e.x + f.x) + two;
+  if (dry(p)) { o0 = vec4(0., 0., 0., -1.); return; }
+  vec4 c = T(uv), l = T(uv - X), r = T(uv + X), d = T(uv - Y), t = T(uv + Y), a = T(uv + X + Y), b = T(uv - X - Y), e = T(uv + X - Y), f = T(uv - X + Y);
+  // only water pulls at water: so a bank throws the rings back, and can never add to them, whatever its shape
+  vec4 n = vec4(over(l, c.x), over(r, c.x), over(d, c.x), over(t, c.x));
+  float sum = n.x + n.y + n.z + n.w, lap = sum * .66667 + (over(a, c.x) + over(b, c.x) + over(e, c.x) + over(f, c.x)) * .16667;
+  // the stiffness is that sum taken twice, of the heights as they are now: from the step before, it would blow up
+  vec4 m = vec4(
+    c.x - l.x + over(T(uv - 2. * X), l.x) + over(b, l.x) + over(f, l.x), c.x - r.x + over(T(uv + 2. * X), r.x) + over(a, r.x) + over(e, r.x),
+    c.x - d.x + over(T(uv - 2. * Y), d.x) + over(b, d.x) + over(e, d.x), c.x - t.x + over(T(uv + 2. * Y), t.x) + over(a, t.x) + over(f, t.x));
+  float bi = dot(m - sum, vec4(greaterThan(vec4(l.w, r.w, d.w, t.w), vec4(-.3))));
   float v = c.y + uC2 * lap - uB4 * bi; vec2 q = min(vUv, 1. - vUv); float edge = smoothstep(0., .08, min(q.x, q.y));
   v *= mix(.9, uDamp, edge); float h = (c.x + v) * mix(.96, uFade, edge);
   for (int i = 0; i < uCount; i++) { vec2 k = (p - uDrops[i].xy) / uDrops[i].z; float s = dot(k, k); if (s < 9.) h += uDrops[i].w * (s - 1.) * exp(-s); }
   h = clamp(h, -.6, .6);
-  float glow = clamp(max(c.w * exp(-uDt * 1.15), min(abs(v) * 26. + max(length(vec2(r.x - l.x, t.x - d.x)) * 7. - .05, 0.), 1.)), 0., 1.);
+  float glow = clamp(max(c.w * exp(-uDt * 1.15), min(abs(v) * 26. + max(length(vec2(n.y - n.x, n.w - n.z)) * 7. - .05, 0.), 1.)), 0., 1.);
   o0 = vec4(h, v, lap, glow);
 }`;
 

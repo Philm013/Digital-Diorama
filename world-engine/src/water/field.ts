@@ -93,7 +93,7 @@ float bedAt(vec2 p) {
 }
 vec4 rippleAt(vec2 p) {
   vec2 uv = (p - uRippleRect.xy) / uRippleRect.z + .5, e = min(uv, 1. - uv);
-  return textureLod(uRipple, uv, 0.) * smoothstep(0., .06, min(e.x, e.y)) * uRippleRect.w;
+  return max(textureLod(uRipple, uv, 0.), vec4(-9., -9., -9., 0.)) * smoothstep(0., .06, min(e.x, e.y)) * uRippleRect.w;
 }
 vec3 waveDisp(vec2 p, vec3 lod) {
   return textureLod(uDisp, vec3(p / uLen.x, 0.), lod.x).xyz * uCascade.x + textureLod(uDisp, vec3(p / uLen.y, 1.), lod.y).xyz * uCascade.y + textureLod(uDisp, vec3(p / uLen.z, 2.), lod.z).xyz * uCascade.z;

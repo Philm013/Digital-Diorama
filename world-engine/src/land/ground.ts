@@ -9,54 +9,106 @@ import { GROUND_TYPES } from './groundTypes.ts';
 export { GROUND_INDEX, GROUND_TYPES, type GroundType } from './groundTypes.ts';
 
 /**
- * Ground types, the tiling noise shared by the terrain shader and the CPU, and the terrain
- * material itself. Ground colour is decided per pixel: the shader looks up the painted type of
- * the four grid vertices around a pixel, warps the lookup with noise and sharpens the blend, so
- * two kinds of ground meet in an organic, slightly ragged edge instead of a blurry gradient or
- * a pixel staircase. The CPU can ask the same question (`groundScores`) so grass, flowers and
- * pebbles stop exactly where the painted ground does. In the realistic look (materials/dress.mjs)
- * every kind of ground shows its photograph instead of its two colours.
+ * The ground: its painted kinds, how they meet, and the material that shows them. Which kind shows is decided per pixel.
+ * For every vertex of the painted grid a `PaintMap` holds the two kinds that count most within a metre of it; the shader
+ * reads the four vertices round a pixel, bends the lookup with noise and weighs the kinds, so that two kinds of ground run
+ * into each other in tongues and tufts, as far as they are of that sort: a meadow thins out into soil over a stride or two,
+ * a road has an edge. The CPU can ask the same question (`dominantGround`), so that grass, flowers and pebbles thin out
+ * where the ground does. In the realistic look (materials/dress.mjs) every kind shows its photograph instead of its two
+ * colours.
  */
 
-/* ======================= ground scores (CPU twin of the shader) ======================= */
-export interface PaintGrid { paint: Uint8Array; nx: number; nz: number; x0: number; z0: number; dx: number; dz: number }
+/* ======================= the painted grid ======================= */
+/** how far round a vertex the kinds of ground count (m) */
+const MEET = 1.05;
+interface Cells { i0: number; i1: number; j0: number; j1: number }
+/** the painted kinds of ground as the shader reads them: for every vertex the kind that counts most there, the next, and how much that one does */
+export class PaintMap {
+  readonly texture: THREE.DataTexture;
+  /** the photographs its kinds show in the realistic look */
+  readonly photos = new Set<number>();
+  private data: Uint8Array;
+  /** the vertices that count, as steps along x and z, and how much each does */
+  private near: [number, number, number][] = [];
+  constructor(private paint: Uint8Array, readonly nx: number, readonly nz: number, dx: number, dz: number) {
+    const ri = Math.min(6, Math.floor(MEET / dx)), rj = Math.min(6, Math.floor(MEET / dz));
+    for (let j = -rj; j <= rj; j++) for (let i = -ri; i <= ri; i++) { const d = Math.hypot(i * dx, j * dz) / (MEET + Math.max(dx, dz) * 0.5); if (d < 1) this.near.push([i, j, (1 - d * d) ** 2]); }
+    this.data = new Uint8Array(nx * nz * 4);
+    this.texture = new THREE.DataTexture(this.data, nx, nz, THREE.RGBAFormat, THREE.UnsignedByteType);
+    this.update();
+  }
+  /** the paint changed (`where`: only there) */
+  update(where?: Cells) {
+    const { paint, nx, nz, near, data } = this, r = near[0] ? Math.max(-near[0][0], -near[0][1]) : 0, much = new Float32Array(GROUND_TYPES.length);
+    const { i0, i1, j0, j1 } = where ?? { i0: 0, i1: nx - 1, j0: 0, j1: nz - 1 };
+    for (let j = Math.max(0, j0 - r); j <= Math.min(nz - 1, j1 + r); j++) for (let i = Math.max(0, i0 - r); i <= Math.min(nx - 1, i1 + r); i++) {
+      const k = j * nx + i, own = paint[k];
+      let next = own, sum = 0;
+      much.fill(0);
+      for (const [a, b, w] of near) {
+        const x = i + a, z = j + b;
+        if (x < 0 || z < 0 || x >= nx || z >= nz) continue;
+        const t = paint[z * nx + x];
+        much[t] += w; sum += w;
+        if (t !== own && (next === own || much[t] > much[next])) next = t;
+      }
+      // (a kind keeps the upper hand where it is painted, so that a narrow path still shows)
+      data[k * 4] = own; data[k * 4 + 1] = next; data[k * 4 + 2] = next === own ? 0 : Math.round(255 * Math.min(0.42, much[next] / sum)); data[k * 4 + 3] = 255;
+    }
+    this.photos.clear();
+    this.photos.add(CRAG);
+    const seen = new Set<number>(paint);
+    for (const t of seen) this.photos.add(NUMBER[GROUND_TYPES[t]?.photo ?? ''] ?? 0);
+    this.texture.needsUpdate = true;
+  }
+  /** the map as the CPU reads it, for a grid whose first vertex lies at (x0, z0) */
+  grid(x0: number, z0: number, dx: number, dz: number): PaintGrid { return { map: this.data, nx: this.nx, nz: this.nz, x0, z0, dx, dz }; }
+  dispose() { this.texture.dispose(); }
+}
+
+/* ======================= which kind shows (CPU twin of the shader) ======================= */
+export interface PaintGrid { map: Uint8Array; nx: number; nz: number; x0: number; z0: number; dx: number; dz: number }
 const nl = new Float32Array(4), nm = new Float32Array(4), nj = new Float32Array(4);
 const jitterCoef = (t: number) => [Math.sin(t * 1.7 + 0.3), Math.cos(t * 1.3 + 1.1), Math.sin(t * 2.9 + 2.0), Math.cos(t * 0.7 + 0.4)];
 const JITTER = Array.from({ length: 256 }, (_, t) => jitterCoef(t));
-/**
- * The kinds of ground around a point and a score for each (same maths as the shader): coverage
- * from the four surrounding grid vertices plus each kind's own noise. Returns how many kinds.
- */
-export function groundScores(g: PaintGrid, x: number, z: number, types: number[], scores: number[]) {
+/** how sharply two kinds of ground part, by how far one is ahead of the other: 3 lets them run far into each other */
+const parts = (t: number) => 3 * (GROUND_TYPES[t]?.edge ?? 1);
+/** the kinds of ground around a point and a score for each. Returns how many kinds */
+function groundScores(g: PaintGrid, x: number, z: number, types: number[], scores: number[]) {
   sampleNoise(x * 0.02, z * 0.02, nl);
   sampleNoise(x * 0.11 + 0.37, z * 0.11 + 0.61, nm);
   sampleNoise(x * 0.23 + 0.13, z * 0.23 + 0.29, nj);
   const gx = (x + (nl[0] - 0.5) * 0.9 + (nm[0] - 0.5) * 0.36 - g.x0) / g.dx;
   const gz = (z + (nl[1] - 0.5) * 0.9 + (nm[1] - 0.5) * 0.36 - g.z0) / g.dz;
   const bx = Math.floor(gx), bz = Math.floor(gz), fx = gx - bx, fz = gz - bz;
-  const at = (i: number, j: number) => g.paint[Math.min(g.nz - 1, Math.max(0, j)) * g.nx + Math.min(g.nx - 1, Math.max(0, i))];
-  const tc = [at(bx, bz), at(bx + 1, bz), at(bx, bz + 1), at(bx + 1, bz + 1)];
   const wc = [(1 - fx) * (1 - fz), fx * (1 - fz), (1 - fx) * fz, fx * fz];
   let n = 0;
   for (let i = 0; i < 4; i++) {
-    let s = 0;
-    while (s < n && types[s] !== tc[i]) s++;
-    if (s === n) { types[n] = tc[i]; scores[n] = 0; n++; }
-    scores[s] += wc[i];
+    const k = (Math.min(g.nz - 1, Math.max(0, bz + (i >> 1))) * g.nx + Math.min(g.nx - 1, Math.max(0, bx + (i & 1)))) * 4, share = g.map[k + 2] / 255;
+    for (let two = 0; two < 2; two++) {
+      const t = g.map[k + two], w = wc[i] * (two ? share : 1 - share);
+      if (w <= 0) continue;
+      let s = 0;
+      while (s < n && types[s] !== t) s++;
+      if (s === n) { if (n === 4) continue; types[n] = t; scores[n] = 0; n++; }
+      scores[s] += w;
+    }
   }
-  for (let s = 0; s < n; s++) {
+  if (n > 1) for (let s = 0; s < n; s++) {
     const k = JITTER[types[s]];
-    scores[s] += ((nj[0] - 0.5) * k[0] + (nj[1] - 0.5) * k[1] + (nj[2] - 0.5) * k[2] + (nj[3] - 0.5) * k[3]) * 0.7;
+    scores[s] += (((nj[0] - 0.5) * k[0] + (nj[1] - 0.5) * k[1] + (nj[2] - 0.5) * k[2] + (nj[3] - 0.5) * k[3]) * 1.5) / parts(types[s]);
   }
   return n;
 }
 const _t = [0, 0, 0, 0], _w = [0, 0, 0, 0];
-/** the ground type that shows at a point */
-export function dominantGround(g: PaintGrid, x: number, z: number) {
+/** the kind of ground that shows at a point; with `chance` (0..1) one of those that run into each other there, each as often as it shows */
+export function dominantGround(g: PaintGrid, x: number, z: number, chance?: number) {
   const n = groundScores(g, x, z, _t, _w);
-  let best = 0;
-  for (let k = 1; k < n; k++) if (_w[k] > _w[best]) best = k;
-  return _t[best];
+  let best = 0, second = -1;
+  for (let k = 1; k < n; k++) if (_w[k] > _w[best]) { second = best; best = k; } else if (second < 0 || _w[k] > _w[second]) second = k;
+  if (chance === undefined || second < 0) return _t[best];
+  const near = Math.exp((_w[second] - _w[best]) * Math.max(parts(_t[best]), parts(_t[second])));
+  return _t[chance < near / (1 + near) ? second : best];
 }
 
 /* ======================= shared uniforms ======================= */
@@ -66,32 +118,21 @@ export const EMPTY_SELECTION = createSelectionTexture(new Float32Array([1e3]), 1
 const CRAG = NUMBER['rock-jointed'] ?? 0;
 /**
  * What the shader knows of the kinds of ground, one column of texels for each: its colour and speckle; its other colour and
- * how much it ripples under water; then its photograph's number, how far that is tinted, 1 for a kind of sea floor, and the
- * photograph of its steep sides.
+ * how much it ripples under water; its photograph's number, how far that is tinted, 1 for a kind of sea floor, and the
+ * photograph of its steep sides; and how sharply it parts from others.
  */
 function kindTable() {
-  const n = GROUND_TYPES.length, d = new Float32Array(n * 3 * 4), c = new THREE.Color();
+  const n = GROUND_TYPES.length, d = new Float32Array(n * 4 * 4), c = new THREE.Color();
   GROUND_TYPES.forEach((g, i) => {
     const photo = NUMBER[g.photo ?? ''] ?? 0;
     d.set([...c.set(g.color).toArray(), g.grain ?? 0.12], i * 4);
     d.set([...c.set(g.color2).toArray(), g.ripple ?? 0], (n + i) * 4);
     d.set([photo, g.tint ?? 0.5, g.sea ? 1 : 0, g.sea ? photo : CRAG], (n * 2 + i) * 4);
+    d.set([parts(i), 0, 0, 0], (n * 3 + i) * 4);
   });
-  const t = new THREE.DataTexture(d, n, 3, THREE.RGBAFormat, THREE.FloatType);
+  const t = new THREE.DataTexture(d, n, 4, THREE.RGBAFormat, THREE.FloatType);
   t.needsUpdate = true;
   return t;
-}
-/** the photographs a painted grid needs, looked up again when its paint changes */
-const wanted = new WeakMap<THREE.Texture, { version: number; numbers: number[] }>();
-function photosIn(paint: THREE.Texture) {
-  let w = wanted.get(paint);
-  if (w?.version === paint.version) return w.numbers;
-  const seen = new Set<number>(), numbers = new Set<number>([CRAG]);
-  for (const t of (paint.image as { data: Uint8Array }).data) seen.add(t);
-  for (const t of seen) numbers.add(NUMBER[GROUND_TYPES[t]?.photo ?? ''] ?? 0);
-  w = { version: paint.version, numbers: [...numbers] };
-  wanted.set(paint, w);
-  return w.numbers;
 }
 /** distance to a free-form selection's outline, one texel per terrain vertex (read with texelFetch, so no float filtering is needed) */
 export function createSelectionTexture(sdf: Float32Array, nx: number, nz: number) {
@@ -147,7 +188,8 @@ varying vec3 vGN;
 // how the ground leans (in the world), its roughness and how open it lies, for the lighting further down
 vec3 ddLean = vec3(0.0);
 float ddRough = 0.96, ddOpen = 1.0;
-float ddType(ivec2 c) { c = clamp(c, ivec2(0), ivec2(uGridN) - 1); return texelFetch(uPaint, c, 0).r * 255.0; }
+// a vertex of the painted grid: the kind that counts most there, the next, and how much that one does
+vec3 ddAt(ivec2 c) { return texelFetch(uPaint, clamp(c, ivec2(0), ivec2(uGridN) - 1), 0).rgb * vec3(255.0, 255.0, 1.0); }
 vec4 ddKind(float t, int row) { return texelFetch(uKinds, ivec2(int(t + 0.5), row), 0); }
 // what is gathered of a photograph: its colour and height, its maps, and its slope along the plane it is laid on
 vec4 ddC, ddM;
@@ -217,41 +259,36 @@ vec3 ddLineCol = vec3(0.0);
   vec2 b = floor(g);
   vec2 f = g - b;
   ivec2 c = ivec2(b);
-  float tc[4];
-  tc[0] = ddType(c); tc[1] = ddType(c + ivec2(1, 0)); tc[2] = ddType(c + ivec2(0, 1)); tc[3] = ddType(c + ivec2(1, 1));
-  float wc[4];
+  vec3 tc[4]; float wc[4];
+  tc[0] = ddAt(c); tc[1] = ddAt(c + ivec2(1, 0)); tc[2] = ddAt(c + ivec2(0, 1)); tc[3] = ddAt(c + ivec2(1, 1));
   wc[0] = (1.0 - f.x) * (1.0 - f.y); wc[1] = f.x * (1.0 - f.y); wc[2] = (1.0 - f.x) * f.y; wc[3] = f.x * f.y;
-  // how much of each kind of ground covers this spot (smooth), plus a little noise of its own
-  float st[4]; float sc[4];
-  for (int s = 0; s < 4; s++) { st[s] = -1.0; sc[s] = 0.0; }
-  for (int i = 0; i < 4; i++) {
-    for (int s = 0; s < 4; s++) {
-      if (st[s] < 0.0 || st[s] == tc[i]) { st[s] = tc[i]; sc[s] += wc[i]; break; }
-    }
-  }
-  float fw = max(length(fwidth(g)), 1e-3);
-  float sharp = clamp(1.0 / (1.6 * fw), 2.0, 34.0);
-  float best = -9.0;
-  for (int s = 0; s < 4; s++) {
-    if (st[s] < 0.0) continue;
-    float t = st[s];
-    vec4 k = vec4(sin(t * 1.7 + 0.3), cos(t * 1.3 + 1.1), sin(t * 2.9 + 2.0), cos(t * 0.7 + 0.4));
-    sc[s] += dot(nj - 0.5, k) * 0.7;
-    best = max(best, sc[s]);
-  }
   float tone = clamp((nl.b - 0.5) * 1.6 + (nm.b - 0.5) * 0.5 + 0.5, 0.0, 1.0), up = normalize(vGN).y;
-  vec3 col = vec3(0.0);
-  float grain = 0.0, ripple = 0.0, sea = 0.0, wsum = 0.0, t0 = st[0], t1 = -1.0, s0 = -9.0, s1 = -9.0;
-  for (int s = 0; s < 4; s++) {
-    if (st[s] < 0.0) continue;
-    float w = exp((sc[s] - best) * sharp);
-    vec4 a = ddKind(st[s], 0), b = ddKind(st[s], 1);
-    col += mix(a.rgb, b.rgb, tone) * w;
-    grain += a.a * w; ripple += b.a * w; sea += ddKind(st[s], 2).b * w;
-    wsum += w;
-    if (sc[s] > s0) { t1 = t0; s1 = s0; t0 = st[s]; s0 = sc[s]; } else if (sc[s] > s1) { t1 = st[s]; s1 = sc[s]; }
+  // the two kinds of ground that count most at this spot, and how much the second does beside the first (0 .. 1)
+  float t0 = tc[0].x, t1 = -1.0, near = 0.0;
+  if (tc[0].z + tc[1].z + tc[2].z + tc[3].z > 0.0 || tc[1].x != t0 || tc[2].x != t0 || tc[3].x != t0) {
+    float st[4]; float sc[4];
+    for (int s = 0; s < 4; s++) { st[s] = -1.0; sc[s] = 0.0; }
+    for (int i = 0; i < 8; i++) {
+      vec3 q = tc[i >> 1]; bool own = (i & 1) == 0;
+      float t = own ? q.x : q.y, w = wc[i >> 1] * (own ? 1.0 - q.z : q.z);
+      if (w > 0.0) for (int s = 0; s < 4; s++) if (st[s] < 0.0 || st[s] == t) { st[s] = t; sc[s] += w; break; }
+    }
+    float s0 = -9.0, s1 = -9.0;
+    for (int s = 0; s < 4; s++) {
+      float t = st[s];
+      if (t < 0.0) continue;
+      vec4 k = vec4(sin(t * 1.7 + 0.3), cos(t * 1.3 + 1.1), sin(t * 2.9 + 2.0), cos(t * 0.7 + 0.4));
+      float v = sc[s] + dot(nj - 0.5, k) * 1.5 / ddKind(t, 3).x;
+      if (v > s0) { t1 = s0 < -5.0 ? -1.0 : t0; s1 = s0; t0 = t; s0 = v; } else if (v > s1) { t1 = t; s1 = v; }
+    }
+    if (t1 >= 0.0) near = exp((s1 - s0) * max(ddKind(t0, 3).x, ddKind(t1, 3).x));
   }
-  col /= wsum; grain /= wsum; ripple /= wsum; sea /= wsum;
+  vec4 a0 = ddKind(t0, 0), b0 = ddKind(t0, 1), k0 = ddKind(t0, 2), a1 = a0, b1 = b0, k1 = k0;
+  if (t1 >= 0.0) { a1 = ddKind(t1, 0); b1 = ddKind(t1, 1); k1 = ddKind(t1, 2); }
+  // (in plain colours they part more sharply: there are no stones and blades to hide the gradient)
+  float over = near * near / (1.0 + near * near);
+  vec3 want0 = mix(a0.rgb, b0.rgb, tone), want1 = mix(a1.rgb, b1.rgb, tone), col = mix(want0, want1, over);
+  float grain = mix(a0.a, a1.a, over), ripple = mix(b0.a, b1.a, over), sea = mix(k0.b, k1.b, over);
   float dw = weLevelAt(p) - vGW.y, steep = smoothstep(0.92, 0.6, up), shown = 0.0;
   col *= 1.0 + (nh.a - 0.5) * grain * 2.0 + (nh.b - 0.5) * 0.06;
   // bare rock shows through on steep slopes; a reef's own sides are reef, uneven in its light and dark
@@ -261,23 +298,18 @@ vec3 ddLineCol = vec3(0.0);
     vec3 dx = dFdx(vGW), dy = dFdy(vGW), way = normalize(vGN), lean, lean1;
     float side = smoothstep(0.78, 0.58, abs(up)), other = smoothstep(0.38, 0.62, nm.g * 0.7 + nj.b * 0.3);
     vec4 c0, c1 = vec4(0.0); vec2 r0, r1 = vec2(0.96, 1.0);
-    vec4 k = ddKind(t0, 2);
-    float number = side > 0.5 ? k.a : k.r;
+    float number = side > 0.5 ? k0.a : k0.r;
     vec4 row = texelFetch(phTable, ivec2(int(number + 0.5), 1), 0);
     if (number > 0.5 && texelFetch(phTable, ivec2(int(number + 0.5), 0), 0).x >= 0.0) {
       ddPhoto(number, dx, dy, other, side, way, c0, lean, r0);
-      vec3 want = mix(ddKind(t0, 0).rgb, ddKind(t0, 1).rgb, tone);
-      c0.rgb *= mix(vec3(1.0), clamp(want / max(row.rgb, vec3(0.02)), 0.25, 3.0), side > 0.5 && k.b < 0.5 ? 0.0 : k.g);
+      c0.rgb *= mix(vec3(1.0), clamp(want0 / max(row.rgb, vec3(0.02)), 0.25, 3.0), side > 0.5 && k0.b < 0.5 ? 0.0 : k0.g);
       shown = 1.0;
-      float near = exp((s1 - s0) * 5.0);
-      if (t1 >= 0.0 && near > 0.08) {
-        vec4 k1 = ddKind(t1, 2);
+      if (near > 0.08) {
         float n1 = side > 0.5 ? k1.a : k1.r;
         vec4 row1 = texelFetch(phTable, ivec2(int(n1 + 0.5), 1), 0);
         if (n1 > 0.5 && n1 != number && texelFetch(phTable, ivec2(int(n1 + 0.5), 0), 0).x >= 0.0) {
           ddPhoto(n1, dx, dy, other, side, way, c1, lean1, r1);
-          want = mix(ddKind(t1, 0).rgb, ddKind(t1, 1).rgb, tone);
-          c1.rgb *= mix(vec3(1.0), clamp(want / max(row1.rgb, vec3(0.02)), 0.25, 3.0), side > 0.5 && k1.b < 0.5 ? 0.0 : k1.g);
+          c1.rgb *= mix(vec3(1.0), clamp(want1 / max(row1.rgb, vec3(0.02)), 0.25, 3.0), side > 0.5 && k1.b < 0.5 ? 0.0 : k1.g);
           float a = c0.a * 0.6 + 1.0 / (1.0 + near), b = c1.a * 0.6 + near / (1.0 + near), top = max(a, b) - 0.16, wa = max(a - top, 0.0), wb = max(b - top, 0.0), k2 = wb / (wa + wb);
           c0 = mix(c0, c1, k2); lean = mix(lean, lean1, k2); r0 = mix(r0, r1, k2);
         }
@@ -346,7 +378,7 @@ vec3 ddLineCol = vec3(0.0);
 }
 `;
 
-export interface GroundMaterialOpts { paint: THREE.Texture; x0: number; z0: number; dx: number; dz: number; nx: number; nz: number; overlay?: boolean }
+export interface GroundMaterialOpts { paint: PaintMap; x0: number; z0: number; dx: number; dz: number; overlay?: boolean }
 export interface GroundLocalUniforms {
   uPaint: { value: THREE.Texture };
   uGrid: { value: THREE.Vector4 };
@@ -362,9 +394,9 @@ export interface GroundLocalUniforms {
 export function createGroundMaterial(o: GroundMaterialOpts) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
   const local: GroundLocalUniforms = {
-    uPaint: { value: o.paint },
+    uPaint: { value: o.paint.texture },
     uGrid: { value: new THREE.Vector4(o.x0, o.z0, 1 / o.dx, 1 / o.dz) },
-    uGridN: { value: new THREE.Vector2(o.nx, o.nz) },
+    uGridN: { value: new THREE.Vector2(o.paint.nx, o.paint.nz) },
     uOverlay: { value: o.overlay === false ? 0 : 1 },
   };
   mat.userData.ground = local;
@@ -383,18 +415,7 @@ export function createGroundMaterial(o: GroundMaterialOpts) {
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += ddLineCol * ddLine * 0.55;');
   };
   mat.customProgramCacheKey = () => 'we-ground';
-  mat.onBeforeRender = (renderer) => { if (LOOK.value > 0) photosOf(renderer).want(photosIn(o.paint)); };
+  mat.onBeforeRender = (renderer) => { if (LOOK.value > 0) photosOf(renderer).want(o.paint.photos); };
   weathered(mat, 'ground');
   return mat;
-}
-
-/** a single-channel texture of ground-type indices over a grid (one texel per vertex) */
-export function createPaintTexture(paint: Uint8Array, nx: number, nz: number) {
-  const t = new THREE.DataTexture(paint, nx, nz, THREE.RedFormat, THREE.UnsignedByteType);
-  t.magFilter = THREE.NearestFilter;
-  t.minFilter = THREE.NearestFilter;
-  t.generateMipmaps = false;
-  t.unpackAlignment = 1;
-  t.needsUpdate = true;
-  return t;
 }

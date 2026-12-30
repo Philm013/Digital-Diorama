@@ -9,6 +9,7 @@ import { scenarioById } from 'world-engine/sky/forecast';
 import { makeRegion } from 'world-engine/region/make';
 import { planFor } from 'world-engine/region/places';
 import { packPlants } from 'world-engine/region/plants';
+import { photosOf } from 'world-engine/materials/photos.mjs';
 
 Engine.recipeFor = (b) => BIOME_BY_ID[b]?.terrain;
 
@@ -24,6 +25,18 @@ if (params.get('still')) {
   const draw = engine.renderer.render.bind(engine.renderer);
   engine.renderer.render = (scene, camera) => { if (scene !== engine.scene || (window as any).__loaded) draw(scene, camera); };
 }
+// (await __settled() before a picture: the photographs of what is in view have arrived; nothing is drawn meanwhile)
+(window as any).__settled = async (most = 50000) => {
+  const r = engine.renderer, photos = photosOf(r), draw = r.render, t0 = performance.now(), frames = async () => { for (let i = 0; i < 2; i++) await new Promise((f) => requestAnimationFrame(f)); };
+  await frames();
+  while (photos.coming.size && performance.now() - t0 < most) {
+    r.render = (scene, camera) => { if (scene !== engine.scene) draw.call(r, scene, camera); };
+    await Promise.race([photos.whenReady(), new Promise((f) => setTimeout(f, most))]);
+    r.render = draw;
+    await frames();
+  }
+  return Math.round(performance.now() - t0);
+};
 const biome = params.get('biome') || 'forest';
 // ?region=vale&seed=3&size=256 makes a large environment (&bare=1 leaves out what stands in it)
 const region = params.get('region'), size = Number(params.get('size') || 256);
