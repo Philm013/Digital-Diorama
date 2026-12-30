@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import type { AssetDef } from 'world-engine/assets/types';
 import type { BuiltModel } from 'world-engine/assets/builder';
-import { spanLevel } from 'world-engine/assets/footprint';
+import { footingOf } from 'world-engine/world/placed';
 import type { ActorDoc } from './types';
 import { clamp, cloneMaterial, rng, wrapAngle } from 'world-engine/core/util';
 import { turnWeights } from 'world-engine/motion/turnBlend';
 import { LegIK, type FeetFrame, type LegSpec } from 'world-engine/motion/legIK';
-import { drive, setNode } from 'world-engine/motion/drivers';
+import { drive, setNode, swing } from 'world-engine/motion/drivers';
 
 export interface WorldQuery {
   groundAt(x: number, z: number): number;
@@ -183,6 +183,8 @@ export class Actor {
   get id() { return this.doc.id; }
   get name() { return this.doc.name; }
   get height() { return (this.model?.height ?? 1) * this.root.scale.y; }
+  /** it keeps the height it was put at: on something else, or on legs of its own (see Placed) */
+  get raised() { return this.doc.grounded === false; }
   get radius() { return (this.model?.radius ?? 0.5) * this.root.scale.x; }
   get isFlyer() { return this.def.loco === 'fly'; }
   get isSwimmer() { return this.def.loco === 'swim' || this.def.water === 'column'; }
@@ -858,33 +860,10 @@ export class Actor {
     // (its front wheels point along the circle it is on, its rear wheels about 0.6 of its length behind them)
     const ride = this.def.family === 'vehicle' ? { ahead: this.ahead, bend: Math.atan2(0.6 * this.realLength * this.yawFast, Math.max(0.3, Math.abs(v))) / DEG * (v < 0 ? -1 : 1), going: moving, aloft: this.airborne } : undefined;
     for (const r of this.model!.rig) {
-      let u: number;
-      let speed = r.speed;
       if (r.pose) r.hold = this.holds.get(r.name) ?? null;
       else if (this.holds.has(r.name)) { setNode(r, this.holds.get(r.name)!); continue; }
       if (r.driver) { drive(r, dt, { yaw: this.root.rotation.y, phase: this.circlePhase, x: this.root.position.x, z: this.root.position.z, walker: world.walker, ride }); continue; }
-      switch (r.role) {
-        case 'wing':
-          u = flying ? (Math.sin(t * 18) * (/right|R$/.test(r.name) ? -1 : 1) + 1) / 2 : 0.35 + 0.3 * (Math.sin(t * speed * 1.6 + r.phase) + 1) / 2;
-          break;
-        case 'leg':
-          u = (Math.sin(this.gaitPhase + r.phase) + 1) / 2;
-          break;
-        case 'tail':
-          if (moving) speed *= 2.5;
-          u = (Math.sin(t * speed * 1.6 + r.phase) + 1) / 2;
-          break;
-        case 'jaw':
-          u = r.scale ? (Math.sin(t * 0.7 + r.phase) > 0.93 ? 1 : 0.05) : 0.18 * (Math.sin(t * speed + r.phase) + 1) / 2;
-          break;
-        default:
-          u = (Math.sin(t * speed * 1.6 + r.phase) + 1) / 2;
-      }
-      if (r.role === 'leg' && !moving) {
-        setNode(r, r.scale ? r.base : 0);
-        continue;
-      }
-      setNode(r, r.min + (r.max - r.min) * u);
+      setNode(r, swing(r, t, { moving, flying, gait: this.gaitPhase }));
     }
     // a little body bob while walking for models without leg rigs
     if (moving && this.moves && !this.model!.rig.some((r) => r.role === 'leg') && !flying && this.def.loco !== 'swim' && this.def.family !== 'vehicle') {
@@ -893,41 +872,17 @@ export class Actor {
   }
 
   followGround(world: WorldQuery) {
-    const p = this.root.position;
-    const loco = this.def.loco;
+    const p = this.root.position, { loco, water } = this.def, still = loco === 'scenery' || loco === 'sessile';
     this.standing = false;
     if (this.doc.grounded === false && !this.scripted && this.ambient === 'idle' && (loco !== 'fly' || this.lift < 0.05)) return;
-    const g = world.groundAt(p.x, p.z);
-    const w = world.waterAt(p.x, p.z);
-    const h = this.height;
-    if (this.def.water === 'surface') { this.float(world, w, g); this.disturb(world, w); this.airborne = false; return; }
-    if (this.def.water === 'bed') { p.y = g; this.airborne = false; return; }
-    if (loco === 'scenery' || loco === 'sessile') {
-      if (this.doc.grounded !== false) p.y = (this.def.spans === undefined ? g : spanLevel(this.def.spans, ((this.model?.length ?? 0) / 2) * this.root.scale.x, p.x, p.z, this.root.rotation.y, world.groundAt, world.waterAt)) + (this.doc.lift ?? 0);
-      this.airborne = false;
-      return;
-    }
-    if (this.isSwimmer) {
-      this.wet = w !== null && w > g + 0.2;
-      if (w !== null && w > g + 0.2) {
-        const top = w - Math.max(0.15, h * 0.6), bottom = g + 0.12;
-        p.y = clamp(g + this.lift, bottom, Math.max(bottom, top));
-      } else { p.y = g; this.standing = true; }
-      this.airborne = false;
-      this.disturb(world, w);
-      return;
-    }
-    if (loco === 'fly' && this.lift > 0.05) {
-      p.y = g + this.lift;
-      if (w !== null && p.y < w + 0.3) p.y = w + 0.3;
-      this.airborne = true;
-      return;
-    }
-    this.airborne = false;
-    // walkers wade, then swim with head above water
-    if (loco !== 'drive' && w !== null && w - g > h * 0.55) p.y = w - h * 0.55;
-    else { p.y = g + Math.max(0, this.lift); this.standing = this.lift < 0.02; }
-    this.disturb(world, w);
+    const f = footingOf(this.def, { x: p.x, z: p.z, yaw: this.root.rotation.y, lift: still ? this.doc.lift ?? 0 : this.lift, tall: this.height, long: (this.model?.length ?? 0) * this.root.scale.x }, world);
+    this.airborne = f.how === 'flies';
+    if (f.how === 'floats') { this.float(world, f.water, f.ground); this.disturb(world, f.water); return; }
+    if (!still || this.doc.grounded !== false) p.y = f.y;
+    if (still || water === 'bed') return;
+    if (this.isSwimmer) this.wet = f.how === 'swims';
+    this.standing = f.how === 'stands' && (this.isSwimmer || this.lift < 0.02);
+    if (!this.airborne) this.disturb(world, f.water);
   }
 
   /** rides the water: up and down with it, tipping with the waves under its length and breadth */

@@ -129,6 +129,11 @@ async function run(layout, ctxOpts, phone, suite) {
     check(`${label}: lesson complete`, ok);
     return ok;
   };
+  const home = async () => {
+    await pg.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
+    // (a dev server that has just started takes a while to hand over the app)
+    await pg.waitForSelector('nav button', { timeout: 60000 });
+  };
   const studio = async (hash) => {
     await pg.goto(`http://localhost:${PORT}/${hash}`, { waitUntil: 'load' });
     await pg.waitForFunction('window.__loaded === true', null, { timeout: 240000 });
@@ -137,7 +142,7 @@ async function run(layout, ctxOpts, phone, suite) {
 
   if (suite === 'tips') {
     /* ---------------- declining the guided start: the tips still help ---------------- */
-    await pg.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
+    await home();
     await wait(2000);
     await clickText('button', 'Start your first expedition'); await wait(900);
     await pg.evaluate(() => [...document.querySelectorAll('.dd-tray button')].find((b) => b.textContent.includes('Prairie'))?.click()); await wait(900);
@@ -188,7 +193,15 @@ async function run(layout, ctxOpts, phone, suite) {
       return { x: v.x, y };
     };
     const tapLand = async () => { const p = await land(); await tap(p.x, p.y); };
-    const dragLand = async (dx = 120, dy = 40) => { const p = await land(); await drag(p.x - dx / 2, p.y - dy / 2, dx, dy, 16); };
+    /** a drag across the land that starts and ends on it: shorter where the box, turned to one side, shows less of it */
+    const dragLand = async (dx = 120, dy = 40) => {
+      const p = await land();
+      const k = await pg.evaluate(([x, y, w, h]) => {
+        const on = (q) => [-q, q].every((s) => window.__engine.pickGround(x + (w * s) / 2, y + (h * s) / 2));
+        return [1, 0.85, 0.7, 0.55, 0.4].find(on) ?? 0.3;
+      }, [p.x, p.y, dx, dy]);
+      await drag(p.x - (dx * k) / 2, p.y - (dy * k) / 2, dx * k, dy * k, 16);
+    };
     const holdLand = async (ms = 1200) => {
       const p = await land();
       if (phone) { await touch('touchStart', [{ x: p.x, y: p.y }]); await wait(ms); await touch('touchEnd', []); }
@@ -311,7 +324,7 @@ async function run(layout, ctxOpts, phone, suite) {
   }
 
   /* ---------------- home: a first visit ---------------- */
-  await pg.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
+  await home();
   await wait(2500);
   await shot('01-home');
   check('home explains how it works', await pg.evaluate(() => document.body.textContent.includes('How it works')));
@@ -463,7 +476,7 @@ async function run(layout, ctxOpts, phone, suite) {
   await wait(900);
   await shot('13-hub');
   const hub = await pg.evaluate(() => ({ cards: document.querySelectorAll('button[data-lesson]').length, done: document.querySelectorAll('button[data-lesson][aria-label$="(done)"]').length, locked: document.querySelectorAll('button[data-lesson][aria-label$="(locked)"]').length }));
-  check('the hub lists every lesson', hub.cards === 20, JSON.stringify(hub));
+  check('the hub lists every lesson', hub.cards === 22, JSON.stringify(hub));
   check('the hub marks the five done', hub.done === 5, JSON.stringify(hub));
   check('the hub shows lessons still locked on the ranger path', hub.locked > 0, JSON.stringify(hub));
   await clickText('[role=tab]', 'How do I');

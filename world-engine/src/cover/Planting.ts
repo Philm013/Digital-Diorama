@@ -14,7 +14,7 @@ import { LOOK } from '../materials/dress.mjs';
 import { THIN_SHADE } from '../materials/leaves.mjs';
 import { packPlants, unpackPlants, type Plant } from '../region/plants.ts';
 import type { PlantsDoc } from '../region/types.ts';
-import { weathered } from '../sky/surface.ts';
+import { isWeathered, weathered } from '../sky/surface.ts';
 import { CROWN, DITHER, ImpostorAtlas, TONE, impostorMaterial, type AtlasSize, type Extent } from './Impostors.ts';
 import { crownOf, fewer, isPlain, lighten, takeApart, whole, type Crown } from './lighten.ts';
 
@@ -312,7 +312,9 @@ export class Planting {
     if (!def || !this.sheets) return;
     try {
       const model = async (q: Quality) => (await buildModel(def, { ...seasonParams(def, this.season), ...(def.family === 'structure' ? { interior: false } : {}), ...params }, q, true, false)).object, build = async (q: Quality) => partsOf(await model(q));
-      const whole0 = await model(tier.tier), parts = partsOf(whole0), mouths = outletsOf(whole0).map((o) => ({ at: o.getWorldPosition(new THREE.Vector3()), size: (o.userData.size as number) ?? 1 })), sheet = this.isTree(def) ? this.sheets.trees : this.sheets.herbs, tree = sheet === this.sheets.trees;
+      const whole0 = await model(tier.tier);
+      if (run !== this.run) return;
+      const parts = partsOf(whole0), mouths = outletsOf(whole0).map((o) => ({ at: o.getWorldPosition(new THREE.Vector3()), size: (o.userData.size as number) ?? 1 })), sheet = this.isTree(def) ? this.sheets.trees : this.sheets.herbs, tree = sheet === this.sheets.trees;
       if (run !== this.run || sheet.used >= sheet.layers || !parts.length) return;
       const layer = sheet.used++, sway = def.water === 'bed' ? -(def.sway ?? (def.category === 'plants' ? 1 : 0)) : def.sway ?? (def.category === 'plants' ? (def.family === 'plant' ? 0.6 : 0.35) : 0), casts = this.quality !== 'low';
       let near: Part[] = parts, light: Part[] = parts, crown: Crown | null = null;
@@ -580,7 +582,7 @@ export class Planting {
   private material({ material: of, crown: c, cards }: Part, k: Kind): THREE.Material {
     const key = `${of.uuid}|${!!c}|${!!cards}|${k.extent.y1.toFixed(2)}|${k.sway}|${!!k.def.bleaches}`, had = this.materials.get(key);
     if (had) return had;
-    const m = cloneMaterial(of), own = patched(of) && !of.userData.weathered ? of.onBeforeCompile : null, ownKey = own ? of.customProgramCacheKey.call(of) : '', sway = { value: new THREE.Vector2(1 / Math.max(0.3, k.extent.y1), k.sway < 0 ? k.sway : k.sway * Math.min(1.2, k.extent.y1 * 0.06 + 0.15)) };
+    const m = cloneMaterial(of), own = patched(of) && !isWeathered(of) ? of.onBeforeCompile : null, ownKey = own ? of.customProgramCacheKey.call(of) : '', sway = { value: new THREE.Vector2(1 / Math.max(0.3, k.extent.y1), k.sway < 0 ? k.sway : k.sway * Math.min(1.2, k.extent.y1 * 0.06 + 0.15)) };
     const leaves = of.name === 'plant', crown = c && { value: new THREE.Vector4(c.y, c.r, c.h, c.dense) }, texels = cards ? cards.height : 1;
     m.userData = {};
     if (cards) m.alphaToCoverage = this.smooth;

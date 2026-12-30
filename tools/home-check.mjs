@@ -84,6 +84,8 @@ async function run() {
 
   await pg.goto('about:blank');
   await pg.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
+  // (a dev server that has just started takes a while to hand over the app)
+  await pg.waitForSelector('nav button', { timeout: 60000 });
   await wait(2000);
   await shot('1-home');
   let s = await state();

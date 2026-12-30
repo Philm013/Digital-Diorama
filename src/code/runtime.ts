@@ -9,6 +9,7 @@ import { compileScripts, type HatInstance, type ScriptFactory } from './compile'
 import { COLORS } from './context';
 import { animalCallFor, playSound, setVolume, speak, stopSpeech } from './sound';
 import { clamp, uid, wrapAngle } from 'world-engine/core/util';
+import { liftOf } from 'world-engine/world/placed';
 
 const STOP = Symbol('stop');
 const DEG = Math.PI / 180;
@@ -274,7 +275,7 @@ export class ScriptRuntime {
       pos: (opts.at ?? src.root.position).toArray() as [number, number, number], rotY: src.root.rotation.y,
       scale: opts.scale ?? src.root.scale.x, scripts: undefined,
     };
-    if (opts.asset) { doc.params = {}; doc.lift = e.defaultLift(def); doc.label = { show: true }; }
+    if (opts.asset) { doc.params = {}; doc.lift = liftOf(def); doc.label = { show: true }; }
     const a = await e.spawnTemp(doc, def);
     if (!a) return null;
     a.isClone = true;

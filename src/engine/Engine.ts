@@ -2,23 +2,26 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { Actor, type WorldQuery } from './Actor';
-import { Terrain, GROUND_TYPES, type GridRect, type SculptTool } from 'world-engine/land/Terrain';
-import { LandEditor } from './LandEditor';
-import { Gardener } from './Gardener';
+import { Terrain, GROUND_TYPES } from 'world-engine/land/Terrain';
+import type { AreaRect } from 'world-engine/land/areaShape';
+import { LandEditor } from 'world-engine/edit/LandEditor';
+import { Gardener } from 'world-engine/edit/Gardener';
+import { Strokes } from 'world-engine/edit/Strokes';
+import type { BrushState, FreePlant, LandEvent, LandHost, LandTool } from 'world-engine/edit/host';
 import { Placing, type Spot } from './Placing';
 import { EndlessWorld } from './EndlessWorld';
 import { Nearby } from './Nearby';
 import { GROUND_UNIFORMS } from 'world-engine/land/ground';
 import type { PlantHit } from 'world-engine/cover/Planting';
-import { autoPaintBrush, isSeaFloor, landLay, styleForBiome } from 'world-engine/land/landforms';
+import { isSeaFloor } from 'world-engine/land/landforms';
 import { inferGen, isSeaBed, resampleTerrain, type TerrainGen, type TerrainRecipe } from 'world-engine/land/terrainGen';
 import { cellFor } from 'world-engine/core/sizes';
 import { Scenery } from 'world-engine/world/Scenery';
+import { expose, furnish, liftOf, wearsAnew } from 'world-engine/world/placed';
 import { DEFAULT_ENV, type ActorDoc, type BaseDoc, type DioramaDoc, type EnvDoc, type Mode, type Quality, type TerrainDoc } from './types';
 import { boxOf } from 'world-engine/assets/sizes';
 import { getDef } from 'world-engine/assets/catalog';
-import { inPhotographs, type BuiltModel } from 'world-engine/assets/builder';
-import { footprintOf, isCovered } from 'world-engine/assets/footprint';
+import type { BuiltModel } from 'world-engine/assets/builder';
 import { readSaved } from 'world-engine/assets/saved';
 import { seasonParams } from 'world-engine/assets/season';
 import type { AssetDef } from 'world-engine/assets/types';
@@ -37,12 +40,7 @@ export type EngineEvent =
   | { type: 'actors' }
   /** thunder, and how far away it struck (m) */
   | { type: 'thunder'; distance: number }
-  /** the land was edited: a brush stroke (its tool), a landform stamp (`detail`: which), an area, a repaint, planting or the water */
-  | { type: 'land'; tool: string; detail?: string };
-
-export type LandTool = SculptTool | 'paint' | 'stamp' | 'area' | 'plant';
-/** `ground` is a ground-type index, or −1 for ✨ Auto (chosen from the shape of the land) */
-export interface BrushState { tool: LandTool | null; radius: number; strength: number; ground: number }
+  | LandEvent;
 
 type PlantsDoc = NonNullable<Extract<BaseDoc, { kind: 'terrain' }>['plants']>;
 /** a step that can be undone. The land's long strings are shared between steps that did not change it. */
@@ -51,7 +49,7 @@ interface Step { rest: string; terrain: TerrainDoc | null; plants: PlantsDoc | n
 const tmpV = new THREE.Vector3();
 const tmpInset = new THREE.Vector2();
 
-export class Engine {
+export class Engine implements LandHost {
   renderer: THREE.WebGLRenderer;
   scene = new THREE.Scene();
   camera: THREE.PerspectiveCamera;
@@ -158,11 +156,7 @@ export class Engine {
     this.scenery = new Scenery({ renderer: this.renderer, scene: this.scene, camera: this.camera, quality, staged: true });
     this.scenery.target = this.controls.target;
     this.scenery.calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    // (snow and rain fall through plants and past small things)
-    this.scenery.solids = () => [...this.actors.values()].filter((a) => a.def.category !== 'animals' && a.def.category !== 'sky' && a.def.category !== 'plants' && !(a.def.category === 'furniture' && a.radius < 0.4)).map((a) => a.root);
-    this.scenery.standing = () => [...this.actors.values()].filter((a) => a.def.category !== 'animals' && a.def.category !== 'sky' && a.def.water !== 'surface').map((a) => a.root);
-    this.scenery.covers = () => this.coveredSpots();
-    this.scenery.outlets = () => [...this.actors.values()].flatMap((a) => (!a.root.visible || !a.model ? [] : a.model.outlets.map((o) => { const { x, y, z } = o.getWorldPosition(new THREE.Vector3()); return { x, y, z, size: ((o.userData.size as number) ?? 1) * a.root.scale.x, sunk: a.def.water === 'bed' }; })));
+    furnish(this.scenery, () => this.actors.values());
     this.scenery.onNight = (lamps) => { for (const a of this.actors.values()) a.model?.setNight?.(lamps); this.endless?.setNight(lamps); };
     this.scenery.onThunder = (distance) => this.emit({ type: 'thunder', distance });
     this.scenery.onWeather = (weather) => { this.doc.env.weather = weather; this.changed(false); };
@@ -333,7 +327,7 @@ export class Engine {
   /** draws an actor as this model from now on */
   showModel(a: Actor, model: BuiltModel) {
     a.setModel(model);
-    this.decorate(a);
+    expose(this.scenery, a.def, model);
     a.followGround(this.worldQuery);
     this.syncActorLabel(a);
     if (this.selectedId === a.id) a.setSelected(this.mode !== 'explore');
@@ -349,13 +343,6 @@ export class Engine {
   }
 
   /** lets the weather at a model, and the wind or the swell at a plant */
-  private decorate(actor: Actor) {
-    const d = actor.def, m = actor.model!;
-    // (a tree whose model has a crown of its own to move is moved by the drivers)
-    const under = d.water === 'bed', strength = d.sway ?? (m.rig.some((r) => r.driver === 'wind-sway') || d.category !== 'plants' || d.family === 'water' ? 0 : under ? 1 : d.family === 'plant' ? 0.6 : 0.35);
-    this.scenery.adopt(m.object, d.category === 'animals' ? 'skin' : 'solid', { sway: strength ? { height: m.height / (m.exhibitScale || 1), strength, under } : undefined, bleaches: d.bleaches });
-  }
-
   clearWorld() {
     for (const a of this.actors.values()) { a.dispose(); disposeObject(a.root, false); }
     this.actors.clear();
@@ -407,7 +394,7 @@ export class Engine {
     this.scenery.changed(prev);
     if (patch.labels !== undefined) for (const a of this.actors.values()) this.syncActorLabel(a);
     if (patch.trueScale !== undefined && patch.trueScale !== prev.trueScale) void this.rebuildAll();
-    else if ((patch.season !== undefined && patch.season !== prev.season) || this.env.look !== prev.look) void this.rebuildWhere((a) => (this.env.look !== prev.look && inPhotographs(a.def)) || JSON.stringify(seasonParams(a.def, prev.season)) !== JSON.stringify(seasonParams(a.def, this.env.season)));
+    else if ((patch.season !== undefined && patch.season !== prev.season) || this.env.look !== prev.look) void this.rebuildWhere((a) => wearsAnew(a.def, this.env, prev));
     this.changed();
   }
 
@@ -435,24 +422,6 @@ export class Engine {
     this.changed(false);
   }
 
-  /** tells the grass which spots lie under a rock, a tree stump, a water feature or a floor */
-  private coveredSpots() {
-    const SIDE = 8, by = new Map<number, ((x: number, z: number) => boolean)[]>(), at = (x: number, z: number) => Math.floor(x / SIDE) * 65536 + Math.floor(z / SIDE);
-    for (const a of this.actors.values()) {
-      const { category, family } = a.def, m = a.model, { x: ax, z: az } = a.root.position;
-      let r = a.radius * 0.8, on: (x: number, z: number) => boolean;
-      if (!m || category === 'animals') continue;
-      if (family === 'structure' || family === 'furniture') {
-        // (bridges and jetties stand clear of the ground)
-        if (a.doc.grounded === false) continue;
-        const f = footprintOf(m), c = Math.cos(a.root.rotation.y), s = Math.sin(a.root.rotation.y), k = 1 / (a.root.scale.x || 1);
-        r = a.radius * 1.45;
-        on = (x, z) => { const dx = (x - ax) * k, dz = (z - az) * k; return isCovered(f, dx * c - dz * s, dx * s + dz * c); };
-      } else if (family === 'water' || family === 'rock' || family === 'builtin') { const rr = r * r; on = (x, z) => (x - ax) ** 2 + (z - az) ** 2 < rr; } else continue;
-      for (let i = Math.floor((ax - r) / SIDE); i <= Math.floor((ax + r) / SIDE); i++) for (let j = Math.floor((az - r) / SIDE); j <= Math.floor((az + r) / SIDE); j++) { const key = i * 65536 + j; const list = by.get(key); if (list) list.push(on); else by.set(key, [on]); }
-    }
-    return (x: number, z: number) => by.get(at(x, z))?.some((on) => on(x, z)) ?? false;
-  }
   rebuildGroundcover(now = false) { this.scenery.moved(); this.scenery.rebuildCover(now); }
 
   /* ================= actors ================= */
@@ -463,13 +432,6 @@ export class Engine {
     const names = new Set([...this.actors.values()].map((a) => a.doc.name));
     if (!names.has(base)) return base;
     for (let i = 2; ; i++) if (!names.has(`${base} ${i}`)) return `${base} ${i}`;
-  }
-
-  defaultLift(def: AssetDef) {
-    if (def.family === 'vehicle' || def.category === 'furniture') return 0;
-    if (def.loco === 'fly') return def.family === 'bird' || (def.realLength ?? 1) > 0.15 ? 3.5 : 0.9;
-    if (def.loco === 'swim' || def.water === 'column') return 1.2;
-    return 0;
   }
 
   /** find a dry (or wet, for swimmers) free spot near a point */
@@ -497,7 +459,7 @@ export class Engine {
     const doc: ActorDoc = {
       id: uid('a'), asset: def.id, name: this.uniqueName(def.name), params: {},
       pos: [p.x, p.y, p.z], rotY: (Math.random() - 0.5) * (def.windswept ? 0.7 : 1.6), scale: 1,
-      lift: this.defaultLift(def), grounded: true, label: { show: def.category !== 'furniture' }, ...opts,
+      lift: liftOf(def), grounded: true, label: { show: def.category !== 'furniture' }, ...opts,
     };
     const actor = await this.spawn(doc, def);
     this.rebuildGroundcover();
@@ -769,110 +731,53 @@ export class Engine {
   }
   /** something planted under a screen point, in front of the land and nearer than `most` */
   pickPlanted(clientX: number, clientY: number, most = Infinity): PlantHit | null {
-    const { plants } = this.scenery;
-    if (!plants.count || !this.terrain || this.endless?.active) return null;
-    const ray = this.rayAt(clientX, clientY), land = ray.intersectObject(this.terrain.surface, true)[0];
-    return plants.pick(ray.ray, Math.min(most, land ? land.distance + 0.4 : Infinity));
+    return this.endless?.active ? null : this.scenery.plantUnder(this.rayAt(clientX, clientY), most);
   }
   /** what is planted, by kind */
   get planted(): { def: AssetDef; n: number }[] { return [...this.scenery.plants.tally()].flatMap(([id, n]) => { const def = getDef(id); return def ? [{ def, n }] : []; }); }
   /** point on the ground (terrain or habitat tile) under the cursor */
   pickGround(clientX: number, clientY: number): { point: THREE.Vector3 } | null {
-    const ray = this.rayAt(clientX, clientY);
-    const targets: THREE.Object3D[] = [];
-    if (this.terrain) targets.push(this.terrain.surface);
-    if (this.base) targets.push(this.base.root);
-    const hit = ray.intersectObjects(targets, true).find((h) => (h.object as THREE.Mesh).isMesh && !/water|surface|sea/i.test(((h.object as THREE.Mesh).material as THREE.Material)?.name ?? ''));
-    if (hit) return { point: hit.point.clone() };
-    // fall back to a horizontal plane at ground level
-    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(this.seaLevel ?? 0));
-    const p = new THREE.Vector3();
-    if (ray.ray.intersectPlane(plane, p)) {
-      const b = this.bounds;
-      if (p.x > b.minX && p.x < b.maxX && p.z > b.minZ && p.z < b.maxZ) { p.y = this.groundAt(p.x, p.z); return { point: p }; }
-    }
-    return null;
+    const point = this.scenery.groundUnder(this.rayAt(clientX, clientY));
+    return point && { point };
   }
 
   /* ================= terrain tools ================= */
-  private flattenTo = 0;
-  private strokeAuto: ReturnType<typeof landLay> | null = null;
-  beginStroke(p: THREE.Vector3) {
-    this.pushUndo();
-    this.flattenTo = p.y;
-    if (this.brush.tool === 'plant') this.garden.start(p);
-    // ✨ Auto paint reads the shape of the land; work out what it needs once per stroke
-    this.strokeAuto = this.terrain && this.brush.tool === 'paint' && this.brush.ground < 0 ? landLay(this.terrain, styleForBiome(this.doc.biome)) : null;
-  }
-  /**
-   * Apply the brush for `dt` seconds at a point. The viewport calls this every frame while the
-   * pointer is held down, so holding still keeps building (or digging) — like an airbrush.
-   */
-  strokeAt(p: THREE.Vector3, dt: number) {
-    const t = this.terrain;
-    if (!t || !this.brush.tool) return;
-    const r = this.brush.radius;
-    const tool = this.brush.tool;
-    if (tool === 'stamp' || tool === 'area') return;
-    if (tool === 'plant') { this.garden.paint(p, dt); return; }
-    let rect: GridRect;
-    if (tool === 'paint') {
-      rect = this.brush.ground < 0 && this.strokeAuto
-        ? autoPaintBrush(t, styleForBiome(this.doc.biome), p.x, p.z, r, this.strokeAuto, t.seed)
-        : t.paintAt(Math.max(0, this.brush.ground), p.x, p.z, r);
-    } else rect = t.sculpt(tool, p.x, p.z, r, this.brush.strength * dt * 16, this.flattenTo);
-    t.rebuild(rect);
-    if (this.brush.tool === 'paint') return;
-    this.scenery.landMoved(p.x, p.z, r);
+  /** the brushes held down on the land */
+  strokes = new Strokes(this);
+  standing() { return [...this.actors.values()].filter((a) => a.lift < 0.6 && a.def.category !== 'sky').map((a) => ({ x: a.root.position.x, z: a.root.position.z, r: Math.max(0.3, a.radius * 0.85) })); }
+  items() { return this.actorList.filter((a) => !a.isClone).map((a) => a.doc); }
+  reground(area: AreaRect | null, keep: boolean) {
     for (const a of this.actors.values()) {
-      if (a.doc.grounded === false || Math.abs(a.root.position.x - p.x) > r + 0.5 || Math.abs(a.root.position.z - p.z) > r + 0.5) continue;
-      a.followGround(this.worldQuery);
+      const { x, z } = a.root.position;
+      if (area && (x < area.minX || x > area.maxX || z < area.minZ || z > area.maxZ)) continue;
+      if (keep || a.doc.grounded !== false) a.followGround(this.worldQuery);
+      if (keep) this.commitTransform(a);
     }
   }
-  endStroke() {
-    if (!this.terrain) return;
-    this.strokeAuto = null;
-    if (this.brush.tool === 'plant') {
-      if (this.garden.end()) { this.scenery.moved(); this.changed(); this.emit({ type: 'land', tool: 'plant' }); } else this.undoStack.pop();
-      return;
-    }
-    this.scenery.landSettled();
-    this.rebuildGroundcover();
-    for (const a of this.actors.values()) this.commitTransform(a);
-    this.changed();
-    this.emit({ type: 'land', tool: this.brush.tool ?? 'brush' });
+  async setFree(p: FreePlant) {
+    const a = await this.addActor(p.asset, new THREE.Vector3(p.x, p.y, p.z), { params: p.params, rotY: p.turn, lift: 0 }, false);
+    if (!a) return;
+    // (as an object it may be shown larger than life: it keeps the size it was planted at)
+    a.root.scale.setScalar(p.size / (a.model?.exhibitScale || 1));
+    a.syncLabel();
+    this.commitTransform(a);
+    this.select(a.id);
   }
-
-  /**
-   * After a stamp, an area generation or a repaint: refresh the changed part of the land (or all
-   * of it), the water, the groundcover and anything standing on the ground there.
-   */
-  afterTerrainEdit(rect: GridRect | null, waterChanged: boolean) {
-    const t = this.terrain;
-    if (!t) return;
-    if (waterChanged) this.scenery.setWaterLevel(t.waterLevel);
-    else { t.rebuild(rect); this.scenery.landSettled(); }
-    const x0 = rect ? t.xOf(rect.i0) - 0.5 : -Infinity, x1 = rect ? t.xOf(rect.i1) + 0.5 : Infinity;
-    const z0 = rect ? t.zOf(rect.j0) - 0.5 : -Infinity, z1 = rect ? t.zOf(rect.j1) + 0.5 : Infinity;
-    for (const a of this.actors.values()) {
-      const p = a.root.position;
-      if (p.x < x0 || p.x > x1 || p.z < z0 || p.z > z1) continue;
-      a.followGround(this.worldQuery);
-      this.commitTransform(a);
+  async layLand(biome: string, base: Extract<BaseDoc, { kind: 'terrain' }>, env: Partial<EnvDoc>) {
+    if (!this.terrain) {
+      // (a habitat tile gives way to land: the diorama opens anew on it)
+      const doc = this.serialize();
+      await this.load({ ...doc, biome, base, env: { ...doc.env, ...env } });
+    } else {
+      this.pushUndo();
+      this.scenery.plants.clear();
+      this.setBiome(biome);
+      this.swapTerrain(Terrain.fromDoc(base.terrain));
+      this.setEnv(env, false);
+      if (base.plants) await this.scenery.plants.restore(base.plants);
+      if (this.topView) this.frameTop(); else this.frameCamera();
     }
-    this.rebuildGroundcover();
     this.changed();
-    if (waterChanged) this.emit({ type: 'land', tool: 'water' });
-  }
-
-  setWaterLevel(v: number | null) {
-    if (!this.terrain) return;
-    this.pushUndo();
-    this.scenery.setWaterLevel(v);
-    for (const a of this.actors.values()) { a.followGround(this.worldQuery); this.commitTransform(a); }
-    this.rebuildGroundcover();
-    this.changed();
-    this.emit({ type: 'land', tool: 'water' });
   }
   get groundTypes() { return GROUND_TYPES; }
 
@@ -896,6 +801,8 @@ export class Engine {
     while (this.undoStack.length > keep) this.undoStack.shift();
     this.redoStack = [];
   }
+  /** forgets the last step again: nothing came of it */
+  dropUndo() { this.undoStack.pop(); }
   get canUndo() { return this.undoStack.length > 0; }
   get canRedo() { return this.redoStack.length > 0; }
   async undo() { await this.restoreFrom(this.undoStack, this.redoStack); }
@@ -910,19 +817,11 @@ export class Engine {
     if (s.biome !== this.doc.biome) this.setBiome(s.biome);
     // terrain
     if (s.terrain && this.terrain && this.doc.base.kind === 'terrain') {
-      const t = Terrain.fromDoc(s.terrain);
-      const { nx, nz, width, depth, strata, seed } = this.terrain;
-      if (t.nx !== nx || t.nz !== nz || t.width !== width || t.depth !== depth || t.strata !== strata || t.seed !== seed) {
-        // a new size or another land altogether is being undone: swap in the whole terrain
-        this.swapTerrain(t);
-      } else {
-        this.terrain.copy(t);
-        this.scenery.setWaterLevel(t.waterLevel);
-        t.dispose();
-      }
+      // (a new size or another land altogether is swapped in whole)
+      const other = this.scenery.reshape(s.terrain);
+      if (other) this.swapTerrain(other);
     }
-    const { plants } = this.scenery, planted = plants.count ? plants.toDoc() : null;
-    if (snap.plants?.data !== planted?.data || JSON.stringify(snap.plants?.kinds) !== JSON.stringify(planted?.kinds)) { if (snap.plants) await plants.restore(snap.plants); else plants.clear(); }
+    await this.scenery.replant(snap.plants);
     // env
     const envChanged = JSON.stringify(s.env) !== JSON.stringify(this.doc.env);
     // these are spelled out: the snapshot is JSON, which drops them when they were unset

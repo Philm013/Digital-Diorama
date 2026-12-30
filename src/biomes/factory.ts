@@ -1,8 +1,8 @@
-import { landOf, plantLand, populate } from 'world-engine/biomes/populate';
+import { makeWorld } from 'world-engine/biomes/make';
 import { BIOME_BY_ID } from 'world-engine/biomes/templates';
 import type { BiomeTemplate } from 'world-engine/biomes/types';
 import { uid } from 'world-engine/core/util';
-import { DEFAULT_ENV, type ActorDoc, type DioramaDoc, type Quality } from '../engine/types';
+import type { ActorDoc, DioramaDoc, Quality } from '../engine/types';
 import { scriptsFor } from '../code/recipes';
 
 /**
@@ -13,23 +13,21 @@ import { scriptsFor } from '../code/recipes';
  */
 export interface NewOptions { title?: string; author?: string; size?: { width: number; depth: number }; model?: boolean; plants?: boolean; land?: string }
 export function newDoc(biome: BiomeTemplate, quality: Quality, opts: NewOptions = {}): DioramaDoc {
-  const now = Date.now();
-  const example = opts.model ? biome.example : undefined, other = biome.lands?.find((l) => l.id === (opts.land ?? example?.land)), land = landOf(biome, opts.size ?? example?.size, other?.terrain);
-  const labelled = new Set<string>();
-  const actors = (opts.model ? populate(biome, land, quality) : []).map(({ item, placement: pl }): ActorDoc => ({
-    ...item,
-    // one toothpick flag per species keeps the scene readable; more can be switched on in Build
-    label: pl.label ? { show: true, text: pl.label } : { show: !labelled.has(item.asset) && (labelled.add(item.asset), true) },
-    note: pl.note, scripts: pl.acts ? scriptsFor(pl.acts, pl.as ?? item.name) : undefined,
-  }));
-  const thick = opts.model ? biome.garden ?? 0 : opts.plants ? 1 : 0;
-  if (thick) plantLand(biome, land, actors, thick);
+  const now = Date.now(), labelled = new Set<string>();
+  const { world, placements } = makeWorld(biome, { land: opts.land, size: opts.size, quality, start: opts.model ? 'example' : opts.plants ? 'grown' : 'bare' });
+  const actors = world.items.map((item): ActorDoc => {
+    const pl = placements.get(item.id)!;
+    return {
+      ...item,
+      // one toothpick flag per species keeps the scene readable; more can be switched on in Build
+      label: pl.label ? { show: true, text: pl.label } : { show: !labelled.has(item.asset) && (labelled.add(item.asset), true) },
+      note: pl.note, scripts: pl.acts ? scriptsFor(pl.acts, pl.as ?? item.name) : undefined,
+    };
+  });
   return {
     format: 'digital-diorama', version: 1, id: uid('d'),
     title: opts.title ?? biome.name, author: opts.author ?? '', description: opts.model ? biome.tagline : `A new ${biome.name.toLowerCase()} diorama.`,
-    biome: biome.id, kind: opts.model ? 'model' : 'starter', created: now, updated: now, base: land.base,
-    // (photographs take more of a device than plain colours do)
-    env: { ...DEFAULT_ENV, ...biome.env, ...other?.env, ...example?.env, frame: biome.env.frame ?? 'shoebox', ...(quality === 'low' ? {} : { look: 'real' }) },
+    biome: biome.id, kind: opts.model ? 'model' : 'starter', created: now, updated: now, base: world.base, env: world.env,
     actors,
     worldScripts: opts.model && biome.worldRecipes?.length ? scriptsFor(biome.worldRecipes, opts.title ?? biome.name) : undefined,
   };

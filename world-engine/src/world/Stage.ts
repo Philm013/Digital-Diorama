@@ -20,7 +20,7 @@ import type { RealWater } from '../water/RealWater.ts';
 const LENS = /* glsl */ `
 ${WATER_FIELD}${HASH}${SHADOW}${VIEW}
 uniform sampler2D uColor, uDepth, uNoise; uniform mat4 uView; uniform vec3 uEye, uSunDir, uSun, uAmbient, uAbsorb, uScatter; uniform vec2 uRes;
-uniform float uUnder, uNearSurf, uEyeDepth, uTime, uLens, uGlow, uFilter;
+uniform float uUnder, uNearSurf, uEyeDepth, uTime, uLens, uGlow, uFilter, uGrain;
 varying vec2 vAt;
 ${MURK}
 /** beads and runs of water */
@@ -50,7 +50,7 @@ void main() {
   gl_FragColor = vec4(col, 1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
-  gl_FragColor.rgb += (hash12(gl_FragCoord.xy + fract(uTime) * 917.) - .5) / 255.;
+  gl_FragColor.rgb += (hash12(gl_FragCoord.xy + fract(uTime) * 917.) - .5) * uGrain;
 }`;
 
 export interface StageView {
@@ -60,7 +60,15 @@ export interface StageView {
   unmirrored: THREE.Object3D[];
 }
 
-const tmp = new THREE.Vector3(), size = new THREE.Vector2();
+const tmp = new THREE.Vector3(), size = new THREE.Vector2(), room = new THREE.Color();
+
+/** draws a scene whose picture is developed later: what has a colour of the screen (a painted wall, the sky) gives the light that shows as that colour at this exposure */
+export function asLight(scene: THREE.Scene, exposure: number, draw: () => void) {
+  const film = AIR.weFilm.value, wall = scene.background;
+  AIR.weFilm.value = exposure;
+  if (wall instanceof THREE.Color) scene.background = unfilm(wall, exposure, room);
+  try { draw(); } finally { scene.background = wall; AIR.weFilm.value = film; }
+}
 
 export class Stage {
   private renderer: THREE.WebGLRenderer;
@@ -78,7 +86,6 @@ export class Stage {
   private mirrorAge = 99;
   private drops = 0;
   private wasUnder = false;
-  private room = new THREE.Color();
   private ranks = new Map<THREE.Object3D, number>();
 
   constructor(renderer: THREE.WebGLRenderer, quality: Quality, dome: SkyDome) {
@@ -89,7 +96,7 @@ export class Stage {
       depthTest: false, depthWrite: false, blending: THREE.NoBlending, defines: { RAYS: quality === 'high' ? 14 : 8 },
       uniforms: {
         ...pick(...FIELD_KEYS, ...SHADOW_KEYS, 'uCaustic', 'uCausticL', 'uNoise', 'uSunDir', 'uSun', 'uAmbient', 'uAbsorb', 'uScatter', 'uNear', 'uFar', 'uTime', 'uRes', 'uGlow', 'uFilter', 'uProj', 'uBox', 'uBoxOn'),
-        uColor: { value: null }, uDepth: { value: null }, uView: { value: new THREE.Matrix4() }, uEye: { value: new THREE.Vector3() }, uUnder: { value: 0 }, uNearSurf: { value: 0 }, uEyeDepth: { value: 0 }, uLens: { value: 0 }, uShafts: { value: 30 },
+        uColor: { value: null }, uDepth: { value: null }, uView: { value: new THREE.Matrix4() }, uEye: { value: new THREE.Vector3() }, uUnder: { value: 0 }, uNearSurf: { value: 0 }, uEyeDepth: { value: 0 }, uLens: { value: 0 }, uShafts: { value: 30 }, uGrain: { value: 0 },
       },
     });
     const g = new THREE.BufferGeometry();
@@ -182,14 +189,17 @@ export class Stage {
     return (a: Item, b: Item) => rank(a.object) - rank(b.object) || a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || b.z - a.z || a.id - b.id;
   }
 
-  /** draws one frame onto the screen */
-  draw(scene: THREE.Scene, camera: THREE.PerspectiveCamera, water: RealWater, view: StageView) {
+  /** how far off everything is in the picture drawn last (as the graphics card keeps it: 0 at the near plane … 1), for those who asked for it */
+  get depth(): THREE.Texture | null { return this.main?.depthTexture ?? null; }
+
+  /** draws one frame onto the screen, or its light `into` a picture that somebody else develops; `depth`: they want to read its depth */
+  draw(scene: THREE.Scene, camera: THREE.PerspectiveCamera, water: RealWater, view: StageView, into: THREE.WebGLRenderTarget | null = null, depth = false) {
     const r = this.renderer, { sheet } = water, su = sheet.surface.uniforms, lu = this.lens.uniforms;
-    r.getDrawingBufferSize(size);
+    if (into) size.set(into.width, into.height); else r.getDrawingBufferSize(size);
     this.fit(size.x, size.y);
     if (camera.parent === null) camera.updateMatrixWorld();
     W.uRes.value.copy(size); W.uNear.value = camera.near; W.uFar.value = camera.far; W.uProj.value.copy(camera.projectionMatrix);
-    const eye = camera.position, depth = water.depthOf(eye), under = depth > 0, map = view.sun.shadow.map as THREE.WebGLRenderTarget | null;
+    const eye = camera.position, deep = water.depthOf(eye), under = deep > 0, map = view.sun.shadow.map as THREE.WebGLRenderTarget | null;
     W.uShadowOn.value = map?.depthTexture && r.shadowMap.enabled ? 1 : 0;
     if (map?.depthTexture) { W.uShadowMap.value = map.depthTexture; W.uShadowMat.value = view.sun.shadow.matrix; }
     if (under !== this.wasUnder) { this.wasUnder = under; water.touch(eye.x, eye.z, 0.5, 0.12); if (!under) this.drops = 1; }
@@ -201,9 +211,7 @@ export class Stage {
     su.uReflOn.value = mirrors ? 1 : 0;
     if (mirrors) { su.uReflect.value = this.mirror!.texture; su.uReflY.value = level; this.reflect(scene, camera, level!, { ...view, unmirrored: [...view.unmirrored, sheet.group] }, water); } else this.mirrorAge = 99;
 
-    const exposure = r.toneMappingExposure, wall = scene.background, panes = sheet.sides.visible;
-    AIR.weFilm.value = exposure;
-    if (wall instanceof THREE.Color) scene.background = unfilm(wall, exposure, this.room);
+    const panes = sheet.sides.visible;
     sheet.scene.value = this.seen!.texture; sheet.depth.value = this.seen!.depthTexture!;
     sheet.sides.visible = panes && !under;
     sheet.aim(camera);
@@ -214,24 +222,24 @@ export class Stage {
     // (mist and spray look at the picture as the water did, or at a copy of their own where they come first)
     behind.look = () => { if (!last) { last = 'air'; this.look(); } };
     BEHIND.uSceneZ.value = this.seen!.depthTexture; BEHIND.uRange.value.set(camera.near, camera.far, size.x, size.y); BEHIND.uSoft.value = 1;
-    const near = Math.abs(depth) < 0.75 + water.waveHeight * 0.25;
-    this.main!.resolveDepthBuffer = under || near;
+    const near = Math.abs(deep) < 0.75 + water.waveHeight * 0.25;
+    this.main!.resolveDepthBuffer = under || near || depth;
     r.setTransparentSort(this.order(water, under) as Parameters<THREE.WebGLRenderer['setTransparentSort']>[0]);
     try {
       r.setRenderTarget(this.main);
-      r.render(scene, camera);
+      asLight(scene, r.toneMappingExposure, () => r.render(scene, camera));
     } finally {
-      r.setRenderTarget(null);
+      r.setRenderTarget(into);
       r.setTransparentSort(null as unknown as Parameters<THREE.WebGLRenderer['setTransparentSort']>[0]);
       sheet.before = behind.look = () => {};
       BEHIND.uSoft.value = 0;
       sheet.sides.visible = panes;
-      scene.background = wall;
       AIR.weFilm.value = film;
     }
     lu.uColor.value = this.main!.texture; lu.uDepth.value = this.main!.depthTexture;
     (lu.uView.value as THREE.Matrix4).copy(camera.matrixWorldInverse); (lu.uEye.value as THREE.Vector3).copy(eye);
-    lu.uUnder.value = under ? 1 : 0; lu.uEyeDepth.value = Math.max(0, depth); lu.uNearSurf.value = near ? 1 : 0; lu.uLens.value = this.drops > 0.02 ? this.drops : 0;
+    lu.uUnder.value = under ? 1 : 0; lu.uEyeDepth.value = Math.max(0, deep); lu.uNearSurf.value = near ? 1 : 0; lu.uLens.value = this.drops > 0.02 ? this.drops : 0;
+    lu.uGrain.value = into ? 0 : 1 / 255;
     r.render(this.screen, this.flat);
   }
 

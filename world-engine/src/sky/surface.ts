@@ -110,20 +110,23 @@ ${settles ? /* glsl */ `if (weWetHere > 0.0) {
 ${plain ? 'outgoingLight = weUnfilm(outgoingLight);\n' : ''}outgoingLight = weMisted(outgoingLight, vWe);
 #include <opaque_fragment>`;
 
+type Patch = THREE.Material['onBeforeCompile'] & { weather?: true };
+/** whether the weather was let at a material (told by the patch itself: a copy made by three's clone has neither the patch nor the mark) */
+export const isWeathered = (material: THREE.Material) => !!(material.onBeforeCompile as Patch).weather;
+
 /**
  * Lets the weather at a material: snow, rain, cloud shadows, the water it stands in and the mist around it. A patch the
  * material already carries stays (it runs first), so this comes last. Safe to call again.
  */
 export function weathered(material: THREE.Material, kind: Surface = 'solid') {
   const m = material as THREE.MeshStandardMaterial & { isMeshStandardMaterial?: boolean; isMeshLambertMaterial?: boolean; isMeshPhongMaterial?: boolean; isMeshBasicMaterial?: boolean; isMeshToonMaterial?: boolean };
-  if (material.userData.weathered) return;
+  if (isWeathered(material)) return;
   const lit = m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial || m.isMeshToonMaterial;
   if (!lit && !m.isMeshBasicMaterial) return;
-  material.userData.weathered = true;
   if (kind === 'solid' && material.transparent && material.opacity < 0.95) kind = 'glass';
   const settles = !!lit && kind !== 'skin' && kind !== 'glass';
   const prev = material.onBeforeCompile, prevKey = material.customProgramCacheKey?.bind(material);
-  material.onBeforeCompile = (shader, renderer) => {
+  const patch: Patch = (shader, renderer) => {
     prev?.call(material, shader, renderer);
     if (!shader.vertexShader.includes('#include <project_vertex>') || !shader.fragmentShader.includes('#include <opaque_fragment>')) return;
     useAir(shader.uniforms);
@@ -134,6 +137,8 @@ export function weathered(material: THREE.Material, kind: Surface = 'solid') {
     if (sunk) fs = fs.replace('#include <lights_fragment_end>', (m.isMeshStandardMaterial && kind !== 'ground' && kind !== 'blades' ? mirror(land) : '') + SUNK);
     shader.fragmentShader = fs.replace('#include <opaque_fragment>', veil(land, sunk, !material.toneMapped));
   };
+  patch.weather = true;
+  material.onBeforeCompile = patch;
   material.customProgramCacheKey = () => `${prevKey ? prevKey() : ''}|we-${kind}`;
   material.needsUpdate = true;
 }

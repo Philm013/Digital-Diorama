@@ -10,7 +10,7 @@ import { BACKDROPS, resolveBackdrop } from '../backdrop/backdrops.ts';
 import { mixHex } from '../backdrop/backdropPainter.ts';
 import { GrassField } from '../cover/GrassField.ts';
 import { Groundcover } from '../cover/Groundcover.ts';
-import { Planting } from '../cover/Planting.ts';
+import { Planting, type PlantHit } from '../cover/Planting.ts';
 import { GROUND_TYPES, groundColours, seasonGround } from '../land/ground.ts';
 import { probeHeights, sampleGrid, type HeightGrid } from '../land/HeightProbe.ts';
 import { Terrain } from '../land/Terrain.ts';
@@ -20,6 +20,7 @@ import { Shelter } from '../sky/Shelter.ts';
 import { SkyDome, skyAt, type SkyState } from '../sky/Sky.ts';
 import { weatherModel, type Surface } from '../sky/surface.ts';
 import { WeatherFX } from '../sky/Weather.ts';
+import type { PlantsDoc } from '../region/types.ts';
 import { lookOf, plainly, waterFor } from '../water/looks.ts';
 import { landBasin, modelBasin, type Basin } from '../water/basin.ts';
 import { RealWater } from '../water/RealWater.ts';
@@ -31,7 +32,7 @@ import { LOOK } from '../materials/dress.mjs';
 import { setPhotoDetail } from '../materials/photos.mjs';
 import type { AssetDef } from '../assets/types.ts';
 import { Drift, type Outlet } from './Drift.ts';
-import { Stage } from './Stage.ts';
+import { asLight, Stage } from './Stage.ts';
 
 /** the space a world fills */
 export interface Bounds { minX: number; maxX: number; minZ: number; maxZ: number; bottom: number; top: number }
@@ -63,7 +64,8 @@ const tmpA = new THREE.Color(), tmpB = new THREE.Color();
 export class Scenery {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene: THREE.Scene;
-  readonly camera: THREE.PerspectiveCamera;
+  /** the eye the world is dressed for and drawn through; an app with several cameras sets it before update() */
+  camera: THREE.PerspectiveCamera;
   quality: Quality;
   /** the land, the water and whatever the host places */
   group = new THREE.Group();
@@ -232,6 +234,21 @@ export class Scenery {
     this.bounds = { minX: -t.width / 2, maxX: t.width / 2, minZ: -t.depth / 2, maxZ: t.depth / 2, bottom: t.bottomY, top: t.maxHeight() + 12 };
     this.shelter.touch();
   }
+  /** gives the land the shape, the ground and the water that a document says; a land of another make comes back, to be set in its place */
+  reshape(doc: TerrainDoc): Terrain | null {
+    const t = Terrain.fromDoc(doc), own = this.terrain;
+    if (!own || t.nx !== own.nx || t.nz !== own.nz || t.width !== own.width || t.depth !== own.depth || t.strata !== own.strata || t.seed !== own.seed) return t;
+    own.copy(t);
+    this.setWaterLevel(t.waterLevel);
+    t.dispose();
+    return null;
+  }
+  /** plants the land as a document says (null: nothing is planted), unless that is how it is */
+  async replant(doc: PlantsDoc | null) {
+    const { plants } = this, now = plants.count ? plants.toDoc() : null;
+    if (doc?.data === now?.data && JSON.stringify(doc?.kinds) === JSON.stringify(now?.kinds)) return;
+    if (doc) await plants.restore(doc); else plants.clear();
+  }
   /** the land as the water sees it (null: it holds none) */
   private basin(): Basin | null { return this.terrain ? landBasin(this.terrain) : this.tileWater; }
   private tileWater: Basin | null = null;
@@ -339,6 +356,20 @@ export class Scenery {
     const ground = this.groundAt(x, z), w = this.waterGrid && sampleGrid(this.waterGrid, x, z);
     if (w !== null && w > ground) return w;
     return this.seaLevel !== null && ground < this.seaLevel ? this.seaLevel : null;
+  }
+
+  /** where a ray meets the ground, or, beside a habitat tile's own, the level that the world lies at */
+  groundUnder(ray: THREE.Raycaster): THREE.Vector3 | null {
+    const of = this.terrain?.surface ?? this.tile?.root, hit = of && ray.intersectObject(of, true).find((h) => (h.object as THREE.Mesh).isMesh && !isWater(h.object as THREE.Mesh));
+    if (hit) return hit.point.clone();
+    const p = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -(this.seaLevel ?? 0)), new THREE.Vector3()), b = this.bounds;
+    return p && p.x > b.minX && p.x < b.maxX && p.z > b.minZ && p.z < b.maxZ ? p.setY(this.groundAt(p.x, p.z)) : null;
+  }
+  /** something planted that a ray meets in front of the land, nearer than `most` */
+  plantUnder(ray: THREE.Raycaster, most = Infinity): PlantHit | null {
+    if (!this.plants.count || !this.terrain) return null;
+    const land = ray.intersectObject(this.terrain.surface, true)[0];
+    return this.plants.pick(ray.ray, Math.min(most, land ? land.distance + 0.4 : Infinity));
   }
 
   /* ================= the frame around it ================= */
@@ -675,7 +706,7 @@ export class Scenery {
       const at = this.walking || this.around ? this.lawn.copy(this.eye) : this.lawn.copy(this.eye).lerp(this.target, clamp(1 - (this.field.reach * 0.45) / Math.max(1, this.eye.distanceTo(this.target)), 0.3, 1)), up = this.eye.y - this.groundAt(at.x, at.z);
       this.field.update(Math.hypot(up, this.eye.distanceTo(at) * 0.5) > this.field.reach * 1.5 ? null : at);
     }
-    if (this.plants.count) this.plants.update(camera);
+    if (this.plants.count) this.plants.update(camera, t * 1000);
     this.shelter.update(this.renderer, dt, !this.around && (now.wet > 0.01 || now.cover > 0.01 || now.rain > 0.05 || now.snow > 0.05), () => [...(this.terrain ? [this.terrain.surface] : []), ...(this.tile ? [this.tile.root] : []), ...this.solids()], b);
     if (this.around) this.shelter.clear();
     this.snap = false;
@@ -684,11 +715,19 @@ export class Scenery {
     if (!this.bare) this.frame.update(dt, t, this.eye, this.target);
   }
 
-  /** draws the world as it is now */
-  render() {
+  /**
+   * Draws the world as it is now: on the screen, or `into` a picture (half floats) that the app develops after effects of
+   * its own. Such a picture holds light: it still needs the film curve (ACES) at the renderer's exposure. For an app whose
+   * effects need to know how far off things are, give the picture a depth texture and ask for the `depth`: it comes back.
+   */
+  render(into: THREE.WebGLRenderTarget | null = null, depth = false): THREE.Texture | null {
     const { renderer, scene, camera } = this;
-    if (!this.deepWater || renderer.xr.isPresenting) { renderer.render(scene, camera); return; }
-    this.stage!.draw(scene, camera, this.real!, { sun: this.sun, unmirrored: [this.sky.mesh, this.weather.group, this.cover.group, this.field.group, this.drift.group] });
+    if (this.deepWater && !renderer.xr.isPresenting) {
+      this.stage!.draw(scene, camera, this.real!, { sun: this.sun, unmirrored: [this.sky.mesh, this.weather.group, this.cover.group, this.field.group, this.drift.group] }, into, depth);
+      return depth ? this.stage!.depth : null;
+    }
+    if (into) { renderer.setRenderTarget(into); asLight(scene, renderer.toneMappingExposure, () => renderer.render(scene, camera)); } else renderer.render(scene, camera);
+    return depth && into ? into.depthTexture : null;
   }
   /** something touches the water: `r` metres wide, pushing its surface down by `amp` (m) */
   touch = (x: number, z: number, r: number, amp: number) => { if (this.deepWater) this.real!.touch(x, z, r, amp); };

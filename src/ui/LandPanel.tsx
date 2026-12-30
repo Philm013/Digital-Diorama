@@ -3,8 +3,8 @@ import { clsx } from 'clsx';
 import { Mountain, ArrowDown, Waves, Eraser, Sparkles, Map as MapIcon, Box, Dices, X, Wand2, Ruler, Paintbrush } from 'lucide-react';
 import { GROUND_TYPES } from 'world-engine/land/ground';
 import { AREA_KINDS, GROUND_STYLES, STAMPS, STAMP_BY_ID, isSeaFloor, styleForBiome } from 'world-engine/land/landforms';
-import type { LandTool } from '../engine/Engine';
-import type { AreaSelect } from '../engine/LandEditor';
+import type { LandTool } from 'world-engine/edit/host';
+import type { AreaSelect } from 'world-engine/edit/LandEditor';
 import { Engine } from '../engine/Engine';
 import { DIORAMA_SIZES, MAX_DEPTH, MAX_WIDTH, MIN_SIZE } from 'world-engine/core/sizes';
 import type { SculptTool, Terrain } from 'world-engine/land/Terrain';
@@ -13,7 +13,7 @@ import { WATER_LOOKS, lookOf, waterFor, type WaterKind, type WaterLook } from 'w
 import { BIOMES } from 'world-engine/biomes/templates';
 import type { BiomeTemplate, OtherLand } from 'world-engine/biomes/types';
 import { gardenOf } from 'world-engine/biomes/gardens';
-import { plantKinds } from '../engine/Gardener';
+import { plantKinds } from 'world-engine/edit/Gardener';
 import { useEngine, useEngineVersion } from './store';
 import { Btn, Section, Segmented, Slider, Toggle } from './common';
 import { haptic, uiSound } from './feedback';
@@ -56,7 +56,7 @@ function SeaSwitch() {
   const engine = useEngine(), [sea, setSea] = useSea(), open = isUnlocked('seafloor', useProfile());
   return (
     <div data-tour="land-sea">
-      <Segmented size="sm" value={sea ? 'sea' : 'land'} options={[{ value: 'land', label: '⛰️ Land' }, { value: 'sea', label: <span className="flex items-center justify-center gap-1">🌊 Sea floor {!open && <LockBadge />}</span> }]}
+      <Segmented size="sm" value={sea ? 'sea' : 'land'} options={[{ value: 'land', label: '⛰️ Land' }, { value: 'sea', label: <span data-tour={sea ? 'sea-on' : undefined} className="flex items-center justify-center gap-1">🌊 Sea floor {!open && <LockBadge />}</span> }]}
         onChange={(v) => {
           if (v === 'sea' && !open) { showLocked('seafloor'); return; }
           uiSound('tick');
@@ -137,10 +137,10 @@ function WaterTools() {
   );
   return (
     <div data-tour="water" className="space-y-2">
-      <Toggle label="🌊 Water" checked={level !== null} onChange={(v) => engine.setWaterLevel(v ? t.stood : null)} />
+      <Toggle label="🌊 Water" checked={level !== null} onChange={(v) => engine.land.setWater(v ? t.stood : null)} />
       {level !== null && (
         <>
-          <Slider label="Water level" value={level} min={-6} max={Math.max(sea ? 20 : 6, level)} step={0.05} unit="m" onChange={(v) => { engine.scenery.dragWater(v); engine.changed(false); }} onCommit={(v) => engine.setWaterLevel(v)} />
+          <Slider label="Water level" value={level} min={-6} max={Math.max(sea ? 20 : 6, level)} step={0.05} unit="m" onChange={(v) => { engine.scenery.dragWater(v); engine.changed(false); }} onCommit={(v) => engine.land.setWater(v)} />
           <details className="group/w rounded-xl bg-black/[0.03] px-2.5 py-2" open={sea}>
             <summary className="cursor-pointer list-none text-[12.5px] font-semibold text-ink/70"><span className="mr-1 inline-block transition-transform group-open/w:rotate-90">▸</span>{look.emoji} {look.name}: waves, clearness{sea ? ', bleaching' : ', current'}</summary>
             <div className="mt-2 space-y-2.5">

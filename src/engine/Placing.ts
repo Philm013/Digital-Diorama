@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { boxOf } from 'world-engine/assets/sizes';
 import type { AssetDef, Category } from 'world-engine/assets/types';
+import { liftOf } from 'world-engine/world/placed';
 import type { Actor } from './Actor';
 import type { Engine } from './Engine';
 import type { ActorDoc } from './types';
@@ -227,7 +228,7 @@ export class Placing {
     // (a window whose curtain reaches below its sill stands on the hem of it)
     const b = boxOf(def.id) ?? [0, 0, 0, 0, 0, 0], q = point.clone(), g = this.e.groundAt(q.x, q.z), stand = def.category === 'furniture' ? Math.max(0, -0.03 - b[1] * k) : 0;
     if (!on) {
-      const lift = def.category !== 'furniture' ? this.e.defaultLift(def) : def.rests === 'ceiling' ? def.lift ?? 2 : stand;
+      const lift = def.category !== 'furniture' ? liftOf(def) : def.rests === 'ceiling' ? def.lift ?? 2 : stand;
       return { pos: [q.x, g + lift, q.z], grounded: true, lift, on: undefined };
     }
     if (def.rests === 'wall' && rotY !== undefined) {

@@ -1,13 +1,12 @@
 import * as THREE from 'three';
-import type { Engine } from './Engine';
-import type { Actor } from './Actor';
-import { CATALOG, getDef } from 'world-engine/assets/catalog';
-import type { AssetDef } from 'world-engine/assets/types';
-import { GARDENS, GARDEN_BY_ID, bedOf, gardenOf, gardenOn, growGarden, roomOf, type Bed, type Garden, type Sowing } from 'world-engine/biomes/gardens';
-import type { PlantHit } from 'world-engine/cover/Planting';
-import { GROUND_TYPES } from 'world-engine/land/groundTypes';
-import { isSeaFloor } from 'world-engine/land/landforms';
-import { clamp, smoothstep } from 'world-engine/core/util';
+import type { LandHost } from './host.ts';
+import { CATALOG, getDef } from '../assets/catalog.ts';
+import type { AssetDef } from '../assets/types.ts';
+import { GARDENS, GARDEN_BY_ID, bedOf, gardenOf, gardenOn, growGarden, roomOf, type Bed, type Garden, type Sowing } from '../biomes/gardens.ts';
+import type { PlantHit } from '../cover/Planting.ts';
+import { GROUND_TYPES } from '../land/groundTypes.ts';
+import { isSeaFloor } from '../land/landforms.ts';
+import { clamp, smoothstep } from '../core/util.ts';
 
 export interface PlantBrush {
   /** what it plants: `here` for what lives in this habitat, the id of a garden or another habitat, or the asset id of one kind of plant */
@@ -39,10 +38,10 @@ export class Gardener {
   private seed = 1;
   private stroke: { last: THREE.Vector3 | null; wait: number; at: THREE.Vector3; n: number } | null = null;
 
-  constructor(private e: Engine) {}
+  constructor(private e: LandHost) {}
   private get plants() { return this.e.scenery.plants; }
 
-  /** the garden of this habitat and land (a blank diorama has none of its own, so it takes one that suits its land) */
+  /** the garden of this habitat and land (a blank world has none of its own, so it takes one that suits its land) */
   private get here(): Garden { const { biome } = this.e.doc, t = this.e.terrain; return gardenOn(biome !== 'blank' ? biome : t && isSeaFloor(t) ? 'reef' : 'grassland', t?.gen?.recipe.paint); }
   /** the mix the brush plants (null: it plants one kind) */
   get garden(): Garden | null { const { what } = this.brush; return what.includes('/') ? null : what === 'here' ? this.here : GARDEN_BY_ID[what] ?? gardenOf(what); }
@@ -108,10 +107,10 @@ export class Gardener {
   private standing(r: Sowing['rect'], m = 3): NonNullable<Sowing['taken']> {
     const { plants, kinds } = this.plants, inside = (x: number, z: number) => !r || (x > r.minX - m && x < r.maxX + m && z > r.minZ - m && z < r.maxZ + m), out: NonNullable<Sowing['taken']> = [];
     for (const q of plants) if (inside(q.x, q.z)) out.push({ x: q.x, z: q.z, ...roomOf(kinds[q.kind].asset, q.size) });
-    for (const a of this.e.actorList) if (inside(a.root.position.x, a.root.position.z) && a.lift < 0.6 && a.def.category !== 'sky') out.push({ x: a.root.position.x, z: a.root.position.z, r: Math.max(0.3, a.radius * 0.85) });
+    for (const s of this.e.standing()) if (inside(s.x, s.z)) out.push(s);
     return out;
   }
-  /** why nothing grew where the brush was, for the student */
+  /** why nothing grew where the brush was, in words for the user */
   private why(p: THREE.Vector3): string {
     const t = this.e.terrain!, wl = t.levelAt(p.x, p.z), over = wl === null ? -99 : wl - t.heightAt(p.x, p.z), beds = this.beds(), one = this.garden ? null : getDef(this.brush.what)?.name;
     const deep = beds.filter((b) => !b.deep || (over >= b.deep[0] && over <= b.deep[1])), least = Math.min(...beds.map((b) => b.deep?.[0] ?? -99)), most = Math.max(...beds.map((b) => b.deep?.[1] ?? 99));
@@ -155,21 +154,13 @@ export class Gardener {
   /** how many of a kind are planted */
   count(asset: string) { return this.plants.tally().get(asset) ?? 0; }
   /** lifts a plant out: from now on it is an object of its own */
-  async lift(hit: PlantHit): Promise<Actor | null> {
-    const e = this.e, { plant: p, asset, params } = hit;
+  async lift(hit: PlantHit) {
+    const { e } = this, { plant: p, asset, params } = hit;
     e.pushUndo();
     this.pick(null);
-    const a = await e.addActor(asset, new THREE.Vector3(p.x, hit.y, p.z), { params: { ...params }, rotY: p.turn, lift: 0 }, false);
-    if (a) {
-      // (as an object it may be shown larger than life: it keeps the size it was planted at)
-      a.root.scale.setScalar(p.size / (a.model?.exhibitScale || 1));
-      a.syncLabel();
-      e.commitTransform(a);
-      e.select(a.id);
-    }
+    await e.setFree({ asset, params: { ...params }, x: p.x, y: hit.y, z: p.z, turn: p.turn, size: p.size });
     await this.plants.change([], new Set([hit.index]));
     e.changed();
-    return a;
   }
   /** takes a plant out, or (`all`) every one of its kind */
   async remove(hit: PlantHit, all = false) {
@@ -182,7 +173,7 @@ export class Gardener {
   }
   /** the planted thing of a kind that is nearest to the middle of the view */
   nearest(asset: string): PlantHit | null {
-    const { plants, kinds } = this.plants, c = this.e.controls.target;
+    const { plants, kinds } = this.plants, c = this.e.scenery.target;
     let best = -1, d = Infinity;
     plants.forEach((q, i) => { const k = kinds[q.kind].asset === asset ? Math.hypot(q.x - c.x, q.z - c.z) : Infinity; if (k < d) { d = k; best = i; } });
     return best < 0 ? null : this.plants.at(best);

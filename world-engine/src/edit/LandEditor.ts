@@ -1,21 +1,21 @@
 import * as THREE from 'three';
-import { Line2 } from 'three/examples/jsm/lines/Line2.js';
-import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js';
-import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
-import type { Engine } from './Engine';
-import { EMPTY_SELECTION, GROUND_UNIFORMS, createSelectionTexture } from 'world-engine/land/ground';
-import { Terrain, type GridRect } from 'world-engine/land/Terrain';
-import { MAX_DEPTH, MAX_WIDTH, MIN_SIZE } from 'world-engine/core/sizes';
+import { Line2 } from 'three/addons/lines/Line2.js';
+import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
+import type { LandHost } from './host.ts';
+import { EMPTY_SELECTION, GROUND_UNIFORMS, createSelectionTexture } from '../land/ground.ts';
+import type { GridRect, Terrain } from '../land/Terrain.ts';
+import { MAX_DEPTH, MAX_WIDTH, MIN_SIZE } from '../core/sizes.ts';
 import {
   AREA_BY_ID, STAMP_BY_ID, STYLE_BY_ID, applyStamp, areaMask, autoPaint, depthOver, generateArea, previewStamp, repaintArea, styleForBiome, terrainLevels,
   type AreaKind, type GroundStyle,
-} from 'world-engine/land/landforms';
-import { areaField, brushCover, clipRect, coverBounds, coverSdf, lassoCover, toCover, type AreaField, type AreaRect, type AreaShape } from 'world-engine/land/areaShape';
-import { gardenFor } from 'world-engine/biomes/gardens';
-import { landOf, plantLand } from 'world-engine/biomes/populate';
-import type { BiomeTemplate, OtherLand } from 'world-engine/biomes/types';
-import type { PlantsDoc } from 'world-engine/region/types';
-import { clamp, lerp } from 'world-engine/core/util';
+} from '../land/landforms.ts';
+import { areaField, brushCover, clipRect, coverBounds, coverSdf, lassoCover, toCover, type AreaField, type AreaRect, type AreaShape } from '../land/areaShape.ts';
+import { gardenFor } from '../biomes/gardens.ts';
+import { landOf, plantLand } from '../biomes/populate.ts';
+import type { BiomeTemplate, OtherLand } from '../biomes/types.ts';
+import type { PlantsDoc } from '../region/types.ts';
+import { clamp, lerp } from '../core/util.ts';
 
 export interface StampSettings { id: string; radius: number; height: number; angle: number; paint: boolean }
 /** how dragging on the land selects an area: a box, an oval, a lasso drawn around it, or a brush painted over it */
@@ -30,7 +30,7 @@ export interface AreaSettings {
   /** width of the soft edge (m) */
   feather: number;
   kind: AreaKind;
-  /** 'auto' = the landform's own look, 'biome' = the diorama's habitat, or a style id */
+  /** 'auto' = the landform's own look, 'biome' = the world's habitat, or a style id */
   style: string;
   /** relief multiplier (1 = the landform's natural height for the area's size) */
   relief: number;
@@ -40,10 +40,10 @@ export interface AreaSettings {
 }
 
 /**
- * Build-mode land editing beyond the brushes: landform stamps (with a see-through preview of
- * the new shape), a selected area — a box, an oval, or any shape drawn with the lasso or painted
- * with the selection brush — that can be grown into a landscape, auto-paint, and the outlines
- * drawn on the ground by the terrain shader.
+ * Editing the land beyond the brushes (Strokes.ts): landform stamps (with a see-through preview of the new shape), a
+ * selected area — a box, an oval, or any shape drawn with the lasso or painted with the selection brush — that can be
+ * grown into a landscape, ground painted by the shape of the land, the water's level, whole ready-made lands, and the
+ * outlines drawn on the ground by the terrain shader.
  */
 export class LandEditor {
   stamp: StampSettings = { id: 'mountain', radius: 6, height: 7, angle: 0, paint: true };
@@ -65,7 +65,7 @@ export class LandEditor {
   private ghostWire: THREE.LineSegments;
   private lasso: Line2;
 
-  constructor(private e: Engine) {
+  constructor(private e: LandHost) {
     const mat = new THREE.MeshBasicMaterial({ color: '#fff6d8', transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide, vertexColors: true });
     this.ghost = new THREE.Mesh(new THREE.BufferGeometry(), mat);
     this.ghost.renderOrder = 15;
@@ -80,10 +80,10 @@ export class LandEditor {
     this.lasso.visible = false;
     this.lasso.frustumCulled = false;
     this.lasso.name = 'lasso';
-    e.scene.add(this.ghost, this.ghostWire, this.lasso);
+    e.scenery.scene.add(this.ghost, this.ghostWire, this.lasso);
   }
 
-  /** a default size for a stamp, scaled to the diorama */
+  /** a default size for a stamp, scaled to the world */
   defaultsFor(id: string) {
     const d = STAMP_BY_ID[id];
     const t = this.e.terrain;
@@ -98,11 +98,11 @@ export class LandEditor {
     this.e.changed(false);
   }
 
-  /** the ground style for this diorama, or a chosen one */
+  /** the ground style for this habitat, or a chosen one */
   styleFor(choice: string, kind?: AreaKind): GroundStyle {
-    if (choice === 'biome' || (choice === 'auto' && (!kind || AREA_BY_ID[kind].style === 'biome'))) return styleForBiome(this.e.doc?.biome ?? 'blank');
-    if (choice === 'auto' && kind) return STYLE_BY_ID[AREA_BY_ID[kind].style] ?? styleForBiome(this.e.doc?.biome ?? 'blank');
-    return STYLE_BY_ID[choice] ?? styleForBiome(this.e.doc?.biome ?? 'blank');
+    if (choice === 'biome' || (choice === 'auto' && (!kind || AREA_BY_ID[kind].style === 'biome'))) return styleForBiome(this.e.doc.biome);
+    if (choice === 'auto' && kind) return STYLE_BY_ID[AREA_BY_ID[kind].style] ?? styleForBiome(this.e.doc.biome);
+    return STYLE_BY_ID[choice] ?? styleForBiome(this.e.doc.biome);
   }
 
   /* ---------------- outlines on the ground ---------------- */
@@ -334,7 +334,7 @@ export class LandEditor {
     if (!t || !t.inBounds(p.x, p.z)) return false;
     this.e.pushUndo();
     const before = t.waterLevel, rect = applyStamp(t, this.stampOpts(p.x, p.z, radius, angle));
-    this.e.afterTerrainEdit(rect, before !== t.waterLevel);
+    this.edited(rect, before !== t.waterLevel);
     this.e.emit({ type: 'land', tool: 'stamp', detail: this.stamp.id });
     return true;
   }
@@ -372,7 +372,7 @@ export class LandEditor {
       keepGround: this.area.style === 'auto' && !!AREA_BY_ID[kind].keep,
     });
     const waterChanged = waterLevel !== t.waterLevel || again;
-    e.afterTerrainEdit(waterChanged ? null : rect, waterChanged);
+    this.edited(waterChanged ? null : rect, waterChanged);
     if (this.area.plants !== 'none') await this.plantArea();
     this.lastGen = snap;
     e.changed();
@@ -387,18 +387,18 @@ export class LandEditor {
     const style = this.styleFor(this.area.style, this.area.kind);
     const rect = repaintArea(t, style, { field: F, feather: Math.min(this.area.feather, F.depth), seed: this.area.seed });
     t.paintChanged();
-    e.afterTerrainEdit(rect, false);
+    this.edited(rect, false);
     e.emit({ type: 'land', tool: 'paint', detail: 'area' });
   }
 
-  /** repaint the whole diorama to match its shape */
+  /** repaint the whole land to match its shape */
   autoPaintAll(styleId = 'biome') {
     const t = this.e.terrain;
     if (!t) return;
     this.e.pushUndo();
     autoPaint(t, this.styleFor(styleId), t.seed);
     t.paintChanged();
-    this.e.afterTerrainEdit(null, false);
+    this.edited(null, false);
     this.e.emit({ type: 'land', tool: 'paint', detail: 'auto' });
   }
 
@@ -410,6 +410,33 @@ export class LandEditor {
     await this.e.garden.fill(gardenFor(this.styleFor(style, kind).id), { seed: seed * 977 + 3, amount: plants === 'lots' ? 1.25 : 0.5, rect: F.rect, within: areaMask({ field: F, feather: Math.min(feather, F.depth), seed }) });
   }
 
+  /* ---------------- after an edit ---------------- */
+  /** the land was edited, in this part of it or (null) all over: its water, its grass and what stands on it follow */
+  edited(rect: GridRect | null, waterChanged: boolean) {
+    const { e } = this, t = e.terrain;
+    if (!t) return;
+    if (waterChanged) e.scenery.setWaterLevel(t.waterLevel);
+    else { t.rebuild(rect); e.scenery.landSettled(); }
+    this.stood(rect && { minX: t.xOf(rect.i0) - 0.5, maxX: t.xOf(rect.i1) + 0.5, minZ: t.zOf(rect.j0) - 0.5, maxZ: t.zOf(rect.j1) + 0.5 });
+    if (waterChanged) e.emit({ type: 'land', tool: 'water' });
+  }
+  /** lets the water stand at a level (null: the land is dry) */
+  setWater(level: number | null) {
+    const { e } = this;
+    if (!e.terrain) return;
+    e.pushUndo();
+    e.scenery.setWaterLevel(level);
+    this.stood(null);
+    e.emit({ type: 'land', tool: 'water' });
+  }
+  private stood(area: AreaRect | null) {
+    const { e } = this;
+    e.reground(area, true);
+    e.scenery.moved();
+    e.scenery.rebuildCover();
+    e.changed();
+  }
+
   /* ---------------- whole lands ---------------- */
   /** puts dry land under the sea: the water rises well over its typical ground, which turns to sand and rubble; its highest hills stay islands */
   flood() {
@@ -417,42 +444,29 @@ export class LandEditor {
     if (!t) return;
     e.pushUndo();
     this.lastGen = null;
+    // (the sea is one water: a river with levels of its own goes under in it)
+    t.levels = null;
     t.setWaterLevel(terrainLevels(t).base + 7);
     autoPaint(t, STYLE_BY_ID.seafloor, t.seed);
     e.setEnv({ underwater: true, backdrop: 'underwater', water: 'sea' }, false);
-    e.afterTerrainEdit(null, true);
+    this.edited(null, true);
   }
   /**
    * Lays a ready-made land in place of the present one, at the same size: its shape, its ground and its water, the scene
    * behind it, and (with `plants`) what grows on it. Everything that was placed on the land stays.
    */
   async wholeLand(biome: BiomeTemplate, { terrain: recipe, env: own }: Pick<OtherLand, 'terrain' | 'env'>, plants: boolean) {
-    const e = this.e, t = e.terrain, size = t ? { width: t.width, depth: t.depth } : { width: e.bounds.maxX - e.bounds.minX, depth: e.bounds.maxZ - e.bounds.minZ };
+    const e = this.e, t = e.terrain, b = e.scenery.bounds, size = t ? { width: t.width, depth: t.depth } : { width: b.maxX - b.minX, depth: b.maxZ - b.minZ };
     const land = landOf(biome, { width: clamp(Math.round(size.width / 2) * 2, MIN_SIZE, MAX_WIDTH), depth: clamp(Math.round(size.depth / 2) * 2, MIN_SIZE, MAX_DEPTH) }, recipe), env = { ...biome.env, ...own };
-    const patch = { backdrop: env.backdrop ?? 'meadow', underwater: !!env.underwater, water: env.water, waves: env.waves, clarity: env.clarity, flow: env.flow, bleach: undefined };
     if (land.base.kind !== 'terrain') return;
-    if (plants) plantLand(biome, land, e.actorList.filter((a) => !a.isClone).map((a) => a.doc), 1, recipe.seed);
-    if (!t) {
-      // (a habitat tile gives way to land: the diorama opens anew on it)
-      const doc = e.serialize();
-      await e.load({ ...doc, biome: biome.id, base: land.base, env: { ...doc.env, ...patch } });
-      e.changed();
-    } else {
-      e.pushUndo();
-      this.lastGen = null;
-      e.scenery.plants.clear();
-      e.setBiome(biome.id);
-      e.swapTerrain(Terrain.fromDoc(land.base.terrain));
-      e.setEnv(patch, false);
-      if (land.base.plants) await e.scenery.plants.restore(land.base.plants);
-      if (e.topView) e.frameTop(); else e.frameCamera();
-      e.changed();
-    }
+    if (plants) plantLand(biome, land, e.items(), 1, recipe.seed);
+    this.lastGen = null;
+    await e.layLand(biome.id, land.base, { backdrop: env.backdrop ?? 'meadow', underwater: !!env.underwater, water: env.water, waves: env.waves, clarity: env.clarity, flow: env.flow, bleach: undefined });
     e.emit({ type: 'land', tool: 'whole', detail: biome.id });
   }
 
   dispose() {
-    this.e.scene.remove(this.ghost, this.ghostWire, this.lasso);
+    this.e.scenery.scene.remove(this.ghost, this.ghostWire, this.lasso);
     this.lasso.geometry.dispose(); this.lasso.material.dispose();
     if (GROUND_UNIFORMS.uSelTex.value === this.sdfTex) GROUND_UNIFORMS.uSelTex.value = EMPTY_SELECTION;
     this.sdfTex?.dispose();
@@ -466,7 +480,7 @@ export class LandEditor {
 
 const NO_RECT: AreaRect = { minX: 0, maxX: 0, minZ: 0, maxZ: 0 };
 
-/** the box (or oval) dragged from a to b; past the diorama's edge it carries on a little, so the land changes right up to the edge */
+/** the box (or oval) dragged from a to b; past the land's edge it carries on a little, so the land changes right up to the edge */
 function dragRect(t: Terrain, a: { x: number; z: number }, b: { x: number; z: number }): AreaRect {
   const mx = t.width / 2 + Math.max(2, t.width * 0.15), mz = t.depth / 2 + Math.max(2, t.depth * 0.15);
   return { minX: clamp(Math.min(a.x, b.x), -mx, mx), maxX: clamp(Math.max(a.x, b.x), -mx, mx), minZ: clamp(Math.min(a.z, b.z), -mz, mz), maxZ: clamp(Math.max(a.z, b.z), -mz, mz) };

@@ -1,21 +1,65 @@
-/** The World Engine: everything an app needs to build a world. Each part can also be imported by its own path. */
+/**
+ * The World Engine: everything an app needs to build a world. Each part can also be imported by its own path
+ * ('world-engine/land/Terrain'), which spares an app what it does not use.
+ *
+ *     const world = new World({ renderer, scene, camera });
+ *     await world.open(makeWorld(BIOME_BY_ID.forest, { start: 'example' }).world);
+ *     renderer.setAnimationLoop((ms) => world.frame(ms / 1000));
+ */
+
+/* ---------------- worlds ---------------- */
+export { World, Thing, type WorldOptions } from './world/World.ts';
+export { Scenery, type Bounds, type SceneryOptions } from './world/Scenery.ts';
+export { expose, footingOf, furnish, liftOf, wearsAnew, type Footing, type Placed, type Stand } from './world/placed.ts';
+export { makeWorld, type WorldDoc, type WorldPlan } from './biomes/make.ts';
+export { BIOMES, BIOME_BY_ID } from './biomes/templates.ts';
+export type { BiomeGuide, BiomeTemplate, OtherLand, Placement } from './biomes/types.ts';
+export { DEFAULT_SIZE, landOf, plantLand, populate, type BiomeLand } from './biomes/populate.ts';
+export { GARDENS, GARDEN_BY_ID, gardenOf, gardenOn, growGarden, roomOf, type Bed, type Garden, type Planted, type Sowing } from './biomes/gardens.ts';
+
+/* ---------------- tools that shape a world ---------------- */
+export type { BrushState, FreePlant, LandEvent, LandHost, LandTool, Standing } from './edit/host.ts';
+export { LandEditor, type AreaSelect, type AreaSettings, type StampSettings } from './edit/LandEditor.ts';
+export { Gardener, plantable, plantKinds, type PlantBrush } from './edit/Gardener.ts';
+export { Strokes } from './edit/Strokes.ts';
+
+/* ---------------- large lands ---------------- */
+export type { PlantsDoc, Region, RegionItem, RegionPlan } from './region/types.ts';
+export { PLACES, placeById, planFor, type Place } from './region/places.ts';
+export { makeRegion } from './region/make.ts';
+export { reviewRegion, type Finding, type Review } from './region/review.ts';
+
+/* ---------------- land, water, sky ---------------- */
+export { Terrain, STRATA, MIN_HEIGHT, MAX_HEIGHT, type GridRect, type SculptTool } from './land/Terrain.ts';
+export { generateTerrain, resampleTerrain, scaleRecipe, type TerrainGen, type TerrainRecipe } from './land/terrainGen.ts';
+export { GROUND_TYPES, GROUND_INDEX, GROUND_UNIFORMS, type GroundType } from './land/ground.ts';
+export { AREA_KINDS, GROUND_STYLES, STAMPS, STAMP_BY_ID, STYLE_BY_ID, isSeaFloor, styleForBiome, type AreaKind, type GroundStyle, type StampDef } from './land/landforms.ts';
+export { WATER_LOOKS, WAVES, waterFor, type WaterKind, type WaterLook } from './water/looks.ts';
+export { RealWater } from './water/RealWater.ts';
+export { SkyDome, skyAt, type SkyState } from './sky/Sky.ts';
+export { BEAUFORT_NAMES, Day, SCENARIOS, compass, kindOf, observe, scenarioById, type Forecast, type ForecastKey, type Report, type Scenario } from './sky/forecast.ts';
+export { BACKDROPS, resolveBackdrop } from './backdrop/backdrops.ts';
+export type { BackdropSetup } from './backdrop/Frame.ts';
+export { Planting, type NewPlant, type PlantHit } from './cover/Planting.ts';
+
+/* ---------------- the library ---------------- */
+export { CATALOG, CATALOG_BY_ID, CATEGORY_META, getDef } from './assets/catalog.ts';
+export { buildModel, clearModelCache, exhibitScale, getSchema, inPhotographs, type BuiltModel } from './assets/builder.ts';
+export { thumbOf } from './assets/thumbs.ts';
+export { boxOf, type Box } from './assets/sizes.ts';
+export { seasonParams } from './assets/season.ts';
+export { Life } from './motion/life.ts';
+export { buildFoodWeb, eats, roleOf, ROLE_META, type FoodWeb, type Role } from './assets/foodweb.ts';
+export type { AssetDef, Category, Family, Locomotion, SpeciesInfo } from './assets/types.ts';
+export type { AssetModule, ParamSpec } from './assets/modules.ts';
+
+/* ---------------- photographed materials ---------------- */
+export { GROUPS, findMaterials, materialById } from './materials/find.mjs';
+export { LOOK, dress, dressModel, faced, type Photo } from './materials/dress.mjs';
+export { onPhotos, photosOf, setPhotoDetail } from './materials/photos.mjs';
+
+/* ---------------- what they share ---------------- */
 export * from './core/types.ts';
 export * from './core/util.ts';
 export * from './core/sizes.ts';
 export { WIND, applyWind } from './core/wind.ts';
-export { Terrain, STRATA, MIN_HEIGHT, MAX_HEIGHT, type GridRect, type SculptTool } from './land/Terrain.ts';
-export * from './land/terrainGen.ts';
-export { GROUND_TYPES, GROUND_INDEX, GROUND_UNIFORMS, type GroundType } from './land/ground.ts';
-export { Water } from './water/Water.ts';
-export { SkyDome, skyAt, type SkyState } from './sky/Sky.ts';
-export { WeatherFX } from './sky/Weather.ts';
-export { Groundcover } from './cover/Groundcover.ts';
-export { Frame, type BackdropSetup } from './backdrop/Frame.ts';
-export { BACKDROPS, resolveBackdrop } from './backdrop/backdrops.ts';
-export { CATALOG, CATALOG_BY_ID, CATEGORY_META, getDef } from './assets/catalog.ts';
-export { buildModel, clearModelCache, exhibitScale, getSchema, type BuiltModel } from './assets/builder.ts';
-export type { AssetDef, Category, Family, Locomotion, SpeciesInfo } from './assets/types.ts';
-export type { AssetModule, ParamSpec } from './assets/modules.ts';
-export { BIOMES, BIOME_BY_ID } from './biomes/templates.ts';
-export type { BiomeGuide, BiomeTemplate, Placement } from './biomes/types.ts';
-export { DEFAULT_SIZE, landOf, populate, type BiomeLand } from './biomes/populate.ts';

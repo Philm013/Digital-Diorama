@@ -112,7 +112,7 @@ export function Viewport({ mode, playing, toast }: { mode: Mode; playing: boolea
       if (pts.size > 1) {
         // a second finger without a held object: hand control back to orbit/zoom
         clearTimeout(longTimer);
-        if (down?.stroke) { engine.endStroke(); placeRing(null); }
+        if (down?.stroke) { engine.strokes.end(); placeRing(null); }
         if (down?.stamp) engine.land.hidePreview();
         if (down?.area) { engine.land.selectCancel(); placeRing(null); }
         if (down?.dragging) { engine.commitTransform(down.actor!); engine.changed(); dragEvent(false); }
@@ -145,8 +145,8 @@ export function Viewport({ mode, playing, toast }: { mode: Mode; playing: boolea
             engine.controls.enabled = false;
             d.stroke = true;
             d.sx = e.clientX; d.sy = e.clientY;
-            engine.beginStroke(g.point);
-            engine.strokeAt(g.point, 1 / 60);
+            engine.strokes.begin(g.point);
+            engine.strokes.at(g.point, 1 / 60);
             placeRing(g.point);
             lastStroke = performance.now();
             // airbrush: keep working every frame while held — holding still builds a hill
@@ -154,7 +154,7 @@ export function Viewport({ mode, playing, toast }: { mode: Mode; playing: boolea
               if (down !== d) return;
               const now = performance.now();
               const gp = engine.pickGround(d.sx!, d.sy!);
-              if (gp) { engine.strokeAt(gp.point, Math.min(0.1, (now - lastStroke) / 1000)); placeRing(gp.point); }
+              if (gp) { engine.strokes.at(gp.point, Math.min(0.1, (now - lastStroke) / 1000)); placeRing(gp.point); }
               lastStroke = now;
               requestAnimationFrame(tick);
             };
@@ -260,7 +260,7 @@ export function Viewport({ mode, playing, toast }: { mode: Mode; playing: boolea
       const d = down;
       down = null;
       engine.controls.enabled = true;
-      if (d.stroke) { engine.endStroke(); if (d.touch) placeRing(null); return; }
+      if (d.stroke) { engine.strokes.end(); if (d.touch) placeRing(null); return; }
       if (d.stamp) {
         const st = d.stamp;
         if (st.sized) { engine.land.stamp.radius = +st.radius.toFixed(1); engine.land.stamp.angle = st.angle; }
@@ -305,7 +305,7 @@ export function Viewport({ mode, playing, toast }: { mode: Mode; playing: boolea
       clearTimeout(longTimer);
       if (twist) { engine.commitTransform(twist.actor); engine.changed(); twist = null; }
       if (down && e.pointerId === down.id) {
-        if (down.stroke) { engine.endStroke(); placeRing(null); }
+        if (down.stroke) { engine.strokes.end(); placeRing(null); }
         if (down.stamp) engine.land.hidePreview();
         if (down.area) { engine.land.selectCancel(); placeRing(null); }
         if (down.dragging && down.actor) { engine.commitTransform(down.actor); engine.changed(); dragEvent(false); }
@@ -340,7 +340,7 @@ export function Viewport({ mode, playing, toast }: { mode: Mode; playing: boolea
     el.addEventListener('contextmenu', ctxMenu);
     return () => {
       clearTimeout(longTimer);
-      if (down?.stroke) engine.endStroke();
+      if (down?.stroke) engine.strokes.end();
       down = null; // also stops the brush loop
       host.removeEventListener('pointerdown', onDown, { capture: true });
       window.removeEventListener('pointermove', onMove);

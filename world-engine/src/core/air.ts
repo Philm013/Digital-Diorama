@@ -124,10 +124,19 @@ export function useAir(uniforms: Record<string, THREE.IUniform>) {
   return Object.assign(uniforms, AIR);
 }
 
+/** all that the weather does to things (at 0 it leaves them as they were made) */
+const DONE = [AIR.weSnow, AIR.weWet, AIR.weShade, AIR.weMist, AIR.weCaustic, AIR.weFlash, AIR.weBody, AIR.weFilm];
+
 /** Draws something with the weather left out (a portrait of a model, while it snows in the world beside it). */
 export function withoutWeather<T>(draw: () => T): T {
-  const keep = [AIR.weSnow, AIR.weWet, AIR.weShade, AIR.weMist, AIR.weCaustic, AIR.weFlash, AIR.weBody, AIR.weFilm].map((u) => [u, u.value] as const), y = AIR.weWaterY.value;
+  const keep = DONE.map((u) => [u, u.value] as const), y = AIR.weWaterY.value;
   for (const [u] of keep) u.value = 0;
   AIR.weWaterY.value = -1e4;
   try { return draw(); } finally { for (const [u, v] of keep) u.value = v; AIR.weWaterY.value = y; }
+}
+
+/** No world is shown: whatever the weather was let at looks as it was made, and is lit by the app alone. */
+export function clearAir() {
+  for (const u of [...DONE, AIR.weMirror, AIR.weRain]) u.value = 0;
+  AIR.weWaterY.value = -1e4;
 }

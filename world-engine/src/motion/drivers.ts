@@ -46,6 +46,21 @@ function ride(r: RigNode, dt: number, { ahead, bend, going, aloft }: NonNullable
   }
 }
 
+/** how a joint that nothing outside the model moves swings by itself, a wing, a tail, a jaw, a feeler: its angle at the time `t` (its size, for one that swells) */
+export function swing(r: RigNode, t: number, { moving = false, flying = false, gait = 0 } = {}): number {
+  if (r.role === 'leg' && !moving) return r.scale ? r.base : 0;
+  const wave = (pace: number, phase = r.phase) => (Math.sin(t * pace + phase) + 1) / 2, own = r.speed * 1.6;
+  let u: number;
+  switch (r.role) {
+    case 'wing': u = flying ? (Math.sin(t * 18) * (/right|R$/.test(r.name) ? -1 : 1) + 1) / 2 : 0.35 + 0.3 * wave(own); break;
+    case 'leg': u = (Math.sin(gait + r.phase) + 1) / 2; break;
+    case 'tail': u = wave(moving ? own * 2.5 : own); break;
+    case 'jaw': u = r.scale ? (Math.sin(t * 0.7 + r.phase) > 0.93 ? 1 : 0.05) : 0.18 * wave(r.speed); break;
+    default: u = wave(own);
+  }
+  return r.min + (r.max - r.min) * u;
+}
+
 const ease = (r: RigNode, to: number, dt: number, pace: number) => { r.node.rotation[r.axis] += wrapAngle(to - r.node.rotation[r.axis]) * (1 - Math.exp(-dt * pace)); };
 
 /**
@@ -78,4 +93,15 @@ export function drive(r: RigNode, dt: number, at: Setting) {
       setNode(r, (Math.abs(r.max) > Math.abs(r.min) ? r.max : r.min) * r.open);
     }
   }
+}
+
+/** the wind or its own motor keeps it moving; a door, a wheel and the like wait for someone */
+export const byItself = (r: RigNode) => r.driver === 'spin' || !!r.driver?.startsWith('wind-') || r.driver === 'swing';
+
+/** moves a part to where it is at the time `t`: what turns on and on has turned since 0, all else is where `drive` takes it in the end */
+export function driveTo(r: RigNode, t: number, at: Setting) {
+  if (r.driver === 'spin' && r.pose) setNode(r, (60 * (r.gain ?? 1) * t) % 360);
+  else if (r.driver === 'spin') r.node.rotation[r.axis] = r.base + (r.gain ?? 1) * t;
+  else if (r.driver === 'wind-speed') r.node.rotation[r.axis] = r.base + Math.min(r.top ?? 16, WEATHER_NOW.wind * (r.gain ?? 1)) * t;
+  else drive(r, 1e3, at);
 }
