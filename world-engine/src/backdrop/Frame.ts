@@ -44,7 +44,7 @@ uniform float uOvercast;
 uniform float uTime;
 uniform float uHorizonV;
 uniform float uAspect;
-uniform float uUnderwater;
+uniform float uUnderwater, uBeams, uThrough;
 // where the water's surface meets the wall: the sea below it, the sky above (over 1: the sea to the top)
 uniform float uWaterV;
 uniform vec3 uSeaTop;
@@ -216,16 +216,16 @@ void main() {
     vec3 deck = mix(vec3(lum(uHorizon)), uHorizon, 0.25) * vec3(0.94, 0.98, 1.05) * (0.7 + 0.26 * exp(-hgt * 5.0) + (mott - 0.5) * 0.3 * smoothstep(0.0, 0.2, hgt)) * (1.0 - 0.5 * uDeep * smoothstep(0.0, 0.5, hgt));
     sky = mix(sky, deck, closed);
   } else {
-    // sunbeams slanting down from the surface, and its rippling light along the top
+    // sunbeams slanting down from the surface, and its rippling light along the top (as far down as daylight comes)
     float rays = 0.0;
     for (int k = 0; k < 3; k++) {
       float fk = float(k);
       float xr = p.x * (0.9 + fk * 0.6) + (1.0 - v) * (0.3 + 0.1 * fk) + sin(uTime * 0.12 + fk * 2.1) * 0.15;
       rays += pow(max(0.0, sin(xr * 5.0 + fk * 1.7)), 12.0) * (0.55 - fk * 0.15);
     }
-    sky += vec3(0.55, 0.85, 0.95) * rays * smoothstep(uHorizonV - 0.15, topV, v) * 0.35 * (1.0 - uNight * 0.8);
+    sky += vec3(0.55, 0.85, 0.95) * rays * smoothstep(uHorizonV - 0.15, topV, v) * 0.35 * uBeams * (1.0 - uNight * 0.8);
     float cs = abs(sin(p.x * 18.0 + sin(v * 30.0 + uTime * 0.9) * 1.5 + uTime * 0.3) * sin(p.x * 11.0 - v * 22.0 + uTime * 0.7));
-    sky += vec3(0.5, 0.8, 0.85) * pow(cs, 3.0) * smoothstep(topV - 0.2, topV, v) * 0.22 * (1.0 - uNight * 0.8);
+    sky += vec3(0.5, 0.8, 0.85) * pow(cs, 3.0) * smoothstep(topV - 0.2, topV, v) * 0.22 * uBeams * (1.0 - uNight * 0.8);
   }
   // clouds, lit from wherever the sun is: bright where they face it, sky-blue in their own shade, gold at dusk
   vec4 cl = tex(uClouds, uv + vec2(uCloudShift - uShiftX.x * 1.3, -uShiftY.x));
@@ -238,7 +238,7 @@ void main() {
     vec3 shadeCol = mix(uHorizon, uTop, 0.45) * 0.78 + 0.04;
     vec3 cc = mix(shadeCol, litCol, lt) * mix(1.0, 0.16, uNight);
     cc += vec3(0.5, 0.55, 0.7) * lt * 0.12 * uNight;
-    cc += uSunColor * cl.a * (1.0 - cl.a) * 4.0 * exp(-rs * 5.0) * uSunUp * 0.8;
+    cc += uSunColor * cl.a * (1.0 - cl.a) * 4.0 * exp(-rs * 5.0) * uSunUp * 0.8 * smoothstep(0.3, 0.7, lt);
     cc = mix(cc, uHorizon, smoothstep(skyV + 0.25, skyV, v) * 0.45);
     cc = mix(cc, vec3(lum(cc) * 0.85), uOvercast * 0.55);
     sky = mix(sky, cc, min(1.0, cl.a * (1.0 + uOvercast * 0.6)) * (1.0 - closed * 0.8));
@@ -348,7 +348,7 @@ void main() {
       }
     }
   }
-  gl_FragColor = vec4(weUnfilm(col), 1.0);
+  gl_FragColor = vec4(weUnfilm(col) * mix(1.0, uThrough, under * (1.0 - 0.8 * landA)), 1.0);
   #include <colorspace_fragment>
 }`;
 
@@ -459,7 +459,9 @@ export interface BackdropSetup { resolved: ResolvedBackdrop; season: Season; sno
 /** What the weather and the moment do to the backdrop, besides the sky colours. */
 export interface BackdropWeather { mist: number; mistColor: THREE.Color; rain: number; snow: number; flash: number; wind: number;
   /** how tall the clouds tower (0..1): a storm's sky is dark */
-  deep: number }
+  deep: number;
+  /** the wall is seen through a body of water, which dims it */
+  body?: boolean }
 
 const FLOCKS: Record<NonNullable<BackdropLife['flock']>, [number, number, number, number]> = {
   // kind, count, size (fraction of the wall's height), speed (wall heights per second)
@@ -546,7 +548,7 @@ export class Frame {
       uAmbient: { value: new THREE.Color(0.38, 0.38, 0.38) }, uLightCol: { value: new THREE.Color(1, 1, 1) },
       uBandHaze: { value: new THREE.Vector3() }, uShiftX: { value: new THREE.Vector3() }, uShiftY: { value: new THREE.Vector3() },
       uNight: { value: 0 }, uDusk: { value: 0 }, uSunUp: { value: 1 }, uOvercast: { value: 0 }, uTime: { value: 0 },
-      uHorizonV: { value: 0.3 }, uAspect: { value: 4 }, uUnderwater: { value: 0 }, uWaterV: { value: 2 }, uSeaTop: { value: new THREE.Color() }, uSeaHorizon: { value: new THREE.Color() }, uLightLow: { value: 0.5 },
+      uHorizonV: { value: 0.3 }, uAspect: { value: 4 }, uUnderwater: { value: 0 }, uBeams: { value: 1 }, uThrough: { value: 1 }, uWaterV: { value: 2 }, uSeaTop: { value: new THREE.Color() }, uSeaHorizon: { value: new THREE.Color() }, uLightLow: { value: 0.5 },
       uMist: { value: 0 }, uValley: { value: 0 }, uRain: { value: 0 }, uSnow: { value: 0 }, uFlash: { value: 0 }, uDeep: { value: 0 }, uWind: { value: 0.3 }, uCloudShift: { value: 0 },
       uFlock: { value: new THREE.Vector4() }, uLife: { value: new THREE.Vector4() }, uBubbles: { value: 0 },
       uTexSize: { value: new THREE.Vector2(w, h) },
@@ -673,7 +675,7 @@ export class Frame {
     this.setup = setup;
     const r = setup.resolved, u = this.uniforms;
     const sky = this.waterV;
-    u.uUnderwater.value = r.style.underwater ? 1 : 0; u.uWaterV.value = sky ?? 2;
+    u.uUnderwater.value = r.style.underwater ? 1 : 0; u.uBeams.value = r.style.gloom ? 0 : 1; u.uWaterV.value = sky ?? 2;
     (u.uRefHaze.value as THREE.Color).set(r.style.haze);
     (u.uBandHaze.value as THREE.Vector3).set(bandHaze(r.bands.far), bandHaze(r.bands.mid), bandHaze(r.bands.near));
     const flock = sky === null ? r.life.flock : r.life.fish && 'gulls', f = flock ? FLOCKS[flock] : [0, 0, 0, 0];
@@ -728,6 +730,7 @@ export class Frame {
 
   applySky(s: SkyState, overcast: number, w: BackdropWeather) {
     const u = this.uniforms, { gloom: dark = 0, underwater: under } = this.setup.resolved.style;
+    u.uThrough.value = w.body && !dark ? 1.9 : 1;
     (u.uTop.value as THREE.Color).copy(s.top);
     (u.uHorizon.value as THREE.Color).copy(s.horizon);
     (u.uSeaTop.value as THREE.Color).copy(UNDER_TOP).multiplyScalar((1 - s.night * 0.75) * (1 - dark));

@@ -157,21 +157,21 @@ A turn-based food-web game for 1–4 players, played in any of the 16 habitats o
 
 | Biome | Base | Highlights |
 |---|---|---|
-| 🍂 Temperate Forest | sculpted land with a creek | old oak, birches, bluebells, foxgloves, bracken & moss, deer, red fox, black bear, raccoon, owl, woodpecker, fire salamander, mushrooms on a fallen log, earthworms |
-| 🌲 Boreal Taiga | snowy land with a beaver pond | spruce, fir & larch, a birch grove, blueberries, reindeer lichen, moose, wolf pack, lynx, reindeer, beaver, falling snow |
-| 🌾 Prairie Grassland | rolling plains, prairie pothole | big bluestem, goldenrod, milkweed, coneflowers, sunflowers, bison herd, pronghorn, coyote, badger, peregrine falcon, monarchs, bumblebees |
+| 🍂 Temperate Forest | a river with rapids between rocky banks | an oak wood with an understory of bracken, bluebells, foxgloves and moss, deer, red fox, a black bear waiting for fish, raccoon, owl, woodpecker, kingfisher, fire salamander, mushrooms on a fallen log, earthworms |
+| 🌲 Boreal Taiga | a deep, clear lake in the snow | spruce, fir & larch, blueberries, reindeer lichen, moose, wolf pack, lynx, reindeer, beaver, otter, falling snow |
+| 🌾 Prairie Grassland | rolling plains of tall grass, prairie potholes | big bluestem, goldenrod, milkweed, coneflowers, sunflowers, bison herd, pronghorn, coyote, badger, peregrine falcon, monarchs, bumblebees |
 | 🦁 African Savanna | waterhole | umbrella acacias, a baobab, red oat grass, elephants, giraffes, zebras, gazelles, lions, cheetah, hyena, rhino, hippo, crocodile, ostrich, African fish eagle, termite mounds |
-| 🦜 Tropical Rainforest | misty river valley | kapok giants with buttresses & lianas, palms, banana, tree ferns, bromeliads, heliconia, monstera, pitcher plant, jaguar, anteater, capybara, macaws, toucan, tree & dart frogs, chameleon, python, glowing fungi |
+| 🦜 Tropical Rainforest | a waterfall and its misty river | kapok giants with buttresses & lianas, palms, banana, tree ferns, bromeliads, heliconia, monstera, pitcher plant, jaguar, anteater, capybara, macaws, toucan, tree & dart frogs, chameleon, python, glowing fungi |
 | 🌵 Desert | dunes with an oasis | saguaros, Joshua tree, prickly pear, barrel cactus, agave, creosote, date palms, camels, fennec fox, bighorn, sidewinder, gecko, scorpion |
 | 🐻‍❄️ Arctic Tundra | icy coast | arctic willow, cotton grass, reindeer lichen, purple saxifrage, iceberg, polar bears, arctic fox, reindeer, seals, puffins, arctic char, Arctic bumblebees |
-| 🦩 Wetland Marsh | ponds | bald cypress with Spanish moss, willows, reeds & cattails, water lilies, flytrap & sundew, alligator, heron, crane, spoonbills, ducks, beaver, otter, bullfrogs, dragonflies |
-| 🏔️ Mountain Peaks | crags and a brook | cedar, larch, edelweiss, heather, lupines, snow leopard, mountain goats, bighorn, bald eagle, falcon, alpine newt |
+| 🦩 Wetland Marsh | winding channels between low islands | a bird hide and a boardwalk, bald cypress with Spanish moss, willows, reeds & cattails, water lilies, lotus, flytrap & sundew, alligator, heron, crane, spoonbills, ducks, beaver, otter, bullfrogs, dragonflies |
+| 🏔️ Mountain Peaks | a waterfall and its brook below granite crags | a wood of fir, spruce & larch, edelweiss, heather, lupines, snow leopard, mountain goats, ibex, bighorn, bear, bald eagle, falcon, alpine newt |
 | 🐠 Coral Reef | fringing reef with spurs and grooves, bommies and a sandy lagoon (or a lagoon, a drop-off, sand flats) | seagrass, clownfish & anemone, tangs, lionfish, seahorse, manta ray, young great white shark, sea turtle, giant clam, crown-of-thorns |
 | 🦦 Kelp Forest | boulder reef with ledges and sand channels under a canopy of giant kelp (or sand flats) | sea otters, urchins, sea stars, octopus, seal, shark, lobster |
 | 🦀 Rocky Shore | rock platform with tide pools and surge channels | crabs, sea stars, urchins, anemones, puffins, pelicans, and beach finds (conch, sand dollar, crab molt, mermaid's purse, sea glass, driftwood & lost net) |
 | 🌬️ Coastal Headland | sea cliffs with coves, a sheltered beach, heath and turf, footpaths | a weather station with its mast, windsock and wind turbine, a lighthouse, a keeper's cottage, a weather buoy and a fishing boat; sycamores, shore pines and gorse bent by the wind, heather, marram grass; puffins, gulls, peregrine falcon, sheep, rabbits, seal, dolphin; a cold front passes over the example |
 | 🌋 Deep-Sea Vents | black smokers on a dark plain of ooze and pillow lava (or the plain alone) | giant tube worms, glass sponges, Venus’ flower baskets, lamp shells, sea cucumbers, nautilus, giant Pacific octopus; its food web starts from bacteria, not from sunlight |
-| 🏡 Backyard Habitat | garden with a pond | apple & cherry trees, sunflowers, daisies, clover, dandelions, songbirds, squirrel, chipmunk, cottontail, hedgehog, box turtle, toad, bees, monarch, ladybird, fireflies, snail, earthworm |
+| 🏡 Backyard Habitat | a garden with a pond | a house with a patio, a shed, fences and a hedge, flower beds, vegetable beds, an apple and a cherry tree, sunflowers, daisies, clover, dandelions, songbirds, hummingbird, squirrel, chipmunk, cottontail, hedgehog, box turtle, toad, bees, monarch, ladybird, fireflies, snail, earthworm |
 | 📦 Blank | flat meadow | build anything |
 
 The plant library covers conifers (Norway spruce, balsam fir, Scots pine, Atlas cedar, larch, coast redwood, bald cypress), broadleaf and flowering trees (oak, birch, cherry, apple, hawthorn, baobab, kapok, mangrove), palms, desert plants, tundra shrubs, bamboo, banana and tree fern, plus wildflowers, grasses, ferns, mosses, lichens, aquatic plants and giant kelp. Trees follow the seasons (blossom, autumn colour, bare winter branches) and are built at three detail levels.

@@ -71,13 +71,13 @@ if (weMirror > 0.0) {
 /** in a body of water: the sun as it gets down to a thing, bent, dimmed and gathered by the waves, the light of the sky from all round, and, just over the water, the light that it throws back up */
 const SUNK = /* glsl */ `#include <lights_fragment_end>
 if (weBody > 0.5 && weInWaters(vWe.xz)) {
-  vec4 weW = weWaterAt(vWe.xz); float weDeep = (weWaterY < 1e3 ? weWaterY : weW.r) - vWe.y;
+  vec4 weW = weWaterAt(vWe.xz); float weDeep = (weWaterY < 1e3 ? weWaterY : weW.r) - vWe.y, weOverIt = weDeep * weFilter;
   if (weDeep > 0.0) {
-    vec3 weK = weAbsorb + weScatter * 0.55, weBeam = exp(-weK * weDeep / sqrt(1.0 - (1.0 - weSunDir.y * weSunDir.y) * 0.5625)) * mix(vec3(1.0), weLightNet(vWe, weDeep), weSunVis) * 0.95, weSoft = exp(-weK * weDeep * 1.22);
+    vec3 weK = weAbsorb + weScatter * 0.55, weBeam = exp(-weK * weOverIt / sqrt(1.0 - (1.0 - weSunDir.y * weSunDir.y) * 0.5625)) * mix(vec3(1.0), weLightNet(vWe, weDeep), weSunVis) * 0.95, weSoft = exp(-weK * weOverIt * 1.22);
     if (weBody > 1.5) { weBeam *= mix(1.0, 0.35, weW.b); weSoft *= mix(1.0, 0.55, weW.b); }
     reflectedLight.directDiffuse *= weBeam; reflectedLight.indirectDiffuse *= weSoft;
     // (under water light also comes from every side, so what faces away from the sun is never black)
-    reflectedLight.indirectDiffuse += diffuseColor.rgb * weSunCol * (max(weSunDir.y, 0.0) * 0.14 * weSunVis) * exp(-weK * weDeep);
+    reflectedLight.indirectDiffuse += diffuseColor.rgb * weSunCol * (max(weSunDir.y, 0.0) * 0.14 * weSunVis) * exp(-weK * weOverIt);
     reflectedLight.directSpecular *= weBeam * 0.12; reflectedLight.indirectSpecular *= weSoft * 0.12;
   } else if (weDeep > -7.0 && weW.g > 0.05) {
     float weDown = clamp(0.35 - inverseTransformDirection(normal, viewMatrix).y, 0.0, 1.0);
@@ -94,7 +94,7 @@ ${settles ? /* glsl */ `if (weWetHere > 0.0) {
 }` : ''}
 {
   float weDeep = weWaterY < -1e3 ? -1.0 : weLevelAt(vWe.xz) - vWe.y;
-  ${sunk ? '' : 'if (weBody > 0.5 && weDeep > 0.0) outgoingLight *= exp(-(weAbsorb + weScatter * 0.55) * weDeep * 1.2);'}
+  ${sunk ? '' : 'if (weBody > 0.5 && weDeep > 0.0) outgoingLight *= exp(-(weAbsorb + weScatter * 0.55) * weDeep * weFilter * 1.2);'}
   if (weBody < 0.5 && weDeep > 0.0) {
     // the light's way down through the water, and the way back up to the eye
     vec3 weTo = cameraPosition - vWe;

@@ -1,4 +1,4 @@
-import { Noise2D, clamp, lerp, median, smoothstep, rng } from '../core/util.ts';
+import { Noise2D, clamp, lerp, median, smoothstep, rng, smin } from '../core/util.ts';
 import { GROUND_INDEX, NO_WATER, Terrain } from './Terrain.ts';
 import { STYLE_BY_ID, autoPaint } from './landforms.ts';
 import { headland } from './headland.ts';
@@ -24,9 +24,15 @@ export interface TerrainRecipe {
   paint?: PaintPreset;
   /** a sea floor, a headland, or a land that rivers, lakes or surf have made: its shape takes the place of the land's hills (`relief`: how rugged it is, 1 as it comes), and the water stands at `waterLevel` */
   shape?: SeaBed | 'headland' | WaterLand;
+  /** left and right of the shape change places */
+  mirror?: boolean;
+  /** strips of another ground laid over it: paths that animals have worn, flower beds, a gravel walk */
+  trails?: Trail[];
 }
+/** a strip of ground along a line, `width` metres across; its edges wander by a share `ragged` of that (0.3) */
+export interface Trail { ground: string; points: [number, number][]; width: number; ragged?: number }
 
-export type PaintPreset = 'forest' | 'taiga' | 'savanna' | 'rainforest' | 'desert' | 'arctic' | 'wetland' | 'mountain' | 'meadow' | 'garden' | 'beach' | 'blank'
+export type PaintPreset = 'forest' | 'taiga' | 'grassland' | 'savanna' | 'rainforest' | 'desert' | 'arctic' | 'wetland' | 'mountain' | 'meadow' | 'garden' | 'beach' | 'blank'
   | 'reef' | 'lagoon' | 'kelp' | 'rockyshore' | 'headland' | 'deepsea' | 'seafloor' | 'valley' | 'lakeside' | 'mangrove' | 'cenote' | 'surf';
 /** the depth of the sea over a sea floor that does not say (m) */
 const SEA_DEPTH = 7;
@@ -74,6 +80,7 @@ export function scaleRecipe(r: TerrainRecipe, width: number, depth: number): Ter
     river: r.river && { points: r.river.points.map(([x, z]) => [x * sx, z * sz] as [number, number]), width: r.river.width * clamp(sa, 0.75, 1.6), depth: r.river.depth * clamp(sa, 0.85, 1.3) },
     flats: r.flats?.map((f) => ({ ...f, x: f.x * sx, z: f.z * sz, r: f.r * fs })),
     hills: r.hills?.map((h) => ({ x: h.x * sx, z: h.z * sz, r: h.r * fs, h: h.h * clamp(sa, 0.8, 1.4) })),
+    trails: r.trails?.map((t) => ({ ...t, points: t.points.map(([x, z]) => [x * sx, z * sz] as [number, number]) })),
   };
 }
 
@@ -151,7 +158,17 @@ export function makeField(r: TerrainRecipe, extend = 0) {
   const waterLevel = r.waterLevel === undefined ? (isSeaBed(r) ? SEA_DEPTH : r.shape ? 0 : r.ponds || r.river ? -0.25 : null) : r.waterLevel;
   const keepWet = waterLevel !== null && !!(r.ponds?.length || r.river);
   const plan = { level: waterLevel ?? SEA_DEPTH, sx: (r.width ?? REF_W) / REF_W, sz: depth / REF_D, seed, relief: r.relief ?? 1 };
-  const bed = !r.shape ? null : r.shape === 'headland' ? headland(plan) : isWaterLand(r.shape) ? waterLand(r.shape, plan) : seaBed({ bed: r.shape, ...plan });
+  const shape = !r.shape ? null : r.shape === 'headland' ? headland(plan) : isWaterLand(r.shape) ? waterLand(r.shape, plan) : seaBed({ bed: r.shape, ...plan });
+  const bed = shape && r.mirror ? (x: number, z: number) => shape(-x, z) : shape;
+  /** how far out of the ponds a point lies (0 in the middle of one, 1 at its edge), and how deep they are there: ponds that touch melt into one water with bays */
+  const inPonds = (x: number, z: number, wobble = 0) => {
+    let out = Infinity, deep = 0, sum = 0;
+    for (const p of r.ponds ?? []) {
+      const d = Math.hypot(x - p.x, z - p.z) / (p.r * (wobble ? 1 + wobble * N.noise(x * 0.25 + p.x, z * 0.25 + p.z) : 1)), w = 1 / (0.02 + d ** 4);
+      out = out === Infinity ? d : smin(out, d, 0.5); deep += p.depth * w; sum += w;
+    }
+    return { out: Math.max(out, 0), deep: sum ? deep / sum : 0 };
+  };
   const raw = (x: number, z: number) => {
     let h = bed ? bed(x, z).h : relief * (N.fbm(x * scale, z * scale, 4) + 0.15 * N.noise(x * scale * 5, z * scale * 5));
     if (r.backRise) {
@@ -168,13 +185,12 @@ export function makeField(r: TerrainRecipe, extend = 0) {
       const d = Math.hypot(x - hl.x, z - hl.z) / hl.r;
       if (d < 1) h += hl.h * Math.pow(Math.cos(d * Math.PI * 0.5), 2) * (0.85 + 0.15 * N.noise(x * 0.3, z * 0.3));
     }
-    if (r.ponds) for (const p of r.ponds) {
-      const wob = 1 + 0.18 * N.noise(x * 0.25 + p.x, z * 0.25 + p.z);
-      const d = Math.hypot(x - p.x, z - p.z) / (p.r * wob);
+    if (r.ponds) {
+      const { out: d, deep } = inPonds(x, z, 0.18);
       if (d < 1.6) {
         const bowl = d < 1 ? (1 - d * d) : 0;
         const rim = smoothstep(1.6, 0.9, d);
-        h = h * (1 - rim * 0.85) - p.depth * bowl - 0.05 * rim;
+        h = h * (1 - rim * 0.85) - deep * bowl - 0.05 * rim;
       }
     }
     if (rivers && r.river) {
@@ -196,7 +212,7 @@ export function makeField(r: TerrainRecipe, extend = 0) {
   /** 1 inside a pond or river, falling to 0 at its banks */
   const wet = (x: number, z: number) => {
     let w = 0;
-    if (r.ponds) for (const p of r.ponds) w = Math.max(w, smoothstep(p.r * 1.25, p.r * 0.75, Math.hypot(x - p.x, z - p.z)));
+    if (r.ponds) w = smoothstep(1.25, 0.75, inPonds(x, z).out);
     if (rivers && r.river) w = Math.max(w, smoothstep(rw * 0.95, rw * 0.45, rivers.dist(x, z)));
     return w;
   };
@@ -275,7 +291,22 @@ export function ownLevels(bed: ((x: number, z: number) => Spot) | null, nx: numb
   return Float32Array.from({ length: nx * nz }, (_, k) => bed(xOf(k % nx), zOf(Math.floor(k / nx))).level ?? 2 * NO_WATER);
 }
 
+/** paints a land by a preset, and lays the trails of its recipe over that */
 export function applyPaint(t: Terrain, preset: PaintPreset, seed = 1) {
+  paintAll(t, preset, seed);
+  const N = new Noise2D(seed * 17 + 5), level = t.levelAt.bind(t);
+  for (const { ground, points, width, ragged = 0.3 } of t.gen?.recipe.trails ?? []) {
+    const path = smoothPath(points), g = GROUND_INDEX[ground], r = width / 2, m = r * (1 + ragged) + t.dx, xs = path.map((p) => p[0]), zs = path.map((p) => p[1]), c = t.rectFor(Math.min(...xs) - m, Math.min(...zs) - m, Math.max(...xs) + m, Math.max(...zs) + m);
+    for (let j = c.j0; j <= c.j1; j++) for (let i = c.i0; i <= c.i1; i++) {
+      const x = t.xOf(i), z = t.zOf(j), k = j * t.nx + i, wl = level(x, z);
+      if (wl !== null && t.heights[k] < wl + 0.04) continue;
+      let d = Infinity;
+      for (let q = 1; q < path.length; q++) d = Math.min(d, distToSegment(x, z, path[q - 1][0], path[q - 1][1], path[q][0], path[q][1]));
+      if (d < r * (1 + ragged * (N.noise(x * 0.8, z * 0.8) + 0.5 * N.noise(x * 2.3, z * 2.3)))) t.paint[k] = g;
+    }
+  }
+}
+function paintAll(t: Terrain, preset: PaintPreset, seed: number) {
   const style = STYLE_BY_ID[preset], bed = t.gen?.recipe.shape ? makeField(t.gen.recipe).bed : null;
   if (style && (style.sea || bed)) {
     // the recipe knows what is rock and what is sand; land made otherwise is judged by its shape
@@ -296,8 +327,8 @@ export function applyPaint(t: Terrain, preset: PaintPreset, seed = 1) {
       const hx = t.h(i + 1, j) - t.h(i - 1, j), hz = t.h(i, j + 1) - t.h(i, j - 1);
       const slope = Math.hypot(hx, hz) / (2 * t.dx);
       const n1 = N.fbm(x * 0.08, z * 0.08, 3), n2 = N.noise(x * 0.3, z * 0.3);
-      // < 0 under water; otherwise roughly 'metres to the shore' scaled so 0.2 ≈ 1 m
-      const nearWater = wl === null ? 99 : h < wl ? h - wl : dist[k] * 0.2;
+      // < 0 under water; otherwise roughly 'metres to the shore' scaled so 0.2 ≈ 1 m (here the bare bank is broad, there the grass comes down to the water)
+      const nearWater = wl === null ? 99 : h < wl ? h - wl : (dist[k] * 0.2) / Math.max(0.2, 0.85 + 1.1 * n2 + 0.7 * n1);
       let g = G.grass;
       switch (preset) {
         case 'forest':
@@ -310,6 +341,11 @@ export function applyPaint(t: Terrain, preset: PaintPreset, seed = 1) {
           if (h > 3.2 + n2) g = G.snow;
           if (nearWater < 0.25) g = nearWater < -0.15 ? G.gravel : G.soil;
           if (slope > 0.8) g = G.rock;
+          break;
+        case 'grassland':
+          g = n1 > -0.08 ? G.tallgrass : n1 > -0.52 ? G.meadow : G.dry;
+          if (nearWater < 0.25) g = nearWater < -0.1 ? G.mud : G.soil;
+          if (slope > 0.9) g = G.rock;
           break;
         case 'savanna':
           g = n1 > 0.62 ? G.soil : G.dry;

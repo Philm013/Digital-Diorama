@@ -73,5 +73,6 @@ export const GROUND_TYPES: GroundType[] = [
   { id: 'ooze', name: 'Deep-sea mud', emoji: '🌑', color: '#837d70', color2: '#99917f', grain: 0.05, sea: true, ripple: 0.12, photo: 'mud', tint: 0.8 },
   { id: 'mussels', name: 'Mussel bed', emoji: '🦪', color: '#3c4450', color2: '#585f6a', mussels: 16, algae: 0.8, grain: 0.24, sea: true, photo: 'rock-dark', tint: 0.4, edge: 1.8 },
   { id: 'vent', name: 'Vent crust', emoji: '♨️', color: '#46382f', color2: '#8c5c34', rubble: 0.4, grain: 0.3, sea: true, photo: 'rock-rusty', tint: 0.5, edge: 1.4 },
+  { id: 'tallgrass', name: 'Tall prairie grass', emoji: '🦬', color: '#7b8344', color2: '#a0985a', grass: 4.6, grassColor: '#bcab66', tall: 0.95, flowers: 0.25, grain: 0.12, photo: 'grass-meadow', tint: 0.7 },
 ];
 export const GROUND_INDEX: Record<string, number> = Object.fromEntries(GROUND_TYPES.map((g, i) => [g.id, i]));

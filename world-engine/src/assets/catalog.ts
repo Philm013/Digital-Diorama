@@ -261,18 +261,19 @@ add({ id: 'feature/termite-mound', name: 'Termite mound', emoji: '🏔️', cate
 add({ id: 'feature/nest', name: 'Bird nest', emoji: '🪺', category: 'animals', group: 'Birds', family: 'builtin', path: 'builtin:nest', params: {}, loco: 'sessile', biomes: ['forest', 'garden', 'taiga', 'wetland', 'grassland', 'rainforest'], scale: 2, living: false, info: { blurb: 'A woven cup of twigs and grass holding eggs.', fact: 'Some birds line their nests with feathers, moss or even spider silk.', tags: ['egg'] } });
 
 /* ---------------- land: rocks ---------------- */
+const ROCK = ['mergeForProduction', 'shape', 'detail'], LONE_ROCK = [...ROCK, 'count', 'spread'];
 for (const [shape, name] of [['boulder', 'Boulder'], ['bluff', 'Flat rock'], ['shard', 'Rock spire']] as const) {
-  add({ id: `rock/${shape}`, name, emoji: '🪨', category: 'land', group: 'Rocks', family: 'rock', path: P.rock, params: { shape, mergeForProduction: true }, hidden: ['mergeForProduction', 'shape', 'detail'], loco: 'sessile', biomes: ['forest', 'taiga', 'grassland', 'savanna', 'desert', 'tundra', 'mountain', 'shore', 'headland', 'garden'], living: false, info: { blurb: 'Rocks are abiotic (non-living) parts of a habitat — shelter, basking spots and slowly weathering into soil.' } });
+  add({ id: `rock/${shape}`, name, emoji: '🪨', category: 'land', group: 'Rocks', family: 'rock', path: P.rock, params: { shape, mergeForProduction: true }, hidden: LONE_ROCK, loco: 'sessile', biomes: ['forest', 'taiga', 'grassland', 'savanna', 'desert', 'tundra', 'mountain', 'shore', 'headland', 'garden'], living: false, info: { blurb: 'Rocks are abiotic (non-living) parts of a habitat — shelter, basking spots and slowly weathering into soil.' } });
 }
 for (const [id, name, emoji, biomes, params, blurb, fact] of [
   ['river-boulder', 'River boulder', '🪨', 'forest taiga mountain tundra rainforest', { shape: 'boulder', colorway: 'river', radius: 1, height: 0.85, chips: 0, mossy: 0.75 }, 'A rock with a cap of moss, dropped by a glacier and washed clean by the river.', 'Behind a boulder the river turns back on itself: a quiet eddy, where trout wait for food to drift past.'],
   ['cobbles', 'Cobbles', '🪨', 'forest taiga mountain tundra shore headland', { shape: 'cobbles', colorway: 'river', radius: 0.9, height: 1.5, mossy: 0 }, 'Stones that a river or the surf has rolled until they are round.', 'Mayfly and caddisfly larvae live between and under the cobbles of a stream, out of the current.'],
   ['crag', 'Crag', '🪨', 'mountain shore headland tundra taiga', { shape: 'crag', colorway: 'river', radius: 1.6, height: 2.2, chips: 2, mossy: 0.2 }, 'A broken outcrop of bedrock.', 'Water that freezes in a crack swells by about a tenth, and splits the rock a little further every winter.'],
 ] as const) add({
-  id: `rock/${id}`, name, emoji, category: 'land', group: 'Rocks', family: 'rock', path: P.rock, params: { ...params, mergeForProduction: true }, hidden: ['mergeForProduction', 'shape', 'detail'], loco: 'sessile',
+  id: `rock/${id}`, name, emoji, category: 'land', group: 'Rocks', family: 'rock', path: P.rock, params: { ...params, mergeForProduction: true }, hidden: LONE_ROCK, loco: 'sessile',
   biomes: biomes.split(' '), living: false, info: { blurb, fact },
 });
-add({ id: 'rock/cluster', name: 'Boulder cluster', emoji: '🪨', category: 'land', group: 'Rocks', family: 'water', path: P.water('boulder-cluster'), params: { base: false, count: 6, spread: 3, mergeForProduction: true }, hidden: ['base', 'mergeForProduction'], loco: 'sessile', biomes: ['forest', 'taiga', 'mountain', 'tundra', 'grassland', 'wetland', 'shore', 'headland'], living: false, info: { blurb: 'Lichen and moss slowly break rock down into the first soil.' } });
+add({ id: 'rock/cluster', name: 'Boulder cluster', emoji: '🪨', category: 'land', group: 'Rocks', family: 'rock', path: P.rock, params: { shape: 'cluster', radius: 1.35, height: 1.6, chips: 5, mergeForProduction: true }, hidden: ROCK, loco: 'sessile', biomes: ['forest', 'taiga', 'mountain', 'tundra', 'grassland', 'wetland', 'shore', 'headland'], living: false, info: { blurb: 'Lichen and moss slowly break rock down into the first soil.' } });
 add({ id: 'rock/columns', name: 'Basalt columns', emoji: '🪨', category: 'land', group: 'Rocks', family: 'water', path: P.water('boulder-cluster'), params: { base: false, style: 'columns', count: 7, spread: 2.5, mergeForProduction: true }, hidden: ['base', 'mergeForProduction'], loco: 'sessile', biomes: ['mountain', 'shore', 'headland', 'tundra'], living: false, info: { blurb: 'Hexagonal columns form when thick lava cools and cracks slowly.' } });
 
 /* ---------------- water & geothermal features ---------------- */
@@ -289,13 +290,15 @@ add({ id: 'sky/fog-bank', name: 'Fog bank', emoji: '🌫️', category: 'sky', g
 // buildings, what stands between them, and the parts they are made of
 for (const [group, rows] of Object.entries(BUILDINGS)) for (const [id, name, emoji, params, fact] of rows) add({
   id: `building/${id}`, name, emoji, category: 'human', group, family: 'structure', path: P.structure('building'), params: { plan: id, ...params },
-  hidden: ['plan', 'detail', 'real'], loco: 'scenery', biomes: [], info: { fact }, heavy: true,
+  hidden: ['plan', 'detail', 'real'], loco: 'scenery', biomes: [], info: { fact }, heavy: true, ...(/pier$/.test(id) ? { spans: 0 } : {}),
 });
 for (const [group, rows] of Object.entries(THINGS)) for (const [id, name, emoji, module, params, fact] of rows) add({
   id: `thing/${id}`, name, emoji, category: 'human', group, family: 'structure', path: P.structure(module), params, hidden: ['mergeForProduction', 'type'], loco: 'scenery', biomes: [], info: { fact },
+  ...(module === 'bridge-span' ? { spans: id === 'stepping-stones' ? 0 : id === 'jetty' ? 0.4 : 0.1 } : {}),
 });
 for (const [id, name, emoji, params, fact] of PARTS) add({
   id: `part/${id}`, name, emoji, category: 'human', group: 'Building parts', family: 'structure', path: P.structure(id), params, hidden: ['mergeForProduction'], loco: 'scenery', biomes: [], info: { fact },
+  ...(id === 'bridge-span' ? { spans: 0.1 } : {}),
 });
 // (they are built facing -x)
 for (const [group, rows] of Object.entries(VEHICLES)) for (const [id, name, emoji, module, params, speed, fact] of rows) add({

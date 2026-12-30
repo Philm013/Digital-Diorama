@@ -284,7 +284,7 @@ export class Scenery {
     const b = this.real && !this.flat && this.basin();
     if (this.real) { this.real.sheet.group.visible = !!b; if (b) this.real.air(); else AIR.weBody.value = 0; }
     if (this.water && b) this.water.mesh.visible = false; else this.water?.sync();
-    if (this.terrain) this.terrain.waterSides.visible = !b && !this.around && this.terrain.hasWater;
+    if (this.terrain) this.terrain.waterPanes = !b;
     // (a habitat that is one model brings its own water, foam and light on the bed: they are for where this is not drawn)
     this.tile?.model?.object.traverse((o) => { if ((o as THREE.Mesh).isMesh && /^water/.test(((o as THREE.Mesh).material as THREE.Material).name ?? '')) o.visible = !b; });
   }
@@ -452,27 +452,27 @@ export class Scenery {
     const { env, now } = this, bare = this.bare;
     const s = skyAt(env.time, this.skyState, env.forecast?.place);
     const night = s.night, under = this.immersed, gloom = BACKDROPS[env.backdrop]?.gloom ?? 0, flash = this.weather.flash, over = now.overcast;
-    W.uSkyLit.value = 1 - gloom;
+    W.uSkyLit.value = (1 - gloom) ** 3;
     this.lightDir.copy(night > 0.5 ? s.moonDir : s.sunDir);
     const mist = tmpA.copy(under ? DEEP : s.horizon);
     if (under) mist.multiplyScalar(1 - night * 0.7); else mist.lerp(GREY, over * 0.6).multiplyScalar(1 - 0.35 * over * over);
     if (!bare) {
       this.placeSun();
       this.sun.color.copy(s.lightColor);
-      this.sun.intensity = s.lightIntensity * (1 - over * 0.55 - 0.3 * now.deep * over) * (under ? 0.85 : 1) * (1 - 0.45 * gloom) + flash * 6;
+      this.sun.intensity = s.lightIntensity * (1 - over * 0.55 - 0.3 * now.deep * over) * (under ? 0.85 : 1) * (1 - (this.deepWater ? 0.12 : 0.45) * gloom) + flash * 6;
       this.hemi.color.copy(s.hemiSky);
       if (under) this.hemi.color.lerp(tmpB.set('#5fb2c8'), 0.6);
       this.hemi.groundColor.copy(s.hemiGround);
       // snow on the ground lights everything from below
       this.hemi.groundColor.lerp(tmpB.copy(s.hemiSky), now.cover * 0.55);
-      this.hemi.intensity = s.hemiIntensity * (1 + over * 0.3) * (1 - 0.35 * now.deep * over) * (under ? 1.55 : 1) * (1 - 0.6 * gloom) + flash * 2;
+      this.hemi.intensity = s.hemiIntensity * (1 + over * 0.3) * (1 - 0.35 * now.deep * over) * (under ? 1.55 : 1) * (1 - (this.deepWater ? 0.35 : 0.6) * gloom) + flash * 2;
       this.fill.intensity = 0.35 * (1 - night * 0.8);
-      this.renderer.toneMappingExposure = 1.05 + night * 0.25;
+      this.exposure = 1.05 + night * 0.25;
     }
     const rain = under || now.rain < 0.05 ? 0 : Math.min(1, 0.5 + 0.03 * now.rain) * smoothstep(0, 1, now.rain), snow = under ? 0 : Math.min(1, now.snow / 2);
     const haze = clamp(env.fog * 0.8 + now.fog * 0.73 + rain * 0.3 + snow * 0.25, 0, 0.95);
     if (!bare) {
-      this.frame.applySky(s, over, { wind: clamp(now.wind / FULL_WIND, 0, 1), rain, snow, flash, mist: haze, mistColor: mist, deep: under ? 0 : now.deep });
+      this.frame.applySky(s, over, { wind: clamp(now.wind / FULL_WIND, 0, 1), rain, snow, flash, mist: haze, mistColor: mist, deep: under ? 0 : now.deep, body: this.deepWater });
       this.sky.apply(s, over, this.time, tmpB.copy(s.horizon).lerp(BELOW, 0.4).multiplyScalar(1 - night * 0.7), { fog: now.fog, mist, deep: now.deep, cloud: now.cloud });
       const inside = this.walking || !!this.around;
       this.applyHaze(clamp(env.fog + now.fog * (inside ? 0.8 : 0.2) + (inside ? Math.min(0.42, now.snow * 0.08 + now.rain * 0.013) : 0) + (under ? (this.walking ? 0.45 : 0.12) : 0), 0, 1), mist);
@@ -484,6 +484,9 @@ export class Scenery {
     this.tile?.model?.setNight?.(this.lamps);
   }
 
+  /** how bright the picture is made, and how far an eye under water is used to the dimmer light there */
+  private exposure = 1.05;
+  private adapted = 1;
   /** how brightly lamps burn: at night, and under a storm that turns day to dusk */
   get lamps() { return Math.max(this.skyState.night, smoothstep(0.82, 0.98, this.now.overcast) * 0.6); }
 
@@ -523,6 +526,8 @@ export class Scenery {
     a.weAmb.value.copy(s.hemiSky).lerp(tmpB.set('#ffffff'), 0.5).multiplyScalar((0.16 + 0.78 * (1 - s.night)) * (1 - 0.3 * now.overcast));
     a.weCaustic.value = under || low ? 0 : (1 - now.overcast) * s.sunUp * 0.9;
     const look = this.look;
+    // (where no daylight comes down, the light is that of lamps at hand)
+    a.weFilter.value = 1 - 0.95 * smoothstep(0, 0.7, BACKDROPS[env.backdrop]?.gloom ?? 0);
     if (!this.deepWater) { a.weAbsorb.value.set(...look.plain.absorb); a.weScatter.value.set(look.plain.colour); }
     t?.tintWater(look.plain.colour);
     if (this.deepWater) this.real!.air();
@@ -648,7 +653,6 @@ export class Scenery {
     BEHIND.uRange.value.set(camera.near, camera.far, this.pixels.x, this.pixels.y);
     this.applied -= dt;
     if (this.snap || this.weather.flash > 0 || (this.changing && this.applied < 0.2) || this.applied <= 0) { this.applied = 0.25; this.apply(); }
-    this.snap = false;
     this.terrain?.surface.view(this.eye, this.quality);
     if (this.see !== +this.atWork) { this.see = clamp(this.see + (this.atWork ? dt : -dt) * 2.5, 0, 1); this.real?.set(this.waterDials); }
     this.water?.update();
@@ -658,6 +662,9 @@ export class Scenery {
       this.real!.update({ dt, time: t, eye: this.eye, wind: now.wind, heading: now.heading, rain: AIR.weRain.value, night: this.skyState.night, sun: this.sun, hemi: this.hemi });
       this.real!.air();
     }
+    const used = this.deepWater ? this.real!.dimmed(this.eye) : 1;
+    this.adapted = this.snap ? used : this.adapted + (used - this.adapted) * Math.min(1, dt * 3);
+    if (!this.bare) this.renderer.toneMappingExposure = this.exposure * this.adapted;
     this.tile?.model?.update?.(t);
     if (this.shadowsFollow && !this.bare) { this.shadeWidth(); this.placeSun(); }
     if (this.large && this.terrain) {
@@ -668,6 +675,7 @@ export class Scenery {
     if (this.plants.count) this.plants.update(camera);
     this.shelter.update(this.renderer, dt, !this.around && (now.wet > 0.01 || now.cover > 0.01 || now.rain > 0.05 || now.snow > 0.05), () => [...(this.terrain ? [this.terrain.surface] : []), ...(this.tile ? [this.tile.root] : []), ...this.solids()], b);
     if (this.around) this.shelter.clear();
+    this.snap = false;
     // the sky is centred on the eye, so it surrounds you however far you go
     this.sky.mesh.position.copy(this.eye);
     if (!this.bare) this.frame.update(dt, t, this.eye, this.target);

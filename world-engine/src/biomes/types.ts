@@ -47,13 +47,15 @@ export interface BiomeTemplate {
   tagline: string;
   accent: string;
   terrain?: TerrainRecipe;
+  /** the land behind its dioramas whose recipe was not saved with them, where that differs: what lies round them continues it */
+  unsaved?: TerrainRecipe;
   base?: { asset: string; params: Record<string, unknown> };
   env: Partial<EnvDoc>;
   placements: Placement[];
   /** the finished example also grows its garden (gardens.ts) among what is placed: how thickly, 1 as the garden says */
   garden?: number;
-  /** the finished example, where it differs: the box it needs, its weather */
-  example?: { size?: { width: number; depth: number }; env?: Partial<EnvDoc> };
+  /** the finished example, where it differs: which of the other lands it is on, the box it needs, its weather */
+  example?: { land?: string; size?: { width: number; depth: number }; env?: Partial<EnvDoc> };
   /** other lands of the same habitat a new world can start on */
   lands?: OtherLand[];
   guide: BiomeGuide;

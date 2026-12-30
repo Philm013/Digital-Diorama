@@ -14,7 +14,7 @@ import { scriptsFor } from '../code/recipes';
 export interface NewOptions { title?: string; author?: string; size?: { width: number; depth: number }; model?: boolean; plants?: boolean; land?: string }
 export function newDoc(biome: BiomeTemplate, quality: Quality, opts: NewOptions = {}): DioramaDoc {
   const now = Date.now();
-  const example = opts.model ? biome.example : undefined, other = biome.lands?.find((l) => l.id === opts.land), land = landOf(biome, opts.size ?? example?.size, other?.terrain);
+  const example = opts.model ? biome.example : undefined, other = biome.lands?.find((l) => l.id === (opts.land ?? example?.land)), land = landOf(biome, opts.size ?? example?.size, other?.terrain);
   const labelled = new Set<string>();
   const actors = (opts.model ? populate(biome, land, quality) : []).map(({ item, placement: pl }): ActorDoc => ({
     ...item,

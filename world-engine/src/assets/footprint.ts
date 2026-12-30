@@ -45,3 +45,13 @@ export function isCovered(f: Footprint, x: number, z: number): boolean {
   const i = Math.floor((x - f.x0) / CELL), j = Math.floor((z - f.z0) / CELL);
   return i >= 0 && j >= 0 && i < f.nx && j < f.nz && f.on[j * f.nx + i] === 1;
 }
+
+/**
+ * The height that something which leads over water stands at (AssetDef.spans): that of the ground or the water under
+ * its middle, or of the higher bank where one of its ends, `half` its length away, lies on that. Its legs reach 2.4 m
+ * down, so it climbs no further than they can follow.
+ */
+export function spanLevel(spans: number, half: number, x: number, z: number, yaw: number, groundAt: (x: number, z: number) => number, waterAt: (x: number, z: number) => number | null): number {
+  const w = waterAt(x, z), low = Math.max(groundAt(x, z), w === null ? -Infinity : w + spans), dx = Math.sin(yaw) * half * 0.96, dz = Math.cos(yaw) * half * 0.96;
+  return spans ? Math.min(Math.max(low, groundAt(x + dx, z + dz), groundAt(x - dx, z - dz)), low + 2.2) : low;
+}

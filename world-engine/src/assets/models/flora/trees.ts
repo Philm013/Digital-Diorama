@@ -66,7 +66,8 @@ interface Conifer {
   whorl: number; perWhorl: [number, number]; tilt: number; tiltTop: number; droop: number; tipUp: number;
   foliage: Foliage; colors: Partial<Record<Season, string[]>> & { summer: string[] };
   bark: BarkLook; upperBark?: string;
-  cones?: { color: string; len: number; mode: 'hang' | 'up' | 'side'; count: number };
+  /** (`from`: how far up the crown they begin, if not at 0.55; a young tree bears none) */
+  cones?: { color: string; len: number; mode: 'hang' | 'up' | 'side'; count: number; from?: number };
   sprayLen: number; sprayW: number;
   flareAmt?: number; lobes?: number;
   /** the height the width/spray sizes were tuned for */
@@ -130,7 +131,7 @@ function conifer(ctx: Ctx, c0: Conifer) {
       sweep(ctx.bark, pts, (t) => rb * lerp(1, 0.2, t), { sides: 4, color: (t, a, p) => paint(t, a, p, 2) });
       if (colors && ctx.cards && c.foliage !== 'pine') boughs(ctx, ctx.cards.bough, c.foliage, pts, len, colors, u);
       else if (colors) coniferFoliage(ctx, c, pts, len, colors, tipCol!, dens, u);
-      if (c.cones && u > 0.55 && R() < c.cones.count / 30) cones.push(along(pts, 0.6 + R() * 0.35));
+      if (c.cones && u > 0.55 && R() < c.cones.count / 30 && u > (c.cones.from ?? 0) && H > 5.2) cones.push(along(pts, 0.6 + R() * 0.35));
     }
   }
   // the leader: a final spray / tuft at the very top
@@ -245,7 +246,7 @@ S['norway-spruce'] = {
   build: (ctx) => conifer(ctx, {
     refH: 10, r0: Number(ctx.P.height) * 0.024, crownBase: 0.07, width: 4.4, shape: cone(1), whorl: 0.34, perWhorl: [5, 7], tilt: -0.05, tiltTop: 0.5, droop: 0.55, tipUp: 0.32,
     foliage: 'spruce', colors: { summer: ['#173f2c', '#1f4b33', '#24553a'], spring: ['#1d4a32', '#24553a', '#3f7a3c'], winter: ['#173a2a', '#1b4130'], autumn: ['#183f2c', '#1f4a33'] },
-    bark: { base: '#5c4636', dark: '#3a2c22', furrow: 0.5, moss: 0.4 }, cones: { color: '#7a5034', len: 0.22, mode: 'hang', count: 7 }, sprayLen: 0.55, sprayW: 0.3,
+    bark: { base: '#5c4636', dark: '#3a2c22', furrow: 0.5, moss: 0.4 }, cones: { color: '#7a5034', len: 0.15, mode: 'hang', count: 7 }, sprayLen: 0.55, sprayW: 0.3,
   }),
 };
 S['balsam-fir'] = {
@@ -253,7 +254,7 @@ S['balsam-fir'] = {
   build: (ctx) => conifer(ctx, {
     refH: 9, r0: Number(ctx.P.height) * 0.02, crownBase: 0.05, width: 3.4, shape: (u) => Math.pow(1 - u, 1.05) * sstep(-0.05, 0.08, u) + 0.02, whorl: 0.3, perWhorl: [4, 6], tilt: 0.08, tiltTop: 0.55, droop: 0.12, tipUp: 0.1,
     foliage: 'fir', colors: { summer: ['#1b4733', '#245a3e', '#2a6143'], spring: ['#245a3e', '#3a7a46'], winter: ['#1a4230', '#20503a'], autumn: ['#1c4733', '#245a3e'] },
-    bark: { base: '#6f6a62', dark: '#4a4640', furrow: 0.15, moss: 0.3 }, cones: { color: '#4f3a5a', len: 0.18, mode: 'up', count: 9 }, sprayLen: 0.5, sprayW: 0.26,
+    bark: { base: '#6f6a62', dark: '#4a4640', furrow: 0.15, moss: 0.3 }, cones: { color: '#4f3a5a', len: 0.095, mode: 'up', count: 16, from: 0.76 }, sprayLen: 0.5, sprayW: 0.26,
   }),
 };
 S['scots-pine'] = {

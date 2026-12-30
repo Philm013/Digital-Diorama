@@ -47,7 +47,7 @@ ${WATER_FIELD}${AIR_GLSL}${HASH}${SKY_MAP}${SHADOW}${VIEW}
 uniform sampler2D uScene, uSceneZ, uSky;
 uniform vec2 uRes;
 uniform vec3 uSunDir, uSun, uAmbient, uAbsorb, uScatter, fogColor;
-uniform float uTime, uGlow, fogNear, fogFar;
+uniform float uTime, uGlow, uFilter, fogNear, fogFar;
 vec3 unproject(vec2 uv, float z) { return cameraPosition + rayAt(uv, viewMatrix) * z; }
 vec3 toScreen(vec3 p) { vec4 c = uProj * viewMatrix * vec4(p, 1.); return vec3(c.xy / c.w * .5 + .5, c.w); }
 uniform float uSkyLit;
@@ -126,7 +126,7 @@ void main() {
 
   // ---- foam
   float cap = clamp((uFoamBias - folding(vP)) * uFoamGain, 0., 1.) * vShoal, cov = max(cap, sA.z * sw), live = cov;
-  float bed = max(vW.y - unproject(suv, sceneZ).y, 0.), depthV = min(bed, vW.y - bedAt(vP) + .001);
+  float bed = max(vW.y - unproject(suv, sceneZ).y, 0.), depthV = below ? vW.y - bedAt(vP) : min(bed, vW.y - bedAt(vP) + .001);
   if (uShore > 0.) {
     float nz = texture(uNoise, vP * .09 + uTime * .008).r, d = max(depthV, 0.);
     float lap = smoothstep(.55, 1., sin(d * 9. - uTime * .9 + nz * 9.) * .5 + .5) * smoothstep(.75, .1, d) * .7 + smoothstep(.16, .0, d - nz * .09);
@@ -138,7 +138,7 @@ void main() {
 
   float sh = sunShadow(vW); vec3 ls = refract(-uSunDir, vec3(0., 1., 0.), .75);
   float aer = cov * cov * .9 + smoothstep(.2, .9, cov) * .5; vec3 scat = uScatter + aer * vec3(.55, .72, .74), ext = uAbsorb + scat;
-  vec3 Kd = (uAbsorb + uScatter * .55) / max(-ls.y, .35), col;
+  vec3 Kd = (uAbsorb + uScatter * .55) * uFilter / max(-ls.y, .35), col;
 
   if (!below) {
     float nv = dot(N, V); if (nv < .035) { N = normalize(N + V * (.035 - nv)); nv = .035; }
@@ -196,7 +196,10 @@ void main() {
     }
     vec3 R = reflect(-V, D); R.y = min(R.y, -.02); R = normalize(R); vec3 g = ext + Kd * -R.y; float ph = .05 + .30 * hg(dot(ls, -R), .7);
     float dBed = max(vW.y - bedAt(vP), .1), pB = min(min(dBed / -R.y, 80.), leaves(vW, R)); vec3 src = uScatter * (uSun * sh * ph + uAmbient * .5), mir = src * (1. - exp(-g * pB)) / g;
-    vec3 c = toScreen(vW + R * pB); vec2 e = min(c.xy, 1. - c.xy); if (c.z > 0. && min(e.x, e.y) > 0.) { float z2 = lin(texture(uSceneZ, c.xy).r); if (z2 > vZ * .6) mir += texture(uScene, c.xy).rgb * exp(-ext * pB) * smoothstep(0., .1, min(e.x, e.y)); }
+    // (the bed that it mirrors: as it shows in the picture, or a plain one in the light there)
+    vec3 floor_ = vec3(.24, .25, .21) * (uSun * sh * max(uSunDir.y, 0.) / 3.14159 + uAmbient) * exp(-Kd * dBed);
+    vec3 c = toScreen(vW + R * pB); vec2 e = min(c.xy, 1. - c.xy); if (c.z > 0. && min(e.x, e.y) > 0.) { float z2 = lin(texture(uSceneZ, c.xy).r); if (z2 > vZ * .6) floor_ = mix(floor_, texture(uScene, c.xy).rgb, smoothstep(0., .1, min(e.x, e.y))); }
+    mir += floor_ * exp(-ext * pB);
     col = mix(up, mir, F); col = mix(col, (uSun * sh * .06 + uAmbient * .35) * vec3(.8, .95, 1.), foam * .75);
     col += vec3(.015, .30, .82) * uGlow * (rp.w * 1.1 + foam * .6);
   }
@@ -256,7 +259,7 @@ export class Sheet {
   constructor(foam: THREE.Texture, rays: number, seek: number) {
     this.seek = seek;
     const shared: Uniforms = useAir({
-      ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...pick(...FIELD_KEYS, ...SHADOW_KEYS, 'uSky', 'uSkyLit', 'uRes', 'uSunDir', 'uSun', 'uAmbient', 'uAbsorb', 'uScatter', 'uNear', 'uFar', 'uTime', 'uGlow', 'uBox', 'uBoxOn', 'uProj'),
+      ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...pick(...FIELD_KEYS, ...SHADOW_KEYS, 'uSky', 'uSkyLit', 'uRes', 'uSunDir', 'uSun', 'uAmbient', 'uAbsorb', 'uScatter', 'uNear', 'uFar', 'uTime', 'uGlow', 'uFilter', 'uBox', 'uBoxOn', 'uProj'),
       uScene: this.scene, uSceneZ: this.depth,
     });
     this.surface = new THREE.ShaderMaterial({

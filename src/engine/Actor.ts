@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import type { AssetDef } from 'world-engine/assets/types';
 import type { BuiltModel } from 'world-engine/assets/builder';
+import { spanLevel } from 'world-engine/assets/footprint';
 import type { ActorDoc } from './types';
 import { clamp, cloneMaterial, rng, wrapAngle } from 'world-engine/core/util';
 import { turnWeights } from 'world-engine/motion/turnBlend';
@@ -902,7 +903,7 @@ export class Actor {
     if (this.def.water === 'surface') { this.float(world, w, g); this.disturb(world, w); this.airborne = false; return; }
     if (this.def.water === 'bed') { p.y = g; this.airborne = false; return; }
     if (loco === 'scenery' || loco === 'sessile') {
-      if (this.doc.grounded !== false) p.y = g + (this.doc.lift ?? 0);
+      if (this.doc.grounded !== false) p.y = (this.def.spans === undefined ? g : spanLevel(this.def.spans, ((this.model?.length ?? 0) / 2) * this.root.scale.x, p.x, p.z, this.root.rotation.y, world.groundAt, world.waterAt)) + (this.doc.lift ?? 0);
       this.airborne = false;
       return;
     }
@@ -972,10 +973,22 @@ export class Actor {
       const z = clamp(this.home.z + Math.sin(a) * d, b.minZ + 0.8, b.maxZ - 0.8);
       const w = world.waterAt(x, z), g = world.groundAt(x, z);
       const wet = w !== null && w - g > this.height * 0.5;
-      if (this.isSwimmer ? wet : !wet || this.def.wades) {
+      if ((this.isSwimmer ? wet : !wet || this.def.wades) && !this.cliffTo(world, x, z)) {
         this.ambientTarget.set(x, 0, z);
         return true;
       }
+    }
+    return false;
+  }
+
+  /** whether the way there leads up or down a cliff */
+  private cliffTo(world: WorldQuery, x: number, z: number) {
+    const p = this.root.position, n = Math.ceil(Math.hypot(x - p.x, z - p.z) / 0.5);
+    let g = world.groundAt(p.x, p.z);
+    for (let k = 1; k <= n; k++) {
+      const h = world.groundAt(p.x + ((x - p.x) * k) / n, p.z + ((z - p.z) * k) / n);
+      if (Math.abs(h - g) > 0.7) return true;
+      g = h;
     }
     return false;
   }
@@ -998,41 +1011,56 @@ export class Actor {
     } else this.ambientTimer = 5 + this.R() * 8;
   }
 
+  /** the way round it goes: turned about where the water ends */
+  private circleWay = 1;
+  /** goes round its home: after a point that runs ahead of it on a winding course of this reach, inside the box and wherever `free` lets it go */
+  private roundHome(world: WorldQuery, dt: number, reach: number, spd: number, free: (x: number, z: number) => boolean = () => true) {
+    const p = this.root.position, b = world.bounds, long = 2 * this.radius, side = long / 2 + 0.3, wide = b.maxX - b.minX, deep = b.maxZ - b.minZ;
+    const r = Math.max(0.3, Math.min(reach, (wide / 2 - side) / 1.2, deep / 2 - side));
+    const cx = clamp(this.home.x, Math.min(b.minX + side + r * 1.2, b.minX + wide / 2), Math.max(b.maxX - side - r * 1.2, b.minX + wide / 2));
+    const cz = clamp(this.home.z, Math.min(b.minZ + side + r, b.minZ + deep / 2), Math.max(b.maxZ - side - r, b.minZ + deep / 2));
+    const at = (a: number) => ({ x: cx + Math.cos(a) * r * 1.2, z: cz + Math.sin(a * 0.8) * r });
+    let to = at(this.circlePhase);
+    for (let k = 0; k < 24 && !free(to.x, to.z); k++) to = at((this.circlePhase += 0.7 * this.circleWay));
+    if (Math.hypot(to.x - p.x, to.z - p.z) < 0.4 + 0.7 * long) {
+      const phase = this.circlePhase + (this.circleWay * dt * spd * 1.5) / r, next = at(phase);
+      if (free(next.x, next.z)) { this.circlePhase = phase; to = next; } else this.circleWay = -this.circleWay;
+    }
+    // small ones turn quickly, large ones swing round
+    const off = wrapAngle(Math.atan2(to.x - p.x, to.z - p.z) - this.root.rotation.y), most = dt * clamp(3 / Math.max(long, 0.1), 0.7, 4);
+    this.root.rotation.y += clamp(off, -most, most);
+    const go = dt * spd * (0.35 + 0.65 * Math.max(0, Math.cos(off))), x = p.x + Math.sin(this.root.rotation.y) * go, z = p.z + Math.cos(this.root.rotation.y) * go;
+    if (free(x, z)) { p.x = clamp(x, b.minX + side, Math.max(b.minX + side, b.maxX - side)); p.z = clamp(z, b.minZ + side, Math.max(b.minZ + side, b.maxZ - side)); } else { this.circlePhase += 0.7 * this.circleWay; }
+  }
+
+  /** climbs or sinks gently toward a height, staying this far over the ground here and just ahead, and under `top` */
+  private rise(world: WorldQuery, dt: number, y: number, over: number, top: number) {
+    const p = this.root.position, yaw = this.root.rotation.y, far = 2 * this.radius + 0.8, g = world.groundAt(p.x, p.z);
+    const low = Math.max(g, world.groundAt(p.x + Math.sin(yaw) * far, p.z + Math.cos(yaw) * far)) + over;
+    this.lift = p.y + (clamp(y, low, Math.max(low, top)) - p.y) * Math.min(1, dt * 1.2) - g;
+  }
+
   private runAmbient(dt: number, world: WorldQuery) {
     const p = this.root.position;
     const loco = this.def.loco;
     const sc = this.root.scale.x * (this.model?.exhibitScale ?? 1);
+    // (how wide it circles goes by how large it is in the scene: small things are shown many times their size)
+    const long = 2 * this.radius;
     if (loco === 'fly' && (this.doc.lift ?? 0) > 0.3) {
       // birds & flying insects circle lazily above their home at about their placed height
-      const small = this.height < 0.5;
-      const r = small ? 1.2 + sc * 0.5 : 3.5 + sc * 1.5;
-      const base = this.doc.lift ?? 1;
-      const targetLift = base * (1 + 0.25 * Math.sin(world.time * (small ? 0.7 : 0.3) + this.circlePhase));
-      this.lift += (targetLift - this.lift) * Math.min(1, dt * 0.8);
-      const spd = (this.def.speed ?? 2) * (small ? 0.6 : 0.5);
-      this.circlePhase += dt * spd / r;
-      const nx = this.home.x + Math.cos(this.circlePhase) * r, nz = this.home.z + Math.sin(this.circlePhase) * r;
-      const b = world.bounds;
-      p.x = clamp(nx, b.minX + 0.5, b.maxX - 0.5);
-      p.z = clamp(nz, b.minZ + 0.5, b.maxZ - 0.5);
-      this.root.rotation.y = Math.atan2(-Math.sin(this.circlePhase), Math.cos(this.circlePhase));
+      const small = this.height < 0.5, base = this.doc.lift ?? 1, fast = this.def.speed ?? 2;
+      this.roundHome(world, dt, 0.5 + 1.2 * fast + long, fast * (small ? 0.6 : 0.5));
+      this.rise(world, dt, world.groundAt(this.home.x, this.home.z) + base * (1 + 0.25 * Math.sin(world.time * (small ? 0.7 : 0.3) + this.circlePhase)), Math.min(base * 0.5, 1.5), 1e4);
       this.ambient = 'circle';
       return;
     }
     if (this.isSwimmer) {
-      const w = world.waterAt(p.x, p.z), g = world.groundAt(p.x, p.z);
-      if (w === null || w - g < 0.3) return;
-      const r = 1.5 + sc * 1.2;
-      const spd = (this.def.speed ?? 0.8) * 0.5;
-      this.circlePhase += dt * spd / r;
-      const tx = this.home.x + Math.cos(this.circlePhase) * r * 1.2, tz = this.home.z + Math.sin(this.circlePhase * 0.8) * r;
-      const tw = world.waterAt(tx, tz), tg = world.groundAt(tx, tz);
-      if (tw !== null && tw - tg > 0.3) {
-        const dx = tx - p.x, dz = tz - p.z;
-        p.x = tx; p.z = tz;
-        if (Math.abs(dx) + Math.abs(dz) > 1e-5) this.root.rotation.y = Math.atan2(dx, dz);
-      }
-      this.lift = (w - g) * (0.45 + 0.15 * Math.sin(world.time * 0.4 + this.circlePhase));
+      const w = world.waterAt(p.x, p.z), g = world.groundAt(p.x, p.z), room = Math.max(0.3, this.height * 1.2);
+      if (w === null || w - g <= room) return;
+      this.roundHome(world, dt, 0.8 + 1.3 * long, (this.def.speed ?? 0.8) * 0.5, (x, z) => { const l = world.waterAt(x, z); return l !== null && l - world.groundAt(x, z) > room; });
+      // it keeps to the height it was given, over whatever rises ahead of it (without one, half way up)
+      const placed = this.doc.lift ?? 0, at = placed > 0.05 ? world.groundAt(this.home.x, this.home.z) + placed : g + (w - g) * 0.45;
+      this.rise(world, dt, at + Math.min(0.25, (w - g) * 0.08) * Math.sin(world.time * 0.4 + this.circlePhase), this.height * 0.6 + 0.15, w - this.height);
       this.ambient = 'swim';
       return;
     }

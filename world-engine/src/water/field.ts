@@ -29,7 +29,7 @@ export const W = {
   /** how much of it reaches the water (0 in the deep sea, where none does) */
   uSkyLit: u(1),
   // what a metre of the water takes from the light, and what it throws back
-  uAbsorb: AIR.weAbsorb, uScatter: AIR.weScatter,
+  uAbsorb: AIR.weAbsorb, uScatter: AIR.weScatter, uFilter: AIR.weFilter,
   // waves: three stacked fields of different lengths, drawn over one another
   uDisp: u<THREE.Texture>(flat), uDeriv: u<THREE.Texture>(still), uLen: u(new THREE.Vector3(400, 64, 16)), uCascade: u(new THREE.Vector3(1, 1, 1)), uFFTN: u(256), uMss: u(0.03),
   /** the level the water stands at, the depth over which waves die out toward the shore, and the bed where nothing is known of it */
@@ -149,7 +149,7 @@ float hg(float c, float g) { return (1. - g * g) / (12.566 * pow(1. + g * g - 2.
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
 /** \`col\` seen through \`d\` metres of water along \`rd\` from \`from\`, which lies \`deep\` metres under the surface */
 vec3 submerged(vec3 col, vec3 from, vec3 rd, float d, float deep) {
-  vec3 ls = refract(-uSunDir, vec3(0., 1., 0.), .75), ext = uAbsorb + uScatter, Kd = (uAbsorb + uScatter * .55) / max(-ls.y, .35);
+  vec3 ls = refract(-uSunDir, vec3(0., 1., 0.), .75), ext = uAbsorb + uScatter, Kd = (uAbsorb + uScatter * .55) * uFilter / max(-ls.y, .35);
   float zc = max(deep, .02); if (rd.y > 0.) d = min(d, (zc + 1.2) / max(rd.y, 1e-3) + .5);
   float ct = dot(ls, -rd), ph = .05 + .62 * hg(ct, .74) * .75; vec3 g = max(ext - Kd * rd.y, vec3(.004));
   float shaft = 1., day = smoothstep(.0, .25, uSunDir.y);

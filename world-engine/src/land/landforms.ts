@@ -97,7 +97,7 @@ export const GROUND_STYLES: GroundStyle[] = [
     return steepRock(c, g, 0.8);
   } },
   { id: 'grassland', name: 'Prairie', emoji: '🌾', pick: (c) => {
-    let g = c.n1 > 0.3 ? G.dry : c.n1 > -0.2 ? G.meadow : G.grass;
+    let g = c.n1 > -0.08 ? G.tallgrass : c.n1 > -0.52 ? G.meadow : G.dry;
     if (c.wet < 0.25) g = c.wet < -0.1 ? G.mud : G.soil;
     return steepRock(c, g);
   } },
@@ -133,7 +133,7 @@ export const GROUND_STYLES: GroundStyle[] = [
   } },
   { id: 'wetland', name: 'Wetland', emoji: '🦩', pick: (c) => {
     let g = c.n1 > 0.15 ? G.meadow : G.grass;
-    if (c.wet < 0.6) g = c.n2 > 0.1 ? G.marsh : G.mud;
+    if (c.wet < 0.7 + 0.5 * c.n1) g = c.wet < 0.1 + 0.16 * c.n2 ? G.mud : G.marsh;
     if (c.wet < -0.1) g = G.mud;
     return steepRock(c, g);
   } },

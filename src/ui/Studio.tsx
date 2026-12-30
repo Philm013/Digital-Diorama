@@ -36,7 +36,7 @@ import { LESSONS, LESSON_BY_ID, QUEST_LESSON, lessonOpen, nextLesson } from '../
 import { learnSignal } from '../learn/signals';
 
 // the engine carries on a habitat's land (resizing, roaming) from its biome's recipe
-Engine.recipeFor = (b) => BIOME_BY_ID[b]?.terrain;
+Engine.recipeFor = (b) => BIOME_BY_ID[b]?.unsaved ?? BIOME_BY_ID[b]?.terrain;
 
 export interface Toast { id: number; text: string; kind: 'info' | 'error' | 'success' }
 /** a command of the More menu (`color`: its icon's tile in the phone panel) */

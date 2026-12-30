@@ -11,7 +11,7 @@ import { planFor } from 'world-engine/region/places';
 import { packPlants } from 'world-engine/region/plants';
 import { photosOf } from 'world-engine/materials/photos.mjs';
 
-Engine.recipeFor = (b) => BIOME_BY_ID[b]?.terrain;
+Engine.recipeFor = (b) => BIOME_BY_ID[b]?.unsaved ?? BIOME_BY_ID[b]?.terrain;
 
 const root = document.getElementById('root')!;
 root.style.position = 'relative';

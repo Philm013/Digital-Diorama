@@ -113,10 +113,11 @@ const LANDS: Record<WaterLand, Lay> = {
     };
   },
   /* An estuary in the tropics at high tide: a winding creek, a side arm, and low islands of mud between them that mangroves stand on. */
-  mangrove: (N, width, _depth) => ({
+  mangrove: (N, width, _depth, p) => ({
     k: clamp(width / 60, 0.6, 1), u: 0, v: 0, zero: 0,
     at: (u, v) => {
-      const creek = 5.5 * sin(u * 0.072) + 2.4 * sin(u * 0.19 + 1), island = smoothstep(-0.14, 0.24, N.noise(u * 0.058 + 1.3, v * 0.058 + 4.2) + 0.42 * N.noise(u * 0.15, v * 0.15));
+      // (the more relief, the more of it is land)
+      const creek = 5.5 * sin(u * 0.072) + 2.4 * sin(u * 0.19 + 1), island = smoothstep(-0.14, 0.24, N.noise(u * 0.058 + 1.3, v * 0.058 + 4.2) + 0.42 * N.noise(u * 0.15, v * 0.15) + 0.3 * (p.relief - 1));
       const m = island * smoothstep(2.8, 6, abs(v - creek)) * smoothstep(1.8, 4.5, abs(u - 4 * sin(v * 0.11) - 13));
       return { h: -1.45 + N.fbm(u * 0.09, v * 0.09, 3) * 0.5 + m * 1.75 + N.fbm(u * 0.4, v * 0.4, 2) * 0.09 * m, hard: 0 };
     },
@@ -195,27 +196,29 @@ export const isWaterLand = (id?: string): id is WaterLand => !!id && id in LANDS
 
 /* ============================== ground ============================== */
 const crag = (c: GroundCtx, at: number) => (c.slope > at * 1.65 ? G.cliff : G.rock);
+/** a grain of chance at every point (−0.5…0.5): what water lays down thins out over metres, it has no edge */
+const strewn = (c: GroundCtx) => { const s = Math.sin(c.x * 127.1 + c.z * 311.7) * 43758.5453; return s - Math.floor(s) - 0.5; };
 /** the slopes of a mountain valley, from its banks up to the snow */
 const slopes = (c: GroundCtx) => (c.above > 30 + 6 * c.n2 && c.slope < 1.3 ? G.snow : c.slope > 0.8 || c.hard > 0.5 ? crag(c, 0.8) : c.above > 6 + 2 * c.n2 ? (c.n1 > 0 ? G.moss : G.scree) : c.n1 > 0.16 ? G.forest : c.n1 > -0.14 ? G.grass : G.meadow);
 export const WATER_STYLES: GroundStyle[] = [
   // gravel on the bed and along the banks, with sand where the water is quiet
   { id: 'valley', name: 'River valley', emoji: '🏞️', pick: (c) => {
     if (c.slope > 0.8 || c.hard > 0.5) return slopes(c);
-    if (c.wet < 0.03) return c.over < -0.5 && c.n1 > 0.1 ? G.sand : c.n2 > 0.35 ? G.shingle : G.gravel;
+    if (c.wet < 0.03) { const s = strewn(c); return c.over + 0.7 * s < -0.6 && c.n1 + s > 0.42 ? G.sand : c.n2 + 0.7 * s > 0.35 ? G.shingle : G.gravel; }
     return c.over < 0.3 + 0.22 * c.n2 ? (c.n2 > 0.4 ? G.shingle : c.n1 < -0.35 ? G.soil : G.gravel) : slopes(c);
   } },
   // a rim of stones round the water, gravel in the shallows and silt further down
   { id: 'lakeside', name: 'Lake shore', emoji: '🏔️', pick: (c) => {
     if (c.hard > 0.5 || (c.slope > 0.8 && c.over > -0.3)) return slopes(c);
-    if (c.wet < 0.03) return c.over < -1.8 + 0.5 * c.n2 ? G.mud : c.n1 > 0.2 ? G.sand : c.n2 > 0.1 ? G.shingle : G.gravel;
+    if (c.wet < 0.03) { const s = strewn(c); return c.over + 1.6 * s < -2.2 + 0.5 * c.n2 ? G.mud : c.over > -0.8 && c.n1 + s > 0.5 ? G.sand : c.n2 + 0.7 * s > 0.1 ? G.shingle : G.gravel; }
     return c.over < 0.12 + 0.14 * c.n2 ? (c.n1 < -0.2 ? G.soil : c.n2 > 0 ? G.shingle : G.gravel) : slopes(c);
   } },
   { id: 'mangrove', name: 'Mangrove mud', emoji: '🦀', pick: (c) => {
-    if (c.over < 0.06 + 0.08 * c.n2) return c.over < -0.55 && c.n1 > 0.3 ? G.sand : G.mud;
+    if (c.over < 0.06 + 0.08 * c.n2) return c.over < -0.55 && c.n1 + 0.8 * strewn(c) > 0.4 ? G.sand : G.mud;
     return c.n1 > 0.1 ? G.marsh : c.over > 0.4 || c.n1 > -0.25 ? G.jungle : G.forest;
   } },
   { id: 'cenote', name: 'Limestone & jungle', emoji: '🕳️', pick: (c) => {
-    if (c.over < -0.1) return c.hard > 0.5 || c.slope > 0.9 ? G.rock : c.n2 > 0.3 ? G.gravel : G.sand;
+    if (c.over < -0.1) return c.hard > 0.5 || c.slope > 0.9 ? G.rock : c.n2 + 0.8 * strewn(c) > 0.3 ? G.gravel : G.sand;
     if (c.slope > 0.85 || c.hard > 0.5) return c.over < 1.4 + c.n2 && c.n1 > -0.2 ? G.moss : crag(c, 1.6);
     return c.n1 > -0.1 ? G.jungle : G.forest;
   } },

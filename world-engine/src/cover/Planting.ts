@@ -350,7 +350,7 @@ export class Planting {
     for (const k of this.made) if (k) for (const l of k.levels) for (const m of l.meshes) { m.count = 0; m.visible = false; }
     this.gone = new Uint8Array(plants.length);
     this.slots = new Int32Array(plants.length); this.heights = new Float32Array(plants.length); this.shown = new Int8Array(plants.length).fill(-1); this.changing.clear();
-    plants.forEach((p, i) => { const k = this.made[p.kind]; this.heights[i] = ground.heightAt(p.x, p.z); this.gone[i] = this.lost(p, this.heights[i]) ? 1 : 0; this.slots[i] = !k || this.gone[i] ? -1 : k.sheet === sheets.trees ? n.trees++ : n.herbs++; });
+    plants.forEach((p, i) => { const k = this.made[p.kind]; this.heights[i] = this.footOf(p); this.gone[i] = this.lost(p, this.heights[i]) ? 1 : 0; this.slots[i] = !k || this.gone[i] ? -1 : k.sheet === sheets.trees ? n.trees++ : n.herbs++; });
     sheets.trees.resize(n.trees); sheets.herbs.resize(n.herbs);
     plants.forEach((p, i) => {
       const k = this.made[p.kind], s = this.slots[i];
@@ -365,9 +365,15 @@ export class Planting {
     this.stale = true;
   }
 
+  /** the height a plant stands at: the ground's, or the water's if its leaves lie on that */
+  private footOf(p: Plant) {
+    const g = this.ground!, y = g.heightAt(p.x, p.z);
+    return getDef(this.kinds[p.kind].asset)?.water === 'surface' ? Math.max(y, g.levelAt(p.x, p.z) ?? y) : y;
+  }
   /** a plant that could not live where the land has it stand now: its foot too far out of the water, or too much of it under the water */
   private lost(p: Plant, y: number) {
     const def = getDef(this.kinds[p.kind].asset), wl = this.ground!.levelAt(p.x, p.z);
+    if (def?.water === 'surface') return wl === null || y > wl + 0.02;
     if (!def || (def.category !== 'plants' && def.category !== 'fungi' && !(def.category === 'animals' && def.water))) return false;
     if (def.water === 'bed') return wl === null || y > wl + 0.8;
     return wl !== null && !def.water && wl - y > Math.max(0.35, 0.25 * p.size * (this.made[p.kind]?.tall ?? 1));
@@ -381,7 +387,7 @@ export class Planting {
     for (let i = 0; i < plants.length; i++) {
       const p = plants[i];
       if (p.x < x0 || p.x > x1 || p.z < z0 || p.z > z1) continue;
-      const y = (this.heights[i] = ground.heightAt(p.x, p.z));
+      const y = (this.heights[i] = this.footOf(p));
       if (+this.lost(p, y) !== gone[i]) { other = true; break; }
       if (this.slots[i] < 0) continue;
       const { sheet } = this.made[p.kind]!;

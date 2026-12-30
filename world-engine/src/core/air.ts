@@ -31,6 +31,8 @@ export const AIR = {
    * own colour, and the light a plain surface throws on its bed
    */
   weWaterY: f(-1e4), weWaterBox: v4(), weWaterMap: { value: null as THREE.Texture | null }, weWaterFit: v4(1, 1, 0, 0), weAbsorb: v3(0.75, 0.3, 0.26), weScatter: col('#1c5a66'), weCaustic: f(),
+  /** how much the water over a thing dims the light on its way down to it (less where the light comes from lamps at hand) */
+  weFilter: f(1),
   /**
    * 0: the surface is all there is of the water, and what lies in it is coloured by its depth. Otherwise the water is a body
    * (see water/RealWater.ts): the things in it are lit by what light reaches them, its surface and sides look through it,
@@ -59,7 +61,7 @@ export const WEATHER_NOW = {
 };
 
 export const AIR_GLSL = /* glsl */ `
-uniform float weTime, weSnow, weWet, weShade, weMist, weMistH, weMistY, weSunVis, weOvercast, weNight, weFlash, weRain, weWaterY, weCaustic, weBody, weCausL, weCausGain, weMirror;
+uniform float weTime, weSnow, weWet, weShade, weMist, weMistH, weMistY, weSunVis, weOvercast, weNight, weFlash, weRain, weWaterY, weCaustic, weBody, weCausL, weCausGain, weMirror, weFilter;
 uniform vec2 weDrift;
 uniform vec3 weMistCol, weMistSun, weSunDir, weSunCol, weHorizon, weTop, weOver, weAmb, weShelterY, weAbsorb, weScatter;
 uniform vec4 weShelterBox, weWaterBox, weWaterFit, weRingBox;

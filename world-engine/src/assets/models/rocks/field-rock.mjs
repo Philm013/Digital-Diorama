@@ -1,7 +1,8 @@
 /**
  * TERRA / FIELD ROCK
  * Stones as the water worlds shape them: a ball swollen by noise, split along flat fractures and weathered, so that
- * every seed is another stone. Boulders, flat slabs, spires, crags, and beds of cobbles rounded by a river.
+ * every seed is another stone. Boulders, flat slabs, spires, crags, heaps of boulders left by the ice, and beds of
+ * cobbles rounded by a river.
  *
  * QUICK START  import { createAsset } from './field-rock.mjs';
  *              scene.add(createAsset({ shape: 'crag', colorway: 'dusk' }));
@@ -30,7 +31,8 @@ export const SHAPES = {
   bluff:   { label: 'Flat rock', cuts: 9, near: 0.5, far: 0.84, soft: 0.16, rough: 0.05, tall: [0.42, 0.42], top: 0.52, flat: 2.2 },
   shard:   { label: 'Spire', cuts: 13, near: 0.5, far: 0.84, soft: 0.16, rough: 0.05, tall: [0.9, 1.1], top: 1.22, flat: 0.5, taper: 0.6 },
   crag:    { label: 'Crag', cuts: 13, near: 0.5, far: 0.84, soft: 0.16, rough: 0.05, tall: [0.66, 0.96], top: 1 },
-  cobbles: { label: 'Cobbles', cuts: 3, near: 0.8, far: 0.95, soft: 0.75, rough: 0.012, tall: [0.66, 0.96], top: 1 }
+  cobbles: { label: 'Cobbles', cuts: 3, near: 0.8, far: 0.95, soft: 0.75, rough: 0.012, tall: [0.66, 0.96], top: 1 },
+  cluster: { label: 'Heap of boulders', cuts: 9, near: 0.5, far: 0.84, soft: 0.16, rough: 0.05, tall: [0.66, 0.96], top: 1 }
 };
 export const shapeDefaults = SHAPES;
 
@@ -40,6 +42,8 @@ export const params = {
   colorway: { type: 'choice', default: 'verdant', options: Object.keys(COLORWAYS), label: 'Colorway', affects: 'colors', describe: 'Curated stone, shadow and moss palette.' },
   radius: { type: 'range', default: 1.2, min: 0.3, max: 4, step: 0.1, label: 'Radius', unit: 'm', affects: 'geometry', describe: 'Footprint radius in meters.' },
   height: { type: 'range', default: 1.5, min: 0.25, max: 5, step: 0.05, label: 'Height', unit: 'm', affects: 'geometry', describe: 'How high it stands.' },
+  count: { type: 'range', default: 6, min: 2, max: 40, step: 1, label: 'Rocks', affects: 'geometry', describe: 'How many boulders lie in a heap.' },
+  spread: { type: 'range', default: 3, min: 1, max: 30, step: 0.25, label: 'Spread', unit: 'm', affects: 'geometry', describe: 'How far a heap reaches.' },
   chips: { type: 'range', default: 3, min: 0, max: 6, step: 1, label: 'Debris chips', affects: 'geometry', describe: 'Fragments scattered around the base.' },
   mossy: { type: 'range', default: 0.4, min: 0, max: 1, step: 0.05, label: 'Moss', affects: 'colors', describe: 'How much of its top is overgrown.' },
   seed: { type: 'range', default: 12, min: 1, max: 99999, step: 1, label: 'Seed', affects: 'geometry', describe: 'Another seed, another stone.' },
@@ -160,6 +164,16 @@ export function createAsset(userParams = {}) {
     for (let i = 0; i < 30; i++) {
       const a = i * 2.4 + r() * 0.8, d = p.radius * Math.sqrt((i + 0.3) / 30), s = p.radius * mix(0.05 + 0.16 * r() * r(), 0.05, (i / 30) ** 2);
       lay('cobbles', p.seed * 7 + (i % 6), small, s, s * (0.75 + 0.5 * r()) * p.height / 1.5, Math.cos(a) * d, Math.sin(a) * d, r() * 6.3, r(), stones);
+    }
+  } else if (p.shape === 'cluster') {
+    // the largest in the middle, the others round it and leaning on it, smaller toward the edge
+    for (let i = 0; i < p.count; i++) {
+      const f = i / p.count, a = i * 2.4 + r() * 0.8, d = p.spread * Math.sqrt(f) * (0.8 + 0.3 * r()), s = p.radius * mix(1.15, 0.42, f) * (0.8 + 0.4 * r());
+      lay('boulder', p.seed + i * 17, i < 4 ? fine : small, s, (s * p.height * (0.8 + 0.4 * r())) / p.radius, Math.cos(a) * d, Math.sin(a) * d, r() * 6.3, 0.45 + 0.45 * r(), stones);
+    }
+    for (let i = 0; i < p.chips; i++) {
+      const a = r() * Math.PI * 2, d = p.spread * (0.5 + 0.7 * r()), s = p.radius * (0.08 + r() * 0.14);
+      lay('boulder', p.seed * 5 + i, small, s, s * (0.6 + r() * 0.5), Math.cos(a) * d, Math.sin(a) * d, r() * 6.3, 0.5 + r() * 0.4, chips);
     }
   } else {
     lay(p.shape, p.seed, fine, p.radius, p.height * SHAPES[p.shape].top, 0, 0, 0, 0.76, stones);

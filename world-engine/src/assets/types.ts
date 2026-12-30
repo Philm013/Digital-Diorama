@@ -53,6 +53,8 @@ export interface AssetDef {
   /** where it belongs when that is not simply the ground: on `top` of something such as a table, against a `wall` (its back is at
    *  z = 0), or hanging from a `ceiling` */
   rests?: 'top' | 'wall' | 'ceiling';
+  /** it leads over water (a bridge, a jetty): how far above the water its foot stays at least (m); 0 stands on the water's level */
+  spans?: number;
   /** real-world body length (m) used for the exhibit-scale magnification */
   realLength?: number;
   /** explicit display scale, overrides the exhibit formula */

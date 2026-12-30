@@ -19,7 +19,7 @@ export interface PlantBrush {
 }
 
 /** what keeps to one spot and can be planted by the hundred: plants, fungi, rocks, and the animals of the sea bed that never leave their place */
-export const plantable = (d: AssetDef) => d.loco === 'sessile' && !d.base && d.family !== 'structure' && d.group !== 'Groves' && d.water !== 'surface' && ['plants', 'fungi', 'land', 'animals'].includes(d.category);
+export const plantable = (d: AssetDef) => d.loco === 'sessile' && !d.base && d.family !== 'structure' && d.group !== 'Groves' && (d.water !== 'surface' || d.category === 'plants') && ['plants', 'fungi', 'land', 'animals'].includes(d.category);
 /** the kinds to choose from for a biome, on land or on the bed of the sea (rocks for both) */
 export function plantKinds(biome: string, sea: boolean): AssetDef[] {
   const wet = (d: AssetDef) => d.water === 'bed', list = CATALOG.filter((d) => plantable(d) && (d.category === 'land' ? sea || !wet(d) : wet(d) === sea));
@@ -107,7 +107,7 @@ export class Gardener {
   /** what stands in (and near) a part of the land already, and how much room it takes */
   private standing(r: Sowing['rect'], m = 3): NonNullable<Sowing['taken']> {
     const { plants, kinds } = this.plants, inside = (x: number, z: number) => !r || (x > r.minX - m && x < r.maxX + m && z > r.minZ - m && z < r.maxZ + m), out: NonNullable<Sowing['taken']> = [];
-    for (const q of plants) if (inside(q.x, q.z)) out.push({ x: q.x, z: q.z, r: roomOf(kinds[q.kind].asset, q.size) });
+    for (const q of plants) if (inside(q.x, q.z)) out.push({ x: q.x, z: q.z, ...roomOf(kinds[q.kind].asset, q.size) });
     for (const a of this.e.actorList) if (inside(a.root.position.x, a.root.position.z) && a.lift < 0.6 && a.def.category !== 'sky') out.push({ x: a.root.position.x, z: a.root.position.z, r: Math.max(0.3, a.radius * 0.85) });
     return out;
   }

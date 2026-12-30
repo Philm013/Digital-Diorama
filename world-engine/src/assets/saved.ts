@@ -1,9 +1,9 @@
 import type { ItemDoc } from '../core/types.ts';
 
 /**
- * Dioramas keep a model's settings by name, and some files name those of the mammals (rigs/mammal-rig.mjs) and of the
- * garden's plants (garden/) differently. This puts such an item in the terms of the library, in place; anything else
- * stays as it is.
+ * Dioramas keep a model's settings by name, and some files name those of the mammals (rigs/mammal-rig.mjs), of the
+ * garden's plants (garden/) and of the boulder cluster (rocks/) differently. This puts such an item in the terms of
+ * the library, in place; anything else stays as it is.
  */
 const NAMES: Record<string, string> = { bodyLen: 'bodyLength', legLen: 'legLength', neckLen: 'neckLength', muzzleLen: 'muzzleLength', tailLen: 'tailLength' };
 const GONE = ['age', 'showHorns', 'showTusks', 'hide', 'seed', 'colorway', 'body', 'belly', 'marking', 'coatPattern', 'countershading', 'earStyle', 'tailStyle', 'skin', 'mane', 'lid', 'hoof', 'horn', 'eye', 'pupil', 'nose', 'mouth',
@@ -33,9 +33,23 @@ function readPlant(old: Record<string, unknown>, [flower, together]: [string, nu
   return now;
 }
 
+/** the boulder cluster's colours by the names they have in some files */
+const STONES: Record<string, string> = { default: 'verdant', sandstone: 'autumn', basalt: 'dusk', limestone: 'moonstone', glacial: 'moonstone' };
+function readStones(old: Record<string, unknown>) {
+  const { size, mossAmount, rock, rockDark, pebbles, colorway, base, inWater, waterLevel, current, resolution, style, ...now } = old;
+  if (typeof size === 'number') { now.radius = size * 0.85; now.height = size; }
+  if (mossAmount !== undefined) now.mossy = mossAmount;
+  if (rock) now.stone = rock;
+  if (rockDark) now.shadow = rockDark;
+  if (pebbles === false) now.chips = 0;
+  if (colorway) now.colorway = STONES[String(colorway)] ?? colorway;
+  return now;
+}
+
 export function readSaved<T extends Pick<ItemDoc, 'asset' | 'params'>>(item: T): T {
   const old = item.params;
   if (old && item.asset in GARDEN) { if (['bloom', 'density', 'potStyle', 'species'].some((k) => k in old) || Number(old.spread) > 0.5) item.params = readPlant(old, GARDEN[item.asset]); return item; }
+  if (old && item.asset === 'rock/cluster') { if (old.style === 'columns') item.asset = 'rock/columns'; else item.params = readStones(old); return item; }
   if (!old || !/^(mammal|wild)\//.test(item.asset) || !Object.keys(old).some((k) => k in NAMES || GONE.includes(k))) return item;
   const now: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(old)) if (k in NAMES) now[NAMES[k]] = v; else if (!GONE.includes(k) && !(k === 'pattern' && String(v).startsWith('#'))) now[k] = v;

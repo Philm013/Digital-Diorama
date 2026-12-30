@@ -484,35 +484,6 @@ function sea(c: Ctx, L: BackdropLayer) {
   }
 }
 
-/** The ground at the foot of the wall: a soft gradient with brushwork that grows coarser toward you. */
-function ground(c: Ctx, L: BackdropLayer) {
-  const { p, W, H, px } = c, N = new VNoise(c.seed * 47 + 2), R = rng(c.seed * 53 + 7);
-  const base = c.hy - L.at * H;
-  let col = layerColor(c, L);
-  if (c.season === 'autumn') col = mix(col, hex('#a8904a'), 0.25);
-  if (c.snow > 0) col = mix(col, SNOW, c.snow * 0.8);
-  const y0 = Math.max(0, Math.floor(base)), yTex = Math.min(H, Math.ceil(base + 160 * px));
-  for (let y = y0; y < H; y++) {
-    const t = (y - base) / Math.max(1, H - base), row = 1.06 - 0.34 * t;
-    // far below the horizon the diorama's own land covers the wall, so plain rows will do
-    if (y >= yTex) { solidRows(p, y, y + 1, mul(col, row)); continue; }
-    // the texture fades out toward the plain rows below, so there is no seam where it stops
-    const fade = 1 - smooth(yTex - 50 * px, yTex, y);
-    for (let x = 0; x < W; x++) {
-      const cov = y + 1 - base >= 1 ? 1 : y + 1 - base;
-      const k = row + fade * (0.06 * N.n(x / (90 * px), y / (22 * px)) + 0.05 * N.n(x / (12 * px) + 5, y / (4 * px)));
-      over(p, y * W + x, col[0] * k, col[1] * k, col[2] * k, cov, 128);
-    }
-  }
-  // dabs of brushwork, wider and flatter toward you
-  const dabs = Math.round(1100 * W / 4096);
-  for (let i = 0; i < dabs; i++) {
-    const t = Math.pow(R(), 1.3), y = base + t * 150 * px, x = R() * W, len = (6 + 22 * t) * px * (0.6 + R());
-    const k = 0.84 + R() * 0.3, cc = mul(col, k), r0 = (0.8 + 2.2 * t) * px * (0.6 + R() * 0.8);
-    capsule(c, x, y, x + len, y + (R() - 0.5) * 3 * px, r0, r0 * (0.4 + R() * 0.6), cc, 0, 0, 0.22 + R() * 0.25);
-  }
-}
-
 /* ---------- strokes and heaps: the brushes for trees, grass, rocks and coral ---------- */
 
 /**
@@ -605,23 +576,33 @@ function broadleaf(c: Ctx, x: number, y: number, s: number, t: TreeStyle, kind: 
     return;
   }
   const birch = kind === 'birch', jungle = kind === 'jungle';
-  const lean = (R() - 0.5) * s * 0.08, cx = x + lean, R0 = s * (birch ? 0.28 : jungle ? 0.42 : 0.37), cy = y - s + R0 * (jungle ? 0.78 : 0.95);
+  const lean = (R() - 0.5) * s * 0.08, cx = x + lean, R0 = s * (birch ? 0.34 : jungle ? 0.42 : 0.37), cy = y - s + R0 * (jungle ? 0.78 : 0.95);
   // trunk and the forks into the crown (a dense wood hides them behind its understory)
-  const tw = s * (birch ? 0.03 : jungle ? 0.03 : 0.04);
+  const tw = s * (birch ? 0.022 : jungle ? 0.03 : 0.04);
   if (trunks) {
     capsule(c, x, y, cx, cy + R0 * 0.2, tw, tw * 0.7, t.trunk, 0.45);
     if (birch) for (let k = 0; k < 6; k++) { const yy = y - (0.08 + R() * 0.6) * (y - cy); capsule(c, x - tw * 0.6 + lean * (y - yy) / (y - cy), yy, x + tw * 0.3 + lean * (y - yy) / (y - cy), yy, 0.7 * px, 0.6 * px, mul(t.trunk, 0.22), 0); }
     for (const side of [-1, 1]) if (R() < 0.8) capsule(c, cx, cy + R0 * 0.35, cx + side * R0 * 0.55, cy - R0 * 0.1, tw * 0.55, tw * 0.3, t.trunk, 0.45);
   }
+  if (birch) {
+    // slender, its leaves hanging in a tall loose crown down two thirds of the stem
+    const S: Sphere[] = [];
+    for (let k = 0; k < 20; k++) {
+      const f = k / 19, half = s * 0.17 * Math.sin(Math.PI * (0.12 + 0.76 * f)), at = R() - 0.5;
+      S.push({ x: x + lean * (1 - 0.6 * f) + at * 1.7 * half, y: y - s * (0.95 - 0.62 * f) + Math.abs(at) * s * 0.06, z: R() * half * 0.7, r: s * (0.045 + 0.035 * R()) * (0.7 + 0.6 * Math.sin(Math.PI * f)), sq: 1.15 });
+    }
+    heap(c, S, t.leaf, t.dark, t.h, t.N, 0.36);
+    return;
+  }
   const S: Sphere[] = [{ x: cx, y: cy, z: 0, r: R0 * 0.62, sq: jungle ? 0.7 : 0.95 }];
-  const lobes = (birch ? 9 : 8) + ((R() * 4) | 0);
+  const lobes = 8 + ((R() * 4) | 0);
   for (let k = 0; k < lobes; k++) {
     const a = Math.PI * (k / (lobes - 1)) * 1.1 - Math.PI * 0.05 + (R() - 0.5) * 0.3;
     const rr = R0 * (jungle ? 0.85 : 0.6) * (0.8 + R() * 0.35);
     S.push({ x: cx + Math.cos(a) * rr, y: cy - Math.sin(a) * rr * (jungle ? 0.45 : 0.62) + R0 * 0.1, z: R0 * 0.25 * R(), r: R0 * (0.34 + R() * 0.18), sq: jungle ? 0.75 : 0.9 });
   }
   for (const side of [-1, 1]) S.push({ x: cx + side * R0 * 0.42, y: cy + R0 * 0.32, z: R0 * 0.3, r: R0 * 0.36, sq: 0.8 });
-  heap(c, S, t.leaf, t.dark, t.h, t.N, birch ? 0.32 : 0.2);
+  heap(c, S, t.leaf, t.dark, t.h, t.N, 0.2);
 }
 
 /** A tree in winter: trunk and forking branches, snow along their tops. */
@@ -730,7 +711,7 @@ function trees(c: Ctx, L: BackdropLayer) {
   if (c.season === 'spring' && DECIDUOUS.has(kind)) leaf = mix(own, hex('#8cc760'), 0.25);
   if (c.season === 'autumn' && kind === 'reeds') leaf = mix(own, hex('#b09a4a'), 0.45);
   if (c.snow > 0 && !winterBare && kind !== 'reeds') leaf = mix(leaf, SNOW, c.snow * 0.12);
-  const trunk = hex(kind === 'birch' ? '#e9e4d6' : kind === 'palm' ? '#7a6a52' : kind === 'reeds' ? '#6b4a2a' : '#4a3a2c');
+  const trunk = hex(kind === 'birch' ? '#c4c0ae' : kind === 'palm' ? '#7a6a52' : kind === 'reeds' ? '#6b4a2a' : '#4a3a2c');
   const crownW = { conifer: 0.42, broadleaf: 0.62, birch: 0.5, shrub: 0.8, jungle: 0.75, acacia: 1, palm: 0.9, cactus: 0.4, reeds: 0.35 }[kind];
   const spacing = sz * crownW * 0.9 / density;
   const groundAt = (x: number) => base - sz * 0.12 * (1 + N.n(x / (260 * px), 4.4));
@@ -746,6 +727,11 @@ function trees(c: Ctx, L: BackdropLayer) {
       // in winter the wood's floor shows through bare branches: grey-brown, dusted with snow
       const und = hazed(c, winterBare ? mix([112, 102, 92], SNOW, c.snow * 0.35) : mix(mul(leaf, 0.7), [60, 52, 44], 0.12), rh);
       fillUnder(c, top, und, row === rows - 1);
+      // the stems that stand in its shade
+      if (row === rows - 1) for (let k = 0, n = Math.ceil(W / (spacing * 0.42)); k < n; k++) {
+        const x = Math.min(W - 1, (k + R()) * spacing * 0.42), near = R(), w = sz * (0.006 + 0.014 * near);
+        capsule(c, x, groundAt(x) + sz * (0.04 + 0.22 * near), x + (R() - 0.5) * sz * 0.05, top[x | 0] + sz * 0.03, w, w * 0.72, mix(mul(und, 0.75), hazed(c, winterBare ? [92, 80, 68] : [116, 100, 80], rh), 0.25 + 0.5 * near), 0.4);
+      }
     }
     for (let i = 0; i < n; i++) {
       const x = (i + R() * 0.85) * spacing - spacing * 0.5, y = groundAt(x) + yOff + R() * sz * 0.08, s = sz * scale * (0.72 + R() * 0.5);
@@ -819,18 +805,58 @@ function grass(c: Ctx, L: BackdropLayer) {
   }
 }
 
+function rock(c: Ctx, x: number, y: number, w: number, col: RGB, h: number, N: VNoise, R: () => number) {
+  const S: Sphere[] = [{ x, y: y - w * 0.15, z: 0, r: w * 0.62, sq: 0.62 + R() * 0.2 }];
+  if (R() < 0.6) S.push({ x: x + (R() - 0.5) * w * 0.9, y: y - w * 0.05, z: w * 0.1, r: w * (0.3 + R() * 0.2), sq: 0.7 });
+  const cc = mul(col, 0.9 + R() * 0.2);
+  heap(c, S, hazed(c, mul(cc, 1.12), h), hazed(c, mul(cc, 0.45), h), 0, N, 0, y);
+  if (c.snow > 0.3) heap(c, [{ x, y: y - w * 0.42, z: 0, r: w * 0.45, sq: 0.22 }], hazed(c, SNOW, h), hazed(c, mul(SNOW, 0.8), h), 0, N, 0.15, y - w * 0.32);
+}
+
 function rocks(c: Ctx, L: BackdropLayer) {
   const { W, H } = c, R = rng(c.seed * 71 + Math.round(L.at * 1000)), N = new VNoise(c.seed * 73 + 1);
-  const base = c.hy - L.at * H, sz = (L.size ?? 0.03) * H, h = L.haze ?? 0;
-  const col = layerColor(c, L), n = Math.floor((L.density ?? 0.3) * W / (sz * 3.5));
-  const top = c.snow > 0.3 ? SNOW : null;
-  for (let i = 0; i < n; i++) {
-    const x = R() * W, y = base + R() * sz * 0.5, w = sz * (0.5 + R() * 1.1);
-    const S: Sphere[] = [{ x, y: y - w * 0.15, z: 0, r: w * 0.62, sq: 0.62 + R() * 0.2 }];
-    if (R() < 0.6) S.push({ x: x + (R() - 0.5) * w * 0.9, y: y - w * 0.05, z: w * 0.1, r: w * (0.3 + R() * 0.2), sq: 0.7 });
-    const cc = mul(col, 0.9 + R() * 0.2);
-    heap(c, S, hazed(c, mul(cc, 1.12), h), hazed(c, mul(cc, 0.45), h), 0, N, 0, y);
-    if (top) heap(c, [{ x, y: y - w * 0.42, z: 0, r: w * 0.45, sq: 0.22 }], hazed(c, SNOW, h), hazed(c, mul(SNOW, 0.8), h), 0, N, 0.15, y - w * 0.32);
+  const base = c.hy - L.at * H, sz = (L.size ?? 0.03) * H, col = layerColor(c, L), n = Math.floor((L.density ?? 0.3) * W / (sz * 3.5));
+  for (let i = 0; i < n; i++) rock(c, R() * W, base + R() * sz * 0.5, sz * (0.5 + R() * 1.1), col, L.haze ?? 0, N, R);
+}
+
+/**
+ * The ground from the foot of the painted hills and woods down to the land, which hides most of it, and shows more
+ * where it falls away along a wall: growth in patches that widen toward you, and on them tufts, bushes and stones, in
+ * rows that come nearer until a metre of the painting is a metre of the wall.
+ */
+function ground(c: Ctx, L: BackdropLayer) {
+  const { p, W, H, px } = c, N = new VNoise(c.seed * 47 + 2), R = rng(c.seed * 53 + 7), g = L.growth ?? {}, base = c.hy - L.at * H;
+  const seasoned = (col: RGB) => (c.season === 'autumn' ? mix(col, hex('#a8904a'), 0.25) : c.season === 'spring' ? mix(col, hex('#8fd060'), 0.1) : col), snowed = (col: RGB, k: number) => (c.snow > 0 ? mix(col, SNOW, c.snow * k) : col);
+  const own = layerColor(c, L), col = snowed(seasoned(own), 0.8), patch = snowed(g.patch ? mix(seasoned(hex(g.patch)), own, 0.35) : mul(col, 0.86), 0.76);
+  const rise = Float32Array.from({ length: W }, (_, x) => base + 5 * px * N.n(x / (75 * px), 2.2) + 2 * px * N.n(x / (17 * px), 7.7));
+  for (let y = Math.max(0, Math.floor(base - 7 * px)); y < H; y++) {
+    // (the noise doubles its size in steps, one fading into the next, so nothing is drawn out sideways)
+    const d = Math.max(0, y - base), size = Math.log2(3 + d / (7 * px)), step = Math.floor(size), f = smooth(0.15, 0.85, size - step), a = 1 / (px * 2 ** step), b = a / 2, u = step * 31.7, row = 1.05 - 0.2 * Math.min(1, d / (420 * px));
+    const at = (sx: number, sy: number, x: number) => N.n(x * a * sx + u, y * a * sy + u) * (1 - f) + N.n(x * b * sx + u + 31.7, y * b * sy + u + 31.7) * f;
+    for (let x = 0; x < W; x++) {
+      const cov = Math.min(1, y + 1 - rise[x]);
+      if (cov <= 0) continue;
+      const m = smooth(-0.15, 0.6, at(0.07, 0.26, x)) * 0.75, grain = at(0.55, 1.5, x), k = row * (1 + 0.085 * grain);
+      over(p, y * W + x, (col[0] + (patch[0] - col[0]) * m) * k, (col[1] + (patch[1] - col[1]) * m) * k, (col[2] + (patch[2] - col[2]) * m) * k, cov, rel(0.22 * grain));
+    }
+  }
+  const { tufts = 0, bushes = 0, stones = 0, flowers = 0, evergreen } = g, leaf = hex(g.leaf ?? '#4f7036'), blade = seasoned(mix(own, hex(g.blade ?? '#7d9a4a'), 0.5)), stone = hex(g.stone ?? '#85827a'), blooms = c.season === 'winter' || c.season === 'autumn' || c.snow > 0 ? 0 : flowers;
+  const petals: RGB[] = ['#f4d23c', '#ffffff', '#c58ad8', '#f08a6a'].map(hex), bare = c.season === 'winter' && !evergreen;
+  for (let y = base + 7 * px, metre = 0; y < H + 24 * px; y += 0.42 * metre) {
+    metre = (9 + 29 * Math.min(1, (y - base) / (330 * px))) * px;
+    const h = 0.07 * (1 - Math.min(1, (y - base) / (200 * px))), some = (each: number, draw: (x: number, y: number) => void) => { for (let k = Math.floor((W / metre) * each + R()); k > 0; k--) draw(R() * W, y + (R() - 0.5) * 0.4 * metre); };
+    some(stones * 0.09, (x, y) => rock(c, x, y, metre * (0.12 + 0.6 * R() * R()), stone, h, N, R));
+    some(bushes * 0.16, (x, y) => {
+      // (they stand in thickets, with open ground between)
+      if (N.n(x / (150 * px), y / (60 * px) + 9) < R() * 0.9 - 0.5) return;
+      const s = metre * (0.9 + 1.5 * R()), lc = snowed(c.season === 'autumn' && !evergreen ? mix(leaf, AUTUMN[(R() * AUTUMN.length) | 0], 0.5) : leaf, evergreen ? 0.3 : 0.15), k = 0.85 + R() * 0.3, st: TreeStyle = { leaf: mul(lc, k * 1.12), dark: mul(lc, k * 0.42), trunk: hazed(c, [96, 84, 74], h), h, N, R };
+      if (bare) bareTree(c, x, y, s * 0.8, st, c.snow > 0 ? hazed(c, SNOW, h) : null, false); else broadleaf(c, x, y, s, st, 'shrub', false);
+    });
+    some(tufts * 0.62, (x, y) => {
+      const tall = metre * (0.16 + 0.34 * R()), cc = hazed(c, snowed(mul(blade, 0.72 + R() * 0.5), 0.5), h);
+      for (let k = 0; k < 5; k++) { const lean = (R() - 0.5) * tall * 0.9, foot = x + (k - 2) * tall * 0.09; capsule(c, foot, y, foot + lean, y - tall * (0.6 + R() * 0.4), Math.max(0.7 * px, tall * 0.045), 0.3 * px, cc, 0.25); }
+      if (R() < 0.3 * blooms) dot(c, x + (R() - 0.5) * tall * 0.5, y - tall * 0.9, Math.max(1.2 * px, tall * 0.11), hazed(c, petals[(R() * petals.length) | 0], h));
+    });
   }
 }
 
@@ -1019,7 +1045,7 @@ export function paintClouds(p: Plate, amount: number, kind: CloudKind, horizon: 
     col[i] = l0 * 255 * a + col[i] * k; col[i + 1] = l1 * 255 * a + col[i + 1] * k; col[i + 2] = l2 * 255 * a + col[i + 2] * k; col[i + 3] = a * 255 + col[i + 3] * k;
   };
   /**
-   * One heap of cloud: spheres melted together (each adds (1 − d²/r²)² to a density), cut flat at the base. The
+   * One heap of cloud: spheres melted together (each adds (1 − d²/r²)² to a density), dissolving at a level base. The
    * surface's slope gives its normal, small lumps roughen it, and it darkens toward the base.
    */
   const cloud = (S: Sphere[], baseY: number, alpha: number, fuzz: number) => {
@@ -1045,7 +1071,7 @@ export function paintClouds(p: Plate, amount: number, kind: CloudKind, horizon: 
         lPrev = lump; lumpRow[xi] = lump;
         const Dv = D + lump;
         if (Dv <= T - 0.05) continue;
-        const cov = smooth(T - 0.05, T + 0.07, Dv) * clamp(baseY - y + 0.5, 0, 1);
+        const cov = smooth(T - 0.05, T + 0.07, Dv) * smooth(baseY + px, baseY - (6 + 3.5 * N.n(x / (24 * px), 3.3) + 1.5 * N.n(x / (7 * px), 6.1)) * px, y);
         if (cov <= 0) continue;
         // height above the cloud's outline grows like √(density): steep at the rim, rounded on top
         const kk = rs / (2 * Math.sqrt(Math.max(0.004, Dv - T + 0.03)));

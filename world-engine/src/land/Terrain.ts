@@ -354,7 +354,7 @@ export class Terrain {
     wg.setIndex(widx);
     wg.computeVertexNormals();
     wg.computeBoundingSphere();
-    this.waterSides.visible = this.hasWater && wpos.length > 0;
+    this.showPanes();
     this.bottom.position.y = bottom;
   }
 
@@ -365,12 +365,18 @@ export class Terrain {
     m.emissive.set(scatter).multiplyScalar(0.35);
   }
 
+  private open = false;
+  private panes = true;
   /** more land lies all round: no cut sides, no base */
   inOpenLand(on: boolean) {
+    this.open = on;
     this.sides.visible = this.bottom.visible = !on;
-    this.waterSides.visible = !on && this.hasWater;
+    this.showPanes();
     this.surface.hem(on);
   }
+  /** whether the water shows as plain panes where the sides cut it (a body of water draws its own) */
+  set waterPanes(on: boolean) { this.panes = on; this.showPanes(); }
+  private showPanes() { this.waterSides.visible = this.panes && !this.open && this.hasWater; }
 
   /** the height water would stand at over a vertex (null: no water near) */
   levelOf(k: number): number | null { return this.levels && this.waterLevel !== null ? (this.levels[k] > NO_WATER ? this.levels[k] : null) : this.waterLevel; }

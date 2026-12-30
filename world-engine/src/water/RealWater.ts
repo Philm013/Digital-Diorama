@@ -16,6 +16,9 @@ import { Rings } from './Rings.ts';
 import { EDGE, gridFor, ShallowWater, type FlowConfig } from './Shallow.ts';
 import { Sheet } from './Sheet.ts';
 
+/** a box holds the model of a water: deeper ones than this (m) are filled with thinner water, so that their far end can be seen */
+const THIN = 4;
+
 /** (`see`: 0..1, how far the water is cleared for somebody at work on its bed) */
 export interface WaterDials { look: WaterLook; clarity?: number; waves?: number; flow?: number; see?: number }
 export interface WaterFrame {
@@ -61,6 +64,8 @@ export class RealWater {
   private wind = -1;
   private heading = 0;
   private drops = 0;
+  /** the greatest depth of the water in its box (m) */
+  private deepest = 1;
 
   /** whether this graphics card can draw it */
   static runs(renderer: THREE.WebGLRenderer) { const g = gpuPowers(renderer); return g.float && !!renderer.extensions.get('OES_texture_float_linear') && renderer.capabilities.maxVertexTextures >= 6; }
@@ -116,6 +121,7 @@ export class RealWater {
     } else { this.bed!.setGround(b.ground); this.bed!.setLevels(this.reach(b, level, large)); this.recast(solids); }
     if (b.levels && !this.flow) this.chart(b);
     W.uDeep.value = b.level - 3;
+    if (!this.around) { this.deepest = 0; b.ground.data.forEach((h, k) => { this.deepest = Math.max(this.deepest, (b.levels ? b.levels[k] : b.level) - h); }); }
     this.tune();
   }
 
@@ -285,9 +291,9 @@ export class RealWater {
     this.tune();
   }
   private tune() {
-    const { look, clarity, see = 0 } = this.dials, c = cleared(look, clarity), clear = 1 - 0.8 * see, w = WAVES[look.waves], [, , width, depth] = this.basin?.rect ?? [0, 0, 40, 40];
-    AIR.weAbsorb.value.set(...c.absorb).multiplyScalar(clear);
-    AIR.weScatter.value.setRGB(...c.scatter).multiplyScalar(clear * clear);
+    const { look, clarity, see = 0 } = this.dials, c = cleared(look, clarity), thin = clamp(THIN / this.deepest, 0.4, 1), clear = 1 - 0.8 * see, w = WAVES[look.waves], [, , width, depth] = this.basin?.rect ?? [0, 0, 40, 40];
+    AIR.weAbsorb.value.set(...c.absorb).multiplyScalar(clear * thin);
+    AIR.weScatter.value.setRGB(...c.scatter).multiplyScalar(clear * clear * thin);
     AIR.weCausGain.value = look.net;
     W.uShoal.value = w.shoal;
     this.sheet.look({ ...w.sheet, reflect: Math.min(w.sheet.reflect, Math.max(width, depth) * 0.4), shore: this.flow && !this.basin?.river ? 0.1 : w.sheet.shore, turbulence: this.flow || this.basin?.levels ? 1.8 : w.sheet.turbulence });
@@ -304,6 +310,14 @@ export class RealWater {
     if (this.around) a.weWaterBox.value.set(-1e6, -1e6, 1e6, 1e6); else a.weWaterBox.value.set(x + e, z + e, x + w - e, z + d - e);
     const r = W.uSurfRect.value;
     if (W.uSurfOn.value) { a.weWaterMap.value = W.uSurfA.value; a.weWaterFit.value.set(1 / r.z, 1 / r.w, -r.x / r.z, -r.y / r.w); }
+  }
+
+  /** how much brighter than in the air an eye sees once it is used to the light where it is: under water, the more the less of it comes down */
+  dimmed(eye: THREE.Vector3) {
+    const deep = this.basin ? this.depthOf(eye) : 0;
+    if (deep <= 0) return 1;
+    const a = AIR.weAbsorb.value, s = AIR.weScatter.value, left = (k: number, v: number) => Math.exp(-(k + v * 0.55) * deep * AIR.weFilter.value);
+    return Math.min(2.4, 1.25 / (0.12 + 0.88 * (0.21 * left(a.x, s.r) + 0.72 * left(a.y, s.g) + 0.07 * left(a.z, s.b))));
   }
 
   /** something touches the surface at a point: `r` metres wide, pushing it down by `amp` (m) */

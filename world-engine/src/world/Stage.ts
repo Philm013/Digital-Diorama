@@ -20,7 +20,7 @@ import type { RealWater } from '../water/RealWater.ts';
 const LENS = /* glsl */ `
 ${WATER_FIELD}${HASH}${SHADOW}${VIEW}
 uniform sampler2D uColor, uDepth, uNoise; uniform mat4 uView; uniform vec3 uEye, uSunDir, uSun, uAmbient, uAbsorb, uScatter; uniform vec2 uRes;
-uniform float uUnder, uNearSurf, uEyeDepth, uTime, uLens, uGlow;
+uniform float uUnder, uNearSurf, uEyeDepth, uTime, uLens, uGlow, uFilter;
 varying vec2 vAt;
 ${MURK}
 /** beads and runs of water */
@@ -88,7 +88,7 @@ export class Stage {
       name: 'lens', vertexShader: 'varying vec2 vAt; void main() { vAt = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: LENS,
       depthTest: false, depthWrite: false, blending: THREE.NoBlending, defines: { RAYS: quality === 'high' ? 14 : 8 },
       uniforms: {
-        ...pick(...FIELD_KEYS, ...SHADOW_KEYS, 'uCaustic', 'uCausticL', 'uNoise', 'uSunDir', 'uSun', 'uAmbient', 'uAbsorb', 'uScatter', 'uNear', 'uFar', 'uTime', 'uRes', 'uGlow', 'uProj', 'uBox', 'uBoxOn'),
+        ...pick(...FIELD_KEYS, ...SHADOW_KEYS, 'uCaustic', 'uCausticL', 'uNoise', 'uSunDir', 'uSun', 'uAmbient', 'uAbsorb', 'uScatter', 'uNear', 'uFar', 'uTime', 'uRes', 'uGlow', 'uFilter', 'uProj', 'uBox', 'uBoxOn'),
         uColor: { value: null }, uDepth: { value: null }, uView: { value: new THREE.Matrix4() }, uEye: { value: new THREE.Vector3() }, uUnder: { value: 0 }, uNearSurf: { value: 0 }, uEyeDepth: { value: 0 }, uLens: { value: 0 }, uShafts: { value: 30 },
       },
     });
@@ -208,7 +208,9 @@ export class Stage {
     sheet.sides.visible = panes && !under;
     sheet.aim(camera);
     let last = '';
-    sheet.before = (what) => { if (what !== last) { last = what; this.look(); } };
+    // (from above, its sides look into the same water as its surface does; from lower down the surface shows through them from below)
+    const low = eye.y < W.uLevel.value + water.waveHeight;
+    sheet.before = (what) => { if (what !== last && !(what === 'sides' && last && !low)) { last = what; this.look(); } };
     // (mist and spray look at the picture as the water did, or at a copy of their own where they come first)
     behind.look = () => { if (!last) { last = 'air'; this.look(); } };
     BEHIND.uSceneZ.value = this.seen!.depthTexture; BEHIND.uRange.value.set(camera.near, camera.far, size.x, size.y); BEHIND.uSoft.value = 1;
