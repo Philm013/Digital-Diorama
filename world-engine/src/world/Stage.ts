@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { AIR } from '../core/air.ts';
+import { BEHIND, behind } from '../core/behind.ts';
 import { unfilm } from '../core/film.ts';
 import type { Quality } from '../core/types.ts';
 import { SkyPicture } from '../sky/picture.ts';
@@ -194,7 +195,7 @@ export class Stage {
     if (under !== this.wasUnder) { this.wasUnder = under; water.touch(eye.x, eye.z, 0.5, 0.12); if (!under) this.drops = 1; }
     this.drops = under ? 0 : this.drops * 0.985;
 
-    const film = AIR.weFilm.value, level = water.mirrorAt, mirrors = !!this.mirror && !under && level !== null;
+    const film = AIR.weFilm.value, level = water.mirrorAt(eye), mirrors = !!this.mirror && !under && level !== null;
     AIR.weFilm.value = 0;
     compute(r, () => this.sky.update(r));
     su.uReflOn.value = mirrors ? 1 : 0;
@@ -208,6 +209,9 @@ export class Stage {
     sheet.aim(camera);
     let last = '';
     sheet.before = (what) => { if (what !== last) { last = what; this.look(); } };
+    // (mist and spray look at the picture as the water did, or at a copy of their own where they come first)
+    behind.look = () => { if (!last) { last = 'air'; this.look(); } };
+    BEHIND.uSceneZ.value = this.seen!.depthTexture; BEHIND.uRange.value.set(camera.near, camera.far, size.x, size.y); BEHIND.uSoft.value = 1;
     const near = Math.abs(depth) < 0.75 + water.waveHeight * 0.25;
     this.main!.resolveDepthBuffer = under || near;
     r.setTransparentSort(this.order(water, under) as Parameters<THREE.WebGLRenderer['setTransparentSort']>[0]);
@@ -217,7 +221,8 @@ export class Stage {
     } finally {
       r.setRenderTarget(null);
       r.setTransparentSort(null as unknown as Parameters<THREE.WebGLRenderer['setTransparentSort']>[0]);
-      sheet.before = () => {};
+      sheet.before = behind.look = () => {};
+      BEHIND.uSoft.value = 0;
       sheet.sides.visible = panes;
       scene.background = wall;
       AIR.weFilm.value = film;

@@ -11,7 +11,7 @@
  */
 import * as THREE from 'three';
 import type { ParamSpec } from '../../modules.ts';
-import { blob, bentPath, wobble, spline, fbm3, noise3, type RGB } from '../proc/kit.ts';
+import { blob, bentPath, wobble, rot, spline, fbm3, noise3, type RGB } from '../proc/kit.ts';
 import { type Ctx, type Season, makeCtx, finish, defaults, pick, rnd, blossom, bromeliad, V, TAU, clamp, lerp, sstep, rgb, mixc, shade, jitter, sweep, leaf, LEAF, along, sideOf } from './common.ts';
 
 interface Herb { label: string; height: [number, number, number]; bloom?: string; build: (ctx: Ctx) => void }
@@ -281,6 +281,28 @@ S['marram-grass'] = {
         for (const s of [side, V().crossVectors(d, side)]) leaf(c.leaf, top.clone().addScaledVector(d, -0.02), d, s, 0.15, 0.02, { shape: LEAF.lance, segs: 3, color: col });
       },
     });
+  },
+};
+S['breathing-roots'] = {
+  label: 'Black mangrove roots', height: [0.12, 0.26, 0.45],
+  build: (ctx) => {
+    const R = ctx.R, H = H_(ctx), bark = rgb('#6f6455'), tip = rgb('#a3967f'), r = 0.95 * SP(ctx);
+    // the pegs come up in lines, along the roots that run out under the mud
+    const lines = 5;
+    for (let i = 0; i < count(ctx, 34); i++) {
+      const a = (i % lines) / lines * TAU + 0.5, d = Math.sqrt((i + 1) / 34) * r, bend = Math.sin(d * 3 + i % lines) * 0.35;
+      const at = V(Math.cos(a + bend) * d + (R() - 0.5) * 0.2, -0.06, Math.sin(a + bend) * d + (R() - 0.5) * 0.2), h = H * lerp(0.45, 1.15, R()), col = jitter(bark, R, 0.16);
+      const pts = bentPath(at, wobble(V(0, 1, 0), 0.22, R), h + 0.06, 4, { gnarl: 0.05, R });
+      sweep(ctx.bark, pts, (t) => 0.0135 * lerp(1, 0.55, t), { sides: ctx.q < 0.6 ? 4 : 6, color: (t) => mixc(shade(col, lerp(0.7, 1, t)), tip, sstep(0.75, 1, t) * 0.6), capEnd: true });
+    }
+    // and seedlings between them
+    for (const at of spots(ctx, count(ctx, 4), r * 0.85)) {
+      const h = H * lerp(1, 1.7, R()), pts = stem(ctx, at, h, 0.005, rgb('#7d8456'), { lean: 0.2 });
+      for (let k = 1; k <= 3; k++) {
+        const { p, d } = along(pts, 0.4 + k * 0.2), way = rot(sideOf(d), d, k * 1.57);
+        for (const s of [1, -1]) leaf(ctx.leaf, p, way.clone().multiplyScalar(s).add(V(0, 0.5, 0)).normalize(), V().crossVectors(way, d).normalize(), 0.085, 0.034, { shape: LEAF.oval, segs: 3, color: jitter(rgb('#5f7d45'), R, 0.12) });
+      }
+    }
   },
 };
 S['cotton-grass'] = {

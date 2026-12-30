@@ -88,10 +88,10 @@ export class RealWater {
   /** lays the water into a piece of land */
   fill(b: Basin, solids: THREE.Object3D[]) {
     const [x0, z0, w, d] = b.rect, high = this.quality === 'high', large = Math.max(w, d) > 130;
-    const surf = this.surfSide(b), moving = !large && (this.dials.flow ?? 1) > 0.01 && (!!b.river || surf >= 0);
+    const surf = this.surfSide(b), stream = !!b.levels && this.streams(b), moving = !large && (this.dials.flow ?? 1) > 0.01 && (!!b.river || surf >= 0 || stream);
     const grid = gridFor(w, d, moving ? (high ? 90000 : 45000) : high ? 160000 : 90000, moving ? 0.16 : 0.2);
     // the same water in the same land keeps its course: only its bed is looked at again
-    const plan = JSON.stringify([b.rect, !!b.levels, surf, grid, this.around, moving && [b.level, b.river && Array.from(b.river.mouths).join('')], this.dials.look.waves]);
+    const plan = JSON.stringify([b.rect, !!b.levels, surf, grid, this.around, moving && [b.level, b.river && Array.from(b.river.mouths).join(''), stream && this.sumOf(b.levels!)], this.dials.look.waves]);
     const same = plan === this.plan && !!this.bed;
     this.basin = b;
     W.uLevel.value = b.level;
@@ -103,7 +103,8 @@ export class RealWater {
         this.bed = new Bed(this.renderer, grid.nx, grid.nz, b.rect, b.ground, this.reach(b, level, large), this.gpu);
         this.bed.capture(this.solid(solids));
         if (moving) {
-          this.flow = new ShallowWater(this.renderer, b.river ? this.riverIn(b, grid, level) : this.surfIn(b, grid, level, surf), this.bed.rt.texture, this.gpu);
+          this.flow = new ShallowWater(this.renderer, b.river ? this.riverIn(b, grid, level) : stream ? this.streamIn(b, grid, level) : this.surfIn(b, grid, level, surf), this.bed.rt.texture, this.gpu);
+          this.flow.force = this.force;
           W.uSurfRect.value.set(x0, z0, w, d);
           W.uSurfOn.value = 1;
         }
@@ -170,15 +171,22 @@ export class RealWater {
     return dry ? best : -1;
   }
 
+  /** whether water that stands at many levels runs from one to the next (or lies in separate pools) */
+  private streams(b: Basin) { if (b.flow) for (let k = 0; k < b.flow.length; k += 2) if (Math.abs(b.flow[k]) + Math.abs(b.flow[k + 1]) > 0.15) return true; return false; }
+  /** a number that tells one set of levels from another */
+  private sumOf(levels: Float32Array) { let a = 7; for (let k = 0; k < levels.length; k++) a = (Math.imul(a, 31) + Math.round(levels[k] * 50)) | 0; return a; }
+  /** how strongly its rivers run and its surf breaks */
+  private get force() { return Math.max(0.05, this.dials.flow ?? 1); }
+
   private config(b: Basin, g: { nx: number; nz: number; dx: number }, level: Float32Array): FlowConfig {
     let deepest = 0.5;
-    for (const h of b.ground.data) deepest = Math.max(deepest, b.level - h);
+    b.ground.data.forEach((h, k) => { deepest = Math.max(deepest, (b.levels ? b.levels[k] : b.level) - h); });
     return { nx: g.nx, nz: g.nz, dx: g.dx, x0: b.rect[0], z0: b.rect[1], edges: new Float32Array(g.nx * g.nz * 4), level, seep: 0.05, soak: 0.008, friction: 0.04, sources: [], waves: [], foam: [1, 0.3, 1.05, 1.15], foamDecay: 0.48, wetDecay: 6, deepest };
   }
 
   /** a river: it comes in where the land is higher, and its surface falls a little on its way across (as much above its level at one end as below it at the other) */
   private riverIn(b: Basin, g: { nx: number; nz: number; dx: number }, level: Float32Array): FlowConfig {
-    const r = b.river!, cfg = this.config(b, g, level), { nx, nz } = g, speed = 0.65 * (this.dials.flow ?? 1);
+    const r = b.river!, cfg = this.config(b, g, level), { nx, nz } = g, speed = 0.65;
     let deep = 0, n = 0;
     const at = (i: number, j: number) => Math.round(((j + 0.5) / nz) * (r.nz - 1)) * r.nx + Math.round(((i + 0.5) / nx) * (r.nx - 1));
     for (let k = 0; k < r.body.length; k++) if (r.body[k]) { const i = k % r.nx, j = Math.floor(k / r.nx); deep += b.level - b.ground.data[Math.round((j / (r.nz - 1)) * (b.ground.nz - 1)) * b.ground.nx + Math.round((i / (r.nx - 1)) * (b.ground.nx - 1))]; n++; }
@@ -193,6 +201,23 @@ export class RealWater {
       const ei = side === i ? 0 : side === nx - 1 - i ? nx - 1 : i, ej = side === i || side === nx - 1 - i ? j : side === j ? 0 : nz - 1, m = r.mouths[at(ei, ej)];
       if (m === 1) cfg.edges.set([b.level + fall / 2, ei === 0 ? speed : ei === nx - 1 ? -speed : 0, ei > 0 && ei < nx - 1 ? (ej === 0 ? speed : -speed) : 0, EDGE.in], k * 4);
       else if (m === 2 && side === 0) cfg.edges.set([b.level - fall / 2, 0, 0, EDGE.out], k * 4);
+    }
+    return cfg;
+  }
+
+  /** a stream that falls from one level to the next: it comes in and leaves where the land's own water crosses its edge, and swells when it runs more strongly */
+  private streamIn(b: Basin, g: { nx: number; nz: number; dx: number }, level: Float32Array): FlowConfig {
+    const cfg = this.config(b, g, level), { nx, nz } = g, { data, nx: gx, nz: gz } = b.ground, L = b.levels!, flow = b.flow!;
+    Object.assign(cfg, { swells: true, friction: 0.042, foam: [0.95, 0.33, 1.02, 1.2], foamDecay: 0.52, wetDecay: 5 });
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      const side = Math.min(i, nx - 1 - i, j, nz - 1 - j);
+      if (side > 4) continue;
+      const ei = side === i ? 0 : side === nx - 1 - i ? nx - 1 : i, ej = side === i || side === nx - 1 - i ? j : side === j ? 0 : nz - 1;
+      const k = Math.round(((ej + 0.5) / nz) * (gz - 1)) * gx + Math.round(((ei + 0.5) / nx) * (gx - 1)), ix = ei === 0 ? 1 : ei === nx - 1 ? -1 : 0, iz = ix ? 0 : ej === 0 ? 1 : -1;
+      if (!(L[k] > data[k] + 0.03)) continue;
+      const into = flow[k * 2] * ix + flow[k * 2 + 1] * iz, v = clamp(into, 0.35, 1.6);
+      if (into > 0.03) cfg.edges.set([L[k], ix * v, iz * v, EDGE.in], (j * nx + i) * 4);
+      else if (into < -0.03 && side === 0) cfg.edges.set([L[k], 0, 0, EDGE.out], (j * nx + i) * 4);
     }
     return cfg;
   }
@@ -256,7 +281,7 @@ export class RealWater {
     const was = this.dials;
     this.dials = d;
     if (was.look.waves !== d.look.waves || was.waves !== d.waves) this.wind = -1;
-    if (this.flow && was.flow !== d.flow) this.flow.force = Math.max(0.05, d.flow ?? 1);
+    if (this.flow) this.flow.force = this.force;
     this.tune();
   }
   private tune() {
@@ -329,8 +354,17 @@ export class RealWater {
   }
   /** the height of the larger waves (m) */
   get waveHeight() { return this.ocean.stats.hs; }
-  /** the level to mirror the world at (null: the water stands at too many) */
-  get mirrorAt() { const b = this.basin!; return b.levels && !this.flow ? null : b.level; }
+  /** the level to mirror the world at, for an eye at a point: that of the water nearest to it, where it stands at several */
+  mirrorAt(eye: THREE.Vector3): number | null {
+    const b = this.basin!;
+    if (!b.levels) return b.level;
+    const [x0, z0, w, d] = b.rect, { data, nx, nz } = b.ground;
+    for (let r = 0; r < 9; r += 1.5) for (let a = 0; a < (r ? 12 : 1); a++) {
+      const i = Math.round(((eye.x + Math.cos(a * 0.5236) * r - x0) / w) * (nx - 1)), j = Math.round(((eye.z + Math.sin(a * 0.5236) * r - z0) / d) * (nz - 1)), k = j * nx + i;
+      if (i >= 0 && j >= 0 && i < nx && j < nz && b.levels[k] > data[k] + 0.02) return b.levels[k];
+    }
+    return b.level;
+  }
   /** below the surface, and in the water: for things that are drawn in their place among the water's own parts */
   sunk(p: THREE.Vector3) {
     const b = this.basin!, [x0, z0, w, d] = b.rect;

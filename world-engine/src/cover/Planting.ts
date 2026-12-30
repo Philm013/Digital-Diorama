@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildModel } from '../assets/builder.ts';
 import { getDef } from '../assets/catalog.ts';
+import { outletsOf } from '../assets/outlets.ts';
 import { seasonParams } from '../assets/season.ts';
 import type { AssetDef } from '../assets/types.ts';
 import { b64ToBytes, type Quality, type Season } from '../core/types.ts';
@@ -53,8 +54,13 @@ interface Kind {
   tall: number;
   /** the plant for close by, and its light model */
   levels: Level[];
+  /** where smoke comes out of it (see outlets.ts) */
+  mouths: { at: THREE.Vector3; size: number }[];
   sheet: Squares; layer: number; /** in the wind, or, below 0, in the swell */ sway: number;
 }
+
+/** what the bodies of rocks are made of (see stones): it is never seen */
+const STONE = new THREE.MeshBasicMaterial();
 
 /** a material that brings a shader of its own */
 const patched = (m: THREE.Material) => m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile;
@@ -204,6 +210,9 @@ export class Planting {
   private eye = { value: new THREE.Vector3(0, 1e5, 0) };
   private seen = new THREE.Matrix4();
   private frustum = new THREE.Frustum();
+  /** the rocks among them (see stones), and a number that changes when they do */
+  private bodies: THREE.InstancedMesh[] | null = null;
+  stonesAt = 0;
   private materials = new Map<string, THREE.Material>();
   private tier: Tier;
   /** pixels are drawn from several samples, so that something can cover part of one */
@@ -296,8 +305,8 @@ export class Planting {
     const { asset, params } = this.kinds[i], def = getDef(asset), { tier } = this;
     if (!def || !this.sheets) return;
     try {
-      const build = async (q: Quality) => partsOf((await buildModel(def, { ...seasonParams(def, this.season), ...(def.family === 'structure' ? { interior: false } : {}), ...params }, q, true, false)).object);
-      const parts = await build(tier.tier), sheet = this.isTree(def) ? this.sheets.trees : this.sheets.herbs, tree = sheet === this.sheets.trees;
+      const model = async (q: Quality) => (await buildModel(def, { ...seasonParams(def, this.season), ...(def.family === 'structure' ? { interior: false } : {}), ...params }, q, true, false)).object, build = async (q: Quality) => partsOf(await model(q));
+      const whole0 = await model(tier.tier), parts = partsOf(whole0), mouths = outletsOf(whole0).map((o) => ({ at: o.getWorldPosition(new THREE.Vector3()), size: (o.userData.size as number) ?? 1 })), sheet = this.isTree(def) ? this.sheets.trees : this.sheets.herbs, tree = sheet === this.sheets.trees;
       if (run !== this.run || sheet.used >= sheet.layers || !parts.length) return;
       const layer = sheet.used++, sway = def.water === 'bed' ? -(def.sway ?? (def.category === 'plants' ? 1 : 0)) : def.sway ?? (def.category === 'plants' ? (def.family === 'plant' ? 0.6 : 0.35) : 0), casts = this.quality !== 'low';
       let near: Part[] = parts, light: Part[] = parts, crown: Crown | null = null;
@@ -317,7 +326,7 @@ export class Planting {
       sheet.sways.value.set([sway, def.bleaches ? 1 : 0], layer * 2);
       // simple models are drawn further off than intricate ones
       const level = (p: Part[], to: number, fair: number, casts: boolean): Level => { const t = trisOf(p); return { parts: p, tris: t, to: to * clamp(Math.sqrt(fair / Math.max(1, t)), 0.6, 1.8), casts, meshes: [], room: 0, n: 0, matrix: null, keep: null }; };
-      this.made[i] = { asset, params, def, extent, tall, levels: [...(light === near ? [] : [level(near, tier.near, 16e3, casts)]), level(light, tier.light, 1100, casts && light === near)], sheet, layer, sway };
+      this.made[i] = { asset, params, def, extent, tall, mouths, levels: [...(light === near ? [] : [level(near, tier.near, 16e3, casts)]), level(light, tier.light, 1100, casts && light === near)], sheet, layer, sway };
     } catch (e) { console.error('Could not plant', asset, e); }
   }
 
@@ -340,6 +349,7 @@ export class Planting {
       const keep = sheet.keep.array as Uint8Array;
       keep[s * 4] = 0; keep[s * 4 + 1] = 255; keep[s * 4 + 2] = Math.round(p.tone * 255); keep[s * 4 + 3] = 255;
     });
+    this.stonesMoved();
     this.stale = true;
   }
 
@@ -366,7 +376,7 @@ export class Planting {
       sheet.at.setY(this.slots[i], y);
       sheet.at.needsUpdate = true;
     }
-    if (other) this.layOut();
+    if (other) this.layOut(); else this.stonesMoved();
     this.stale = true;
   }
 
@@ -409,6 +419,30 @@ export class Planting {
     for (const k of fresh) { await this.makeKind(k, run); if (run !== this.run) return; this.layOut(); }
     trees.atlas.done(); herbs.atlas.done();
   }
+
+  /** the rocks among them as plain bodies, for whatever has to know what stands in the water */
+  stones(): THREE.InstancedMesh[] {
+    if (this.bodies) return this.bodies;
+    const by = new Map<Kind, number[]>(), at = new THREE.Matrix4(), foot = new THREE.Vector3(), turn = new THREE.Quaternion(), size = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    this.plants.forEach((p, i) => { const k = this.made[p.kind]; if (!k || this.gone[i] || k.def.group !== 'Rocks') return; const list = by.get(k); if (list) list.push(i); else by.set(k, [i]); });
+    return (this.bodies = [...by].flatMap(([k, list]) => k.levels[k.levels.length - 1].parts.map(({ geometry }) => {
+      const m = new THREE.InstancedMesh(geometry, STONE, list.length);
+      list.forEach((i, n) => { const p = this.plants[i]; m.setMatrixAt(n, at.compose(foot.set(p.x, this.heights[i], p.z), turn.setFromAxisAngle(up, p.turn), size.setScalar(p.size))); });
+      return m;
+    })));
+  }
+  /** the places that smoke comes out of among them */
+  outlets() {
+    const out: { x: number; y: number; z: number; size: number; sunk: boolean }[] = [];
+    if (this.made.some((k) => k?.mouths.length)) this.plants.forEach((p, i) => {
+      const k = this.made[p.kind];
+      if (!k || this.gone[i]) return;
+      const c = Math.cos(p.turn) * p.size, s = Math.sin(p.turn) * p.size;
+      for (const { at, size } of k.mouths) out.push({ x: p.x + at.x * c + at.z * s, y: this.heights[i] + at.y * p.size, z: p.z - at.x * s + at.z * c, size: size * p.size, sunk: k.def.water === 'bed' });
+    });
+    return out;
+  }
+  private stonesMoved() { this.bodies?.forEach((m) => m.dispose()); this.bodies = null; this.stonesAt++; }
 
   /** the plant a ray meets first, and how far along it */
   pick(ray: THREE.Ray, most = Infinity): PlantHit | null {
@@ -561,6 +595,7 @@ export class Planting {
     if (this.sheets) for (const s of [this.sheets.trees, this.sheets.herbs]) { this.group.remove(s.mesh); s.dispose(); }
     this.sheets = null;
     if (!keep) this.plants.length = 0;
+    this.stonesMoved();
     this.stale = true;
   }
   /** takes everything out (the land stays) */

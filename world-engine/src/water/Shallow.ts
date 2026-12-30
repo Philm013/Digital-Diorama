@@ -33,6 +33,8 @@ export interface FlowConfig {
   foamDecay: number; wetDecay: number;
   /** the deepest water (m): it sets how large a step can be taken */
   deepest: number;
+  /** it stands deeper when it runs more strongly */
+  swells?: boolean;
 }
 
 const HEAD = /* glsl */ `
@@ -66,7 +68,7 @@ void main() {
 }`;
 
 const DEPTH = /* glsl */ `${HEAD}
-uniform sampler2D uLevelMap; uniform vec4 uSrc[3], uPoke[6], uFoam; uniform float uDecay, uSeep, uSoak;
+uniform sampler2D uLevelMap; uniform vec4 uSrc[3], uPoke[6], uFoam; uniform float uDecay, uSeep, uSoak, uFull;
 /** the speed across an outer wall of the grid (\`side\` is -1 at its low end, 1 at its high end): none, but at a mouth */
 float wall(float edge, float own, float push, float side) { return edge < .5 ? 0. : edge > 1.5 ? push * uPush : side * max(own * side, 0.); }
 void main() {
@@ -80,8 +82,8 @@ void main() {
   if (c.y == 0) { hb = h; wb = sea ? clamp(sw * (2. * incoming(p.x) - rise), -3., 3.) : wall(e.a, s.z, e.b, -1.); }
   if (c.y == uN.y - 1) { ht = h; wt = sea ? -clamp(sw * (2. * incoming(p.x) - rise), -3., 3.) : wall(e.a, d.z, e.b, 1.); }
   float hn = h - k * ((ur > 0. ? ur * h : ur * hr) - (ul > 0. ? ul * hl : ul * h) + (wt > 0. ? wt * h : wt * ht) - (wb > 0. ? wb * hb : wb * h));
-  if (e.a > .5 && !sea) hn = mix(hn, max(e.r - b, 0.), .15);
-  float rest = texelFetch(uLevelMap, c, 0).r - b;
+  if (e.a > .5 && !sea) hn = mix(hn, max(e.r - b, 0.) * uFull, .15);
+  float rest = (texelFetch(uLevelMap, c, 0).r - b) * uFull;
   // (what runs or splashes onto land that lies above the water soaks away)
   hn += rest > 0. ? (rest - hn) * uSeep * uDt : -min(hn, uSoak * uDt);
   for (int i = 0; i < 3; i++) if (uSrc[i].z > 0.) { float q = length(p - uSrc[i].xy) / uSrc[i].z; if (q < 1.) hn += uDt * uSrc[i].w * (1. - q * q) * .6366 / (uSrc[i].z * uSrc[i].z); }
@@ -162,7 +164,7 @@ export class ShallowWater {
     };
     this.pV = new Pass(VELOCITY, { ...base, uFric: { value: cfg.friction } });
     this.pH = new Pass(DEPTH, {
-      ...base, uLevelMap: { value: this.maps[1] }, uSeep: { value: cfg.seep }, uSoak: { value: cfg.soak }, uSrc: { value: four(cfg.sources, 3, (q) => (q ? new THREE.Vector4(...q) : new THREE.Vector4())) },
+      ...base, uLevelMap: { value: this.maps[1] }, uSeep: { value: cfg.seep }, uSoak: { value: cfg.soak }, uFull: { value: 1 }, uSrc: { value: four(cfg.sources, 3, (q) => (q ? new THREE.Vector4(...q) : new THREE.Vector4())) },
       uPoke: { value: this.pokes }, uFoam: { value: new THREE.Vector4(...cfg.foam) }, uDecay: { value: cfg.foamDecay },
     });
     this.pS = new Pass(SURFACE, { ...base, uPrev: { value: null }, uWetK: { value: 1 } }, { outputs: 2 });
@@ -212,6 +214,7 @@ export class ShallowWater {
     const src = this.pH.uniforms.uSrc.value as THREE.Vector4[], waves = this.pV.uniforms.uWaves.value as THREE.Vector4[];
     cfg.sources.forEach((s, i) => { if (i < 3) src[i].w = s[3] * q; });
     cfg.waves.forEach((w, i) => { if (i < 4) waves[i].x = w[0] * q; });
+    if (cfg.swells) this.pH.uniforms.uFull.value = Math.pow(Math.max(q, 0.05), 0.5);
     if (this.warm > 0) { const n = Math.min(this.warm, 60); this.warm -= n; for (let i = 0; i < n; i++) this.step(); }
     this.acc = Math.min(this.acc + dt, this.dt * 8);
     while (this.acc >= this.dt) { this.step(); this.acc -= this.dt; }

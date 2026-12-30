@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { AIR, MANY_LEVELS, WEATHER_NOW, useAir } from '../core/air.ts';
+import { BEHIND } from '../core/behind.ts';
 import type { BaseDoc, EnvDoc, Quality, TerrainDoc, Weather } from '../core/types.ts';
 import { clamp, disposeObject, smoothstep } from '../core/util.ts';
 import { SEA, applyBleach, applySurge } from '../core/sea.ts';
@@ -19,7 +20,7 @@ import { Shelter } from '../sky/Shelter.ts';
 import { SkyDome, skyAt, type SkyState } from '../sky/Sky.ts';
 import { weatherModel, type Surface } from '../sky/surface.ts';
 import { WeatherFX } from '../sky/Weather.ts';
-import { lookOf, type WaterKind } from '../water/looks.ts';
+import { lookOf, waterFor } from '../water/looks.ts';
 import { landBasin, modelBasin, type Basin } from '../water/basin.ts';
 import { RealWater } from '../water/RealWater.ts';
 import { W } from '../water/field.ts';
@@ -27,6 +28,7 @@ import { Water } from '../water/Water.ts';
 import { getDef } from '../assets/catalog.ts';
 import { buildModel, type BuiltModel } from '../assets/builder.ts';
 import type { AssetDef } from '../assets/types.ts';
+import { Drift, type Outlet } from './Drift.ts';
 import { Stage } from './Stage.ts';
 
 /** the space a world fills */
@@ -76,6 +78,8 @@ export class Scenery {
   plants: Planting;
   weather: WeatherFX;
   shelter: Shelter;
+  /** spray, mist, smoke, and what else is adrift */
+  private drift: Drift;
   sun = new THREE.DirectionalLight('#fff4e0', 2.6);
   hemi = new THREE.HemisphereLight('#bcd8f0', '#5a4a36', 0.9);
   fill = new THREE.DirectionalLight('#c9dcff', 0.35);
@@ -88,8 +92,10 @@ export class Scenery {
   bounds: Bounds = { minX: -20, maxX: 20, minZ: -14, maxZ: 14, bottom: -3, top: 14 };
   title = '';
   subtitle = '';
-  /** the habitat, for the look of its water */
-  waterKind: WaterKind = 'lake';
+  /** the habitat this is: it has its own kind of water, and fireflies or none */
+  set habitat(id: string) { this.kindOfWater = waterFor(id); this.fireflies = !!getDef('wild/firefly')?.biomes.includes(id); }
+  private kindOfWater = waterFor('');
+  private fireflies = false;
   /** someone walks inside the world: the sky shows and the haze closes in */
   walking = false;
   /** land is streamed all round the eye, seen this far (m): the box, its walls and its table are gone */
@@ -105,6 +111,8 @@ export class Scenery {
   solids: () => THREE.Object3D[] = () => [];
   standing: () => THREE.Object3D[] = () => this.solids();
   covers: () => (x: number, z: number) => boolean = () => () => false;
+  /** … and where smoke comes out of it */
+  outlets: () => Outlet[] = () => [];
   onNight?: (lamps: number) => void;
   onThunder?: (distance: number) => void;
   /** a forecast brought another kind of weather */
@@ -131,6 +139,9 @@ export class Scenery {
   private time = 0;
   private snowyCover = false;
   private eye = new THREE.Vector3();
+  private ahead = new THREE.Vector3();
+  private pixels = new THREE.Vector2();
+  private inside = new THREE.Vector4();
   private lawn = new THREE.Vector3();
 
   constructor(o: SceneryOptions) {
@@ -149,7 +160,9 @@ export class Scenery {
     this.shelter = new Shelter(o.quality === 'low' ? 512 : 1024);
     this.field = new GrassField(o.quality);
     this.plants = new Planting(o.renderer, o.quality);
-    this.scene.add(this.group, this.cover.group, this.field.group, this.plants.group, this.weather.group);
+    this.drift = new Drift(o.quality);
+    this.group.add(this.drift.falls.mesh);
+    this.scene.add(this.group, this.cover.group, this.field.group, this.plants.group, this.weather.group, this.drift.group);
     if (!this.bare) this.scene.add(this.sun, this.sun.target, this.hemi, this.fill, this.frame.group, this.sky.mesh);
   }
 
@@ -207,6 +220,7 @@ export class Scenery {
     this.group.add(this.water.mesh);
     this.seaLevel = t.waterLevel;
     this.fillWater();
+    this.drift.land(t);
     if (this.plants.count) this.plants.regroup(t); else this.plants.on(t, this.env?.season ?? 'summer');
     this.bounds = { minX: -t.width / 2, maxX: t.width / 2, minZ: -t.depth / 2, maxZ: t.depth / 2, bottom: t.bottomY, top: t.maxHeight() + 12 };
     this.shelter.touch();
@@ -226,9 +240,12 @@ export class Scenery {
     }
     if (!this.real) { this.water?.sync(); return; }
     this.real.around = !!this.around;
-    if (b) { this.real.set(this.waterDials); this.real.fill(b, this.standing()); } else this.real.empty();
+    if (b) { this.real.set(this.waterDials); this.real.fill(b, this.inWater()); } else this.real.empty();
     this.showWater();
   }
+  /** what the water finds in its way: the things that stand in it, and the rocks among the plants */
+  private inWater() { return this.large ? this.standing() : [...this.standing(), ...this.plants.stones()]; }
+  private stonesSeen = 0;
   private dropWater() {
     if (this.real) { this.group.remove(this.real.sheet.group); this.real.dispose(); this.stage!.dispose(); this.real = this.stage = null; AIR.weBody.value = 0; }
   }
@@ -246,7 +263,7 @@ export class Scenery {
     this.fillWater(); this.showWater(); this.apply();
     return true;
   }
-  private get look() { return lookOf(this.env?.water, this.waterKind); }
+  private get look() { return lookOf(this.env?.water, this.kindOfWater); }
   private get waterDials() { const e = this.env, { waves = 1 } = e; return { look: this.look, clarity: e.clarity, waves: this.atWork ? Math.min(waves, 0.12) : waves, flow: e.flow, see: this.see }; }
   /** somebody is shaping the bed: the water grows clear and calm, so that they see what they do */
   atWork = false;
@@ -269,6 +286,7 @@ export class Scenery {
     if (this.terrain) { this.group.remove(this.terrain.group); this.terrain.dispose(); this.terrain = undefined; }
     if (this.water) { this.group.remove(this.water.mesh); this.water.dispose(); this.water = undefined; }
     this.real?.empty();
+    this.drift.land(null);
   }
 
   clear() {
@@ -543,7 +561,7 @@ export class Scenery {
   /* ================= editing the land ================= */
   /** during a brush stroke: the water and the grass follow the ground under the brush */
   landMoved(x: number, z: number, r: number) {
-    if (this.deepWater) this.real!.follow(this.basin()!, this.standing()); else this.water?.sync();
+    if (this.deepWater) this.real!.follow(this.basin()!, this.inWater()); else this.water?.sync();
     if (this.terrain) for (const c of [this.cover, this.field]) c.follow(this.terrain, x - r, x + r, z - r, z + r);
     this.plants.follow(x - r, x + r, z - r, z + r);
   }
@@ -553,6 +571,7 @@ export class Scenery {
     if (!t) return;
     this.water?.sync(true);
     this.fillWater();
+    this.drift.land(t);
     this.seaLevel = t.waterLevel;
     this.bounds.bottom = t.bottomY;
     this.shelter.touch();
@@ -564,6 +583,7 @@ export class Scenery {
     if (!this.terrain) return;
     this.terrain.setWaterLevel(v);
     this.fillWater();
+    this.drift.land(this.terrain);
     this.plants.follow();
     this.frame.setSurface(v);
     this.apply();
@@ -594,7 +614,7 @@ export class Scenery {
     // waves on open sea in proportion to the small worlds they roll toward
     WEATHER_NOW.swell = 0.05 + Math.min(1.1, 0.006 * now.wind * now.wind);
     // the same waves swing what grows on the bed: hardly in a lake, to and fro on a reef
-    const { waves = 1, water: kind, bleach = 0 } = this.env, open = lookOf(kind, this.waterKind).waves !== 'inland';
+    const { waves = 1, water: kind, bleach = 0 } = this.env, open = lookOf(kind, this.kindOfWater).waves !== 'inland';
     SEA.uSurge.value.set(Math.sin(now.heading), Math.cos(now.heading), (open ? 0.3 + 0.8 * Math.min(1, now.wind / 9) : 0.18) * Math.sqrt(waves), open ? 0.95 : 1.4);
     SEA.uBleach.value = this.snap ? bleach : SEA.uBleach.value + clamp(bleach - SEA.uBleach.value, -dt * 0.35, dt * 0.35);
     AIR.weDrift.value.x += Math.sin(now.heading) * now.wind * dt * 1.3;
@@ -609,6 +629,15 @@ export class Scenery {
       dt, eye: this.eye, open: this.openSky, scale: clamp(size / 260, 1, 3), ground: closed && !large ? wetFloor : this.groundAt(this.eye.x, this.eye.z), sea: !!this.water?.sea, snap: this.snap,
       area: closed && !large ? { minX: b.minX + 0.3, maxX: b.maxX - 0.3, minZ: b.minZ + 0.3, maxZ: b.maxZ - 0.3, bottom: wetFloor - 0.5, top: b.top } : null,
     });
+    const w = this.around || (this.eye.x > b.minX && this.eye.x < b.maxX && this.eye.z > b.minZ && this.eye.z < b.maxZ) ? this.waterAt(this.eye.x, this.eye.z) : null;
+    this.drift.update({
+      dt, time: t, eye: this.eye, ahead: camera.getWorldDirection(this.ahead), above: this.eye.y - this.groundAt(this.eye.x, this.eye.z), walking: this.walking, around: !!this.around, under: w !== null && this.eye.y < w,
+      now, hour: this.env.time, season: this.env.season, night: this.skyState.night, sunUp: this.skyState.sunUp, temp: this.report?.temp, inland: !open, flow: this.env.flow ?? 1, fireflies: this.fireflies,
+      inside: this.around || !closed ? this.inside.set(-1e6, -1e6, 1e6, 1e6) : this.inside.set(b.minX, b.minZ, b.maxX, b.maxZ),
+      touch: this.touch, outlets: () => [...this.outlets(), ...this.plants.outlets()],
+    });
+    this.renderer.getDrawingBufferSize(this.pixels);
+    BEHIND.uRange.value.set(camera.near, camera.far, this.pixels.x, this.pixels.y);
     this.applied -= dt;
     if (this.snap || this.weather.flash > 0 || (this.changing && this.applied < 0.2) || this.applied <= 0) { this.applied = 0.25; this.apply(); }
     this.snap = false;
@@ -616,7 +645,8 @@ export class Scenery {
     if (this.see !== +this.atWork) { this.see = clamp(this.see + (this.atWork ? dt : -dt) * 2.5, 0, 1); this.real?.set(this.waterDials); }
     this.water?.update();
     if (this.deepWater) {
-      if (this.bedDue && t > this.bedDue) { this.bedDue = 0; this.real!.recast(this.standing()); }
+      if (this.stonesSeen !== this.plants.stonesAt) { this.stonesSeen = this.plants.stonesAt; this.bedDue = t + 0.25; }
+      if (this.bedDue && t > this.bedDue) { this.bedDue = 0; this.real!.recast(this.inWater()); }
       this.real!.update({ dt, time: t, eye: this.eye, wind: now.wind, heading: now.heading, rain: AIR.weRain.value, night: this.skyState.night, sun: this.sun, hemi: this.hemi });
       this.real!.air();
     }
@@ -639,10 +669,12 @@ export class Scenery {
   render() {
     const { renderer, scene, camera } = this;
     if (!this.deepWater || renderer.xr.isPresenting) { renderer.render(scene, camera); return; }
-    this.stage!.draw(scene, camera, this.real!, { sun: this.sun, unmirrored: [this.sky.mesh, this.weather.group, this.cover.group, this.field.group] });
+    this.stage!.draw(scene, camera, this.real!, { sun: this.sun, unmirrored: [this.sky.mesh, this.weather.group, this.cover.group, this.field.group, this.drift.group] });
   }
   /** something touches the water: `r` metres wide, pushing its surface down by `amp` (m) */
-  touchWater(x: number, z: number, r: number, amp: number) { if (this.deepWater) this.real!.touch(x, z, r, amp); }
+  touch = (x: number, z: number, r: number, amp: number) => { if (this.deepWater) this.real!.touch(x, z, r, amp); };
+  /** something falls into the water, or jumps out of it (`power` 0 … 1) */
+  splash(x: number, z: number, power: number) { const y = this.waterAt(x, z); if (y !== null) this.drift.splash(x, y, z, power); }
   /** the water under something that floats, as it is drawn (null: ask waterAt) */
   afloat(key: unknown, x: number, z: number, reach?: number) { return this.deepWater ? this.real!.afloat(key, x, z, reach) : null; }
 
@@ -653,11 +685,12 @@ export class Scenery {
     this.dropWater();
     this.plants.dispose();
     this.weather.dispose();
+    this.drift.dispose();
     this.shelter.dispose();
     this.frame.dispose();
     this.sky.mesh.geometry.dispose();
     (this.sky.mesh.material as THREE.Material).dispose();
     this.sun.shadow.map?.dispose();
-    this.scene.remove(this.group, this.cover.group, this.field.group, this.weather.group, this.sun, this.sun.target, this.hemi, this.fill, this.frame.group, this.sky.mesh);
+    this.scene.remove(this.group, this.cover.group, this.field.group, this.weather.group, this.drift.group, this.sun, this.sun.target, this.hemi, this.fill, this.frame.group, this.sky.mesh);
   }
 }

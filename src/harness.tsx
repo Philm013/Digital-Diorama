@@ -54,7 +54,7 @@ const frame = params.get('frame');
 if (frame) doc.env.frame = frame as any;
 const time = params.get('time');
 if (time) doc.env.time = Number(time);
-if (params.get('labels')) doc.env.labels = true;
+if (params.get('labels')) doc.env.labels = params.get('labels') !== '0';
 for (const k of ['season', 'weather', 'backdrop'] as const) { const x = params.get(k); if (x) (doc.env as any)[k] = x; }
 const forecast = params.get('forecast');
 if (forecast) { const f = scenarioById(forecast); if (f) { doc.env.forecast = { name: f.name, place: f.place, keys: f.keys }; if (time === null) doc.env.time = f.start; } }

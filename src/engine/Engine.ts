@@ -14,7 +14,6 @@ import { autoPaintBrush, isSeaFloor, landLay, styleForBiome } from 'world-engine
 import { inferGen, isSeaBed, resampleTerrain, type TerrainGen, type TerrainRecipe } from 'world-engine/land/terrainGen';
 import { cellFor } from 'world-engine/core/sizes';
 import { Scenery } from 'world-engine/world/Scenery';
-import { waterFor } from 'world-engine/water/looks';
 import { DEFAULT_ENV, type ActorDoc, type BaseDoc, type DioramaDoc, type EnvDoc, type Mode, type Quality, type TerrainDoc } from './types';
 import { boxOf } from 'world-engine/assets/sizes';
 import { getDef } from 'world-engine/assets/catalog';
@@ -160,6 +159,7 @@ export class Engine {
     this.scenery.solids = () => [...this.actors.values()].filter((a) => a.def.category !== 'animals' && a.def.category !== 'sky' && !(a.def.category === 'plants' && a.height < 2.5) && !(a.def.category === 'furniture' && a.radius < 0.4)).map((a) => a.root);
     this.scenery.standing = () => [...this.actors.values()].filter((a) => a.def.category !== 'animals' && a.def.category !== 'sky' && a.def.water !== 'surface').map((a) => a.root);
     this.scenery.covers = () => this.coveredSpots();
+    this.scenery.outlets = () => [...this.actors.values()].flatMap((a) => (!a.root.visible || !a.model ? [] : a.model.outlets.map((o) => { const { x, y, z } = o.getWorldPosition(new THREE.Vector3()); return { x, y, z, size: ((o.userData.size as number) ?? 1) * a.root.scale.x, sunk: a.def.water === 'bed' }; })));
     this.scenery.onNight = (lamps) => { for (const a of this.actors.values()) a.model?.setNight?.(lamps); this.endless?.setNight(lamps); };
     this.scenery.onThunder = (distance) => this.emit({ type: 'thunder', distance });
     this.scenery.onWeather = (weather) => { this.doc.env.weather = weather; this.changed(false); };
@@ -257,14 +257,14 @@ export class Engine {
     return this.scenery.waterAt(x, z);
   };
   get worldQuery(): WorldQuery {
-    return { groundAt: this.groundAt, waterAt: this.waterAt, bounds: this.bounds, time: this.time, night: this.skyState.night, walker: this.walk?.active ? this.camera.position : null, afloat: this.afloat, touch: this.touch };
+    return { groundAt: this.groundAt, waterAt: this.waterAt, bounds: this.bounds, time: this.time, night: this.skyState.night, walker: this.walk?.active ? this.camera.position : null, afloat: this.afloat, touch: this.scenery.touch, splash: this.splash };
   }
   private afloat = (key: unknown, x: number, z: number, reach: number) => this.scenery.afloat(key, x, z, reach);
-  private touch = (x: number, z: number, r: number, amp: number) => this.scenery.touchWater(x, z, r, amp);
+  private splash = (x: number, z: number, power: number) => this.scenery.splash(x, z, power);
   get env(): EnvDoc { return this.doc?.env ?? DEFAULT_ENV; }
 
   /** the habitat this diorama is about: it decides the guide, the species on offer and the kind of water */
-  setBiome(id: string) { this.doc.biome = id; this.scenery.waterKind = waterFor(id); }
+  setBiome(id: string) { this.doc.biome = id; this.scenery.habitat = id; }
 
   /* ================= loading ================= */
   async load(doc: DioramaDoc) {

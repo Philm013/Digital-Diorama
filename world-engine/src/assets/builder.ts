@@ -5,6 +5,7 @@ import { ANIMALS as WILDFORM } from './models/wildform/species.ts';
 import { WILDFORM_SIZE_FIX } from './data-wildform.ts';
 import type { AssetDef } from './types.ts';
 import { loadModule, type AssetModule, type RigSpec } from './modules.ts';
+import { outletsOf } from './outlets.ts';
 import { BUILTINS } from './models/builtin/index.ts';
 import type { Quality } from '../core/types.ts';
 
@@ -45,6 +46,8 @@ export interface BuiltModel {
   /** the joints it has; a machine is built `whole`, as one mesh without them, unless `mergeForProduction` is off */
   joints: string[];
   whole: boolean;
+  /** the places that smoke comes out of (see outlets.ts) */
+  outlets: THREE.Object3D[];
   update?: (t: number) => void;
   setNight?: (v: number) => void;
   height: number;
@@ -167,7 +170,7 @@ function qualityParams(def: AssetDef, q: Quality): Record<string, unknown> {
     case 'fish': case 'bug': case 'sea': return { detail: q === 'low' ? 'draft' : 'standard' };
     case 'wildform': return { detailLevel: q === 'high' ? 'Studio' : 'Draft', mergeForProduction: false };
     case 'deciduous': return { leafDetailLevel: 'low', foliageDensity: q === 'low' ? 0.3 : undefined };
-    case 'flora': return { detail: q };
+    case 'flora': case 'rock': return { detail: q };
     case 'water': return q === 'low' ? { resolution: 'low' } : {};
     case 'structure': return { detail: q };
     case 'vehicle': return { detail: q, mergeForProduction: true };
@@ -337,7 +340,7 @@ export async function buildModel(def: AssetDef, userParams: Record<string, unkno
   }
   const ud = raw.userData as { update?: (t: number) => void; setNight?: (v: number) => void };
   return {
-    object, raw, clips: proto.clips, rig, joints: joints ? Object.keys(proto.rigSpec) : rig.map((r) => r.name), whole: !!joints?.whole, legStroke: legStrokeOf(object, rig, ex),
+    object, raw, clips: proto.clips, rig, joints: joints ? Object.keys(proto.rigSpec) : rig.map((r) => r.name), whole: !!joints?.whole, outlets: outletsOf(object), legStroke: legStrokeOf(object, rig, ex),
     update: typeof ud.update === 'function' ? ud.update.bind(ud) : undefined,
     setNight: typeof ud.setNight === 'function' ? ud.setNight.bind(ud) : undefined,
     height: Math.max(0.05, box.max.y * ex), radius: Math.max(0.05, (length / 2) * ex), halfWidth: Math.max(0.03, (size.x / 2) * ex), length: length * ex,

@@ -11,6 +11,8 @@ export interface Ctx {
   seed: number;
   bark: Geo;
   leaf: Geo;
+  /** mouths that smoke (see assets/outlets.ts): where, and how wide next to a chimney pot */
+  mouths: { at: THREE.Vector3; size: number }[];
   /** detail multiplier: ~0.45 phones, 0.75 balanced, 1 detailed */
   q: number;
   season: Season;
@@ -20,7 +22,7 @@ export interface Ctx {
 export function makeCtx(P: Record<string, any>): Ctx {
   const q = P.detail === 'low' ? 0.45 : P.detail === 'high' ? 1 : 0.75;
   const season = (SEASONS.includes(P.season) ? P.season : 'summer') as Season;
-  return { R: mulberry(Number(P.seed) || 1), seed: Number(P.seed) || 1, bark: new Geo(), leaf: new Geo(), q, season, P };
+  return { R: mulberry(Number(P.seed) || 1), seed: Number(P.seed) || 1, bark: new Geo(), leaf: new Geo(), mouths: [], q, season, P };
 }
 
 /** wrap the geometry into a group: woody parts (front-sided) + foliage (double-sided) */
@@ -30,6 +32,7 @@ export function finish(ctx: Ctx, name: string, o: { leafRough?: number; barkRoug
   if (ctx.bark.triangles) g.add(meshOf(ctx.bark, vcMaterial({ roughness: o.barkRough ?? 0.92, name: 'bark' }), 'wood'));
   if (ctx.leaf.triangles) g.add(meshOf(ctx.leaf, vcMaterial({ roughness: o.leafRough ?? 0.78, side: THREE.DoubleSide, name: 'leaves' }), 'foliage'));
   if (o.glow && o.glow.triangles) g.add(meshOf(o.glow, vcMaterial({ roughness: 0.6, emissive: o.glowColor ?? '#ffffff', emissiveIntensity: 0.05, name: 'glow' }), 'glow', false));
+  ctx.mouths.forEach(({ at, size }, i) => { const o = new THREE.Object3D(); o.name = `smoke_outlet_${i}`; o.position.copy(at); o.userData.size = size; g.add(o); });
   let tris = 0;
   g.traverse((m) => { const mm = m as THREE.Mesh; if (mm.isMesh) tris += (mm.geometry.index?.count ?? 0) / 3; });
   g.userData.triangles = tris;

@@ -93,8 +93,8 @@ Players are ranked by score, then totem population, then the totem's highest pop
   diorama's own species;
 - only living things with a food-web role (fungi count; habitat tiles and groves do not);
 - **Phytoplankton** and **Marine Algae**, two producer cards that exist only in Food Fight (`ff:plankton`, `ff:algae`),
-  in the Coral Reef, Kelp Forest, Rocky Shore, Arctic Tundra and Wetland Marsh, and in any habitat with water where a
-  species eats plankton or algae. In the diorama they show as seagrass under water and the algae as water lilies on
+  in the Coral Reef, Kelp Forest, Rocky Shore, Coastal Headland, Arctic Tundra and Wetland Marsh, and in any habitat with
+  water where a species eats plankton or algae. In the diorama they show as seagrass under water and the algae as water lilies on
   land; plankton on land shows nothing;
 - **Vent Bacteria** (`ff:bacteria`), the producer of the Deep-Sea Vents, where no light reaches for plankton or algae.
 

@@ -20,6 +20,8 @@ export interface WorldQuery {
   afloat?(key: unknown, x: number, z: number, reach: number): { y: number; sx: number; sz: number } | null;
   /** something touches the water: `r` metres wide, pushing its surface down by `amp` (m) */
   touch?(x: number, z: number, r: number, amp: number): void;
+  /** something falls into the water, or leaps out of it (`power` 0 … 1) */
+  splash?(x: number, z: number, power: number): void;
 }
 
 const DEG = Math.PI / 180;
@@ -942,11 +944,19 @@ export class Actor {
   /** where it last left a ring on the water, and whether it stood in the surface then (null: not known yet) */
   private ringAt = { x: 1e9, z: 1e9 };
   private through: boolean | null = null;
+  /** … and when it may splash again */
+  private splashed = 0;
   /** leaves rings on the water where it moves through the surface, comes up or dives */
   private disturb(world: WorldQuery, w: number | null) {
     if (!world.touch) return;
     const p = this.root.position, h = this.height, r = clamp(this.radius * 0.5, 0.05, 0.8), through = w !== null && p.y < w - 0.015 && p.y + h * 0.9 > w;
-    if (through !== this.through) { if (this.through !== null && w !== null) world.touch(p.x, p.z, r * 1.3, clamp(h * 0.05, 0.008, 0.09)); this.through = through; }
+    if (through !== this.through) {
+      if (this.through !== null && w !== null) {
+        world.touch(p.x, p.z, r * 1.3, clamp(h * 0.05, 0.008, 0.09));
+        if (h > 0.12 && world.time > this.splashed) { this.splashed = world.time + 1.5; world.splash?.(p.x, p.z, clamp(h * 0.25, 0.04, 0.8)); }
+      }
+      this.through = through;
+    }
     if (through && Math.hypot(p.x - this.ringAt.x, p.z - this.ringAt.z) > Math.max(0.14, r * 0.55)) {
       world.touch(p.x, p.z, r * 0.7, clamp(0.006 + h * 0.012, 0.006, 0.045));
       this.ringAt.x = p.x; this.ringAt.z = p.z;

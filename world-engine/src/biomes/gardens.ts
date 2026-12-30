@@ -58,7 +58,7 @@ const REEF_BEDS: Bed[] = [
 ];
 
 /** the banks and slopes of a mountain valley: woods that keep back from the water, and shrubs and flowers in front of them */
-const WOOD = { forest: 1, grass: 0.6, moss: 0.45, meadow: 0.25, soil: 0.4 }, TURF = { grass: 1, meadow: 1, forest: 0.35, moss: 0.4 }, STONY = { scree: 1, shingle: 0.24, gravel: 0.16, sand: 0.04 };
+const WOOD = { forest: 1, grass: 0.6, moss: 0.45, meadow: 0.25, soil: 0.4 }, TURF = { grass: 1, meadow: 1, forest: 0.35, moss: 0.4 }, STONY = { shingle: 1, gravel: 0.6, scree: 0.5, sand: 0.2, rock: 0.2 };
 const VALLEY_BEDS: Bed[] = [
   { asset: 'tree/spruce', n: 3.4, on: WOOD, deep: [-99, -0.3], shore: [1.8, 999], steep: [0, 1.1], s: [0.42, 0.9], clump: 0.3 },
   { asset: 'tree/fir', n: 1.8, on: WOOD, deep: [-99, -0.3], shore: [1.8, 999], steep: [0, 1.1], s: [0.45, 0.95], clump: 0.45 },
@@ -71,6 +71,14 @@ const VALLEY_BEDS: Bed[] = [
   { asset: 'plant/daisies', n: 5, on: TURF, deep: [-99, -0.2], s: [0.6, 1], clump: 0.6 },
   { asset: 'plant/moss', n: 6, on: { rock: 0.5, scree: 0.3, forest: 0.4, soil: 0.3 }, deep: [-99, -0.05], shore: [0, 12], steep: [0, 2], s: [0.5, 1.1], clump: 0.4 },
   { asset: 'feature/log', n: 0.3, on: { forest: 1, grass: 0.3, gravel: 0.3 }, deep: [-99, 0.1], steep: [0, 0.6], s: [0.5, 0.9] },
+];
+/** the stones of a river: many small ones and a few large, thick on the bars where it breaks (which the land marks as scree), and beds of cobbles along its edge */
+const riverStones = (n: number, on: Record<string, number>): Bed[] => [
+  ...[12, 5, 31].map((seed): Bed => ({ asset: 'rock/river-boulder', n: 60, on: { scree: 1 }, deep: [-0.6, 1.6], shore: [0, 1.5], steep: [0, 1.6], s: [0.3, 0.72], params: { seed } })),
+  { asset: 'rock/river-boulder', n: n * 0.6, on, deep: [-1.4, 2.6], shore: [0, 3.5], steep: [0, 1.4], s: [0.16, 0.5], clump: 0.15 },
+  { asset: 'rock/river-boulder', n: n * 0.4, on, deep: [-1.4, 2.6], shore: [0, 3.5], steep: [0, 1.4], s: [0.2, 0.6], clump: 0.15, params: { seed: 5 } },
+  { asset: 'rock/river-boulder', n: n * 0.14, on, deep: [-1.8, 2.2], shore: [0, 4.5], steep: [0, 1.4], s: [0.7, 1.5], clump: 0.1, params: { seed: 31 } },
+  { asset: 'rock/cobbles', n: n * 0.4, on: { shingle: 1, gravel: 1, scree: 0.5, sand: 0.3 }, deep: [-0.7, 1.2], shore: [0, 2.5], steep: [0, 0.55], s: [0.45, 1.05], clump: 0.3 },
 ];
 /** the jungle round a sinkhole, and what hangs on in the damp of its walls */
 const JUNGLE = { jungle: 1, forest: 0.8, moss: 0.15 };
@@ -97,6 +105,7 @@ export const GARDENS: Garden[] = [
     { asset: 'plant/seagrass', n: 14, on: { seagrass: 1 }, deep: [0.4, 10], s: [0.6, 1.2] },
     { asset: 'rock/seaweed-boulders', n: 1.2, on: { shingle: 0.6, kelpbed: 0.5, seabed: 0.2 }, deep: [0.4, 12], steep: [0, 0.7], s: [0.5, 1.1] },
     { asset: 'rock/boulder', n: 1.4, on: { shingle: 1, sand: 0.12, rock: 0.4 }, deep: [-4, 0.2], s: [0.25, 0.6], clump: 0.4 },
+    { asset: 'rock/cobbles', n: 5, on: { shingle: 1 }, deep: [-3, 0.6], steep: [0, 0.5], s: [0.5, 1.1], clump: 0.45 },
     { asset: 'plant/marram-grass', n: 40, on: { dry: 1, sand: 0.2, grass: 0.1 }, deep: [-9, -0.7], s: [0.7, 1.1], clump: 0.35 },
     { asset: 'plant/heather', n: 16, on: { heath: 1 }, deep: [-12, -0.9], s: [0.7, 1.1], clump: 0.3 },
     { asset: 'plant/daisies', n: 5, on: { meadow: 1, grass: 0.3 }, deep: [-12, -0.9], s: [0.6, 1], clump: 0.6 },
@@ -122,6 +131,7 @@ export const GARDENS: Garden[] = [
     { asset: 'plant/seagrass', n: 14, on: { seagrass: 1 }, deep: [0.4, 10], s: [0.6, 1.2] },
     { asset: 'rock/seaweed-boulders', n: 1, on: { shingle: 0.6, kelpbed: 0.5, seabed: 0.1 }, deep: [0.4, 12], steep: [0, 0.7], s: [0.5, 1.1] },
     { asset: 'rock/boulder', n: 0.8, on: { shingle: 1, sand: 0.08, rock: 0.5, heath: 0.1 }, deep: [-99, 0.3], s: [0.25, 0.7], clump: 0.4 },
+    { asset: 'rock/cobbles', n: 4, on: { shingle: 1 }, deep: [-3, 0.6], steep: [0, 0.5], s: [0.5, 1.1], clump: 0.45 },
   ] },
   { id: 'deep', name: 'Deep-sea vents', emoji: '🌋', beds: [
     { asset: 'rock/vent-chimney', n: 2.4, on: { vent: 1 }, deep: [2, 200], steep: [0, 1], s: [0.6, 1.5], clump: 0.6 },
@@ -131,18 +141,18 @@ export const GARDENS: Garden[] = [
     { asset: 'reef/sea-whip', n: 1.6, on: { vent: 0.5, gravel: 1, ooze: 0.25 }, deep: [2, 200], s: [0.6, 1.1], clump: 0.6, params: { colour: '#d9cfc0' } },
   ] },
   { id: 'valley', name: 'River valley', emoji: '🏞️', land: true, beds: [
-    // (thick on the bars where a stream breaks, which the land marks as scree)
-    { asset: 'rock/boulder', n: 30, on: STONY, deep: [-1.2, 2.6], shore: [0, 3], steep: [0, 1.4], s: [0.1, 0.36], clump: 0.15 },
+    ...riverStones(26, STONY),
     { asset: 'tree/willow', n: 0.9, on: { ...WOOD, gravel: 0.25 }, deep: [-3, -0.2], shore: [1.2, 6], s: [0.35, 0.62], clump: 0.8 },
     ...VALLEY_BEDS,
   ] },
   { id: 'lakeside', name: 'Lake shore', emoji: '🏔️', land: true, beds: [
-    { asset: 'rock/boulder', n: 9, on: { shingle: 1, gravel: 0.8, sand: 0.3, soil: 0.5, grass: 0.05 }, deep: [-1, 1.6], shore: [0, 3.5], steep: [0, 1.4], s: [0.1, 0.42], clump: 0.35 },
+    ...riverStones(11, { shingle: 1, gravel: 0.8, sand: 0.3, soil: 0.5, grass: 0.05 }),
     { asset: 'plant/reeds', n: 9, on: { gravel: 1, sand: 1, shingle: 0.8, mud: 0.7 }, deep: [0.04, 0.6], s: [0.2, 0.42], clump: 0.75 },
     ...VALLEY_BEDS,
   ] },
   { id: 'mangrove', name: 'Mangrove swamp', emoji: '🦀', land: true, beds: [
     { asset: 'tree/mangrove', n: 17, on: { mud: 1, forest: 1, jungle: 1, marsh: 0.7, sand: 0.3 }, deep: [-0.4, 0.62], s: [0.4, 0.82] },
+    { asset: 'plant/breathing-roots', n: 34, on: { mud: 1, marsh: 0.8, sand: 0.2, forest: 0.3 }, deep: [-0.3, 0.2], steep: [0, 0.6], s: [0.7, 1.4], clump: 0.35 },
     { asset: 'tree/shrub', n: 6, on: { jungle: 1, forest: 0.6 }, deep: [-99, -0.35], s: [0.35, 0.8], clump: 0.3 },
     { asset: 'feature/log', n: 0.5, on: { mud: 1, marsh: 0.5 }, deep: [-0.3, 0.5], steep: [0, 0.6], s: [0.6, 1] },
   ] },
@@ -157,13 +167,15 @@ export const GARDENS: Garden[] = [
     { asset: 'plant/bromeliad', n: 6, on: { ...JUNGLE, moss: 1, rock: 0.4 }, deep: [-99, -0.5], steep: [0, 3], s: [0.7, 1.3], clump: 0.3 },
     { asset: 'plant/maidenhair-fern', n: 18, on: { moss: 1, rock: 0.4, scree: 0.5, jungle: 0.3 }, deep: [-6, -0.15], steep: [0, 4], s: [0.7, 1.4], clump: 0.3 },
     { asset: 'plant/moss', n: 10, on: { moss: 0.6, scree: 1, rock: 0.5 }, deep: [-5, -0.05], steep: [0, 3], s: [0.5, 1.1], clump: 0.3 },
-    { asset: 'rock/boulder', n: 9, on: { scree: 1, gravel: 0.4, sand: 0.15 }, deep: [-99, 30], steep: [0, 1.4], s: [0.1, 0.4], clump: 0.2 },
+    { asset: 'rock/boulder', n: 6, on: { scree: 1, gravel: 0.4, sand: 0.15 }, deep: [-99, 30], steep: [0, 1.4], s: [0.12, 0.5], clump: 0.2, params: { chips: 0, mossy: 0.8 } },
+    { asset: 'rock/bluff', n: 4, on: { scree: 1, gravel: 0.4, sand: 0.15 }, deep: [-99, 30], steep: [0, 1.4], s: [0.12, 0.5], clump: 0.2, params: { chips: 0, mossy: 0.8 } },
   ] },
   { id: 'surf', name: 'Beach & dunes', emoji: '🌴', land: true, beds: [
     { asset: 'tree/palm', n: 1.7, on: { dry: 1, grass: 1, sand: 0.12 }, deep: [-99, -0.75], shore: [6, 999], steep: [0, 0.7], s: [0.55, 0.98], clump: 0.55 },
     { asset: 'plant/marram-grass', n: 46, on: { dry: 1, sand: 0.12, grass: 0.35 }, deep: [-99, -0.6], s: [0.6, 1.15], clump: 0.4 },
     { asset: 'tree/shrub', n: 1.4, on: { grass: 1, dry: 0.2 }, deep: [-99, -0.8], s: [0.3, 0.6], clump: 0.7 },
-    { asset: 'rock/boulder', n: 3, on: { rock: 1, mussels: 0.8, algae: 0.6, shingle: 0.2 }, deep: [-3, 2], steep: [0, 1.6], s: [0.12, 0.5], clump: 0.3 },
+    { asset: 'rock/crag', n: 4, on: { rock: 1, mussels: 0.8, algae: 0.6, shingle: 0.2 }, deep: [-3, 2], steep: [0, 1.6], s: [0.2, 0.9], clump: 0.3 },
+    { asset: 'rock/cobbles', n: 5, on: { shingle: 1, algae: 0.3 }, deep: [-1.5, 1], steep: [0, 0.5], s: [0.5, 1.1], clump: 0.4 },
     { asset: 'plant/rockweed', n: 60, on: TIDE, deep: [-0.6, 1], steep: [0, 3], s: [0.6, 1.2], clump: 0.35 },
     { asset: 'plant/seagrass', n: 12, on: { seagrass: 1 }, deep: [0.4, 10], s: [0.6, 1.2] },
   ] },

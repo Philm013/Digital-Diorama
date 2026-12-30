@@ -1,4 +1,4 @@
-import { clamp, smoothstep as smooth } from '../core/util.ts';
+import { clamp, smoothstep as smooth } from '../core/math.ts';
 import type { Weather } from '../core/types.ts';
 
 /**

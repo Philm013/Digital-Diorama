@@ -145,7 +145,7 @@ function simpler(part, p, detail, real) {
  */
 export function assembleParts(items, name = 'building', { real = false, detail = 'high', age = 0.6, rooms = true } = {}) {
   // from afar a building without rooms is shut: its windows are painted and its doors stay closed
-  const root = new THREE.Group(), still = new Map(), pivots = [], rig = {}, count = {}, [fine, cut] = FINE[detail] ?? FINE.high, shut = !rooms && (detail === 'low' || detail === 'far');
+  const root = new THREE.Group(), still = new Map(), pivots = [], pots = [], rig = {}, count = {}, [fine, cut] = FINE[detail] ?? FINE.high, shut = !rooms && (detail === 'low' || detail === 'far');
   root.name = name;
   Object.assign(NOW, { real, detail, age, collect: true });
   try {
@@ -171,6 +171,7 @@ export function assembleParts(items, name = 'building', { real = false, detail =
         delete o.userData.layers;
         for (const c of [...o.children]) walk(c, pivot);
       };
+      if (it.part === 'chimney-hearth' && !['hearth', 'stove'].includes(it.params.mode)) pots.push(potOf(part));
       walk(part, null);
     });
   } finally { NOW.collect = false; }
@@ -191,9 +192,19 @@ export function assembleParts(items, name = 'building', { real = false, detail =
     root.add(p);
     rig[p.name] = { axis: r.axis, range: r.range, slide: r.mode === 'slide' || r.mode === 'track', driver: r.driver ?? (LIVES.test(key) ? 'swing' : 'door'), gain: r.gain, max: r.max };
   });
+  // smoke comes out here (see assets/outlets.ts)
+  for (const at of pots) { const o = new THREE.Object3D(); o.name = 'smoke_outlet'; o.position.copy(at); root.add(o); }
   root.userData.rig = rig;
   root.userData.setNight = setNight;
   return root;
+}
+/** the middle of what stands highest on a chimney */
+function potOf(part) {
+  const boxes = [], at = new THREE.Vector3(), v = new THREE.Vector3();
+  part.traverse((o) => { for (const [, list] of o.userData.layers ?? []) for (const { g } of list) { g.computeBoundingBox(); boxes.push(g.boundingBox.clone().applyMatrix4(o.matrixWorld)); } });
+  const top = Math.max(...boxes.map((b) => b.max.y)), high = boxes.filter((b) => b.max.y > top - 0.12);
+  for (const b of high) at.add(b.getCenter(v));
+  return at.divideScalar(high.length).setY(top);
 }
 
 export function createAsset(user = {}) {

@@ -613,6 +613,7 @@ S['vent-chimney'] = {
     // chimneys of what the hot water leaves as it meets the cold: ragged, ringed with ledges, black at their mouths
     for (let i = 0, n = N(ctx, 8, 0.7); i < n; i++) {
       const a = i * 2.39996 + R(), d = i ? h * (0.08 + R() * 0.2) * W(ctx) : 0, len = h * (i ? 0.26 + R() * 0.5 : 1), r = h * (i ? 0.026 + R() * 0.022 : 0.062), pts = bentPath(flat(a).multiplyScalar(d), V((R() - 0.5) * 0.16, 1, (R() - 0.5) * 0.16).normalize(), len, Math.round(lerp(12, 30, ctx.q)), { gnarl: 0.05, R }), ph = R() * 9;
+      if (i < 3) ctx.mouths.push({ at: along(pts, 1).p.clone(), size: r / 0.15 });
       openTube(ctx.bark, pts, (t) => r * lerp(1.7, 0.72, Math.pow(t, 0.6)) * (1 + 0.6 * Math.max(0, Math.sin(t * 13 + ph)) ** 8 + 0.32 * Math.max(0, Math.sin(t * 29 + ph * 2)) ** 5), {
         sides: sides(ctx, 13, 7), wall: r * 0.2, deep: r * 2.6, inside: soot, rim: shade(stone, 0.5), radial: (t, b) => 0.72 + 0.62 * fbm3(Math.cos(b) * 1.8, t * len * 4.5, Math.sin(b) * 1.8 + i * 9, 3, s),
         paint: (t, b, q) => { const k = fbm3(Math.cos(b) * 2.4, q.y * 3.2, Math.sin(b) * 2.4 + i * 5, 3, s + 6); return mixc(mixc(mixc(shade(stone, 0.55 + k * 0.9), rust, sstep(0.52, 0.66, k) * 0.75), white, sstep(0.62, 0.74, noise3(Math.cos(b) * 3, q.y * 5, Math.sin(b) * 3 + i, s + 8)) * 0.6), mixc(soot, sulphur, 0.12), sstep(0.86, 1, t)); },
