@@ -110,15 +110,18 @@ function flood(start: number[], deep: Float32Array, nx: number, nz: number) {
  */
 export function slopeFlow(t: FlowGrid, levels: Float32Array): Float32Array {
   const flow = new Float32Array(t.nx * t.nz * 2);
-  // (a neighbour without water, or off the edge of the land, tells nothing: the slope is that to the other side)
-  const fall = (k: number, a: number, b: number, step: number) => {
-    const back = a >= 0 && levels[a] > NO_WATER, on = b >= 0 && levels[b] > NO_WATER;
-    return back || on ? ((back ? levels[a] : levels[k]) - (on ? levels[b] : levels[k])) / ((back && on ? 2 : 1) * step) : 0;
+  // the fall over a stretch of about two metres; it ends early at a bank or at the edge of the land
+  const fall = (k: number, by: number, back: number, on: number, step: number) => {
+    const most = Math.max(1, Math.round(1 / step));
+    let a = 0, b = 0;
+    while (a < most && a < back && levels[k - (a + 1) * by] > NO_WATER) a++;
+    while (b < most && b < on && levels[k + (b + 1) * by] > NO_WATER) b++;
+    return a + b ? (levels[k - a * by] - levels[k + b * by]) / ((a + b) * step) : 0;
   };
   for (let j = 0; j < t.nz; j++) for (let i = 0; i < t.nx; i++) {
     const k = j * t.nx + i, d = levels[k] - t.heights[k];
     if (!(d > 0.02)) continue;
-    const sx = fall(k, i ? k - 1 : -1, i < t.nx - 1 ? k + 1 : -1, t.dx), sz = fall(k, j ? k - t.nx : -1, j < t.nz - 1 ? k + t.nx : -1, t.dz), s = Math.hypot(sx, sz);
+    const sx = fall(k, 1, i, t.nx - 1 - i, t.dx), sz = fall(k, t.nx, j, t.nz - 1 - j, t.dz), s = Math.hypot(sx, sz);
     if (s < 4e-4) continue;
     const v = clamp((Math.pow(d, 2 / 3) * Math.sqrt(s)) / 0.04, 0, 3.2);
     flow[k * 2] = (sx / s) * v; flow[k * 2 + 1] = (sz / s) * v;

@@ -42,6 +42,15 @@ export function cleared(look: WaterLook, clarity = look.clarity) {
   return { absorb: [look.absorb[0] * a, look.absorb[1] * a, look.absorb[2] * Math.sqrt(m)] as const, scatter: look.scatter.map((v) => Math.min(v * m, 6)) as [number, number, number] };
 }
 
+/** a box holds the model of a water: deeper ones than 4 m are filled with thinner water, so that their far end can be seen */
+export const thinned = (deepest: number) => Math.min(1, Math.max(0.4, 4 / deepest));
+
+/** a look as the plain coloured surface draws it, with the clarity control applied (`see`: how far it is cleared for somebody at work on its bed) */
+export function plainly(look: WaterLook, deepest: number, clarity = look.clarity, see = 0): WaterLook['plain'] {
+  const by = thinned(deepest) ** 2 * Math.pow(2, (look.clarity - clarity) * 3.1) * (1 - 0.8 * see), [r, g, b] = look.plain.absorb;
+  return { colour: look.plain.colour, absorb: [r * by, g * by, b * by] };
+}
+
 /** the waves a wind makes on each kind of water, how deep the water has to be for them to stand up in full (m), and what they do to its surface */
 export const WAVES: Record<WaterLook['waves'], { sea: Omit<SeaState, 'wind' | 'dir'>; most: number; shoal: number; sheet: SheetLook }> = {
   inland: { sea: { fetch: 600, depth: 12, swell: 0.1, choppy: 0.55, gain: 0.85, lengths: [64, 16, 4] }, most: 12, shoal: 1.6, sheet: { foamBias: 0.2, foamGain: 1, shore: 0.3, crest: 0.05, reflect: 40, turbulence: 0 } },

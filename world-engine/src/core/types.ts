@@ -17,7 +17,7 @@ export interface TerrainDoc {
   /** base64 Uint8 ground-type index per vertex */
   paint: string;
   waterLevel: number | null;
-  /** base64 Int16 water levels in centimetres per vertex (−32768: none), for rivers and lakes at several heights */
+  /** water levels per vertex (see packLevels), for rivers and lakes at several heights */
   levels?: string;
   strata: string;
   seed: number;
@@ -120,5 +120,18 @@ export function b64ToBytes(b64: string): Uint8Array {
   const s = atob(b64);
   const out = new Uint8Array(s.length);
   for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+  return out;
+}
+/** a water level is kept to 2 mm: in whole centimetres a gently falling stream would be a flight of steps, each a rush of current */
+const LEVEL_STEPS = 500;
+/** the water levels of a land, one per vertex, as base64 Int16; at `none` or under it there is no water */
+export function packLevels(levels: Float32Array, none: number): string {
+  const q = Int16Array.from(levels, (l) => (l <= none ? -32768 : Math.max(-32767, Math.min(32767, Math.round(l * LEVEL_STEPS)))));
+  return bytesToB64(new Uint8Array(q.buffer));
+}
+/** the levels of a land with `n` vertices again, `dry` where there is no water */
+export function unpackLevels(b64: string, n: number, dry: number): Float32Array {
+  const b = b64ToBytes(b64), q = new Int16Array(b.buffer, b.byteOffset, Math.floor(b.byteLength / 2)), out = new Float32Array(n).fill(dry);
+  for (let k = 0; k < n && k < q.length; k++) if (q[k] !== -32768) out[k] = q[k] / LEVEL_STEPS;
   return out;
 }

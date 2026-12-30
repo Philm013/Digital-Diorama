@@ -470,6 +470,7 @@ S['paper-birch'] = {
   },
 };
 const CHERRY_ARCH: Arch = { levels: 3, kids: [[0, 0], [3, 4], [3, 4]], angle: [0, 0.6, 0.7], ratio: [0, 0.6, 0.55], start: 0.25, up: 0.35, sag: 0.5, gnarl: 0.12, rRatio: 0.6, segs: 5 };
+// (in photographs a tree in bloom has sprays in the colour of its blossom, which hide the green)
 S.cherry = {
   label: 'Japanese cherry', height: [3, 7, 12], seasonal: true, photo: ['bark-ash', 0.6],
   build: (ctx) => {
@@ -479,15 +480,15 @@ S.cherry = {
       trunkH: H * 0.28, r0: H * 0.03, arch: CHERRY_ARCH, leader: 0.5,
       bark: { base: '#5a3a30', dark: '#3a2620', furrow: 0.15, bands: '#9a7a66', twig: '#5a3a30' },
       leaf: { shape: 'ellipse', len: 0.22, width: 0.5, per: spring ? 2 : 7, clusters: spring ? 2 : 4, droop: 0.4, colors: [] },
-      pal: { summer: ['#3f7a34', '#4a8a3a', '#55963e'], spring: ['#8aa84a', '#9ab85a'], autumn: ['#c9502a', '#d9732e', '#b84028', '#e09a3a'] },
+      pal: { summer: ['#3f7a34', '#4a8a3a', '#55963e'], spring: ctx.cards ? ['#eeb0c8', '#f3c6d7', '#e59ab8', '#f6d5e0'] : ['#8aa84a', '#9ab85a'], autumn: ['#c9502a', '#d9732e', '#b84028', '#e09a3a'] },
       scaff: { from: 0.56, to: 0.96, n: 6, angle: 0.72, len: (u) => H * 0.55 * (1 - u * 0.1) },
       flowers: (pts) => {
         if (!spring) return;
-        const n = Math.round(lerp(4, 9, ctx.q));
+        const n = Math.round(lerp(6, 13, ctx.q));
         for (let k = 0; k < n; k++) {
           const at = along(pts, 0.25 + ctx.R() * 0.75);
           const nd = V((ctx.R() - 0.5) * 1.2, 0.8, (ctx.R() - 0.5) * 1.2).normalize();
-          blossom(ctx, at.p.clone().addScaledVector(nd, 0.04), nd, 0.07 / Math.sqrt(lerp(0.6, 1, ctx.q)), ctx.R() < 0.5 ? pink : pink2, dark);
+          blossom(ctx, at.p.clone().addScaledVector(nd, 0.04), nd, 0.12 / Math.sqrt(lerp(0.6, 1, ctx.q)), ctx.R() < 0.5 ? pink : pink2, dark);
         }
       },
     });
@@ -503,15 +504,15 @@ S.apple = {
       trunkH: H * 0.3, r0: H * 0.035, arch: APPLE_ARCH, lean: 0.06, leader: 0.62,
       bark: { base: '#6a5444', dark: '#433428', furrow: 0.55, moss: 0.3 },
       leaf: { shape: 'oval', len: 0.21, width: 0.62, per: 7, clusters: 4, droop: 0.4, colors: [] },
-      pal: { summer: ['#3f7a34', '#4c8a3a', '#5a9640'], spring: ['#7aae4a', '#8cbc56'], autumn: ['#8aa83a', '#b8a83a', '#c9962e'] },
+      pal: { summer: ['#3f7a34', '#4c8a3a', '#5a9640'], spring: ctx.cards ? ['#7aae4a', '#f1e2e4', '#f6eef0', '#eccdd6'] : ['#7aae4a', '#8cbc56'], autumn: ['#8aa83a', '#b8a83a', '#c9962e'] },
       scaff: { from: 0.44, to: 0.96, n: 7, angle: 0.88, len: (u) => H * 0.58 * (1 - u * 0.2) },
       flowers: (pts) => {
         const R = ctx.R;
         if (season === 'spring') {
-          for (let k = 0; k < Math.round(lerp(2, 5, ctx.q)); k++) {
+          for (let k = 0; k < Math.round(lerp(3, 7, ctx.q)); k++) {
             const at = along(pts, 0.4 + R() * 0.6);
             const nd = V((R() - 0.5), 0.9, (R() - 0.5)).normalize();
-            blossom(ctx, at.p.clone().addScaledVector(nd, 0.03), nd, 0.06 / Math.sqrt(lerp(0.6, 1, ctx.q)), R() < 0.6 ? white : blush, rgb('#e8c84a'));
+            blossom(ctx, at.p.clone().addScaledVector(nd, 0.03), nd, 0.1 / Math.sqrt(lerp(0.6, 1, ctx.q)), R() < 0.6 ? white : blush, rgb('#e8c84a'));
           }
         } else if ((season === 'summer' || season === 'autumn') && R() < 0.4) {
           const at = along(pts, 0.6 + R() * 0.4);

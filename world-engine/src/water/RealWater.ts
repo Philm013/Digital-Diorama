@@ -9,15 +9,12 @@ import { Caustics } from './Caustics.ts';
 import { blank, W } from './field.ts';
 import { drawFoam } from './foam.ts';
 import { compute, gpuPowers, type GpuPowers } from './gpu.ts';
-import { cleared, WAVES, type WaterLook } from './looks.ts';
+import { cleared, thinned, WAVES, type WaterLook } from './looks.ts';
 import { Ocean } from './Ocean.ts';
 import { Probe, type Afloat } from './Probe.ts';
 import { Rings } from './Rings.ts';
 import { EDGE, gridFor, ShallowWater, type FlowConfig } from './Shallow.ts';
 import { Sheet } from './Sheet.ts';
-
-/** a box holds the model of a water: deeper ones than this (m) are filled with thinner water, so that their far end can be seen */
-const THIN = 4;
 
 /** (`see`: 0..1, how far the water is cleared for somebody at work on its bed) */
 export interface WaterDials { look: WaterLook; clarity?: number; waves?: number; flow?: number; see?: number }
@@ -291,7 +288,7 @@ export class RealWater {
     this.tune();
   }
   private tune() {
-    const { look, clarity, see = 0 } = this.dials, c = cleared(look, clarity), thin = clamp(THIN / this.deepest, 0.4, 1), clear = 1 - 0.8 * see, w = WAVES[look.waves], [, , width, depth] = this.basin?.rect ?? [0, 0, 40, 40];
+    const { look, clarity, see = 0 } = this.dials, c = cleared(look, clarity), thin = thinned(this.deepest), clear = 1 - 0.8 * see, w = WAVES[look.waves], [, , width, depth] = this.basin?.rect ?? [0, 0, 40, 40];
     AIR.weAbsorb.value.set(...c.absorb).multiplyScalar(clear * thin);
     AIR.weScatter.value.setRGB(...c.scatter).multiplyScalar(clear * clear * thin);
     AIR.weCausGain.value = look.net;

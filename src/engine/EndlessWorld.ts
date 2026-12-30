@@ -9,6 +9,7 @@ import { waterMaterial } from 'world-engine/water/Water';
 import { Planting, type NewPlant } from 'world-engine/cover/Planting';
 import { Noise2D, clamp, disposeObject, lerp, rng, smoothstep, uid } from 'world-engine/core/util';
 import { gardenOn, growGarden, type Bed } from 'world-engine/biomes/gardens';
+import { BIOME_BY_ID } from 'world-engine/biomes/templates';
 import { boxOf } from 'world-engine/assets/sizes';
 import { EdgeContinuation, carveRiver, fieldHeight, levelBeyond, mirrorInto } from 'world-engine/land/terrainGen';
 import { buildModel } from 'world-engine/assets/builder';
@@ -570,8 +571,11 @@ export class EndlessWorld {
     }
     let defs = [...seen.values()];
     if (defs.length < 2) {
-      const pool = CATALOG.filter((d) => d.category === 'animals' && d.biomes.includes(this.biome) && (this.sea ? d.loco === 'swim' && (d.realLength ?? 1) > 0.05 : (d.family === 'mammal' || d.family === 'bird') && d.loco !== 'swim'));
-      const R = rng(this.terrain.seed * 5 + 3);
+      // animals that do live together: those of the habitat's finished example
+      const known = new Set(BIOME_BY_ID[this.biome]?.placements.map((p) => p.asset));
+      const all = CATALOG.filter((d) => d.category === 'animals' && d.biomes.includes(this.biome) && (this.sea ? d.loco === 'swim' && (d.realLength ?? 1) > 0.05 : (d.family === 'mammal' || d.family === 'bird') && d.loco !== 'swim'));
+      const pool = all.filter((d) => known.has(d.id)), R = rng(this.terrain.seed * 5 + 3);
+      if (pool.length < 3) pool.push(...all.filter((d) => !known.has(d.id)));
       while (defs.length < 3 && pool.length) defs.push(pool.splice(Math.floor(R() * pool.length), 1)[0]);
     }
     this.animalDefs = defs;

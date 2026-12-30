@@ -11,7 +11,7 @@ import { mixHex } from '../backdrop/backdropPainter.ts';
 import { GrassField } from '../cover/GrassField.ts';
 import { Groundcover } from '../cover/Groundcover.ts';
 import { Planting } from '../cover/Planting.ts';
-import { GROUND_TYPES } from '../land/ground.ts';
+import { GROUND_TYPES, groundColours, seasonGround } from '../land/ground.ts';
 import { probeHeights, sampleGrid, type HeightGrid } from '../land/HeightProbe.ts';
 import { Terrain } from '../land/Terrain.ts';
 import { conditionsFrom, conditionsOf, ease, FULL_WIND, type Conditions } from '../sky/conditions.ts';
@@ -20,7 +20,7 @@ import { Shelter } from '../sky/Shelter.ts';
 import { SkyDome, skyAt, type SkyState } from '../sky/Sky.ts';
 import { weatherModel, type Surface } from '../sky/surface.ts';
 import { WeatherFX } from '../sky/Weather.ts';
-import { lookOf, waterFor } from '../water/looks.ts';
+import { lookOf, plainly, waterFor } from '../water/looks.ts';
 import { landBasin, modelBasin, type Basin } from '../water/basin.ts';
 import { RealWater } from '../water/RealWater.ts';
 import { W } from '../water/field.ts';
@@ -174,6 +174,7 @@ export class Scenery {
     this.clear();
     this.env = env;
     this.wear();
+    seasonGround(env.season);
     if (base.kind === 'terrain') this.setTerrain(Terrain.fromDoc(base.terrain));
     else {
       const def = getDef(base.asset);
@@ -406,8 +407,9 @@ export class Scenery {
       for (let j = 0; j < Math.min(3, t.nz); j++) for (let i = 0; i < t.nx; i += 2) { const k = t.paint[j * t.nx + i]; n[k] = (n[k] ?? 0) + 1; }
       let total = 0;
       for (const [k, c] of Object.entries(n)) {
-        const col = GROUND_TYPES[Number(k)]?.color;
-        if (!col) continue;
+        const g = GROUND_TYPES[Number(k)];
+        if (!g) continue;
+        const [col] = groundColours(g, env.season);
         ground = ground ? mixHex(ground, col, c / (total + c)) : col;
         total += c;
       }
@@ -442,6 +444,7 @@ export class Scenery {
     else if (was('backdropOpts') || was('season') || was('weather') || was('forecast')) this.frame.setBackdrop(this.backdropSetup());
     if (was('grass') || was('season') || this.snowy !== this.snowyCover) this.rebuildCover(true);
     if (was('look')) this.wear();
+    if (was('season')) seasonGround(e.season);
     if (was('season') || was('look')) void this.plants.dress(e.season);
     if (this.real && (was('water') || was('waves') || was('clarity') || was('flow'))) { if (was('flow') || was('water')) this.fillWater(); else this.real.set(this.waterDials); }
     this.apply();
@@ -525,11 +528,11 @@ export class Scenery {
     a.weOvercast.value = now.overcast; a.weNight.value = s.night; a.weRain.value = rain; a.weFlash.value = this.weather.flash;
     a.weAmb.value.copy(s.hemiSky).lerp(tmpB.set('#ffffff'), 0.5).multiplyScalar((0.16 + 0.78 * (1 - s.night)) * (1 - 0.3 * now.overcast));
     a.weCaustic.value = under || low ? 0 : (1 - now.overcast) * s.sunUp * 0.9;
-    const look = this.look;
     // (where no daylight comes down, the light is that of lamps at hand)
     a.weFilter.value = 1 - 0.95 * smoothstep(0, 0.7, BACKDROPS[env.backdrop]?.gloom ?? 0);
-    if (!this.deepWater) { a.weAbsorb.value.set(...look.plain.absorb); a.weScatter.value.set(look.plain.colour); }
-    t?.tintWater(look.plain.colour);
+    const plain = plainly(this.look, t?.deepest ?? 0, env.clarity, this.see);
+    if (!this.deepWater) { a.weAbsorb.value.set(...plain.absorb); a.weScatter.value.set(plain.colour); }
+    t?.tintWater(plain);
     if (this.deepWater) this.real!.air();
     else if (t && t.hasWater && this.water?.mesh.visible) {
       a.weWaterY.value = t.levels ? MANY_LEVELS : t.waterLevel!;
@@ -654,7 +657,7 @@ export class Scenery {
     this.applied -= dt;
     if (this.snap || this.weather.flash > 0 || (this.changing && this.applied < 0.2) || this.applied <= 0) { this.applied = 0.25; this.apply(); }
     this.terrain?.surface.view(this.eye, this.quality);
-    if (this.see !== +this.atWork) { this.see = clamp(this.see + (this.atWork ? dt : -dt) * 2.5, 0, 1); this.real?.set(this.waterDials); }
+    if (this.see !== +this.atWork) { this.see = clamp(this.see + (this.atWork ? dt : -dt) * 2.5, 0, 1); if (this.deepWater) this.real!.set(this.waterDials); else this.apply(); }
     this.water?.update();
     if (this.deepWater) {
       if (this.stonesSeen !== this.plants.stonesAt) { this.stonesSeen = this.plants.stonesAt; this.bedDue = t + 0.25; }

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { NO_WATER, riverThrough, slopeFlow, type River } from '../water/flow.ts';
 import { LandMesh } from './LandMesh.ts';
 import { Noise2D, clamp, median, smoothstep } from '../core/util.ts';
-import { b64ToBytes, bytesToB64, type TerrainDoc } from '../core/types.ts';
+import { b64ToBytes, bytesToB64, packLevels, unpackLevels, type TerrainDoc } from '../core/types.ts';
 import type { TerrainGen } from './terrainGen.ts';
 import { GROUND_TYPES, PaintMap, createGroundMaterial, dominantGround, type GroundType, type PaintGrid } from './ground.ts';
 
@@ -34,8 +34,6 @@ const AO_NEAR = 0.5, AO_FAR = 1.8;
 const DIRS8: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7071, 0.7071], [-0.7071, 0.7071], [0.7071, -0.7071], [-0.7071, -0.7071]];
 
 const WHITE = new THREE.Color('#ffffff');
-const levelsToB64 = (levels: Float32Array) => { const q = new Int16Array(levels.length); for (let k = 0; k < q.length; k++) q[k] = levels[k] > NO_WATER ? Math.round(clamp(levels[k] * 100, -32000, 32000)) : -32768; return bytesToB64(new Uint8Array(q.buffer)); };
-const levelsFromB64 = (b64: string, n: number) => { const b = b64ToBytes(b64), q = new Int16Array(b.buffer, b.byteOffset, Math.floor(b.byteLength / 2)), out = new Float32Array(n).fill(NO_WATER * 2); for (let k = 0; k < n && k < q.length; k++) if (q[k] !== -32768) out[k] = q[k] / 100; return out; };
 
 export class Terrain {
   width: number;
@@ -67,6 +65,8 @@ export class Terrain {
   river: River | null = null;
   /** level, depth (negative on dry land) and flow of the water at every vertex, for the shaders */
   waterMap: THREE.DataTexture;
+  /** how deep its water is at most (m) */
+  deepest = 0;
   /** the painted ground as its shader reads it */
   private paintMap: PaintMap;
   readonly paintGrid: PaintGrid;
@@ -358,11 +358,12 @@ export class Terrain {
     this.bottom.position.y = bottom;
   }
 
-  /** the colour of the water where the sides cut through it */
-  tintWater(scatter: string) {
+  /** the colour of the water where the sides cut through it, and how well one sees into it there */
+  tintWater({ colour, absorb }: { colour: string; absorb: [number, number, number] }) {
     const m = this.waterSides.material as THREE.MeshLambertMaterial;
-    m.color.set(scatter).lerp(WHITE, 0.32);
-    m.emissive.set(scatter).multiplyScalar(0.35);
+    m.color.set(colour).lerp(WHITE, 0.32);
+    m.emissive.set(colour).multiplyScalar(0.35);
+    m.opacity = clamp((absorb[0] + absorb[1] + absorb[2]) * 0.15, 0.16, 0.72);
   }
 
   private open = false;
@@ -399,6 +400,7 @@ export class Terrain {
       data[k * 4 + 3] = flow ? half(flow[k * 2 + 1]) : 0;
     }
     this.waterMap.needsUpdate = true;
+    if (!rect) this.deepest = this.heights.reduce((most, h, k) => Math.max(most, (this.levelOf(k) ?? h) - h), 0);
   }
 
   /** change the water level (`rebuild` false when the caller rebuilds the changed area itself) */
@@ -482,7 +484,7 @@ export class Terrain {
       heights: bytesToB64(new Uint8Array(q.buffer)),
       paint: bytesToB64(this.paint),
       waterLevel: this.waterLevel, strata: this.strata.id, seed: this.seed,
-      ...(this.levels ? { levels: levelsToB64(this.levels) } : {}),
+      ...(this.levels ? { levels: packLevels(this.levels, NO_WATER) } : {}),
       ...(this.gen ? { gen: this.gen } : {}),
     };
   }
@@ -493,7 +495,7 @@ export class Terrain {
     const heights = new Float32Array(d.nx * d.nz);
     for (let k = 0; k < heights.length && k < q.length; k++) heights[k] = q[k] / 100;
     const paint = b64ToBytes(d.paint);
-    const t = new Terrain({ width: d.width, depth: d.depth, nx: d.nx, nz: d.nz, heights, paint: paint.length === d.nx * d.nz ? paint : undefined, waterLevel: d.waterLevel, levels: d.levels ? levelsFromB64(d.levels, d.nx * d.nz) : null, strata: d.strata, seed: d.seed });
+    const t = new Terrain({ width: d.width, depth: d.depth, nx: d.nx, nz: d.nz, heights, paint: paint.length === d.nx * d.nz ? paint : undefined, waterLevel: d.waterLevel, levels: d.levels ? unpackLevels(d.levels, d.nx * d.nz, NO_WATER * 2) : null, strata: d.strata, seed: d.seed });
     t.gen = d.gen;
     return t;
   }

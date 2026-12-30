@@ -80,8 +80,9 @@ export class Geo {
   }
   /** says where a corner lies on the picture (a corner has a place by its height and its way across until then) */
   lay(corner: number, x: number, y: number) { if (this.u) { this.u[corner * 2] = x; this.u[corner * 2 + 1] = y; } }
-  tri(a: number, b: number, c: number) { this.i.push(a, b, c); }
-  quad(a: number, b: number, c: number, d: number) { this.i.push(a, b, c, a, c, d); }
+  /** (a triangle with two of its corners in one is none) */
+  tri(a: number, b: number, c: number) { if (a !== b && b !== c && c !== a) this.i.push(a, b, c); }
+  quad(a: number, b: number, c: number, d: number) { this.tri(a, b, c); this.tri(a, c, d); }
   /** area-weighted smooth normals for everything written since (v0, i0) */
   smooth(v0: number, i0: number) {
     const P = this.p, N = this.n, I = this.i;
@@ -312,8 +313,10 @@ export const LEAF = leafShapes;
  * normals face `cross(side, dir)` bent towards `bias`.
  */
 export function leaf(g: Geo, base: THREE.Vector3, dir: THREE.Vector3, side: THREE.Vector3, len: number, width: number, o: LeafOpts) {
-  const segs = o.segs ?? 3;
-  const shape = o.shape ?? leafShapes.ellipse;
+  const shape = o.shape ?? leafShapes.ellipse, pointed = (t: number) => Math.abs(shape(t)) < 1e-3;
+  let at = Array.from({ length: (o.segs ?? 3) + 1 }, (_, k, segs = o.segs ?? 3) => k / segs);
+  // one piece that is pointed at both ends is a kite, as wide as it gets where the shape is widest
+  if (at.length === 2 && pointed(0) && pointed(1)) at = [0, [0.15, 0.3, 0.45, 0.6].reduce((a, b) => (shape(b) > shape(a) ? b : a)), 1];
   const d = dir.clone().normalize();
   const s = side.clone().sub(d.clone().multiplyScalar(side.dot(d))).normalize();
   const nrm = V().crossVectors(s, d).normalize();
@@ -325,11 +328,12 @@ export function leaf(g: Geo, base: THREE.Vector3, dir: THREE.Vector3, side: THRE
   const cols: number[][] = [];
   const p = V(), mid = V();
   let prev = base.clone(), heading = d.clone();
-  for (let k = 0; k <= segs; k++) {
-    const t = k / segs;
+  for (let k = 0; k < at.length; k++) {
+    const t = at[k];
     if (k > 0) {
-      heading.addScaledVector(nrm, -curl * (1 / segs)).normalize();
-      prev = prev.clone().addScaledVector(heading, len / segs);
+      const step = t - at[k - 1];
+      heading.addScaledVector(nrm, -curl * step).normalize();
+      prev = prev.clone().addScaledVector(heading, len * step);
     }
     mid.copy(prev);
     const w = width * 0.5 * shape(t);
@@ -337,7 +341,9 @@ export function leaf(g: Geo, base: THREE.Vector3, dir: THREE.Vector3, side: THRE
     const sd = s.clone().applyAxisAngle(heading, tw);
     const c = o.tip ? mixc(o.color, o.tip, t * t) : o.color;
     const row: number[] = [];
-    if (o.flat) {
+    // (where it comes to a point, its edges and its rib are one corner)
+    if (pointed(t)) { const tip = g.v(mid, bn(nrm), o.edge && !o.flat ? o.edge : c); row.push(tip, tip, tip); }
+    else if (o.flat) {
       for (const sg of [-1, 1]) { p.copy(mid).addScaledVector(sd, w * sg).addScaledVector(nrm, -fold * w * 0.6); row.push(g.v(p, bn(nrm), o.edge ? mixc(c, o.edge, 0.5) : c)); }
     } else {
       p.copy(mid).addScaledVector(sd, -w).addScaledVector(nrm, -fold * w * 0.6); row.push(g.v(p, bn(nrm), o.edge ?? c));
@@ -346,7 +352,7 @@ export function leaf(g: Geo, base: THREE.Vector3, dir: THREE.Vector3, side: THRE
     }
     cols.push(row);
   }
-  for (let k = 0; k < segs; k++) {
+  for (let k = 0; k < at.length - 1; k++) {
     const a = cols[k], b = cols[k + 1];
     if (o.flat) g.quad(a[0], a[1], b[1], b[0]);
     else { g.quad(a[0], a[1], b[1], b[0]); g.quad(a[1], a[2], b[2], b[1]); }

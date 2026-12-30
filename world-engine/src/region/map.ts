@@ -1,5 +1,5 @@
 import { clamp, lerp } from '../core/math.ts';
-import { b64ToBytes } from '../core/types.ts';
+import { b64ToBytes, unpackLevels } from '../core/types.ts';
 import { boxOf } from '../assets/sizes.ts';
 import { GROUND_TYPES } from '../land/groundTypes.ts';
 import { Grid } from './grid.ts';
@@ -13,7 +13,7 @@ const CROWN: [RegExp, [number, number, number]][] = [[/spruce|fir|pine|cedar|red
 
 /** a read-only look at a packed terrain */
 export function openLand(t: Region['terrain']) {
-  const g = new Grid(t.nx, t.nz, t.width / (t.nx - 1)), q = new Int16Array(b64ToBytes(t.heights).buffer), h = Float32Array.from(q, (v) => v / 100), paint = b64ToBytes(t.paint), levels = t.levels ? Float32Array.from(new Int16Array(b64ToBytes(t.levels).buffer), (v) => (v === -32768 ? -1000 : v / 100)) : null;
+  const g = new Grid(t.nx, t.nz, t.width / (t.nx - 1)), q = new Int16Array(b64ToBytes(t.heights).buffer), h = Float32Array.from(q, (v) => v / 100), paint = b64ToBytes(t.paint), levels = t.levels ? unpackLevels(t.levels, t.nx * t.nz, -1000) : null;
   return { g, h, paint, level: (k: number) => (levels ? levels[k] : t.waterLevel ?? -1000) };
 }
 

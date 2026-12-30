@@ -294,7 +294,7 @@ function terrain(c: Ctx, L: BackdropLayer, kind: TerrainKind) {
   // colours
   let col = layerColor(c, L);
   if (kind === 'hills') {
-    if (c.season === 'autumn' && (L.cover === 'grass' || L.cover === 'fields')) col = mix(col, hex('#b09a4a'), 0.3);
+    if (c.season === 'autumn' && (L.cover === 'grass' || L.cover === 'fields')) col = mix(col, hex('#b09a4a'), 0.55);
     if (c.season === 'spring' && L.cover !== 'scrub') col = mix(col, hex('#8fc65e'), 0.15);
   }
   if (kind === 'cliffs' && c.snow > 0) col = mix(col, SNOW, c.snow * 0.25);
@@ -826,7 +826,8 @@ function rocks(c: Ctx, L: BackdropLayer) {
  */
 function ground(c: Ctx, L: BackdropLayer) {
   const { p, W, H, px } = c, N = new VNoise(c.seed * 47 + 2), R = rng(c.seed * 53 + 7), g = L.growth ?? {}, base = c.hy - L.at * H;
-  const seasoned = (col: RGB) => (c.season === 'autumn' ? mix(col, hex('#a8904a'), 0.25) : c.season === 'spring' ? mix(col, hex('#8fd060'), 0.1) : col), snowed = (col: RGB, k: number) => (c.snow > 0 ? mix(col, SNOW, c.snow * k) : col);
+  // (in autumn what is green turns; snow and sand stay as they are)
+  const seasoned = (col: RGB) => (c.season === 'autumn' ? mix(col, hex('#a8904a'), (g.evergreen ? 0.15 : 0.6) * clamp((col[1] - (col[0] + col[2]) / 2) / 30, 0, 1)) : c.season === 'spring' ? mix(col, hex('#8fd060'), 0.1) : col), snowed = (col: RGB, k: number) => (c.snow > 0 ? mix(col, SNOW, c.snow * k) : col);
   const own = layerColor(c, L), col = snowed(seasoned(own), 0.8), patch = snowed(g.patch ? mix(seasoned(hex(g.patch)), own, 0.35) : mul(col, 0.86), 0.76);
   const rise = Float32Array.from({ length: W }, (_, x) => base + 5 * px * N.n(x / (75 * px), 2.2) + 2 * px * N.n(x / (17 * px), 7.7));
   for (let y = Math.max(0, Math.floor(base - 7 * px)); y < H; y++) {

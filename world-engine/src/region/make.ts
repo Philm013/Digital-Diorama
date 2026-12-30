@@ -1,5 +1,5 @@
 import { median } from '../core/math.ts';
-import { bytesToB64, type TerrainDoc } from '../core/types.ts';
+import { bytesToB64, packLevels, type TerrainDoc } from '../core/types.ts';
 import { GROUND_INDEX } from '../land/groundTypes.ts';
 import { DRY, drainLand, type Waters } from './drainage.ts';
 import { Grid } from './grid.ts';
@@ -31,7 +31,7 @@ export interface MakeOptions {
 
 /** metres between the vertices of a region's land */
 export const regionCell = (width: number, depth: number) => { const m = Math.max(width, depth); return m <= 256 ? 0.5 : m <= 384 ? 0.75 : m / 640; };
-const pack = (f: Float32Array, none: number) => { const q = new Int16Array(f.length); for (let k = 0; k < q.length; k++) q[k] = f[k] <= none ? -32768 : Math.max(-32000, Math.min(32000, Math.round(f[k] * 100))); return bytesToB64(new Uint8Array(q.buffer)); };
+const packHeights = (f: Float32Array) => bytesToB64(new Uint8Array(Int16Array.from(f, (v) => Math.max(-32000, Math.min(32000, Math.round(v * 100)))).buffer));
 
 /** Makes a large environment from its plan: the land, its waters, its people, its plants and its animals, in that order,
  *  each one shaped by those before it. The same plan always makes the same region. */
@@ -55,8 +55,8 @@ export function makeRegion(plan: RegionPlan, opts: MakeOptions = {}): { region: 
   const items = [...people.items, ...populateRegion(plan, place, g, h, waters, survey, people)];
   // where the land ends, the scene does not look into a cut-away: the sea is the only water that may reach its edge
   const terrain: TerrainDoc = {
-    width: plan.width, depth: plan.depth, nx: g.nx, nz: g.nz, heights: pack(h, -1e9), paint: bytesToB64(paint), strata: place.strata, seed: plan.seed,
-    waterLevel: waters.level ?? (waters.toSea ? 0 : waters.levels ? median(waters.levels.filter((l) => l > DRY / 2)) : null), ...(waters.levels ? { levels: pack(waters.levels, DRY / 2) } : {}),
+    width: plan.width, depth: plan.depth, nx: g.nx, nz: g.nz, heights: packHeights(h), paint: bytesToB64(paint), strata: place.strata, seed: plan.seed,
+    waterLevel: waters.level ?? (waters.toSea ? 0 : waters.levels ? median(waters.levels.filter((l) => l > DRY / 2)) : null), ...(waters.levels ? { levels: packLevels(waters.levels, DRY / 2) } : {}),
   };
   const zones: ZoneMap = { nx: survey.g.nx, nz: survey.g.nz, cell: survey.g.cell, names: survey.list.map(({ id, name, colour }) => ({ id, name, colour })), grid: bytesToB64(survey.zone) };
   say?.('Done', 1);

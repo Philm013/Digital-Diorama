@@ -158,8 +158,8 @@ export class Engine {
     this.scenery = new Scenery({ renderer: this.renderer, scene: this.scene, camera: this.camera, quality, staged: true });
     this.scenery.target = this.controls.target;
     this.scenery.calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    // (snow and rain fall through a small plant and past small things)
-    this.scenery.solids = () => [...this.actors.values()].filter((a) => a.def.category !== 'animals' && a.def.category !== 'sky' && !(a.def.category === 'plants' && a.height < 2.5) && !(a.def.category === 'furniture' && a.radius < 0.4)).map((a) => a.root);
+    // (snow and rain fall through plants and past small things)
+    this.scenery.solids = () => [...this.actors.values()].filter((a) => a.def.category !== 'animals' && a.def.category !== 'sky' && a.def.category !== 'plants' && !(a.def.category === 'furniture' && a.radius < 0.4)).map((a) => a.root);
     this.scenery.standing = () => [...this.actors.values()].filter((a) => a.def.category !== 'animals' && a.def.category !== 'sky' && a.def.water !== 'surface').map((a) => a.root);
     this.scenery.covers = () => this.coveredSpots();
     this.scenery.outlets = () => [...this.actors.values()].flatMap((a) => (!a.root.visible || !a.model ? [] : a.model.outlets.map((o) => { const { x, y, z } = o.getWorldPosition(new THREE.Vector3()); return { x, y, z, size: ((o.userData.size as number) ?? 1) * a.root.scale.x, sunk: a.def.water === 'bed' }; })));

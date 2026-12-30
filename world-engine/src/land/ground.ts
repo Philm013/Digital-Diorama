@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { sampleNoise } from '../core/noise.ts';
+import type { Season } from '../core/types.ts';
 import { LOOK } from '../materials/dress.mjs';
 import { NUMBER } from '../materials/find.mjs';
 import { photosOf } from '../materials/photos.mjs';
 import { weathered } from '../sky/surface.ts';
-import { GROUND_TYPES } from './groundTypes.ts';
+import { GROUND_TYPES, groundColours } from './groundTypes.ts';
 
-export { GROUND_INDEX, GROUND_TYPES, type GroundType } from './groundTypes.ts';
+export { GROUND_INDEX, GROUND_TYPES, groundColours, type GroundType } from './groundTypes.ts';
 
 /**
  * The ground: its painted kinds, how they meet, and the material that shows them. Which kind shows is decided per pixel.
@@ -121,18 +122,28 @@ const CRAG = NUMBER['rock-jointed'] ?? 0;
  * how much it ripples under water; its photograph's number, how far that is tinted, 1 for a kind of sea floor, and the
  * photograph of its steep sides; and how sharply it parts from others.
  */
-function kindTable() {
+function kindTable(season: Season) {
   const n = GROUND_TYPES.length, d = new Float32Array(n * 4 * 4), c = new THREE.Color();
   GROUND_TYPES.forEach((g, i) => {
-    const photo = NUMBER[g.photo ?? ''] ?? 0;
-    d.set([...c.set(g.color).toArray(), g.grain ?? 0.12], i * 4);
-    d.set([...c.set(g.color2).toArray(), g.ripple ?? 0], (n + i) * 4);
-    d.set([photo, g.tint ?? 0.5, g.sea ? 1 : 0, g.sea ? photo : CRAG], (n * 2 + i) * 4);
+    const photo = NUMBER[g.photo ?? ''] ?? 0, [one, two] = groundColours(g, season), turned = one !== g.color;
+    d.set([...c.set(one).toArray(), g.grain ?? 0.12], i * 4);
+    d.set([...c.set(two).toArray(), g.ripple ?? 0], (n + i) * 4);
+    // (the photograph of green grass takes on more of a colour that is not its own)
+    d.set([photo, turned ? 0.9 : g.tint ?? 0.5, g.sea ? 1 : 0, g.sea ? photo : CRAG], (n * 2 + i) * 4);
     d.set([parts(i), 0, 0, 0], (n * 3 + i) * 4);
   });
-  const t = new THREE.DataTexture(d, n, 4, THREE.RGBAFormat, THREE.FloatType);
+  return d;
+}
+function kindTexture() {
+  const t = new THREE.DataTexture(kindTable('summer'), GROUND_TYPES.length, 4, THREE.RGBAFormat, THREE.FloatType);
   t.needsUpdate = true;
   return t;
+}
+/** gives every kind of ground the colours of a season */
+export function seasonGround(season: Season) {
+  const t = GROUND_UNIFORMS.uKinds.value;
+  (t.image.data as unknown as Float32Array).set(kindTable(season));
+  t.needsUpdate = true;
 }
 /** distance to a free-form selection's outline, one texel per terrain vertex (read with texelFetch, so no float filtering is needed) */
 export function createSelectionTexture(sdf: Float32Array, nx: number, nz: number) {
@@ -146,7 +157,7 @@ export function createSelectionTexture(sdf: Float32Array, nx: number, nz: number
 }
 /** the kinds of ground and the editor overlays, shared by every ground mesh (the noise and the weather come from core/air.ts) */
 export const GROUND_UNIFORMS = {
-  uKinds: { value: kindTable() },
+  uKinds: { value: kindTexture() },
   uRockTint: { value: new THREE.Color('#7d7466') },
   // editor overlays: a selected area, a brush / stamp footprint and a top-view grid.
   // uSelOpt: (on, shape: 0 box · 1 oval · 2 free, soft-edge width, time for the marching ants)

@@ -1,3 +1,5 @@
+import type { Season } from '../core/types.ts';
+
 /**
  * The kinds of ground a land can be painted with. (No three.js here: the region generator reads them in a worker, where
  * a page's import map does not reach.)
@@ -8,6 +10,8 @@ export interface GroundType {
   emoji: string;
   color: string;
   color2: string;
+  /** the same two colours in autumn, for what grows and turns */
+  autumn?: [string, string];
   /** groundcover densities per m² */
   grass?: number;
   /** its grass: the colour of the tips, and how high it stands (m) */
@@ -38,8 +42,8 @@ export interface GroundType {
 
 // New types are only ever appended: saved dioramas store these indices.
 export const GROUND_TYPES: GroundType[] = [
-  { id: 'grass', name: 'Grass', emoji: '🌱', color: '#5f7836', color2: '#7f9249', grass: 4.2, grassColor: '#8f9d52', grain: 0.1, photo: 'grass-meadow', tint: 0.55 },
-  { id: 'meadow', name: 'Meadow', emoji: '🌼', color: '#6f8240', color2: '#939e5b', grass: 4, grassColor: '#9ca45c', tall: 0.5, flowers: 0.8, grain: 0.1, photo: 'grass-meadow', tint: 0.6 },
+  { id: 'grass', name: 'Grass', emoji: '🌱', color: '#5f7836', color2: '#7f9249', autumn: ['#6f7539', '#8d8f4c'], grass: 4.2, grassColor: '#8f9d52', grain: 0.1, photo: 'grass-meadow', tint: 0.55 },
+  { id: 'meadow', name: 'Meadow', emoji: '🌼', color: '#6f8240', color2: '#939e5b', autumn: ['#82783f', '#a4965a'], grass: 4, grassColor: '#9ca45c', tall: 0.5, flowers: 0.8, grain: 0.1, photo: 'grass-meadow', tint: 0.6 },
   { id: 'forest', name: 'Forest floor', emoji: '🍂', color: '#4d3d25', color2: '#6a5432', grass: 0.35, grassColor: '#6f7f40', tall: 0.3, litter: 3.5, pebbles: 0.1, grain: 0.18, photo: 'forest-mossy', tint: 0.4 },
   { id: 'dry', name: 'Dry grass', emoji: '🌾', color: '#a8914f', color2: '#c4ad68', grass: 3.0, grassColor: '#c8ae66', tall: 0.55, grain: 0.12, photo: 'grass-dry', tint: 0.5 },
   { id: 'jungle', name: 'Jungle floor', emoji: '🌿', color: '#415229', color2: '#586a36', grass: 1.4, grassColor: '#5f7f3a', tall: 0.4, litter: 1.5, grain: 0.14, photo: 'leaves-brown', tint: 0.5 },
@@ -49,7 +53,7 @@ export const GROUND_TYPES: GroundType[] = [
   { id: 'redsand', name: 'Desert sand', emoji: '🏜️', color: '#c98a54', color2: '#dba46c', grass: 0.03, grassColor: '#a6935a', grain: 0.07, photo: 'sand-wind', tint: 0.75 },
   { id: 'rock', name: 'Rock', emoji: '🪨', color: '#78756d', color2: '#918c82', pebbles: 0.9, grain: 0.22, photo: 'rock-jointed', tint: 0.35, edge: 1.5 },
   { id: 'gravel', name: 'Gravel', emoji: '⚪', color: '#8a8378', color2: '#a39a8b', pebbles: 3, grain: 0.3, photo: 'gravel-grey', tint: 0.3 },
-  { id: 'moss', name: 'Tundra moss', emoji: '🍃', color: '#6b7a4c', color2: '#8a9361', grass: 1.6, grassColor: '#8b9058', tall: 0.17, flowers: 0.12, grain: 0.14, photo: 'grass-worn', tint: 0.5 },
+  { id: 'moss', name: 'Tundra moss', emoji: '🍃', color: '#6b7a4c', color2: '#8a9361', autumn: ['#7b5438', '#99724a'], grass: 1.6, grassColor: '#8b9058', tall: 0.17, flowers: 0.12, grain: 0.14, photo: 'grass-worn', tint: 0.5 },
   { id: 'snow', name: 'Snow', emoji: '❄️', color: '#e9eff4', color2: '#ffffff', grain: 0.03, photo: 'snow', tint: 0.5 },
   { id: 'ice', name: 'Ice', emoji: '🧊', color: '#b6d4e2', color2: '#d3e7f0', grain: 0.04, photo: 'ice', tint: 0.6, edge: 1.8 },
   { id: 'scree', name: 'Scree', emoji: '🪨', color: '#8c877c', color2: '#a7a193', pebbles: 2.4, grain: 0.32, photo: 'scree', tint: 0.3 },
@@ -57,8 +61,8 @@ export const GROUND_TYPES: GroundType[] = [
   { id: 'ash', name: 'Volcanic ash', emoji: '🌋', color: '#3a3735', color2: '#4e4945', pebbles: 0.5, grain: 0.2, photo: 'soil-ash', tint: 0.6 },
   { id: 'clay', name: 'Red clay', emoji: '🧱', color: '#a0563a', color2: '#bb7550', pebbles: 0.15, grain: 0.14, photo: 'soil-red', tint: 0.6 },
   { id: 'salt', name: 'Salt flat', emoji: '🧂', color: '#e3ddcd', color2: '#f3efe5', grain: 0.05, photo: 'mud-cracked', tint: 0.8, edge: 1.2 },
-  { id: 'heath', name: 'Heather', emoji: '🪻', color: '#6e5e5a', color2: '#857262', grass: 1.6, grassColor: '#7c6a5e', tall: 0.3, flowers: 0.9, grain: 0.16, photo: 'grass-worn', tint: 0.6 },
-  { id: 'marsh', name: 'Marsh reeds', emoji: '🎋', color: '#4d5c34', color2: '#64733f', grass: 5.2, grassColor: '#8b9550', tall: 0.85, litter: 0.4, grain: 0.12, photo: 'mud', tint: 0.5 },
+  { id: 'heath', name: 'Heather', emoji: '🪻', color: '#6e5e5a', color2: '#857262', autumn: ['#6d4f45', '#8c6c52'], grass: 1.6, grassColor: '#7c6a5e', tall: 0.3, flowers: 0.9, grain: 0.16, photo: 'grass-worn', tint: 0.6 },
+  { id: 'marsh', name: 'Marsh reeds', emoji: '🎋', color: '#4d5c34', color2: '#64733f', autumn: ['#6f6338', '#8d7d4b'], grass: 5.2, grassColor: '#8b9550', tall: 0.85, litter: 0.4, grain: 0.12, photo: 'mud', tint: 0.5 },
   { id: 'shingle', name: 'Pebble beach', emoji: '🫧', color: '#948f85', color2: '#b1ab9e', pebbles: 4.5, grain: 0.34, photo: 'pebbles-mixed', tint: 0.2, edge: 1.3 },
   { id: 'track', name: 'Dirt road', emoji: '🛤️', color: '#8d7758', color2: '#a68f6c', pebbles: 0.5, grain: 0.2, photo: 'track-rocky', tint: 0.4, edge: 2.6 },
   { id: 'crop', name: 'Ripe crops', emoji: '🌾', color: '#b99a4b', color2: '#d1b45f', grass: 6.5, grassColor: '#d8b862', tall: 0.8, grain: 0.1, photo: 'soil-farm', tint: 0.5, edge: 3.5 },
@@ -73,6 +77,8 @@ export const GROUND_TYPES: GroundType[] = [
   { id: 'ooze', name: 'Deep-sea mud', emoji: '🌑', color: '#837d70', color2: '#99917f', grain: 0.05, sea: true, ripple: 0.12, photo: 'mud', tint: 0.8 },
   { id: 'mussels', name: 'Mussel bed', emoji: '🦪', color: '#3c4450', color2: '#585f6a', mussels: 16, algae: 0.8, grain: 0.24, sea: true, photo: 'rock-dark', tint: 0.4, edge: 1.8 },
   { id: 'vent', name: 'Vent crust', emoji: '♨️', color: '#46382f', color2: '#8c5c34', rubble: 0.4, grain: 0.3, sea: true, photo: 'rock-rusty', tint: 0.5, edge: 1.4 },
-  { id: 'tallgrass', name: 'Tall prairie grass', emoji: '🦬', color: '#7b8344', color2: '#a0985a', grass: 4.6, grassColor: '#bcab66', tall: 0.95, flowers: 0.25, grain: 0.12, photo: 'grass-meadow', tint: 0.7 },
+  { id: 'tallgrass', name: 'Tall prairie grass', emoji: '🦬', color: '#7b8344', color2: '#a0985a', autumn: ['#8c6e3a', '#ab8b4e'], grass: 4.6, grassColor: '#bcab66', tall: 0.95, flowers: 0.25, grain: 0.12, photo: 'grass-meadow', tint: 0.7 },
 ];
+/** the two colours of a kind of ground at a time of year */
+export const groundColours = (g: GroundType, season: Season): [string, string] => (season === 'autumn' && g.autumn) || [g.color, g.color2];
 export const GROUND_INDEX: Record<string, number> = Object.fromEntries(GROUND_TYPES.map((g, i) => [g.id, i]));
