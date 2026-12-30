@@ -9,6 +9,7 @@ export class Photos {
   setTier(tier: PhotoTier): void;
   dispose(): void;
 }
+export function truthOf(material: { id: string; group: string }): number;
 export function photosOf(renderer: WebGLRenderer): Photos;
 export function setPhotoDetail(tier: PhotoTier | 'ultra', renderer?: WebGLRenderer): void;
 export function onPhotos(fn: (photos: Photos) => void): () => void;

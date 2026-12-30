@@ -34,16 +34,22 @@ export function nearest(ids, colour) {
   return best;
 }
 
-/** Looks for materials: every word must be in the name, group or tags; with a colour, the nearest come first. */
+/**
+ * Looks for materials by words in their names, groups and tags: those that have all of them or, where none has, the most
+ * of them. The best come first; with a colour, those nearest to it.
+ */
 export function findMaterials(words = '', { group, colour, limit = Infinity } = {}) {
-  const want = String(words).toLowerCase().split(/[\s,]+/).filter(Boolean);
+  const want = String(words).toLowerCase().split(/[\s,]+/).filter(Boolean).map((w) => (w.length > 4 ? w.replace(/(ies|es|s)$/, '') : w));
   const hits = [];
+  let most = want.length ? 1 : 0;
   MATERIALS.forEach((m, i) => {
     if (group && m.group !== group) return;
     const name = m.name.toLowerCase(), all = `${m.id} ${name} ${GROUPS[m.group] ?? m.group} ${m.tags}`.toLowerCase();
-    let score = 0;
-    for (const w of want) { const stem = w.length > 4 ? w.replace(/(ies|es|s)$/, '') : w; if (!all.includes(stem)) return; score += m.id.includes(stem) ? 3 : name.includes(stem) ? 2 : 1; }
-    hits.push([score - (colour === undefined ? 0 : unlike(i + 1, colour) * 8), m]);
+    let score = 0, found = 0;
+    for (const w of want) if (all.includes(w)) { found++; score += m.id.includes(w) ? 3 : name.includes(w) ? 2 : 1; }
+    if (found < most) return;
+    most = found;
+    hits.push([found, score - (colour === undefined ? 0 : unlike(i + 1, colour) * 8), m]);
   });
-  return hits.sort((a, b) => b[0] - a[0]).slice(0, limit).map((h) => h[1]);
+  return hits.filter((h) => h[0] === most).sort((a, b) => b[1] - a[1]).slice(0, limit).map((h) => h[2]);
 }

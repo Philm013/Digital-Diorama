@@ -33,6 +33,9 @@ export function inPhoto(kind, colour) {
 const textures = {};
 const pictureOf = (kind) => (textures[kind] ??= Object.assign(new THREE.Texture(), { name: `leaves-${kind}`, colorSpace: THREE.SRGBColorSpace, flipY: false, anisotropy: 4 }));
 
+/** The picture a material's cards show, { file, size, mean }, or null for any other material. */
+export const leavesOf = (material) => PICTURES[/^leaves-(\w+)$/.exec(material.map?.name ?? '')?.[1]] ?? null;
+
 let coming;
 /** Fetches the pictures; false if they cannot be had. (Outside a browser there is nothing to wait for.) */
 export function leavesReady() {
