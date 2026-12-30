@@ -91,13 +91,13 @@ export const params = getSchema({ plan: 'house' });
 /** a setting's value, kept within what it allows */
 const allowed = (s, v) => (v === undefined || v === null ? s.default : s.type === 'range' ? Math.min(s.max, Math.max(s.min, Number.isFinite(+v) ? +v : s.default)) : s.type === 'choice' ? (s.options.includes(v) ? v : s.default) : s.type === 'toggle' ? !!v : String(v));
 
-/** the parts a building is made of: { part, params, x, y, z, ry } */
+/** the parts a building is made of: { part, params, x, y, z, ry }; with `level` the ground under it does not slope, and nothing reaches down into it */
 export function layout(user = {}) {
   const items = [], plan = PLANS[user.plan] ?? PLANS.house, o = Object.fromEntries(Object.entries(getSchema({ plan: PLANS[user.plan] ? user.plan : 'house' })).map(([k, s]) => [k, allowed(s, user[k])]));
   if (o.colorway === 'own') o.colorway = undefined;
   if (o.detail === 'far') o.interior = false;
   plan.plan((part, { outside, inside, ...p }, x = 0, y = 0, z = 0, ry = 0) => { if (o.interior || outside || !(inside || ROOMS.has(part))) items.push({ part, params: simpler(part, p, o.detail, !!user.real), x, y, z, ry }); }, o);
-  if (!plan.afloat) items.push(...footings(items));
+  if (!plan.afloat && !user.level) items.push(...footings(items));
   return items;
 }
 

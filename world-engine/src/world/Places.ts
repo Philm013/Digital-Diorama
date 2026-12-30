@@ -16,6 +16,8 @@ export interface Holder {
   readonly radius: number;
   /** the names of its parts that move on hinges */
   readonly joints?: readonly string[];
+  /** its size in its own frame ([x0, y0, z0, x1, y1, z1]) where that is not the library's: it has other settings; of what is not a piece of the library, its box in the world */
+  readonly box?: readonly number[];
 }
 
 /** where something goes: a point of the ground, or of another thing that carries it; `rotY` turns its back to a wall; `firm`: that point and no other, however it was taken hold of */
@@ -38,6 +40,8 @@ export interface PlacesHost<H extends Holder> {
 const ROUGH: readonly Category[] = ['plants', 'land', 'fungi'], LEVEL: readonly Category[] = ['human', 'vehicles', 'furniture'];
 const UP = new THREE.Vector3(0, 1, 0), DOWN = new THREE.Vector3(0, -1, 0), matrix = new THREE.Matrix4();
 const kindOf = (h: Holder): Category => h.def?.category ?? 'human';
+/** which way something faces: the turn about the vertical, however its angles are written */
+const yawOf = ({ quaternion: { x, y, z, w } }: THREE.Object3D) => Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y));
 
 /** the way a surface faces where a ray hit it, on the side the ray came from */
 function facing(h: THREE.Intersection, along: THREE.Vector3): THREE.Vector3 {
@@ -145,7 +149,7 @@ export class Places<H extends Holder> {
   }
   /** the floor or the ground at the foot of a wall, as far from it as the thing itself needs */
   private footOf({ point: p, rotY: away = 0 }: Spot<H>, o: H, def: AssetDef, self?: H): Spot<H> {
-    const b = boxOf(def.id) ?? [0, 0, 0, 0, 0, 0], turn = self ? away - self.root.rotation.y : 0, s = Math.sin(turn), c = Math.cos(turn);
+    const b = boxOf(def.id) ?? [0, 0, 0, 0, 0, 0], turn = self ? away - yawOf(self.root) : 0, s = Math.sin(turn), c = Math.cos(turn);
     const far = 0.05 - (Math.min(s * b[0], s * b[3]) + Math.min(c * b[2], c * b[5])) * (self?.root.scale.x ?? 1), q = new THREE.Vector3(p.x + Math.sin(away) * far, p.y, p.z + Math.cos(away) * far);
     const g = this.host.groundAt(q.x, q.z), f = this.floorUnder(q, o);
     return { point: q.setY(f), on: f > g + 0.02 ? o : undefined, rotY: self ? undefined : away, firm: true };
@@ -158,12 +162,13 @@ export class Places<H extends Holder> {
 
   /** where something new goes that is added near a point, if that is not the ground: on `chosen` (what somebody has selected, or what that stands on) where there is room, or on the nearest wall */
   near(def: AssetDef, p: THREE.Vector3, chosen?: H | null): Spot<H> | null {
-    return def.rests === 'top' && chosen && (!chosen.def || chosen.def.category === 'furniture') ? this.roomOn(chosen, def) : def.rests === 'wall' ? this.wallNear(def, p) : null;
+    return def.rests === 'top' && chosen && (!chosen.def || chosen.def.category === 'furniture' || (chosen.def.category === 'human' && chosen.height < 1.4)) ? this.roomOn(chosen, def) : def.rests === 'wall' ? this.wallNear(def, p) : null;
   }
   /** the ground a thing takes up, in its own frame and at its own size; of what is not of the library, as it stands in the world */
   private extentOf(o: H): { b: readonly number[]; k: number; yaw: number; at: THREE.Vector3 } | null {
-    const b = o.def ? boxOf(o.def.id) : undefined;
-    if (o.def) return b ? { b, k: o.root.scale.x, yaw: o.root.rotation.y, at: o.root.position } : null;
+    const b = o.box ?? (o.def ? boxOf(o.def.id) : undefined);
+    if (o.def) return b ? { b, k: o.root.scale.x, yaw: yawOf(o.root), at: o.root.position } : null;
+    if (b) return { b, k: 1, yaw: 0, at: new THREE.Vector3() };
     const w = new THREE.Box3().setFromObject(this.body(o));
     return w.isEmpty() ? null : { b: [...w.min.toArray(), ...w.max.toArray()], k: 1, yaw: 0, at: new THREE.Vector3() };
   }
@@ -218,7 +223,7 @@ export class Places<H extends Holder> {
   }
   /** beside something that stands or hangs on `on`: the place for its copy, if there is one */
   beside(a: H, on: H | null | undefined): Spot<H> | null {
-    const b = a.def && boxOf(a.def.id), yaw = a.root.rotation.y, k = a.root.scale.x;
+    const b = a.def && (a.box ?? boxOf(a.def.id)), yaw = yawOf(a.root), k = a.root.scale.x;
     if (!on || !b) return null;
     const wall = a.def!.rests === 'wall', out = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), side = new THREE.Vector3(out.z, 0, -out.x), mid = a.root.position.clone();
     if (wall) mid.y += ((b[1] + b[4]) / 2) * k;

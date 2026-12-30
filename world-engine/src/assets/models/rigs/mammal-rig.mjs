@@ -48,6 +48,8 @@ export const params = {
   markColor: { type: 'color', group: 'Coat', label: 'Markings', default: '#2a1f1a' },
   pattern: { type: 'choice', group: 'Coat', label: 'Pattern', default: 'Plain', options: ['Plain', 'As the species', 'Stripes', 'Tiger', 'Spots', 'Rosettes', 'Patches', 'Net', 'Saddle', 'Belt', 'Points'] },
 };
+/** the settings that do something with these ones: a coat's colours and pattern once they are the user's own */
+export const getRelevantParams = (p = {}) => Object.fromEntries(Object.entries(params).filter(([k, s]) => p.ownCoat || s.group !== 'Coat' || k === 'ownCoat'));
 /** the settings asked for, with whatever is missing or makes no sense set to its default */
 function settled(input) {
   const p = {};

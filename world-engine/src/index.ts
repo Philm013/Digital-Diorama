@@ -47,6 +47,7 @@ export { Planting, type NewPlant, type PlantHit } from './cover/Planting.ts';
 export { CATALOG, CATALOG_BY_ID, CATEGORY_META, getDef } from './assets/catalog.ts';
 export { buildModel, clearModelCache, exhibitScale, getSchema, inPhotographs, type BuiltModel } from './assets/builder.ts';
 export { findAssets } from './assets/find.ts';
+export { getSettings, inWords, JOINTS, COLOURS, type Setting } from './assets/settings.ts';
 export { thumbOf } from './assets/thumbs.ts';
 export { boxOf, type Box } from './assets/sizes.ts';
 export { seasonParams } from './assets/season.ts';

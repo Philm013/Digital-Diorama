@@ -34,6 +34,8 @@ export interface AssetModule {
   /** moves the joints of a model built in parts: { door: 60 } */
   setPose?: (asset: THREE.Object3D, pose: Record<string, number>) => void;
   getSchema?: (config: unknown) => Record<string, ParamSpec>;
+  /** the settings that mean something together with these ones (a cactus has no fronds) */
+  getRelevantParams?: (values: Record<string, unknown>) => Record<string, ParamSpec>;
   getRig?: (config: unknown) => Record<string, { axis: string; range: [number, number] }>;
   info?: Record<string, string>;
   [k: string]: unknown;

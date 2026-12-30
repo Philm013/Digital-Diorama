@@ -402,11 +402,15 @@ export const buildShell = (def: AssetDef, params: Record<string, unknown>, trueS
 /** how near (m, from its walls) someone must be before a building of this radius is drawn in full */
 export const fullWithin = (radius: number, q: Quality) => Math.min(70, Math.max(18, radius * 5)) * (q === 'low' ? 0.6 : q === 'high' ? 1.4 : 1);
 
-export async function getSchema(def: AssetDef) {
-  if (def.path.startsWith('builtin:')) return BUILTINS[def.path.slice(8)].params;
-  const mod = await loadModule(def.path);
+/** the module a piece is made by, or null for one of the engine's own (builtin) */
+export const moduleOf = async (def: AssetDef): Promise<AssetModule | null> => (def.path.startsWith('builtin:') ? null : loadModule(def.path));
+
+/** all settings of a piece's model, with `params` of its own; assets/settings.ts picks the ones to show */
+export async function getSchema(def: AssetDef, params: Record<string, unknown> = {}) {
+  const mod = await moduleOf(def);
+  if (!mod) return BUILTINS[def.path.slice(8)].params;
   if (def.family === 'wildform' && mod.getSchema) return mod.getSchema(WILD_BY_ID[String(def.params.__animal)]);
-  if (BY_PARAMS.has(def.family) && mod.getSchema) return mod.getSchema(def.params);
+  if (BY_PARAMS.has(def.family) && mod.getSchema) return mod.getSchema({ ...def.params, ...params });
   if (jointed(def, mod)) return { ...mod.params, ...jointSettings(mod.rig!) };
   return mod.params ?? {};
 }

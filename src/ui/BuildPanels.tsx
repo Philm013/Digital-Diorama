@@ -5,8 +5,7 @@ import { CATALOG, CATEGORY_META, getDef, homeOf } from 'world-engine/assets/cata
 import { findAssets } from 'world-engine/assets/find';
 import type { AssetDef } from 'world-engine/assets/types';
 import type { PlantHit } from 'world-engine/cover/Planting';
-import { getSchema } from 'world-engine/assets/builder';
-import type { ParamSpec } from 'world-engine/assets/modules';
+import { COLOURS, getSettings, inWords, JOINTS, type Setting } from 'world-engine/assets/settings';
 import { roleOf, ROLE_META } from 'world-engine/assets/foodweb';
 import { BackdropControls } from './BackdropPanel';
 import { FeaturePicker, LandTools, ReadyLandsSection, SizeSection, readyLandNames } from './LandPanel';
@@ -234,7 +233,6 @@ function ActorInspector({ id, onCollapse, compact }: { id: string; onCollapse?: 
   useEngineVersion();
   const a = engine.getActor(id)!;
   const def = a.def;
-  const [schema, setSchema] = useState<Record<string, ParamSpec> | null>(null);
   const [tab, setTab] = useState<'place' | 'label' | 'look' | 'about'>('place');
   const [slimName, setSlimName] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -245,7 +243,6 @@ function ActorInspector({ id, onCollapse, compact }: { id: string; onCollapse?: 
     if (sc && sc.scrollTop < h) sc.scrollTo({ top: h, behavior: 'smooth' });
   });
   const [, bump] = useState(0);
-  useEffect(() => { let live = true; void getSchema(def).then((s) => { if (live) setSchema(s); }); return () => { live = false; }; }, [def]);
   useEngineEvent((e) => { if (e.type === 'actors') bump((x) => x + 1); });
   const role = roleOf(def);
   const rm = ROLE_META[role];
@@ -451,7 +448,7 @@ function ActorInspector({ id, onCollapse, compact }: { id: string; onCollapse?: 
             </label>
           </div>
         )}
-        {tab === 'look' && (!schema ? <div className="text-sm text-ink/50">Loading settings…</div> : <ParamControls def={def} schema={schema} values={a.doc.params} onCommit={(patch) => void engine.updateParams(id, patch)} />)}
+        {tab === 'look' && <ParamControls def={def} values={a.doc.params} worn={a.model?.raw.userData.zones} onCommit={(patch) => void engine.updateParams(id, patch)} />}
         {tab === 'about' && (
           <div className="space-y-2 text-sm">
             {(def.info.fact || def.info.blurb) && <p className="leading-relaxed text-ink/85">💡 {def.info.fact ?? def.info.blurb}</p>}
@@ -469,57 +466,58 @@ function ActorInspector({ id, onCollapse, compact }: { id: string; onCollapse?: 
   );
 }
 
-const ALWAYS_HIDE = new Set(['mergeForProduction', 'diorama', 'waterPatch', 'seaWater', 'chainEnds', 'flowOffset', 'detail', 'detailLevel', 'rigMode', 'pose', 'posePhase', 'hide', 'advancedColorOverrides', 'leafDetailLevel', 'needleDetailLevel', 'showGround', 'base', 'tank', '__animal']);
-
-export function ParamControls({ def, schema, values, onCommit }: { def: AssetDef; schema: Record<string, ParamSpec>; values: Record<string, unknown>; onCommit: (patch: Record<string, unknown>) => void }) {
+/** the settings of a model, under the headings the library gives them; `worn`: the colours it wears now */
+function ParamControls({ def, values, worn, onCommit }: { def: AssetDef; values: Record<string, unknown>; worn?: Record<string, unknown>; onCommit: (patch: Record<string, unknown>) => void }) {
+  const [settings, setSettings] = useState<Setting[] | null>(null);
+  // (what is being dragged, until the model has it)
   const [local, setLocal] = useState<Record<string, unknown>>({});
-  const hidden = new Set([...(def.hidden ?? []), ...ALWAYS_HIDE]);
-  const entries = Object.entries(schema).filter(([k, s]) => !hidden.has(k) && s && s.type);
-  const main = entries.filter(([, s]) => s.type !== 'color' && s.group !== 'Moving parts');
-  const joints = entries.filter(([, s]) => s.group === 'Moving parts');
-  const colors = entries.filter(([, s]) => s.type === 'color');
-  const val = (k: string, s: ParamSpec) => (k in local ? local[k] : k in values ? values[k] : k in def.params ? def.params[k] : s.default);
+  const now = JSON.stringify(values);
+  useEffect(() => {
+    let live = true;
+    void getSettings(def, JSON.parse(now) as Record<string, unknown>, worn).then((s) => { if (live) { setSettings(s); setLocal({}); } });
+    return () => { live = false; };
+  }, [def, now, worn]);
+  if (!settings) return <div className="text-sm text-ink/50">Loading settings…</div>;
+  if (!settings.length) return <div className="text-sm text-ink/50">This model has no adjustable settings.</div>;
   const set = (k: string, v: unknown, commit = true) => { setLocal((l) => ({ ...l, [k]: v })); if (commit) onCommit({ [k]: v }); };
-  const label = (k: string, s: ParamSpec) => s.label ?? k.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase());
+  const control = ({ key: k, label, spec: s, value }: Setting) => {
+    const v = k in local ? local[k] : value;
+    if (s.type === 'range') return <Slider key={k} label={label} value={Number(v)} min={s.min ?? 0} max={s.max ?? 1} step={s.step ?? 0.01} unit={s.unit} onChange={(x) => set(k, x, false)} onCommit={(x) => set(k, x)} />;
+    if (s.type === 'choice') return (
+      <label key={k} className="block text-[13px]"><span className="font-semibold text-ink/80">{label}</span>
+        <select className="dd-input mt-1" value={String(v)} onChange={(e) => { const opt = s.options?.find((o) => String(o) === e.target.value); set(k, opt ?? e.target.value); }}>
+          {(s.options ?? []).map((o) => <option key={String(o)} value={String(o)}>{inWords(String(o))}</option>)}
+        </select>
+      </label>
+    );
+    if (s.type === 'toggle') return <Toggle key={k} label={label} checked={!!v} onChange={(x) => set(k, x)} hint={s.describe} />;
+    if (s.type === 'text') return <label key={k} className="block text-[13px]"><span className="font-semibold text-ink/80">{label}</span><input className="dd-input mt-1" defaultValue={String(v ?? '')} onBlur={(e) => set(k, e.target.value)} /></label>;
+    return (
+      <label key={k} className="flex items-center gap-2 text-[12px]" title={s.describe}>
+        <input type="color" value={String(v ?? '#888888').slice(0, 7)} onChange={(e) => set(k, e.target.value, false)} onBlur={(e) => { if (k in local) set(k, e.target.value); }} className="h-7 w-9 cursor-pointer rounded border-0 bg-transparent p-0 [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:w-11" />
+        <span className="truncate text-ink/75">{label}</span>
+      </label>
+    );
+  };
   return (
     <div className="space-y-3">
-      {main.map(([k, s]) => {
-        const v = val(k, s);
-        if (s.type === 'range') return <Slider key={k} label={label(k, s)} value={Number(v)} min={s.min ?? 0} max={s.max ?? 1} step={s.step ?? 0.01} unit={s.unit} onChange={(x) => set(k, x, false)} onCommit={(x) => set(k, x)} />;
-        if (s.type === 'choice') return (
-          <label key={k} className="block text-[13px]"><span className="font-semibold text-ink/80">{label(k, s)}</span>
-            <select className="dd-input mt-1" value={String(v)} onChange={(e) => { const opt = s.options?.find((o) => String(o) === e.target.value); set(k, opt ?? e.target.value); }}>
-              {(s.options ?? []).map((o) => <option key={String(o)} value={String(o)}>{String(o)}</option>)}
-            </select>
-          </label>
+      {[...new Set(settings.map((s) => s.group))].map((g) => {
+        const own = settings.filter((s) => s.group === g), colours = own.filter((s) => s.spec.type === 'color'), rest = own.filter((s) => s.spec.type !== 'color');
+        const inside = (
+          <>
+            {rest.map(control)}
+            {colours.length > 0 && <div className="grid grid-cols-2 gap-2">{colours.map(control)}</div>}
+            {rest.length === 0 && colours.some((s) => values[s.key] !== undefined) && <Btn size="sm" onClick={() => onCommit(Object.fromEntries(colours.map((s) => [s.key, undefined])))}>Reset colours</Btn>}
+          </>
         );
-        if (s.type === 'toggle') return <Toggle key={k} label={label(k, s)} checked={!!v} onChange={(x) => set(k, x)} hint={s.describe} />;
-        if (s.type === 'text') return <label key={k} className="block text-[13px]"><span className="font-semibold text-ink/80">{label(k, s)}</span><input className="dd-input mt-1" defaultValue={String(v ?? '')} onBlur={(e) => set(k, e.target.value)} /></label>;
-        return null;
+        if (g !== JOINTS && rest.length) return <div key={g} className="space-y-3">{g && <h4 className="pt-1 text-[12px] font-bold uppercase tracking-wide text-ink/50">{g}</h4>}{inside}</div>;
+        return (
+          <details key={g} className="rounded-xl bg-black/[0.03] p-2">
+            <summary className="cursor-pointer text-[13px] font-semibold text-ink/70">{g === JOINTS ? '🔧' : '🎨'} {g === COLOURS ? 'Colour zones' : g} ({own.length})</summary>
+            <div className="mt-2 space-y-3">{inside}</div>
+          </details>
+        );
       })}
-      {joints.length > 0 && (
-        <details className="rounded-xl bg-black/[0.03] p-2">
-          <summary className="cursor-pointer text-[13px] font-semibold text-ink/70">🔧 Moving parts ({joints.length})</summary>
-          <div className="mt-2 space-y-3">
-            {joints.map(([k, s]) => <Slider key={k} label={label(k, s)} value={Number(val(k, s))} min={s.min ?? 0} max={s.max ?? 1} step={s.step ?? 1} unit={s.unit} onChange={(x) => set(k, x, false)} onCommit={(x) => set(k, x)} />)}
-          </div>
-        </details>
-      )}
-      {colors.length > 0 && (
-        <details className="rounded-xl bg-black/[0.03] p-2">
-          <summary className="cursor-pointer text-[13px] font-semibold text-ink/70">🎨 Colour zones ({colors.length})</summary>
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            {colors.map(([k, s]) => (
-              <label key={k} className="flex items-center gap-2 text-[12px]">
-                <input type="color" value={String(val(k, s) ?? '#888888').slice(0, 7)} onChange={(e) => set(k, e.target.value, false)} onBlur={(e) => set(k, e.target.value)} className="h-7 w-9 cursor-pointer rounded border-0 bg-transparent p-0" />
-                <span className="truncate text-ink/75">{label(k, s)}</span>
-              </label>
-            ))}
-          </div>
-          <Btn size="sm" className="mt-2" onClick={() => { const patch: Record<string, unknown> = {}; for (const [k] of colors) patch[k] = undefined; setLocal({}); onCommit(patch); }}>Reset colours</Btn>
-        </details>
-      )}
-      {entries.length === 0 && <div className="text-sm text-ink/50">This model has no adjustable settings.</div>}
     </div>
   );
 }
@@ -639,13 +637,11 @@ function DioramaPanel({ onCollapse, compact }: { onCollapse?: () => void; compac
 function BaseTileSection() {
   const engine = useEngine();
   const base = engine.base!;
-  const [schema, setSchema] = useState<Record<string, ParamSpec> | null>(null);
-  useEffect(() => { let live = true; void getSchema(base.def).then((x) => { if (live) setSchema(x); }); return () => { live = false; }; }, [base.def]);
   const params = engine.doc.base.kind === 'asset' ? engine.doc.base.params : {};
   return (
     <Section title={<span>{base.def.emoji} Habitat tile</span>}>
       <p className="text-[12px] text-ink/60">{base.def.info.blurb}</p>
-      {!schema ? <div className="text-sm text-ink/50">Loading…</div> : <ParamControls def={base.def} schema={schema} values={params} onCommit={(patch) => void engine.rebuildBase(patch)} />}
+      <ParamControls def={base.def} values={params} worn={base.model.raw.userData.zones} onCommit={(patch) => void engine.rebuildBase(patch)} />
       <FeaturePicker />
     </Section>
   );
