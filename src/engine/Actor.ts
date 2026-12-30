@@ -183,6 +183,9 @@ export class Actor {
   get id() { return this.doc.id; }
   get name() { return this.doc.name; }
   get height() { return (this.model?.height ?? 1) * this.root.scale.y; }
+  /** what is drawn of it (only once its model is there), and the parts of that which turn on hinges: for what is put on it (the engine's Places) */
+  get body() { return this.model!.object; }
+  get joints() { return this.model?.joints; }
   /** it keeps the height it was put at: on something else, or on legs of its own (see Placed) */
   get raised() { return this.doc.grounded === false; }
   get radius() { return (this.model?.radius ?? 0.5) * this.root.scale.x; }

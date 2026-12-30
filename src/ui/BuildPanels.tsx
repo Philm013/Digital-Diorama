@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { clsx } from 'clsx';
 import { Search, Copy, Trash2, Crosshair, Blocks, Hand, ArrowDown, Wand2, Sun, Moon, RotateCcw, RotateCw, PanelLeftClose, PanelRightClose, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { CATALOG, CATEGORY_META, getDef, homeOf } from 'world-engine/assets/catalog';
+import { findAssets } from 'world-engine/assets/find';
 import type { AssetDef } from 'world-engine/assets/types';
 import type { PlantHit } from 'world-engine/cover/Planting';
 import { getSchema } from 'world-engine/assets/builder';
@@ -51,16 +52,8 @@ export function LibraryPanel({ compact, onAdded, onCollapse, onOpenLand }: { com
     return ok;
   }, [everywhere, biome, profile]);
   const hidden = useMemo(() => CATALOG.filter((d) => !d.base && !allowed(d)).length, [allowed]);
-  const items = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    return CATALOG.filter((d) => {
-      if (!allowed(d)) return false;
-      if (s) return (d.name + ' ' + (d.info.scientific ?? '') + ' ' + d.group + ' ' + (d.info.class ?? '') + ' ' + (d.info.phylum ?? '') + ' ' + (d.words ?? '')).toLowerCase().includes(s);
-      if (d.category !== cat) return false;
-      if (fits && biome !== 'blank' && homeOf(d).length && !homeOf(d).includes(biome)) return false;
-      return true;
-    });
-  }, [q, cat, fits, biome, allowed]);
+  const items = useMemo(() => (q.trim() ? findAssets(q, { among: CATALOG.filter(allowed) })
+    : CATALOG.filter((d) => allowed(d) && d.category === cat && !(fits && biome !== 'blank' && homeOf(d).length && !homeOf(d).includes(biome)))), [q, cat, fits, biome, allowed]);
   const groups = useMemo(() => {
     const m = new Map<string, AssetDef[]>();
     for (const d of items) { if (!m.has(d.group)) m.set(d.group, []); m.get(d.group)!.push(d); }

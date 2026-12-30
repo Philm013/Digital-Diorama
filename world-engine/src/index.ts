@@ -11,6 +11,7 @@
 export { World, Thing, type WorldOptions } from './world/World.ts';
 export { Scenery, type Bounds, type SceneryOptions } from './world/Scenery.ts';
 export { expose, footingOf, furnish, liftOf, wearsAnew, type Footing, type Placed, type Stand } from './world/placed.ts';
+export { Places, type Holder, type PlacesHost, type Pose, type Spot } from './world/Places.ts';
 export { makeWorld, type WorldDoc, type WorldPlan } from './biomes/make.ts';
 export { BIOMES, BIOME_BY_ID } from './biomes/templates.ts';
 export type { BiomeGuide, BiomeTemplate, OtherLand, Placement } from './biomes/types.ts';
@@ -45,6 +46,7 @@ export { Planting, type NewPlant, type PlantHit } from './cover/Planting.ts';
 /* ---------------- the library ---------------- */
 export { CATALOG, CATALOG_BY_ID, CATEGORY_META, getDef } from './assets/catalog.ts';
 export { buildModel, clearModelCache, exhibitScale, getSchema, inPhotographs, type BuiltModel } from './assets/builder.ts';
+export { findAssets } from './assets/find.ts';
 export { thumbOf } from './assets/thumbs.ts';
 export { boxOf, type Box } from './assets/sizes.ts';
 export { seasonParams } from './assets/season.ts';
