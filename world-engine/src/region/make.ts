@@ -1,3 +1,4 @@
+import { median } from '../core/math.ts';
 import { bytesToB64, type TerrainDoc } from '../core/types.ts';
 import { GROUND_INDEX } from '../land/groundTypes.ts';
 import { DRY, drainLand, type Waters } from './drainage.ts';
@@ -55,7 +56,7 @@ export function makeRegion(plan: RegionPlan, opts: MakeOptions = {}): { region: 
   // where the land ends, the scene does not look into a cut-away: the sea is the only water that may reach its edge
   const terrain: TerrainDoc = {
     width: plan.width, depth: plan.depth, nx: g.nx, nz: g.nz, heights: pack(h, -1e9), paint: bytesToB64(paint), strata: place.strata, seed: plan.seed,
-    waterLevel: waters.level ?? (waters.toSea ? 0 : null), ...(waters.levels ? { levels: pack(waters.levels, DRY / 2) } : {}),
+    waterLevel: waters.level ?? (waters.toSea ? 0 : waters.levels ? median(waters.levels.filter((l) => l > DRY / 2)) : null), ...(waters.levels ? { levels: pack(waters.levels, DRY / 2) } : {}),
   };
   const zones: ZoneMap = { nx: survey.g.nx, nz: survey.g.nz, cell: survey.g.cell, names: survey.list.map(({ id, name, colour }) => ({ id, name, colour })), grid: bytesToB64(survey.zone) };
   say?.('Done', 1);

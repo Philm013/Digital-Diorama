@@ -37,6 +37,9 @@ export interface BiomeGuide {
   questions: string[];
 }
 
+/** another land of a habitat, and what its scene has different: the water, the light, the view behind it */
+export interface OtherLand { id: string; name: string; emoji: string; terrain: TerrainRecipe; env?: Partial<EnvDoc> }
+
 export interface BiomeTemplate {
   id: string;
   name: string;
@@ -52,7 +55,7 @@ export interface BiomeTemplate {
   /** the finished example, where it differs: the box it needs, its weather */
   example?: { size?: { width: number; depth: number }; env?: Partial<EnvDoc> };
   /** other lands of the same habitat a new world can start on */
-  lands?: { id: string; name: string; emoji: string; terrain: TerrainRecipe }[];
+  lands?: OtherLand[];
   guide: BiomeGuide;
   /** the same for the world itself: names of what the app may start with it */
   worldRecipes?: string[];

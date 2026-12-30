@@ -3,7 +3,7 @@ import type { Engine } from './Engine';
 import type { Actor } from './Actor';
 import { CATALOG, getDef } from 'world-engine/assets/catalog';
 import type { AssetDef } from 'world-engine/assets/types';
-import { GARDENS, GARDEN_BY_ID, bedOf, gardenOf, growGarden, roomOf, type Bed, type Garden, type Sowing } from 'world-engine/biomes/gardens';
+import { GARDENS, GARDEN_BY_ID, bedOf, gardenOf, gardenOn, growGarden, roomOf, type Bed, type Garden, type Sowing } from 'world-engine/biomes/gardens';
 import type { PlantHit } from 'world-engine/cover/Planting';
 import { GROUND_TYPES } from 'world-engine/land/groundTypes';
 import { isSeaFloor } from 'world-engine/land/landforms';
@@ -42,14 +42,14 @@ export class Gardener {
   constructor(private e: Engine) {}
   private get plants() { return this.e.scenery.plants; }
 
-  /** the garden of this habitat (a blank diorama has none of its own, so it takes one that suits its land) */
-  private get here(): Garden { const { biome } = this.e.doc, t = this.e.terrain; return gardenOf(biome !== 'blank' ? biome : t && isSeaFloor(t) ? 'reef' : 'grassland'); }
+  /** the garden of this habitat and land (a blank diorama has none of its own, so it takes one that suits its land) */
+  private get here(): Garden { const { biome } = this.e.doc, t = this.e.terrain; return gardenOn(biome !== 'blank' ? biome : t && isSeaFloor(t) ? 'reef' : 'grassland', t?.gen?.recipe.paint); }
   /** the mix the brush plants (null: it plants one kind) */
   get garden(): Garden | null { const { what } = this.brush; return what.includes('/') ? null : what === 'here' ? this.here : GARDEN_BY_ID[what] ?? gardenOf(what); }
-  /** the mixes there are to choose from: what lives in this habitat, and on a sea floor the gardens of the sea */
+  /** the mixes there are to choose from: what lives here, and the gardens of the sea or, on dry land, of rivers, lakes and beaches */
   gardens(sea: boolean): Garden[] {
-    const { here } = this, own = { ...here, id: 'here', name: 'What lives here' };
-    return !sea ? [own] : [...(GARDEN_BY_ID[here.id] ? [own] : []), ...GARDENS.filter((g) => g.id !== here.id)];
+    const { here } = this, own = { ...here, id: 'here', name: 'What lives here' }, inSea = !!GARDEN_BY_ID[here.id] && !here.land;
+    return [...(!sea || inSea ? [own] : []), ...GARDENS.filter((g) => !g.land === sea && g.id !== here.id)];
   }
   private beds(): Bed[] {
     const k = this.brush.size, beds = this.garden?.beds ?? [bedOf(this.brush.what)], by = (v?: [number, number]): [number, number] | undefined => v && [v[0] * k, v[1] * k];
@@ -113,7 +113,7 @@ export class Gardener {
   }
   /** why nothing grew where the brush was, for the student */
   private why(p: THREE.Vector3): string {
-    const t = this.e.terrain!, over = t.waterLevel === null ? -99 : t.waterLevel - t.heightAt(p.x, p.z), beds = this.beds(), one = this.garden ? null : getDef(this.brush.what)?.name;
+    const t = this.e.terrain!, wl = t.levelAt(p.x, p.z), over = wl === null ? -99 : wl - t.heightAt(p.x, p.z), beds = this.beds(), one = this.garden ? null : getDef(this.brush.what)?.name;
     const deep = beds.filter((b) => !b.deep || (over >= b.deep[0] && over <= b.deep[1])), least = Math.min(...beds.map((b) => b.deep?.[0] ?? -99)), most = Math.max(...beds.map((b) => b.deep?.[1] ?? 99));
     if (!deep.length) {
       if (over < least) return over <= 0 ? `${one ?? 'These'}: this grows under water, and this spot is dry.` : `${one ?? 'These'}: too shallow here. It takes at least ${least.toFixed(1)} m of water.`;

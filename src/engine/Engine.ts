@@ -907,9 +907,7 @@ export class Engine {
         // a new size or another land altogether is being undone: swap in the whole terrain
         this.swapTerrain(t);
       } else {
-        this.terrain.heights.set(t.heights);
-        this.terrain.paint.set(t.paint);
-        this.terrain.levels = t.levels;
+        this.terrain.copy(t);
         this.scenery.setWaterLevel(t.waterLevel);
         t.dispose();
       }

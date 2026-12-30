@@ -64,8 +64,8 @@ export class WalkMode {
     if (!t || isSeaFloor(t) || e.waterAt(x, z) === null) return;
     let least = Infinity;
     for (let i = 4; i < t.nx - 4; i += 3) for (let j = 4; j < t.nz - 4; j += 3) {
-      const px = t.xOf(i), pz = t.zOf(j), h = t.h(i, j), d = Math.hypot(px - x, pz - z), round = [t.h(i - 4, j), t.h(i + 4, j), t.h(i, j - 4), t.h(i, j + 4)];
-      if (d >= least || (t.waterLevel !== null && Math.min(h, ...round) < t.waterLevel + 0.1) || round.some((r) => Math.abs(r - h) > 4 * t.dx * 0.6)) continue;
+      const px = t.xOf(i), pz = t.zOf(j), h = t.h(i, j), d = Math.hypot(px - x, pz - z), round = [t.h(i - 4, j), t.h(i + 4, j), t.h(i, j - 4), t.h(i, j + 4)], wl = t.levelAt(px, pz);
+      if (d >= least || (wl !== null && Math.min(h, ...round) < wl + 0.1) || round.some((r) => Math.abs(r - h) > 4 * t.dx * 0.6)) continue;
       least = d;
       this.pos.set(px, 0, pz);
     }

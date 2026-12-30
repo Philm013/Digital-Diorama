@@ -8,19 +8,18 @@ import { CoverKit, Groundcover } from 'world-engine/cover/Groundcover';
 import { waterMaterial } from 'world-engine/water/Water';
 import { Planting, type NewPlant } from 'world-engine/cover/Planting';
 import { Noise2D, clamp, disposeObject, lerp, rng, smoothstep, uid } from 'world-engine/core/util';
-import { gardenOf, growGarden, type Bed } from 'world-engine/biomes/gardens';
+import { gardenOn, growGarden, type Bed } from 'world-engine/biomes/gardens';
 import { boxOf } from 'world-engine/assets/sizes';
-import { EdgeContinuation, carveRiver, fieldHeight, mirrorInto } from 'world-engine/land/terrainGen';
+import { EdgeContinuation, carveRiver, fieldHeight, levelBeyond, mirrorInto } from 'world-engine/land/terrainGen';
 import { buildModel } from 'world-engine/assets/builder';
 import { CATALOG } from 'world-engine/assets/catalog';
 import type { AssetDef } from 'world-engine/assets/types';
-import { gardenFor } from './LandEditor';
 
 /**
  * The endless world around a diorama, for Explore → Roam. Terrain is streamed in square chunks
  * around the walker (finer close by, coarser far away), continuing the diorama's habitat: its
  * edges flow out into rolling land, with lakes, rivers and — further off — big mountains; a sea
- * floor goes on as the reef, the forest of kelp or the sand it is. Plants from the diorama grow
+ * floor goes on as the reef, the forest of kelp or the sand it is, and a river's valley down its river. Plants from the diorama grow
  * across it, its animals roam it, and grass, flowers and pebbles (or shells and tufts of weed)
  * carpet the ground near the walker. Nothing here is saved.
  */
@@ -64,8 +63,10 @@ interface Roamer { actor: Actor; home: THREE.Vector3 }
 export class EndlessWorld {
   active = false;
   group = new THREE.Group();
-  /** water level of the world (null: dry), base ground level and its ground style */
+  /** water level of the world (null: dry; the one it goes by, where its rivers stand at several), base ground level and its ground style */
   waterLevel: number | null = null;
+  /** the height water stands at over a point outside the diorama */
+  private beyond: ReturnType<typeof levelBeyond> = () => null;
   base = 0;
   style!: GroundStyle;
   biome = 'grassland';
@@ -175,39 +176,36 @@ export class EndlessWorld {
     return h;
   };
 
-  waterAt = (x: number, z: number): number | null => {
-    if (this.inDiorama(x, z)) {
-      const wl = this.terrain.waterLevel;
-      return wl !== null && this.terrain.heightAt(x, z) < wl ? wl : null;
-    }
-    const wl = this.waterLevel;
-    return wl !== null && this.heightAt(x, z) < wl ? wl : null;
-  };
+  /** the height water stands at over a point, were its ground low enough (null: none) */
+  private levelAt = (x: number, z: number) => (this.inDiorama(x, z) ? this.terrain.levelAt(x, z) : this.beyond(x, z));
+  waterAt = (x: number, z: number): number | null => { const wl = this.levelAt(x, z); return wl !== null && this.heightAt(x, z) < wl ? wl : null; };
 
   /** the kind of ground at a point of the world (outside the diorama) */
   private groundFor(x: number, z: number, h: number, slope: number, N: Noise2D) {
     const t = this.terrain;
     const hw = t.width / 2, hd = t.depth / 2;
     const out = Math.hypot(x - clamp(x, -hw, hw), z - clamp(z, -hd, hd));
-    const wl = this.waterLevel;
+    const spot = this.field!.bed?.(x, z), wl = this.beyond(x, z, spot);
     // close to the box, its ground's own pattern carries on outward (mirrored, so nothing is
     // stretched), with a ragged edge
     if (out < SKIRT + N.fbm(x * 0.12, z * 0.12, 2) * SKIRT * 0.8) {
       const [mx, mz] = mirrorInto(x, z, hw, hd);
-      const mh = t.heightAt(mx, mz);
-      const dry = t.waterLevel === null || mh > t.waterLevel + 0.45;
+      const mh = t.heightAt(mx, mz), ml = t.levelAt(mx, mz);
+      const dry = ml === null || mh > ml + 0.45;
       const g = t.paint[clamp(Math.round((mz + hd) / t.paintGrid.dz), 0, t.nz - 1) * t.nx + clamp(Math.round((mx + hw) / t.paintGrid.dx), 0, t.nx - 1)];
       const steep = g === G.rock || g === G.cliff;
       if ((dry || (wl !== null && h < wl)) && (!steep || slope > 0.6)) return g;
     }
-    const above = h - this.base;
+    if (spot?.on !== undefined) return spot.on;
+    const above = h - this.base, over = wl === null ? 99 : h - wl;
     return this.style.pick({
       x, z, h, above, rel: clamp(above / Math.max(4, this.profile.mountains * 0.6), 0, 1), slope,
-      wet: wl === null ? 99 : h < wl ? h - wl : this.shoreDist(x, z, out) * 0.2, over: wl === null ? 99 : h - wl, hard: this.field?.bed?.(x, z).hard ?? 0,
+      wet: this.waterLevel === null ? 99 : over < 0 ? over : (spot ? spot.shore ?? over * 8 : this.shoreDist(x, z, out)) * 0.2, over, hard: spot?.hard ?? 0,
       n1: N.fbm(x * 0.08, z * 0.08, 3), n2: N.noise(x * 0.3, z * 0.3),
     });
   }
 
+  private shoreAt = (x: number, z: number) => { const { bed } = this.field!; return bed ? bed(x, z).shore ?? 99 : this.shoreDist(x, z, this.cont!.outside(x, z)); };
   /** roughly how many metres a point is from open water: the creek, a pond or a lake */
   private shoreDist(x: number, z: number, out: number) {
     const f = this.field!, P = this.profile;
@@ -230,7 +228,9 @@ export class EndlessWorld {
     const biome = e.doc.biome, gen = e.terrainGen() ?? { recipe: { seed: t.seed, relief: 0.4, width: t.width, depth: t.depth }, norm: 0 };
     this.sea = isSeaFloor(t);
     const own = STYLE_BY_ID[gen.recipe.paint ?? ''];
-    this.style = this.sea && own?.sea ? own : styleForBiome(biome);
+    // the diorama's own land, carried on outward (its creek too, for hundreds of metres)
+    const field = (this.field = fieldHeight(gen, 700));
+    this.style = own && (this.sea ? own.sea : field.bed) ? own : styleForBiome(biome);
     this.biome = biome === 'blank' ? (this.sea ? 'reef' : 'grassland') : this.sea ? biome : (PROFILES[biome] ? biome : BIOME_OF_STYLE[this.style.id] ?? 'grassland');
     this.profile = { relief: 1.6, scale: 1 / 45, ridges: 0.8, mountains: 12, dunes: 0, lakes: 0.3, ...PROFILES[this.biome] } as Profile;
     this.N = new Noise2D(t.seed * 7 + 101);
@@ -240,11 +240,10 @@ export class EndlessWorld {
     for (let j = 0; j < t.nz; j += 2) edge.push(t.h(0, j), t.h(t.nx - 1, j));
     edge.sort((a, b) => a - b);
     this.base = edge[Math.floor(edge.length / 2)] ?? 0;
-    this.waterLevel = t.waterLevel ?? (this.profile.lakes > 0.05 ? this.base - 0.5 : null);
+    this.waterLevel = t.waterLevel ?? (this.profile.lakes > 0.05 && !field.bed ? this.base - 0.5 : null);
+    this.beyond = t.levels ? levelBeyond(t, field.bed) : () => this.waterLevel;
     this.near = Math.max(t.width, t.depth) * 0.6 + NEAR;
-    // the diorama's own land, carried on outward (its creek too, for hundreds of metres)
-    this.field = fieldHeight(gen, 700);
-    this.cont = new EdgeContinuation(t, this.field.height);
+    this.cont = new EdgeContinuation(t, field.height);
     this.radius = e.quality === 'high' ? 6 : e.quality === 'medium' ? 5 : 4;
     this.waterMat = e.water ? waterMaterial({ DEPTH_ATTR: 1 }, e.water.material.uniforms) : null;
     const snowy = e.scenery.snowy;
@@ -254,7 +253,7 @@ export class EndlessWorld {
     e.scene.add(this.group);
     this.beds = this.whatGrows();
     this.plants = new Planting(e.renderer, e.quality);
-    this.plants.on({ width: 1e6, depth: 1e6, waterLevel: this.waterLevel, heightAt: this.drawnAt }, snowy ? 'winter' : e.env.season);
+    this.plants.on({ width: 1e6, depth: 1e6, levelAt: this.levelAt, heightAt: this.drawnAt }, snowy ? 'winter' : e.env.season);
     this.group.add(this.plants.group);
     this.wild = true;
     this.prepareAnimals();
@@ -434,20 +433,22 @@ export class EndlessWorld {
 
   /** water over the cells of a chunk that dip below the water level (not over the diorama: it has its own) */
   private buildWater(x0: number, z0: number, segs: number, step: number, H: Float32Array, P: number) {
-    const wl = this.waterLevel;
-    if (wl === null || !this.waterMat || this.e.scenery.deepWater) return null;
+    if (this.waterLevel === null || !this.waterMat || this.e.scenery.deepWater) return null;
     const t = this.terrain, hw = t.width / 2, hd = t.depth / 2;
-    const pos: number[] = [], dep: number[] = [], idx: number[] = [];
+    const pos: number[] = [], dep: number[] = [], idx: number[] = [], n = segs + 1, L = Array.from({ length: n * n }, (_, k) => this.beyond(x0 + (k % n) * step, z0 + Math.floor(k / n) * step));
     const quad = (ax: number, az: number, bx: number, bz: number) => {
       if (bx - ax < 1e-4 || bz - az < 1e-4) return;
-      const v = pos.length / 3;
-      for (const [x, z] of [[ax, az], [bx, az], [ax, bz], [bx, bz]]) { pos.push(x, wl, z); dep.push(wl - this.heightAt(x, z)); }
+      // (a corner on dry land, away from the river, takes the height the water has at the others)
+      const v = pos.length / 3, at = [[ax, az], [bx, az], [ax, bz], [bx, bz]], own = at.map(([x, z]) => this.beyond(x, z)), some = own.filter((l) => l !== null);
+      if (!some.length) return;
+      const mean = some.reduce((a, l) => a + l, 0) / some.length;
+      at.forEach(([x, z], q) => { const wl = own[q] ?? mean; pos.push(x, wl, z); dep.push(wl - this.heightAt(x, z)); });
       idx.push(v, v + 2, v + 1, v + 1, v + 2, v + 3);
     };
+    const low = (h: number, l: number | null) => l !== null && h < l + 0.02;
     for (let j = 0; j < segs; j++) for (let i = 0; i < segs; i++) {
-      const g = (j + 1) * P + (i + 1);
-      const lo = Math.min(H[g], H[g + 1], H[g + P], H[g + P + 1]);
-      if (lo > wl + 0.02) continue;
+      const g = (j + 1) * P + (i + 1), k = j * n + i;
+      if (!low(H[g], L[k]) && !low(H[g + 1], L[k + 1]) && !low(H[g + P], L[k + n]) && !low(H[g + P + 1], L[k + n + 1])) continue;
       const ax = x0 + i * step, az = z0 + j * step, bx = ax + step, bz = az + step;
       // cut the diorama's box out of the cell: up to four strips around it
       if (bx <= -hw || ax >= hw || bz <= -hd || az >= hd) { quad(ax, az, bx, bz); continue; }
@@ -483,7 +484,7 @@ export class EndlessWorld {
         return GROUND_TYPES[dominant(c.grid, x, z)] ?? GROUND_TYPES[0];
       },
       slopeAt: (x, z) => { const e = 0.5; return Math.hypot(this.heightAt(x + e, z) - this.heightAt(x - e, z), this.heightAt(x, z + e) - this.heightAt(x, z - e)) / (2 * e); },
-      waterLevel: this.waterLevel,
+      levelAt: this.levelAt,
     }, this.kit, x0, x0 + CHUNK, z0, z0 + CHUNK, this.e.env.grass * 0.75, t.seed + c.cx * 7919 + c.cz * 104729);
     c.cover = cover;
     this.group.add(cover.group);
@@ -516,7 +517,7 @@ export class EndlessWorld {
    * stones, as thick as they stand in it, or its habitat's if there are too few to make a landscape.
    */
   private whatGrows(): { tall: Bed[]; low: Bed[] } {
-    const { e, terrain: t } = this, garden = this.sea ? gardenFor(this.style.id) : gardenOf(this.biome);
+    const { e, terrain: t } = this, garden = gardenOn(this.biome, this.style.id);
     let { beds } = garden;
     if (!this.sea && !this.field!.bed) {
       const counts = new Map<string, { def: AssetDef; n: number }>();
@@ -542,7 +543,7 @@ export class EndlessWorld {
     const ring = (key: string) => { const [x, z] = key.split(',').map(Number); return Math.max(Math.abs(x - centre.cx), Math.abs(z - centre.cz)); };
     const reach = { tall: this.sea ? TALL_AT_SEA : this.radius, low: LOW }, add: NewPlant[] = [], isTall = new Set(this.beds.tall.map((b) => b.asset));
     const land = {
-      width: 1e6, depth: 1e6, waterLevel: this.waterLevel, heightAt: this.drawnAt, slopeAt: this.slopeOf,
+      width: 1e6, depth: 1e6, levelAt: this.levelAt, heightAt: this.drawnAt, slopeAt: this.slopeOf, shore: () => this.shoreAt,
       groundAt: (x: number, z: number) => { const c = chunks.get(`${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`); return GROUND_TYPES[c ? dominant(c.grid, x, z) : 0]; },
     };
     for (const what of ['tall', 'low'] as const) {
@@ -623,7 +624,7 @@ export class EndlessWorld {
       if (!spot) return;
       const model = await buildModel(def, {}, this.e.quality, this.e.env.trueScale);
       if (run !== this.runId || !this.active) return;
-      const deep = Math.max(0, (this.waterLevel ?? spot.y) - spot.y - 1.5), lift = def.loco === 'fly' ? 3 + R() * 5 : def.loco === 'swim' ? Math.min(deep, 0.6 + R() * 5) : 0;
+      const deep = Math.max(0, (this.levelAt(spot.x, spot.z) ?? spot.y) - spot.y - 1.5), lift = def.loco === 'fly' ? 3 + R() * 5 : def.loco === 'swim' ? Math.min(deep, 0.6 + R() * 5) : 0;
       const actor = new Actor({ id: uid('roam'), asset: def.id, name: def.name, params: {}, pos: [spot.x, spot.y, spot.z], rotY: R() * Math.PI * 2, scale: 1, lift, grounded: true }, def);
       actor.setModel(model);
       model.setNight?.(this.e.skyState.night);

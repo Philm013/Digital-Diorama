@@ -22,8 +22,8 @@ export interface Basin {
 
 /** the water of a land (null: it holds none) */
 export function landBasin(t: Terrain): Basin | null {
-  if (!t.hasWater || (!t.levels && t.minHeight() >= t.waterLevel!)) return null;
-  return { rect: [-t.width / 2, -t.depth / 2, t.width, t.depth], ground: { data: t.heights, nx: t.nx, nz: t.nz }, level: t.waterLevel ?? 0, levels: t.levels, flow: t.flow, river: t.river };
+  if (t.waterLevel === null || !t.wet) return null;
+  return { rect: [-t.width / 2, -t.depth / 2, t.width, t.depth], ground: { data: t.heights, nx: t.nx, nz: t.nz }, level: t.waterLevel, levels: t.levels, flow: t.flow, river: t.river };
 }
 
 /** the water of a habitat that is one model, from the heights of the model and those of the water in it */

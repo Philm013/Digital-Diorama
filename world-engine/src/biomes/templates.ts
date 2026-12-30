@@ -1,14 +1,22 @@
 import { scenarioById } from '../sky/forecast.ts';
-import type { BiomeTemplate } from './types.ts';
+import type { BiomeTemplate, OtherLand } from './types.ts';
 
 /** the day of weather that passes over the headland's example */
 const FRONT = scenarioById('cold-front')!;
+
+/** lands that water has made (land/waters.ts), which more than one habitat has; with this seed they are the ones of the water worlds' scenes */
+const SCENES = 90210;
+const STREAM: OtherLand = { id: 'stream', name: 'Mountain stream', emoji: '💦', terrain: { shape: 'stream', seed: SCENES, paint: 'valley', strata: 'granite' }, env: { water: 'clear' } };
+const RAPIDS: OtherLand = { id: 'rapids', name: 'River rapids', emoji: '🛶', terrain: { shape: 'rapids', seed: SCENES, paint: 'valley', strata: 'granite' }, env: { water: 'clear' } };
+const LAKE: OtherLand = { id: 'lake', name: 'Mountain lake', emoji: '🏞️', terrain: { shape: 'lake', seed: SCENES, paint: 'lakeside', strata: 'granite' }, env: { water: 'lake' } };
+const MANGROVE: OtherLand = { id: 'mangrove', name: 'Mangrove estuary', emoji: '🦀', terrain: { shape: 'mangrove', seed: SCENES, paint: 'mangrove', strata: 'peat' }, env: { water: 'peat' } };
 
 export const BIOMES: BiomeTemplate[] = [
   {
     id: 'forest', name: 'Temperate Forest', emoji: '🍂', accent: '#5f8a3a',
     tagline: 'Oaks, a winding creek, deer, foxes and mushrooms on a fallen log.',
     terrain: { seed: 11, relief: 1.3, backRise: 3.5, paint: 'forest', strata: 'loam', river: { points: [[-21, -6], [-10, -3], [-2, 3], [8, 6], [21, 9]], width: 2.4, depth: 0.9 } },
+    lands: [RAPIDS, STREAM],
     worldRecipes: ['intro'],
     env: { backdrop: 'forest', time: 10, season: 'summer', wind: 0.35 },
     placements: [
@@ -55,6 +63,7 @@ export const BIOMES: BiomeTemplate[] = [
     id: 'taiga', name: 'Boreal Taiga', emoji: '🌲', accent: '#2f5a4a',
     tagline: 'Snowy spruce forest with moose, a wolf pack and a beaver pond.',
     terrain: { seed: 23, relief: 1.1, backRise: 5, paint: 'taiga', strata: 'granite', ponds: [{ x: 7, z: 2, r: 5, depth: 1.2 }] },
+    lands: [LAKE, RAPIDS],
     worldRecipes: ['intro'],
     env: { backdrop: 'taiga', time: 9.5, season: 'winter', weather: 'snow', wind: 0.25 },
     placements: [
@@ -170,6 +179,7 @@ export const BIOMES: BiomeTemplate[] = [
     id: 'rainforest', name: 'Tropical Rainforest', emoji: '🦜', accent: '#2f7a46',
     tagline: 'Layers of green, a misty river, macaws, frogs, a jaguar and glowing fungi.',
     terrain: { seed: 17, relief: 1.6, backRise: 6, paint: 'rainforest', strata: 'laterite', river: { points: [[-21, 4], [-12, 2], [-4, 6], [5, 3], [13, 6], [21, 2]], width: 3, depth: 1.1 } },
+    lands: [{ id: 'cenote', name: 'Cenote', emoji: '🕳️', terrain: { shape: 'cenote', seed: SCENES, paint: 'cenote', strata: 'coral' }, env: { water: 'clear' } }, MANGROVE],
     worldRecipes: ['intro'],
     env: { backdrop: 'rainforest', time: 11, fog: 0.25, season: 'summer', wind: 0.2 },
     placements: [
@@ -290,6 +300,7 @@ export const BIOMES: BiomeTemplate[] = [
     id: 'wetland', name: 'Wetland Marsh', emoji: '🦩', accent: '#4f8a7a',
     tagline: 'Reeds, lily pads, an alligator, herons, ducks and frogs.',
     terrain: { seed: 7, relief: 0.5, paint: 'wetland', strata: 'peat', waterLevel: -0.12, ponds: [{ x: -4, z: -2, r: 7, depth: 1.2 }, { x: 10, z: 4, r: 4, depth: 0.8 }] },
+    lands: [MANGROVE],
     worldRecipes: ['intro'],
     env: { backdrop: 'wetland', time: 8.2, fog: 0.2, season: 'summer', wind: 0.3 },
     placements: [
@@ -330,6 +341,7 @@ export const BIOMES: BiomeTemplate[] = [
     id: 'mountain', name: 'Mountain Peaks', emoji: '🏔️', accent: '#6d7d93',
     tagline: 'A mountain brook between granite crags, with goats, a snow leopard and soaring eagles.',
     terrain: { seed: 31, relief: 2.0, backRise: 9, ridges: 2.2, paint: 'mountain', strata: 'granite', river: { points: [[-6, -14], [-3, -6], [1, 0], [-1, 6], [3, 14]], width: 1.6, depth: 0.6 } },
+    lands: [STREAM, LAKE],
     worldRecipes: ['intro'],
     env: { backdrop: 'mountains', time: 10, season: 'summer', wind: 0.5 },
     placements: [
@@ -368,11 +380,12 @@ export const BIOMES: BiomeTemplate[] = [
   {
     id: 'reef', name: 'Coral Reef', emoji: '🐠', accent: '#1f8fb5',
     tagline: 'Coral ridges and sandy grooves under a sunlit sea, with clownfish, a sea turtle, rays and a shark.',
-    terrain: { sea: 'reef', seed: 3, waterLevel: 7, paint: 'reef', strata: 'coral' },
+    terrain: { shape: 'reef', seed: 3, waterLevel: 7, paint: 'reef', strata: 'coral' },
     lands: [
-      { id: 'lagoon', name: 'Seagrass lagoon', emoji: '🌱', terrain: { sea: 'lagoon', seed: 4, waterLevel: 4.5, paint: 'lagoon', strata: 'coral' } },
-      { id: 'dropoff', name: 'Drop-off', emoji: '🧗', terrain: { sea: 'dropoff', seed: 7, waterLevel: 14, paint: 'reef', strata: 'coral' } },
-      { id: 'sand', name: 'Plain sand', emoji: '⬜', terrain: { sea: 'sand', seed: 9, waterLevel: 7, paint: 'seafloor', strata: 'coral' } },
+      { id: 'cay', name: 'Reef island', emoji: '🏝️', terrain: { shape: 'cay', seed: SCENES, waterLevel: 8, paint: 'reef', strata: 'coral' } },
+      { id: 'lagoon', name: 'Seagrass lagoon', emoji: '🌱', terrain: { shape: 'lagoon', seed: 4, waterLevel: 4.5, paint: 'lagoon', strata: 'coral' } },
+      { id: 'dropoff', name: 'Drop-off', emoji: '🧗', terrain: { shape: 'dropoff', seed: 7, waterLevel: 14, paint: 'reef', strata: 'coral' } },
+      { id: 'sand', name: 'Plain sand', emoji: '⬜', terrain: { shape: 'sand', seed: 9, waterLevel: 7, paint: 'seafloor', strata: 'coral' } },
     ],
     garden: 1,
     worldRecipes: ['intro'],
@@ -414,8 +427,8 @@ export const BIOMES: BiomeTemplate[] = [
   {
     id: 'kelp', name: 'Kelp Forest', emoji: '🦦', accent: '#2c7a6a',
     tagline: 'Giant kelp on rocky ledges, urchins, sea stars, a lobster and an octopus.',
-    terrain: { sea: 'kelp', seed: 5, waterLevel: 10.5, paint: 'kelp', strata: 'seabed' },
-    lands: [{ id: 'sand', name: 'Plain sand', emoji: '⬜', terrain: { sea: 'sand', seed: 9, waterLevel: 9, paint: 'seafloor', strata: 'seabed' } }],
+    terrain: { shape: 'kelp', seed: 5, waterLevel: 10.5, paint: 'kelp', strata: 'seabed' },
+    lands: [{ id: 'sand', name: 'Plain sand', emoji: '⬜', terrain: { shape: 'sand', seed: 9, waterLevel: 9, paint: 'seafloor', strata: 'seabed' } }],
     garden: 1,
     worldRecipes: ['intro'],
     env: { backdrop: 'kelp', time: 11, underwater: true, wind: 0.2, water: 'sea' },
@@ -446,7 +459,8 @@ export const BIOMES: BiomeTemplate[] = [
   {
     id: 'shore', name: 'Rocky Shore', emoji: '🦀', accent: '#3d7fa8',
     tagline: 'Tide pools, crabs, sea stars, puffins and treasures washed up on the beach.',
-    terrain: { sea: 'shore', seed: 6, waterLevel: 0, paint: 'rockyshore', strata: 'granite' },
+    terrain: { shape: 'shore', seed: 6, waterLevel: 0, paint: 'rockyshore', strata: 'granite' },
+    lands: [{ id: 'surf', name: 'Surf beach', emoji: '🏄', terrain: { shape: 'surf', seed: SCENES, paint: 'surf', strata: 'seabed' } }],
     garden: 1,
     worldRecipes: ['intro'],
     env: { backdrop: 'coast', time: 14, wind: 0.5, water: 'sea' },
@@ -484,7 +498,7 @@ export const BIOMES: BiomeTemplate[] = [
   {
     id: 'headland', name: 'Coastal Headland', emoji: '🌬️', accent: '#5a7f9c',
     tagline: 'Sea cliffs, wind-bent trees and gorse, with a weather station and a lighthouse looking out for storms.',
-    terrain: { sea: 'headland', seed: 3, waterLevel: 0, paint: 'headland', strata: 'granite' },
+    terrain: { shape: 'headland', seed: 3, waterLevel: 0, paint: 'headland', strata: 'granite' },
     garden: 0.7,
     worldRecipes: ['intro'],
     env: { backdrop: 'coast', time: 15.5, wind: 0.6, water: 'sea' },
@@ -539,8 +553,8 @@ export const BIOMES: BiomeTemplate[] = [
   {
     id: 'deep', name: 'Deep-Sea Vents', emoji: '🌋', accent: '#7a4a3a',
     tagline: 'Black smokers and giant tube worms on the ocean floor, where no sunlight ever reaches.',
-    terrain: { sea: 'vents', seed: 8, waterLevel: 14, paint: 'deepsea', strata: 'basalt' },
-    lands: [{ id: 'ooze', name: 'Plain ooze', emoji: '⬜', terrain: { sea: 'sand', seed: 9, waterLevel: 14, paint: 'deepsea', strata: 'basalt' } }],
+    terrain: { shape: 'vents', seed: 8, waterLevel: 14, paint: 'deepsea', strata: 'basalt' },
+    lands: [{ id: 'ooze', name: 'Plain ooze', emoji: '⬜', terrain: { shape: 'sand', seed: 9, waterLevel: 14, paint: 'deepsea', strata: 'basalt' } }],
     garden: 1,
     worldRecipes: ['intro'],
     env: { backdrop: 'deep', time: 12, underwater: true, wind: 0.05, water: 'deep', waves: 0 },

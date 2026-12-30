@@ -1,7 +1,7 @@
 import { boxOf } from '../assets/sizes.ts';
 import { generateTerrain, scaleRecipe, type TerrainRecipe } from '../land/terrainGen.ts';
 import { plantsDoc } from '../region/plants.ts';
-import { gardenOf, growGarden, type GardenLand } from './gardens.ts';
+import { gardenOn, growGarden, type GardenLand } from './gardens.ts';
 import { cellFor } from '../core/sizes.ts';
 import type { BaseDoc, ItemDoc, Quality } from '../core/types.ts';
 import { rng, uid, clamp } from '../core/util.ts';
@@ -63,7 +63,7 @@ export function landOf(biome: BiomeTemplate, size?: { width: number; depth: numb
 export function plantLand(biome: BiomeTemplate, { base, soil }: BiomeLand, items: ItemDoc[] = [], amount = 1, seed = biome.terrain?.seed ?? 5) {
   if (!soil || base.kind !== 'terrain') return;
   const low = items.filter((i) => !(i.lift && i.lift > 0.6)), wide = (i: ItemDoc) => { const b = boxOf(i.asset); return (b ? Math.max(b[3] - b[0], b[5] - b[2]) : 1) * i.scale; };
-  const list = growGarden(soil, gardenOf(biome.id).beds, { seed, amount, taken: low.map((i) => ({ x: i.pos[0], z: i.pos[2], r: Math.max(0.3, wide(i) * 0.42) })) });
+  const list = growGarden(soil, gardenOn(biome.id, base.terrain!.gen?.recipe.paint).beds, { seed, amount, taken: low.map((i) => ({ x: i.pos[0], z: i.pos[2], r: Math.max(0.3, wide(i) * 0.42) })) });
   if (list.length) base.plants = plantsDoc(list, soil.width, soil.depth);
 }
 

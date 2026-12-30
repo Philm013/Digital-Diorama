@@ -1,7 +1,8 @@
 import { Noise2D, clamp, dome, lerp, rng, smax, smin, smoothstep } from '../core/util.ts';
 import { GROUND_INDEX as G } from './ground.ts';
 import { SEA_AREAS, SEA_STAMPS, SEA_STYLES, SEA_STYLE_OF, seaArea, type SeaKind } from './seafloor.ts';
-import { MAX_HEIGHT, MIN_HEIGHT, type GridRect, type Terrain } from './Terrain.ts';
+import { MAX_HEIGHT, MIN_HEIGHT, NO_WATER, type GridRect, type Terrain } from './Terrain.ts';
+import { WATER_STYLES, isWaterLand } from './waters.ts';
 import type { AreaField } from './areaShape.ts';
 
 export type { AreaRect } from './areaShape.ts';
@@ -23,32 +24,6 @@ export type { AreaRect } from './areaShape.ts';
 const band = (h: number, n: number, list: number[], thick = 0.55) => list[((Math.floor((h + 60 + n * 0.3) / thick) % list.length) + list.length) % list.length];
 /** steps with steep risers: canyon terraces */
 const terrace = (t: number, steps = 3) => { const s = t * steps, i = Math.floor(s); return (i + smoothstep(0.72, 1, s - i)) / steps; };
-
-/** metres from every grid vertex to the nearest underwater vertex (chamfer distance transform) */
-export function waterDistance(t: Terrain): Float32Array {
-  const { nx, nz } = t;
-  const INF = 1e9;
-  const d = new Float32Array(nx * nz).fill(INF);
-  const wl = t.waterLevel;
-  if (wl === null) return d;
-  for (let k = 0; k < d.length; k++) if (t.heights[k] < wl) d[k] = 0;
-  const a = t.dx, b = Math.hypot(t.dx, t.dz);
-  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-    const k = j * nx + i;
-    if (i > 0) d[k] = Math.min(d[k], d[k - 1] + a);
-    if (j > 0) d[k] = Math.min(d[k], d[k - nx] + a);
-    if (i > 0 && j > 0) d[k] = Math.min(d[k], d[k - nx - 1] + b);
-    if (i < nx - 1 && j > 0) d[k] = Math.min(d[k], d[k - nx + 1] + b);
-  }
-  for (let j = nz - 1; j >= 0; j--) for (let i = nx - 1; i >= 0; i--) {
-    const k = j * nx + i;
-    if (i < nx - 1) d[k] = Math.min(d[k], d[k + 1] + a);
-    if (j < nz - 1) d[k] = Math.min(d[k], d[k + nx] + a);
-    if (i < nx - 1 && j < nz - 1) d[k] = Math.min(d[k], d[k + nx + 1] + b);
-    if (i > 0 && j < nz - 1) d[k] = Math.min(d[k], d[k + nx - 1] + b);
-  }
-  return d;
-}
 
 /** the lowest value within r cells of each place along a line of n values, `step` apart from `at` on */
 function lowest(from: Float32Array, to: Float32Array, at: number, n: number, step: number, r: number, queue: Int32Array) {
@@ -190,6 +165,7 @@ export const GROUND_STYLES: GroundStyle[] = [
     if (c.wet < 0.2) g = G.gravel;
     return steepRock(c, g);
   } },
+  ...WATER_STYLES,
   ...SEA_STYLES,
 ];
 export const STYLE_BY_ID: Record<string, GroundStyle> = Object.fromEntries(GROUND_STYLES.map((s) => [s.id, s]));
@@ -217,12 +193,11 @@ interface PaintPass {
 /** paint the ground inside a grid rectangle from a style */
 function paintRect(t: Terrain, r: GridRect, p: PaintPass) {
   const N = new Noise2D(p.seed * 13 + 1);
-  const dist = p.dist ?? waterDistance(t);
+  const dist = p.dist ?? t.waterDistance();
   const hard = p.hard ?? (p.style.sea ? rockiness(t) : null);
-  const wl = t.waterLevel;
   const { nx } = t;
   for (let j = r.j0; j <= r.j1; j++) for (let i = r.i0; i <= r.i1; i++) {
-    const x = t.xOf(i), z = t.zOf(j), k = j * nx + i;
+    const x = t.xOf(i), z = t.zOf(j), k = j * nx + i, wl = t.levelOf(k);
     const w = p.weight(k, x, z);
     if (w <= 0) continue;
     // a ragged edge: the new ground reaches further in some places than others
@@ -232,7 +207,7 @@ function paintRect(t: Terrain, r: GridRect, p: PaintPass) {
     const c: GroundCtx = {
       x, z, h, above: h - p.base, rel: p.H > 0.05 ? clamp((h - p.base) / p.H, 0, 1) : 0,
       slope: Math.hypot(hx / (2 * t.dx), hz / (2 * t.dz)),
-      wet: wl === null ? 99 : h < wl ? h - wl : dist[k] * 0.2, over: wl === null ? 99 : h - wl, hard: hard ? hard[k] : 0,
+      wet: !t.hasWater ? 99 : wl !== null && h < wl ? h - wl : dist[k] * 0.2, over: wl === null ? 99 : h - wl, hard: hard ? hard[k] : 0,
       n1: N.fbm(x * 0.08, z * 0.08, 3), n2: N.noise(x * 0.3, z * 0.3),
     };
     t.paint[k] = p.override?.(c, k) ?? p.style.pick(c);
@@ -247,8 +222,11 @@ export function terrainLevels(t: Terrain) {
 }
 /** how deep the water stands over the typical ground of a diorama (0: it is dry land) */
 export const depthOver = (t: Terrain) => (t.waterLevel === null ? 0 : Math.max(0, t.waterLevel - terrainLevels(t).base));
-/** most of the land lies under the sea: its tools put the sea's landforms first */
-export const isSeaFloor = (t: Terrain) => depthOver(t) > 1;
+/** most of the land lies under the sea: its tools put the sea's landforms first (a lake is no sea, unless its water has been raised over its shores) */
+export function isSeaFloor(t: Terrain) {
+  const own = t.gen?.recipe;
+  return depthOver(t) > 1 && !(isWaterLand(own?.shape) && own!.shape !== 'cay' && t.waterLevel! < (own!.waterLevel ?? 0) + 3);
+}
 
 /** repaint a whole diorama to match its shape (`hard`: how rocky each point is, when more is known than the shape tells) */
 export function autoPaint(t: Terrain, style: GroundStyle, seed = 1, hard?: Float32Array) {
@@ -257,7 +235,7 @@ export function autoPaint(t: Terrain, style: GroundStyle, seed = 1, hard?: Float
 }
 
 /** what the ✨ Auto ground needs to know of the land, worked out once per stroke */
-export const landLay = (t: Terrain, style: GroundStyle) => ({ ...terrainLevels(t), dist: waterDistance(t), hard: style.sea ? rockiness(t) : undefined });
+export const landLay = (t: Terrain, style: GroundStyle) => ({ ...terrainLevels(t), dist: t.waterDistance(), hard: style.sea ? rockiness(t) : undefined });
 /** paint with a style under a round brush (the ✨ Auto ground) */
 export function autoPaintBrush(t: Terrain, style: GroundStyle, x: number, z: number, radius: number, lay: ReturnType<typeof landLay>, seed = 1): GridRect {
   const r = t.rectFor(x - radius, z - radius, x + radius, z + radius);
@@ -500,7 +478,7 @@ export function stampBase(t: Terrain, d: StampDef, o: StampOpts) {
 
 /**
  * The level for a diorama's first water: just below the rim of the new lake (or river, marsh…).
- * The diorama has one water level, so deep hollows elsewhere fill up too, like a real water
+ * Such a diorama has one water level, so deep hollows elsewhere fill up too, like a real water
  * table; but if that would drown much of the land, the water settles lower instead.
  */
 export function newWaterLevel(t: Terrain, wanted: number, inside: (x: number, z: number) => boolean) {
@@ -517,11 +495,21 @@ export function newWaterLevel(t: Terrain, wanted: number, inside: (x: number, z:
   return Math.min(wanted, hs[Math.floor(hs.length * 0.02)] - 0.05);
 }
 
-/** a water level for a lake or island stamp on a diorama without water */
+/** the level the water of a landform stands at: that of the water there is, or a new one for a lake or an island where there is none */
 export function waterForStamp(t: Terrain, d: StampDef, o: StampOpts) {
-  if (t.waterLevel !== null || !d.water) return t.waterLevel;
-  const f = footprint(d, o);
-  return newWaterLevel(t, stampBase(t, d, o) - 0.12, (x, z) => Math.hypot(x - o.x, z - o.z) < f.ext * 1.1);
+  const there = t.levelAt(o.x, o.z);
+  if (there !== null || !d.water) return there;
+  const f = footprint(d, o), brim = stampBase(t, d, o) - 0.12;
+  return t.levels ? brim : newWaterLevel(t, brim, (x, z) => Math.hypot(x - o.x, z - o.z) < f.ext * 1.1);
+}
+/** lets water in at a level: all over the land, or only `inside` where the land holds it at several */
+function letIn(t: Terrain, level: number, rect: GridRect, inside: (x: number, z: number) => boolean) {
+  if (!t.levels) { if (level !== t.waterLevel) t.setWaterLevel(level, false); return; }
+  if (t.waterLevel === null) t.setWaterLevel(t.stood, false);
+  for (let j = rect.j0; j <= rect.j1; j++) for (let i = rect.i0; i <= rect.i1; i++) {
+    const k = j * t.nx + i;
+    if (t.levels[k] <= NO_WATER && inside(t.xOf(i), t.zOf(j))) t.levels[k] = level;
+  }
 }
 
 function stampCtxFactory(d: StampDef, o: StampOpts, base: number, wl: number) {
@@ -541,15 +529,15 @@ function stampCtxFactory(d: StampDef, o: StampOpts, base: number, wl: number) {
   };
 }
 
-/** apply a stamp to the terrain; returns the grid rectangle it changed and the water level it needs */
-export function applyStamp(t: Terrain, o: StampOpts): { rect: GridRect; waterLevel: number | null } {
+/** apply a stamp to the terrain; returns the grid rectangle it changed */
+export function applyStamp(t: Terrain, o: StampOpts): GridRect {
   const d = STAMP_BY_ID[o.id];
   const f = footprint(d, o);
   const wl = waterForStamp(t, d, o);
-  if (wl !== t.waterLevel) t.setWaterLevel(wl, false);
   const base = stampBase(t, d, o);
   const ctxAt = stampCtxFactory(d, o, base, wl ?? base - 0.12);
   const rect = t.rectFor(o.x - f.ext, o.z - f.ext, o.x + f.ext, o.z + f.ext);
+  if (wl !== null && d.water) letIn(t, wl, rect, (x, z) => Math.hypot(x - o.x, z - o.z) < f.ext);
   const { nx } = t;
   const ctxs: (StampCtx | null)[] = [];
   for (let j = rect.j0; j <= rect.j1; j++) for (let i = rect.i0; i <= rect.i1; i++) {
@@ -574,7 +562,7 @@ export function applyStamp(t: Terrain, o: StampOpts): { rect: GridRect; waterLev
       override: (g, k) => { const c = byKey.get(k)!; const rel = (g.h - base) / H; return stampGround(d, { ...g, ...c, rel: d.digs ? Math.min(0, rel) : clamp(rel, 0, 1) }, o.style) ?? t.paint[k]; },
     });
   }
-  return { rect, waterLevel: wl };
+  return rect;
 }
 
 /**
@@ -673,10 +661,12 @@ export function repaintArea(t: Terrain, style: GroundStyle, o: Pick<AreaOpts, 'f
   return rect;
 }
 
-/** the water level an area generator needs */
+/** the level the water of an area stands at: that of the water there is, or a new one for a landform that brings its own */
 function areaWater(t: Terrain, o: AreaOpts, base: number) {
-  if (t.waterLevel !== null) return t.waterLevel;
-  return newWaterLevel(t, base - (o.kind === 'coast' || o.kind === 'islands' ? 0.25 : 0.12), (x, z) => o.field.sd(x, z) < o.feather);
+  const { rect: r } = o.field, there = t.levelAt((r.minX + r.maxX) / 2, (r.minZ + r.maxZ) / 2);
+  if (there !== null || !AREA_BY_ID[o.kind].water) return there;
+  const brim = base - (o.kind === 'coast' || o.kind === 'islands' ? 0.25 : 0.12);
+  return t.levels ? brim : newWaterLevel(t, brim, (x, z) => o.field.sd(x, z) < o.feather);
 }
 
 /** the average height of the land along the area's outline: where its new landforms stand */
@@ -1035,7 +1025,7 @@ const softTerrace = (x: number, steps: number, riser: number) => { const s = x *
  * than something different. Canyons and rivers follow a line along the area; lakes, marshes,
  * plains, coasts and most of the sea floor are shaped by how far each point is from the area's outline.
  */
-export function generateArea(t: Terrain, o: AreaOpts): { rect: GridRect; waterLevel: number | null } {
+export function generateArea(t: Terrain, o: AreaOpts): GridRect {
   const def = AREA_BY_ID[o.kind];
   const F = o.field, B = F.rect;
   const rect = areaGridRect(t, o);
@@ -1043,8 +1033,8 @@ export function generateArea(t: Terrain, o: AreaOpts): { rect: GridRect; waterLe
   // the width of the area's widest part
   const s = Math.max(1, F.depth * 2);
   const base = outlineHeight(t, F, rect);
-  const wl = def.water ? areaWater(t, o, base) : t.waterLevel;
-  if (wl !== t.waterLevel) t.setWaterLevel(wl, false);
+  const wl = areaWater(t, o, base);
+  if (wl !== null && def.water) letIn(t, wl, rect, (x, z) => F.sd(x, z) < 0);
   const W = wl ?? base - 0.12;
   const H = o.height;
   const rough = clamp(o.rough, 0, 1);
@@ -1252,5 +1242,5 @@ export function generateArea(t: Terrain, o: AreaOpts): { rect: GridRect; waterLe
     const relBase = o.kind === 'canyons' ? base - H : o.kind === 'islands' || o.kind === 'coast' ? W : base;
     paintRect(t, rect, { style: o.style, base: relBase, H: Math.max(0.5, H), seed: o.seed, hard, weight: (_k, x, z) => mask(x, z), override: ground ?? undefined });
   }
-  return { rect, waterLevel: wl };
+  return rect;
 }

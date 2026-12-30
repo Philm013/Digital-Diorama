@@ -28,7 +28,7 @@ export const PLANTED = 'planted:';
 export const kindsHere = (e: Engine) => new Set([...living(e).map((a) => speciesOf(a.def)), ...planted(e).map((p) => p.def.id)]);
 
 export function hasWater(e: Engine) {
-  return e.terrain ? e.terrain.waterLevel !== null && e.terrain.minHeight() < e.terrain.waterLevel : e.doc.base.kind === 'asset' || e.actorList.some((a) => a.def.category === 'water');
+  return e.terrain ? e.terrain.wet : e.doc.base.kind === 'asset' || e.actorList.some((a) => a.def.category === 'water');
 }
 
 /** the deep sea, where no sunlight reaches */

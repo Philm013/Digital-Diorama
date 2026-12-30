@@ -1,12 +1,13 @@
 import * as THREE from 'three';
-import { riverThrough, slopeFlow, type River } from '../water/flow.ts';
+import { NO_WATER, riverThrough, slopeFlow, type River } from '../water/flow.ts';
 import { LandMesh } from './LandMesh.ts';
-import { Noise2D, clamp, smoothstep } from '../core/util.ts';
+import { Noise2D, clamp, median, smoothstep } from '../core/util.ts';
 import { b64ToBytes, bytesToB64, type TerrainDoc } from '../core/types.ts';
 import type { TerrainGen } from './terrainGen.ts';
 import { GROUND_TYPES, createGroundMaterial, createPaintTexture, dominantGround, type GroundType, type PaintGrid } from './ground.ts';
 
 export { GROUND_TYPES, GROUND_INDEX, type GroundType } from './ground.ts';
+export { NO_WATER };
 
 export interface StrataStyle { id: string; name: string; soil: [string, string]; layers: string[]; bottom: string }
 export const STRATA: Record<string, StrataStyle> = {
@@ -32,8 +33,6 @@ export const MIN_HEIGHT = -12, MAX_HEIGHT = 30;
 const AO_NEAR = 0.5, AO_FAR = 1.8;
 const DIRS8: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7071, 0.7071], [-0.7071, 0.7071], [0.7071, -0.7071], [-0.7071, -0.7071]];
 
-/** marks a vertex with no water over or near it in `levels` */
-export const NO_WATER = -500;
 const WHITE = new THREE.Color('#ffffff');
 const levelsToB64 = (levels: Float32Array) => { const q = new Int16Array(levels.length); for (let k = 0; k < q.length; k++) q[k] = levels[k] > NO_WATER ? Math.round(clamp(levels[k] * 100, -32000, 32000)) : -32768; return bytesToB64(new Uint8Array(q.buffer)); };
 const levelsFromB64 = (b64: string, n: number) => { const b = b64ToBytes(b64), q = new Int16Array(b.buffer, b.byteOffset, Math.floor(b.byteLength / 2)), out = new Float32Array(n).fill(NO_WATER * 2); for (let k = 0; k < n && k < q.length; k++) if (q[k] !== -32768) out[k] = q[k] / 100; return out; };
@@ -45,7 +44,10 @@ export class Terrain {
   nz: number;
   heights: Float32Array;
   paint: Uint8Array;
+  /** the height its water stands at (null: it holds none); water that stands at several (`levels`) rises and falls with it */
   waterLevel: number | null;
+  /** the level its water stood at last, which it returns to when it is let in again */
+  stood: number;
   strata: StrataStyle;
   seed: number;
   /** what generated this land (when known), for carrying it on beyond the box */
@@ -80,6 +82,7 @@ export class Terrain {
     this.paint = opts.paint ?? new Uint8Array(this.nx * this.nz);
     this.waterLevel = opts.waterLevel ?? null;
     this.levels = opts.levels ?? null;
+    this.stood = this.waterLevel ?? (this.levels ? median(this.levels.filter((l) => l > NO_WATER)) : -0.2);
     this.strata = STRATA[opts.strata ?? 'loam'] ?? STRATA.loam;
     this.seed = opts.seed ?? 1;
     this.noise = new Noise2D(this.seed * 7 + 3);
@@ -150,10 +153,14 @@ export class Terrain {
     return GROUND_TYPES[dominantGround(this.paintGrid, x, z)] ?? GROUND_TYPES[0];
   }
   /** there is water somewhere on this land */
-  get hasWater() { return this.waterLevel !== null || !!this.levels; }
-  /** the height water would stand at over a point (null: no water near) */
-  levelAt(x: number, z: number): number | null {
-    if (!this.levels) return this.waterLevel;
+  get hasWater() { return this.waterLevel !== null; }
+  /** part of its ground lies under water */
+  get wet() { return this.waterLevel !== null && (!!this.levels || this.minHeight() < this.waterLevel); }
+  /** the height water would stand at over a point (null: no water near, or none in the whole land) */
+  levelAt(x: number, z: number): number | null { return this.waterLevel === null || !this.levels ? this.waterLevel : this.standAt(x, z); }
+  /** … whether or not it is let in now */
+  standAt(x: number, z: number): number | null {
+    if (!this.levels) return this.stood;
     const fx = clamp((x + this.width / 2) / this.dx, 0, this.nx - 1.0001), fz = clamp((z + this.depth / 2) / this.dz, 0, this.nz - 1.0001);
     const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * this.nx + i, L = this.levels;
     let s = 0, w = 0;
@@ -163,6 +170,32 @@ export class Terrain {
   isUnderwater(x: number, z: number, margin = 0) {
     const wl = this.levelAt(x, z);
     return wl !== null && this.heightAt(x, z) < wl - margin;
+  }
+  /** metres from every vertex to the nearest one under water, whose own is 0 (a chamfer distance transform) */
+  waterDistance(): Float32Array {
+    const { nx, nz } = this, d = new Float32Array(nx * nz).fill(1e9), a = this.dx, b = Math.hypot(this.dx, this.dz);
+    if (!this.hasWater) return d;
+    for (let k = 0; k < d.length; k++) { const wl = this.levelOf(k); if (wl !== null && this.heights[k] < wl) d[k] = 0; }
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      const k = j * nx + i;
+      if (i > 0) d[k] = Math.min(d[k], d[k - 1] + a);
+      if (j > 0) d[k] = Math.min(d[k], d[k - nx] + a);
+      if (i > 0 && j > 0) d[k] = Math.min(d[k], d[k - nx - 1] + b);
+      if (i < nx - 1 && j > 0) d[k] = Math.min(d[k], d[k - nx + 1] + b);
+    }
+    for (let j = nz - 1; j >= 0; j--) for (let i = nx - 1; i >= 0; i--) {
+      const k = j * nx + i;
+      if (i < nx - 1) d[k] = Math.min(d[k], d[k + 1] + a);
+      if (j < nz - 1) d[k] = Math.min(d[k], d[k + nx] + a);
+      if (i < nx - 1 && j < nz - 1) d[k] = Math.min(d[k], d[k + nx + 1] + b);
+      if (i > 0 && j < nz - 1) d[k] = Math.min(d[k], d[k + nx - 1] + b);
+    }
+    return d;
+  }
+  /** how far a point is from the water (m), worked out for the land as it is now */
+  shore(): (x: number, z: number) => number {
+    const d = this.waterDistance(), { nx, nz, dx, dz } = this;
+    return (x, z) => d[clamp(Math.round((z + this.depth / 2) / dz), 0, nz - 1) * nx + clamp(Math.round((x + this.width / 2) / dx), 0, nx - 1)];
   }
   minHeight() { let m = Infinity; for (const v of this.heights) if (v < m) m = v; return m; }
   maxHeight() { let m = -Infinity; for (const v of this.heights) if (v > m) m = v; return m; }
@@ -340,13 +373,14 @@ export class Terrain {
     this.surface.hem(on);
   }
 
-  /** the water's level at a vertex */
-  private levelOf(k: number): number | null { return this.levels ? (this.levels[k] > NO_WATER ? this.levels[k] : null) : this.waterLevel; }
+  /** the height water would stand at over a vertex (null: no water near) */
+  levelOf(k: number): number | null { return this.levels && this.waterLevel !== null ? (this.levels[k] > NO_WATER ? this.levels[k] : null) : this.waterLevel; }
 
   /** works out which way the water runs (after an edit of the land is finished: it takes a few milliseconds) */
   readFlow() {
-    this.river = !this.levels && this.waterLevel !== null ? riverThrough(this, this.waterLevel) : null;
-    this.flow = this.levels ? slopeFlow(this, this.levels) : this.river?.flow ?? null;
+    const { levels, waterLevel: wl } = this;
+    this.river = !levels && wl !== null ? riverThrough(this, wl) : null;
+    this.flow = levels && wl !== null ? slopeFlow(this, levels) : this.river?.flow ?? null;
   }
 
   updateWaterMap(rect?: GridRect) {
@@ -364,6 +398,11 @@ export class Terrain {
 
   /** change the water level (`rebuild` false when the caller rebuilds the changed area itself) */
   setWaterLevel(v: number | null, rebuild = true) {
+    if (v !== null) {
+      const { levels } = this, up = v - this.stood;
+      if (levels && up) for (let k = 0; k < levels.length; k++) if (levels[k] > NO_WATER) levels[k] += up;
+      this.stood = v;
+    }
     this.waterLevel = v;
     if (rebuild) { this.readFlow(); this.rebuild(); }
   }
@@ -418,6 +457,15 @@ export class Terrain {
       this.paint[j * nx + i] = typeIndex;
     }
     return { i0, i1, j0, j1 };
+  }
+
+  /** takes over the shape, the ground and the water of another land on the same grid (the caller rebuilds it) */
+  copy(from: Pick<Terrain, 'heights' | 'paint' | 'levels' | 'waterLevel' | 'stood'>) {
+    this.heights.set(from.heights);
+    this.paint.set(from.paint);
+    this.levels = from.levels && from.levels.slice();
+    this.waterLevel = from.waterLevel;
+    this.stood = from.stood;
   }
 
   /* ---------- persistence ---------- */

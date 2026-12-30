@@ -64,9 +64,8 @@ export interface CoverSource {
   heightAt(x: number, z: number): number;
   groundAt(x: number, z: number): GroundType;
   slopeAt(x: number, z: number): number;
-  waterLevel: number | null;
-  /** where the water stands at a point, for a land whose rivers and lakes lie at several heights */
-  levelAt?(x: number, z: number): number | null;
+  /** the height water stands at over a point (null: none) */
+  levelAt(x: number, z: number): number | null;
 }
 
 /** makes each blade shrink away as it comes to the edge of what is drawn, some sooner than others */
@@ -194,7 +193,7 @@ export class Groundcover {
             const gt = src.groundAt(px, pz);
             const dens = gt[kind] ?? 0;
             if (!dens || R() * MAX_DENSITY[kind] > dens) continue;
-            const h = src.heightAt(px, pz), wl = src.levelAt ? src.levelAt(px, pz) : src.waterLevel;
+            const h = src.heightAt(px, pz), wl = src.levelAt(px, pz);
             if (wl !== null && !(gt.sea && kind === 'pebbles') && h < wl + (kind === 'pebbles' ? -0.6 : 0.03)) continue;
             if (kind !== 'pebbles' && src.slopeAt(px, pz) > 1.3) continue;
             if (avoid && kind !== 'pebbles' && avoid(px, pz)) continue;
@@ -232,7 +231,7 @@ export class Groundcover {
         if (px > x1 || pz > z1) continue;
         const dens = src.groundAt(px, pz)[kind] ?? 0;
         if (!dens || keep * most > dens) continue;
-        const h = src.heightAt(px, pz), wl = src.levelAt ? src.levelAt(px, pz) : src.waterLevel;
+        const h = src.heightAt(px, pz), wl = src.levelAt(px, pz);
         if (wl === null ? !rule.dry : h > wl + rule.above) continue;
         // in drifts: many together here, few there, and each drift mostly of one form and near in colour
         sampleNoise(px * 0.045 + 0.2, pz * 0.045 + 0.7, drift);

@@ -16,7 +16,7 @@ import { CROWN, DITHER, ImpostorAtlas, TONE, impostorMaterial, type AtlasSize, t
 import { isPlain, lighten, takeApart, whole, type Crown } from './lighten.ts';
 
 /** what the plants stand on */
-export interface PlantGround { width: number; depth: number; waterLevel: number | null; heightAt(x: number, z: number): number }
+export interface PlantGround { width: number; depth: number; /** the height water stands at over a point (null: none) */ levelAt(x: number, z: number): number | null; heightAt(x: number, z: number): number }
 /** a plant to be put in: which model, where, how it is turned, how large it grows and how light its colour is */
 export interface NewPlant { asset: string; params?: Record<string, unknown>; x: number; z: number; turn: number; size: number; tone: number }
 /** a plant found under the pointer */
@@ -345,7 +345,7 @@ export class Planting {
 
   /** a plant that could not live where the land has it stand now: its foot too far out of the water, or too much of it under the water */
   private lost(p: Plant, y: number) {
-    const def = getDef(this.kinds[p.kind].asset), wl = this.ground!.waterLevel;
+    const def = getDef(this.kinds[p.kind].asset), wl = this.ground!.levelAt(p.x, p.z);
     if (!def || (def.category !== 'plants' && def.category !== 'fungi' && !(def.category === 'animals' && def.water))) return false;
     if (def.water === 'bed') return wl === null || y > wl + 0.8;
     return wl !== null && !def.water && wl - y > Math.max(0.35, 0.25 * p.size * (this.made[p.kind]?.tall ?? 1));

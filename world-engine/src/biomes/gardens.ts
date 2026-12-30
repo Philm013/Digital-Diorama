@@ -16,6 +16,8 @@ export interface Bed {
   on: Record<string, number>;
   /** metres of water over its foot, least and most (below 0: above the water) */
   deep?: [number, number];
+  /** how far it stands from the edge of the water, least and most (m; from 0: in it too) */
+  shore?: [number, number];
   /** rise over run of the ground it holds on to, least and most (left out: up to 1.3) */
   steep?: [number, number];
   /** its size, least and most (1 as the library has it) … */
@@ -28,7 +30,7 @@ export interface Bed {
   colours?: string[];
   params?: Record<string, unknown>;
 }
-export interface Garden { id: string; name: string; emoji: string; beds: Bed[] }
+export interface Garden { id: string; name: string; emoji: string; beds: Bed[]; /** it grows on land, round the water */ land?: boolean }
 
 /** hard ground of a warm reef, and of a cold one */
 const REEF = { reef: 1, coralline: 0.55, algae: 0.4 }, WALL = { coralline: 1, reef: 0.55, vent: 0.2 }, KELP = { kelpbed: 1, algae: 0.6, coralline: 0.4 }, TIDE = { mussels: 1, algae: 0.8, rock: 0.55, kelpbed: 0.5 };
@@ -51,7 +53,27 @@ const REEF_BEDS: Bed[] = [
   { asset: 'plant/sea-lettuce', n: 6, on: { algae: 1, rubble: 0.12 }, deep: [0.1, 6], s: [0.6, 1.1], clump: 0.4 },
   { asset: 'plant/red-seaweed', n: 7, on: { algae: 1, coralline: 0.25 }, deep: [0.4, 16], s: [0.6, 1.2], clump: 0.3 },
   { asset: 'plant/seagrass', n: 16, on: { seagrass: 1 }, deep: [0.3, 12], s: [0.7, 1.4], clump: 0.25 },
+  // where the reef has an island
+  { asset: 'tree/palm', n: 2.2, on: { jungle: 1, grass: 1, sand: 0.1 }, deep: [-99, -0.6], steep: [0, 0.8], s: [0.5, 0.95], clump: 0.25 },
 ];
+
+/** the banks and slopes of a mountain valley: woods that keep back from the water, and shrubs and flowers in front of them */
+const WOOD = { forest: 1, grass: 0.6, moss: 0.45, meadow: 0.25, soil: 0.4 }, TURF = { grass: 1, meadow: 1, forest: 0.35, moss: 0.4 }, STONY = { scree: 1, shingle: 0.24, gravel: 0.16, sand: 0.04 };
+const VALLEY_BEDS: Bed[] = [
+  { asset: 'tree/spruce', n: 3.4, on: WOOD, deep: [-99, -0.3], shore: [1.8, 999], steep: [0, 1.1], s: [0.42, 0.9], clump: 0.3 },
+  { asset: 'tree/fir', n: 1.8, on: WOOD, deep: [-99, -0.3], shore: [1.8, 999], steep: [0, 1.1], s: [0.45, 0.95], clump: 0.45 },
+  { asset: 'tree/small-fir', n: 2.6, on: WOOD, deep: [-99, -0.25], shore: [1.4, 999], steep: [0, 1.2], s: [0.4, 0.9], clump: 0.5 },
+  { asset: 'tree/larch', n: 0.7, on: WOOD, deep: [-99, -0.3], shore: [3, 999], s: [0.45, 0.8], clump: 0.7 },
+  { asset: 'tree/shrub', n: 3.2, on: { ...TURF, soil: 0.6, gravel: 0.1 }, deep: [-99, -0.2], shore: [0.7, 60], s: [0.25, 0.6], clump: 0.45 },
+  { asset: 'tree/blueberry', n: 3.5, on: { forest: 1, moss: 0.8, grass: 0.3 }, deep: [-99, -0.25], shore: [1, 999], s: [0.6, 1], clump: 0.6 },
+  { asset: 'plant/bracken', n: 4, on: { forest: 1, grass: 0.4 }, deep: [-99, -0.25], shore: [0.8, 60], s: [0.6, 1], clump: 0.6 },
+  { asset: 'plant/lupines', n: 4, on: { meadow: 1, grass: 0.5, gravel: 0.05 }, deep: [-99, -0.2], s: [0.6, 0.95], clump: 0.75 },
+  { asset: 'plant/daisies', n: 5, on: TURF, deep: [-99, -0.2], s: [0.6, 1], clump: 0.6 },
+  { asset: 'plant/moss', n: 6, on: { rock: 0.5, scree: 0.3, forest: 0.4, soil: 0.3 }, deep: [-99, -0.05], shore: [0, 12], steep: [0, 2], s: [0.5, 1.1], clump: 0.4 },
+  { asset: 'feature/log', n: 0.3, on: { forest: 1, grass: 0.3, gravel: 0.3 }, deep: [-99, 0.1], steep: [0, 0.6], s: [0.5, 0.9] },
+];
+/** the jungle round a sinkhole, and what hangs on in the damp of its walls */
+const JUNGLE = { jungle: 1, forest: 0.8, moss: 0.15 };
 export const GARDENS: Garden[] = [
   { id: 'reef', name: 'Coral reef', emoji: '🪸', beds: REEF_BEDS },
   { id: 'lagoon', name: 'Seagrass lagoon', emoji: '🌱', beds: [{ asset: 'plant/seagrass', n: 26, on: { seagrass: 1, seabed: 0.02 }, deep: [0.2, 14], s: [0.6, 1.5], clump: 0.2 }, ...REEF_BEDS.filter((b) => /finger|leather|stony|star|sponge|lettuce|staghorn/.test(b.asset))] },
@@ -108,6 +130,43 @@ export const GARDENS: Garden[] = [
     { asset: 'wild/glass-sponge', n: 3, on: { ooze: 1, gravel: 0.5 }, deep: [2, 200], s: [0.8, 1.4], clump: 0.6 },
     { asset: 'reef/sea-whip', n: 1.6, on: { vent: 0.5, gravel: 1, ooze: 0.25 }, deep: [2, 200], s: [0.6, 1.1], clump: 0.6, params: { colour: '#d9cfc0' } },
   ] },
+  { id: 'valley', name: 'River valley', emoji: '🏞️', land: true, beds: [
+    // (thick on the bars where a stream breaks, which the land marks as scree)
+    { asset: 'rock/boulder', n: 30, on: STONY, deep: [-1.2, 2.6], shore: [0, 3], steep: [0, 1.4], s: [0.1, 0.36], clump: 0.15 },
+    { asset: 'tree/willow', n: 0.9, on: { ...WOOD, gravel: 0.25 }, deep: [-3, -0.2], shore: [1.2, 6], s: [0.35, 0.62], clump: 0.8 },
+    ...VALLEY_BEDS,
+  ] },
+  { id: 'lakeside', name: 'Lake shore', emoji: '🏔️', land: true, beds: [
+    { asset: 'rock/boulder', n: 9, on: { shingle: 1, gravel: 0.8, sand: 0.3, soil: 0.5, grass: 0.05 }, deep: [-1, 1.6], shore: [0, 3.5], steep: [0, 1.4], s: [0.1, 0.42], clump: 0.35 },
+    { asset: 'plant/reeds', n: 9, on: { gravel: 1, sand: 1, shingle: 0.8, mud: 0.7 }, deep: [0.04, 0.6], s: [0.2, 0.42], clump: 0.75 },
+    ...VALLEY_BEDS,
+  ] },
+  { id: 'mangrove', name: 'Mangrove swamp', emoji: '🦀', land: true, beds: [
+    { asset: 'tree/mangrove', n: 17, on: { mud: 1, forest: 1, jungle: 1, marsh: 0.7, sand: 0.3 }, deep: [-0.4, 0.62], s: [0.4, 0.82] },
+    { asset: 'tree/shrub', n: 6, on: { jungle: 1, forest: 0.6 }, deep: [-99, -0.35], s: [0.35, 0.8], clump: 0.3 },
+    { asset: 'feature/log', n: 0.5, on: { mud: 1, marsh: 0.5 }, deep: [-0.3, 0.5], steep: [0, 0.6], s: [0.6, 1] },
+  ] },
+  { id: 'cenote', name: 'Limestone & jungle', emoji: '🕳️', land: true, beds: [
+    { asset: 'tree/jungle', n: 1.5, on: JUNGLE, deep: [-99, -2.5], steep: [0, 0.8], s: [0.28, 0.5], clump: 0.1 },
+    { asset: 'tree/palm', n: 0.8, on: JUNGLE, deep: [-99, -2.2], steep: [0, 0.8], s: [0.45, 0.8], clump: 0.5 },
+    { asset: 'tree/tree-fern', n: 2.4, on: JUNGLE, deep: [-99, -1], steep: [0, 1.1], s: [0.5, 1], clump: 0.4 },
+    { asset: 'tree/banana', n: 1.8, on: JUNGLE, deep: [-99, -2], s: [0.5, 0.9], clump: 0.6 },
+    { asset: 'tree/shrub', n: 5, on: JUNGLE, deep: [-99, -0.6], steep: [0, 1.6], s: [0.3, 0.8], clump: 0.2 },
+    { asset: 'plant/monstera', n: 7, on: { ...JUNGLE, moss: 0.6 }, deep: [-99, -0.4], steep: [0, 2], s: [0.6, 1.1], clump: 0.4 },
+    { asset: 'plant/heliconia', n: 4, on: JUNGLE, deep: [-99, -0.8], s: [0.6, 1], clump: 0.6 },
+    { asset: 'plant/bromeliad', n: 6, on: { ...JUNGLE, moss: 1, rock: 0.4 }, deep: [-99, -0.5], steep: [0, 3], s: [0.7, 1.3], clump: 0.3 },
+    { asset: 'plant/maidenhair-fern', n: 18, on: { moss: 1, rock: 0.4, scree: 0.5, jungle: 0.3 }, deep: [-6, -0.15], steep: [0, 4], s: [0.7, 1.4], clump: 0.3 },
+    { asset: 'plant/moss', n: 10, on: { moss: 0.6, scree: 1, rock: 0.5 }, deep: [-5, -0.05], steep: [0, 3], s: [0.5, 1.1], clump: 0.3 },
+    { asset: 'rock/boulder', n: 9, on: { scree: 1, gravel: 0.4, sand: 0.15 }, deep: [-99, 30], steep: [0, 1.4], s: [0.1, 0.4], clump: 0.2 },
+  ] },
+  { id: 'surf', name: 'Beach & dunes', emoji: '🌴', land: true, beds: [
+    { asset: 'tree/palm', n: 1.7, on: { dry: 1, grass: 1, sand: 0.12 }, deep: [-99, -0.75], shore: [6, 999], steep: [0, 0.7], s: [0.55, 0.98], clump: 0.55 },
+    { asset: 'plant/marram-grass', n: 46, on: { dry: 1, sand: 0.12, grass: 0.35 }, deep: [-99, -0.6], s: [0.6, 1.15], clump: 0.4 },
+    { asset: 'tree/shrub', n: 1.4, on: { grass: 1, dry: 0.2 }, deep: [-99, -0.8], s: [0.3, 0.6], clump: 0.7 },
+    { asset: 'rock/boulder', n: 3, on: { rock: 1, mussels: 0.8, algae: 0.6, shingle: 0.2 }, deep: [-3, 2], steep: [0, 1.6], s: [0.12, 0.5], clump: 0.3 },
+    { asset: 'plant/rockweed', n: 60, on: TIDE, deep: [-0.6, 1], steep: [0, 3], s: [0.6, 1.2], clump: 0.35 },
+    { asset: 'plant/seagrass', n: 12, on: { seagrass: 1 }, deep: [0.4, 10], s: [0.6, 1.2] },
+  ] },
 ];
 export const GARDEN_BY_ID: Record<string, Garden> = Object.fromEntries(GARDENS.map((g) => [g.id, g]));
 
@@ -133,6 +192,19 @@ export function gardenOf(biome: string): Garden {
   }
   return { id: biome, name: 'What lives here', emoji: '🌿', beds };
 }
+/** biomes whose plants suit a style of ground, and the gardens that belong to one kind of land by the water */
+const STYLE_BIOME: Record<string, string> = {
+  meadow: 'grassland', forest: 'forest', taiga: 'taiga', grassland: 'grassland', savanna: 'savanna', rainforest: 'rainforest', desert: 'desert', badlands: 'desert',
+  arctic: 'tundra', wetland: 'wetland', mountain: 'mountain', volcanic: 'mountain', heath: 'tundra', beach: 'shore', garden: 'garden',
+};
+const STYLE_GARDEN: Record<string, string> = {
+  reef: 'reef', lagoon: 'lagoon', seafloor: 'lagoon', kelp: 'kelp', rockyshore: 'shore', headland: 'headland', deepsea: 'deep',
+  valley: 'valley', lakeside: 'lakeside', mangrove: 'mangrove', cenote: 'cenote', surf: 'surf',
+};
+/** what grows on a style of ground */
+export const gardenFor = (style: string): Garden => GARDEN_BY_ID[STYLE_GARDEN[style]] ?? gardenOf(STYLE_BIOME[style] ?? 'grassland');
+/** what grows in a biome on a land of a style: the land's own garden where it has one, or else the biome's */
+export const gardenOn = (biome: string, style?: string): Garden => GARDEN_BY_ID[STYLE_GARDEN[style ?? '']] ?? gardenOf(biome);
 /** a garden of one kind of plant, wherever it can stand; `like`: the way it grows in the sea's gardens, if it is one of theirs */
 export function bedOf(asset: string): Bed {
   const like = GARDENS.flatMap((g) => g.beds).find((b) => b.asset === asset), d = getDef(asset), wide = wideOf(asset);
@@ -140,7 +212,16 @@ export function bedOf(asset: string): Bed {
 }
 
 /** the land a garden is planted on (a Terrain is one) */
-export interface GardenLand { width: number; depth: number; waterLevel: number | null; heightAt(x: number, z: number): number; slopeAt(x: number, z: number): number; groundAt(x: number, z: number): { id: string } }
+export interface GardenLand {
+  width: number; depth: number;
+  /** the height of the water at a point, or of the nearest to it (null: none) */
+  levelAt(x: number, z: number): number | null;
+  heightAt(x: number, z: number): number; slopeAt(x: number, z: number): number; groundAt(x: number, z: number): { id: string };
+  /** gives the metres to the water's edge at a point */
+  shore?(): (x: number, z: number) => number;
+}
+/** as far above the water as land gets that has none near it (m) */
+const HIGH = 50;
 export interface Planted { asset: string; params?: Record<string, unknown>; x: number; z: number; turn: number; size: number; tone: number }
 export interface Sowing {
   seed: number;
@@ -162,7 +243,7 @@ export interface Sowing {
 
 /** Plants a garden: every kind where it would grow, the large ones first, each with room to stand. */
 export function growGarden(land: GardenLand, beds: Bed[], { seed, pattern = seed, amount = 1, room = 1, rect, within, taken = [], most = 2400 }: Sowing): Planted[] {
-  const R = rng(seed * 131 + 7), N = new Noise2D(pattern * 59 + 3), { waterLevel: wl } = land, out: Planted[] = [], cell = 2.5, near = new Map<number, { x: number; z: number; r: number }[]>();
+  const R = rng(seed * 131 + 7), N = new Noise2D(pattern * 59 + 3), shore = beds.some((b) => b.shore) ? land.shore?.() : undefined, out: Planted[] = [], cell = 2.5, near = new Map<number, { x: number; z: number; r: number }[]>();
   const x0 = Math.max(-land.width / 2 + 0.25, rect?.minX ?? -Infinity), x1 = Math.min(land.width / 2 - 0.25, rect?.maxX ?? Infinity), z0 = Math.max(-land.depth / 2 + 0.25, rect?.minZ ?? -Infinity), z1 = Math.min(land.depth / 2 - 0.25, rect?.maxZ ?? Infinity);
   if (x1 <= x0 || z1 <= z0) return out;
   const at = (x: number, z: number) => Math.floor((x + 5000) / cell) * 8192 + Math.floor((z + 5000) / cell), stand = (o: { x: number; z: number; r: number }) => { const c = at(o.x, o.z); if (near.has(c)) near.get(c)!.push(o); else near.set(c, [o]); };
@@ -180,8 +261,9 @@ export function growGarden(land: GardenLand, beds: Bed[], { seed, pattern = seed
       const x = x0 + R() * (x1 - x0), z = z0 + R() * (z1 - z0), chance = R();
       if (within && within(x, z) < 0.35 + 0.65 * R()) continue;
       if (own && chance > (b.on[land.groundAt(x, z).id] ?? 0)) continue;
-      const y = land.heightAt(x, z), over = wl === null ? -999 : wl - y;
+      const y = land.heightAt(x, z), wl = land.levelAt(x, z), over = wl === null ? -HIGH : wl - y;
       if (b.deep && (over < b.deep[0] || over > b.deep[1])) continue;
+      if (b.shore && shore) { const off = shore(x, z); if (off < b.shore[0] || (off > b.shore[1] && b.shore[1] < 999)) continue; }
       const slope = land.slopeAt(x, z);
       if (slope < flat || slope > steep) continue;
       // patches: a kind keeps to its own, and stands thicker in their middle

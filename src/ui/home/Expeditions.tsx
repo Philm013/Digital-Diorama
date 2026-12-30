@@ -169,7 +169,7 @@ function Briefing({ b, found, total, stars, settings, updateSettings, onBack, on
   const [cw, setCw] = useState(40), [cd, setCd] = useState(28);
   const example = exampleUnlocked(b.id, profile);
   // the land to start on, and whether its plants already grow there (a sea floor's corals and weeds do, unless told otherwise)
-  const [land, setLand] = useState(''), [grown, setGrown] = useState(isSeaBed(b.terrain));
+  const [land, setLand] = useState(''), [grown, setGrown] = useState(isSeaBed(b.terrain)), sea = isSeaBed(b.lands?.find((l) => l.id === land)?.terrain ?? b.terrain);
   const start = (model = false) => {
     uiSound('pop');
     const author = (settings.author || profile.name).trim();
@@ -201,7 +201,7 @@ function Briefing({ b, found, total, stars, settings, updateSettings, onBack, on
             <div className="mt-3 rounded-2xl bg-[#2fae4b]/[0.08] p-3 ring-1 ring-[#2fae4b]/20">
               <div className="font-display text-[13px] font-bold text-[#1f7f35]">🧭 Your mission</div>
               <p className="mt-0.5 text-[12.5px] leading-snug text-ink/70">
-                {b.id === 'blank' ? 'An empty box: shape the land and fill it with the habitat you are studying.' : `You start with the ${b.name.toLowerCase()}’s ${isSeaBed(b.terrain) ? 'sea floor' : 'land and climate'} — it’s up to you to bring it to life.`}
+                {b.id === 'blank' ? 'An empty box: shape the land and fill it with the habitat you are studying.' : `You start with the ${b.name.toLowerCase()}’s ${sea ? 'sea floor' : 'land and climate'} — it’s up to you to bring it to life.`}
                 {' '}Add producers, plant-eaters, predators and decomposers, keep the ecosystem healthy, and complete 10 quests (⭐⭐) to finish the expedition.
               </p>
             </div>
@@ -252,7 +252,7 @@ function Briefing({ b, found, total, stars, settings, updateSettings, onBack, on
               <div>
                 <div className="mb-1 text-[13px] font-semibold text-ink/70">Start with</div>
                 <Segmented size="sm" value={grown ? 'grown' : 'bare'} onChange={(v) => setGrown(v === 'grown')}
-                  options={[{ value: 'bare', label: isSeaBed(b.terrain) ? '⬜ A bare sea floor' : '⬜ Bare land' }, { value: 'grown', label: isSeaBed(b.terrain) ? '🪸 Its corals & plants' : '🌱 Its plants growing' }]} />
+                  options={[{ value: 'bare', label: sea ? '⬜ A bare sea floor' : '⬜ Bare land' }, { value: 'grown', label: sea ? '🪸 Its corals & plants' : '🌱 Its plants growing' }]} />
               </div>
             )}
             <div>

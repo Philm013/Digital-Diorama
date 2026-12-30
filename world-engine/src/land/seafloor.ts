@@ -61,7 +61,17 @@ const ledges = (h: number, step: number, sharp = 0.7) => { const s = h / step, i
 export type SeaBed = 'reef' | 'lagoon' | 'kelp' | 'shore' | 'dropoff' | 'vents' | 'sand';
 /** what a sea floor is made for: how deep the sea is, the size of its box against one of 40 × 28 m, and how rugged it is */
 export interface SeaPlan { bed: SeaBed; level: number; sx: number; sz: number; seed: number; relief: number }
-export interface Spot { h: number; /** 0 sand and mud … 1 rock and reef */ hard: number; /** the ground it has there whatever its style (a path) */ on?: number }
+export interface Spot {
+  h: number;
+  /** 0 sand and mud … 1 rock and reef */
+  hard: number;
+  /** the ground it has there whatever its style (a path) */
+  on?: number;
+  /** the height of the water there, where the land holds it at several (null: none) */
+  level?: number | null;
+  /** how far it is from the water's edge (m), where the land knows */
+  shore?: number;
+}
 type Shape = (x: number, z: number, px: number, pz: number, N: Noise2D, p: SeaPlan) => Spot;
 
 /**
@@ -150,7 +160,7 @@ const reefTop = (c: GroundCtx) => (c.slope > 1.7 ? G.coralline : c.over > -1.1 +
 /** land that rises out of a warm sea: a beach, with grass on it higher up */
 const cay = (c: GroundCtx) => (c.slope > 0.9 ? G.rock : c.over > 1.1 + 0.4 * c.n2 ? (c.n1 > 0.1 ? G.jungle : G.grass) : c.n2 > 0.65 && c.over < 0.5 ? G.shells : G.sand);
 /** rock between the tides, from the top down: bare, mussels, weed */
-const tideRock = (c: GroundCtx) => (c.over > 0.55 + 0.2 * c.n2 ? G.rock : c.over > 0.16 + 0.12 * c.n1 ? (c.n2 > 0.25 ? G.mussels : G.rock) : c.over > -0.3 ? (c.n2 > 0.1 ? G.mussels : G.algae) : c.n1 > 0.25 ? G.coralline : G.kelpbed);
+export const tideRock = (c: GroundCtx) => (c.over > 0.55 + 0.2 * c.n2 ? G.rock : c.over > 0.16 + 0.12 * c.n1 ? (c.n2 > 0.25 ? G.mussels : G.rock) : c.over > -0.3 ? (c.n2 > 0.1 ? G.mussels : G.algae) : c.n1 > 0.25 ? G.coralline : G.kelpbed);
 
 export const SEA_STYLES: GroundStyle[] = [
   { id: 'reef', name: 'Coral reef', emoji: '🪸', sea: true, pick: (c) => {

@@ -1,5 +1,7 @@
 import { clamp } from '../core/util.ts';
 
+/** marks a place with no water over or near it, where the water's level is given point by point */
+export const NO_WATER = -500;
 /** what the flow and the water's levels are worked out on: a height grid */
 export interface FlowGrid { nx: number; nz: number; dx: number; dz: number; heights: Float32Array }
 
@@ -108,10 +110,15 @@ function flood(start: number[], deep: Float32Array, nx: number, nz: number) {
  */
 export function slopeFlow(t: FlowGrid, levels: Float32Array): Float32Array {
   const flow = new Float32Array(t.nx * t.nz * 2);
-  for (let j = 1; j < t.nz - 1; j++) for (let i = 1; i < t.nx - 1; i++) {
+  // (a neighbour without water, or off the edge of the land, tells nothing: the slope is that to the other side)
+  const fall = (k: number, a: number, b: number, step: number) => {
+    const back = a >= 0 && levels[a] > NO_WATER, on = b >= 0 && levels[b] > NO_WATER;
+    return back || on ? ((back ? levels[a] : levels[k]) - (on ? levels[b] : levels[k])) / ((back && on ? 2 : 1) * step) : 0;
+  };
+  for (let j = 0; j < t.nz; j++) for (let i = 0; i < t.nx; i++) {
     const k = j * t.nx + i, d = levels[k] - t.heights[k];
     if (!(d > 0.02)) continue;
-    const sx = (levels[k - 1] - levels[k + 1]) / (2 * t.dx), sz = (levels[k - t.nx] - levels[k + t.nx]) / (2 * t.dz), s = Math.hypot(sx, sz);
+    const sx = fall(k, i ? k - 1 : -1, i < t.nx - 1 ? k + 1 : -1, t.dx), sz = fall(k, j ? k - t.nx : -1, j < t.nz - 1 ? k + t.nx : -1, t.dz), s = Math.hypot(sx, sz);
     if (s < 4e-4) continue;
     const v = clamp((Math.pow(d, 2 / 3) * Math.sqrt(s)) / 0.04, 0, 3.2);
     flow[k * 2] = (sx / s) * v; flow[k * 2 + 1] = (sz / s) * v;

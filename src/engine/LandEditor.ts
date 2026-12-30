@@ -11,10 +11,9 @@ import {
   type AreaKind, type GroundStyle,
 } from 'world-engine/land/landforms';
 import { areaField, brushCover, clipRect, coverBounds, coverSdf, lassoCover, toCover, type AreaField, type AreaRect, type AreaShape } from 'world-engine/land/areaShape';
-import { GARDEN_BY_ID, gardenOf, type Garden } from 'world-engine/biomes/gardens';
+import { gardenFor } from 'world-engine/biomes/gardens';
 import { landOf, plantLand } from 'world-engine/biomes/populate';
-import type { BiomeTemplate } from 'world-engine/biomes/types';
-import type { TerrainRecipe } from 'world-engine/land/terrainGen';
+import type { BiomeTemplate, OtherLand } from 'world-engine/biomes/types';
 import type { PlantsDoc } from 'world-engine/region/types';
 import { clamp, lerp } from 'world-engine/core/util';
 
@@ -40,15 +39,6 @@ export interface AreaSettings {
   seed: number;
 }
 
-/** biomes whose plants suit a ground style, and the gardens of the sea that suit a kind of sea floor */
-const STYLE_BIOME: Record<string, string> = {
-  meadow: 'grassland', forest: 'forest', taiga: 'taiga', grassland: 'grassland', savanna: 'savanna', rainforest: 'rainforest', desert: 'desert', badlands: 'desert',
-  arctic: 'tundra', wetland: 'wetland', mountain: 'mountain', volcanic: 'mountain', heath: 'tundra', beach: 'shore', garden: 'garden',
-};
-const STYLE_GARDEN: Record<string, string> = { reef: 'reef', lagoon: 'lagoon', seafloor: 'lagoon', kelp: 'kelp', rockyshore: 'shore', headland: 'headland', deepsea: 'deep' };
-/** what grows on a style of ground */
-export const gardenFor = (style: string): Garden => GARDEN_BY_ID[STYLE_GARDEN[style]] ?? gardenOf(STYLE_BIOME[style] ?? 'grassland');
-
 /**
  * Build-mode land editing beyond the brushes: landform stamps (with a see-through preview of
  * the new shape), a selected area — a box, an oval, or any shape drawn with the lasso or painted
@@ -61,7 +51,7 @@ export class LandEditor {
   /** goes up whenever the selection changes ("Try another" only replaces a result made on the same selection) */
   private areaVersion = 0;
   /** the last area generation, so "Try another" can replace it */
-  private lastGen: { heights: Float32Array; paint: Uint8Array; water: number | null; plants: PlantsDoc | null; version: number } | null = null;
+  private lastGen: { land: Parameters<Terrain['copy']>[0]; plants: PlantsDoc | null; version: number } | null = null;
   /** a free shape's distance to its outline at every terrain vertex (the generators read it; the ground shader draws it) */
   private sdf: Float32Array | null = null;
   /** how far the middle of a free shape is from its outline */
@@ -343,9 +333,8 @@ export class LandEditor {
     const t = this.e.terrain;
     if (!t || !t.inBounds(p.x, p.z)) return false;
     this.e.pushUndo();
-    const before = t.waterLevel;
-    const res = applyStamp(t, this.stampOpts(p.x, p.z, radius, angle));
-    this.e.afterTerrainEdit(res.rect, before !== t.waterLevel);
+    const before = t.waterLevel, rect = applyStamp(t, this.stampOpts(p.x, p.z, radius, angle));
+    this.e.afterTerrainEdit(rect, before !== t.waterLevel);
     this.e.emit({ type: 'land', tool: 'stamp', detail: this.stamp.id });
     return true;
   }
@@ -367,25 +356,23 @@ export class LandEditor {
     if (!t || !F) return;
     if (again && this.canRetry) {
       const g = this.lastGen!;
-      t.heights.set(g.heights);
-      t.paint.set(g.paint);
-      t.setWaterLevel(g.water, false);
+      t.copy(g.land);
       if (g.plants) await planting.restore(g.plants); else planting.clear();
       this.area.seed++;
     } else {
       e.pushUndo();
       this.lastGen = null;
     }
-    const snap = { heights: t.heights.slice(), paint: t.paint.slice(), water: t.waterLevel, plants: planting.count ? planting.toDoc() : null, version: this.areaVersion };
-    const before = snap.water;
+    const { waterLevel, stood } = t, land = { heights: t.heights.slice(), paint: t.paint.slice(), levels: t.levels && t.levels.slice(), waterLevel, stood };
+    const snap = { land, plants: planting.count ? planting.toDoc() : null, version: this.areaVersion };
     const kind = this.area.kind;
-    const res = generateArea(t, {
+    const rect = generateArea(t, {
       kind, field: F, feather: Math.min(this.area.feather, F.depth),
       height: this.areaRelief(), rough: this.area.rough, style: this.styleFor(this.area.style, kind), seed: this.area.seed, paint: true,
       keepGround: this.area.style === 'auto' && !!AREA_BY_ID[kind].keep,
     });
-    const waterChanged = before !== t.waterLevel || again;
-    e.afterTerrainEdit(waterChanged ? null : res.rect, waterChanged);
+    const waterChanged = waterLevel !== t.waterLevel || again;
+    e.afterTerrainEdit(waterChanged ? null : rect, waterChanged);
     if (this.area.plants !== 'none') await this.plantArea();
     this.lastGen = snap;
     e.changed();
@@ -439,9 +426,9 @@ export class LandEditor {
    * Lays a ready-made land in place of the present one, at the same size: its shape, its ground and its water, the scene
    * behind it, and (with `plants`) what grows on it. Everything that was placed on the land stays.
    */
-  async wholeLand(biome: BiomeTemplate, recipe: TerrainRecipe, plants: boolean) {
+  async wholeLand(biome: BiomeTemplate, { terrain: recipe, env: own }: Pick<OtherLand, 'terrain' | 'env'>, plants: boolean) {
     const e = this.e, t = e.terrain, size = t ? { width: t.width, depth: t.depth } : { width: e.bounds.maxX - e.bounds.minX, depth: e.bounds.maxZ - e.bounds.minZ };
-    const land = landOf(biome, { width: clamp(Math.round(size.width / 2) * 2, MIN_SIZE, MAX_WIDTH), depth: clamp(Math.round(size.depth / 2) * 2, MIN_SIZE, MAX_DEPTH) }, recipe), { env } = biome;
+    const land = landOf(biome, { width: clamp(Math.round(size.width / 2) * 2, MIN_SIZE, MAX_WIDTH), depth: clamp(Math.round(size.depth / 2) * 2, MIN_SIZE, MAX_DEPTH) }, recipe), env = { ...biome.env, ...own };
     const patch = { backdrop: env.backdrop ?? 'meadow', underwater: !!env.underwater, water: env.water, waves: env.waves, clarity: env.clarity, flow: env.flow, bleach: undefined };
     if (land.base.kind !== 'terrain') return;
     if (plants) plantLand(biome, land, e.actorList.filter((a) => !a.isClone).map((a) => a.doc), 1, recipe.seed);

@@ -172,7 +172,7 @@ export class Water {
     const t = this.terrain, wl = t.waterLevel;
     if (settled) { t.readFlow(); t.updateWaterMap(); }
     if (settled && (this.many || !!t.levels)) this.lay();
-    this.mesh.visible = this.many || (wl !== null && t.minHeight() < wl);
+    this.mesh.visible = t.wet;
     this.mesh.position.y = this.many ? 0 : wl ?? 0;
   }
 

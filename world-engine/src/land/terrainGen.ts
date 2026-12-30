@@ -1,8 +1,9 @@
-import { Noise2D, clamp, lerp, smoothstep, rng } from '../core/util.ts';
-import { GROUND_INDEX, Terrain } from './Terrain.ts';
-import { STYLE_BY_ID, autoPaint, waterDistance } from './landforms.ts';
+import { Noise2D, clamp, lerp, median, smoothstep, rng } from '../core/util.ts';
+import { GROUND_INDEX, NO_WATER, Terrain } from './Terrain.ts';
+import { STYLE_BY_ID, autoPaint } from './landforms.ts';
 import { headland } from './headland.ts';
-import { seaBed, type SeaBed } from './seafloor.ts';
+import { seaBed, type SeaBed, type Spot } from './seafloor.ts';
+import { isWaterLand, waterLand, type WaterLand } from './waters.ts';
 
 export interface TerrainRecipe {
   width?: number;
@@ -21,12 +22,12 @@ export interface TerrainRecipe {
   waterLevel?: number | null;
   strata?: string;
   paint?: PaintPreset;
-  /** a sea floor, or a headland: its shape takes the place of the land's hills (`relief`: how rugged it is, 1 as it comes), and the water stands `waterLevel` metres above its sand */
-  sea?: SeaBed | 'headland';
+  /** a sea floor, a headland, or a land that rivers, lakes or surf have made: its shape takes the place of the land's hills (`relief`: how rugged it is, 1 as it comes), and the water stands at `waterLevel` */
+  shape?: SeaBed | 'headland' | WaterLand;
 }
 
 export type PaintPreset = 'forest' | 'taiga' | 'savanna' | 'rainforest' | 'desert' | 'arctic' | 'wetland' | 'mountain' | 'meadow' | 'garden' | 'beach' | 'blank'
-  | 'reef' | 'lagoon' | 'kelp' | 'rockyshore' | 'headland' | 'deepsea' | 'seafloor';
+  | 'reef' | 'lagoon' | 'kelp' | 'rockyshore' | 'headland' | 'deepsea' | 'seafloor' | 'valley' | 'lakeside' | 'mangrove' | 'cenote' | 'surf';
 /** the depth of the sea over a sea floor that does not say (m) */
 const SEA_DEPTH = 7;
 
@@ -130,15 +131,15 @@ class SegIndex {
   }
 }
 
+/** a recipe's land lies under the sea (a headland, a beach and the lands of rivers and lakes do not) */
+export const isSeaBed = (r?: TerrainRecipe) => !!r?.shape && r.shape !== 'headland' && (r.shape === 'cay' || !isWaterLand(r.shape));
+
 /**
  * A recipe as a function of position, defined everywhere (not just inside its box): `raw` is the
  * land before levelling, `finish` levels it and lifts low ground that isn't a pond or river just
  * above the water, so only carved features hold water. `extend` carries the river on that far
  * past the box, for land added around it.
  */
-/** a recipe's land lies under the sea (a headland stands above it) */
-export const isSeaBed = (r?: TerrainRecipe) => !!r?.sea && r.sea !== 'headland';
-
 export function makeField(r: TerrainRecipe, extend = 0) {
   const depth = r.depth ?? REF_D;
   const seed = r.seed ?? 7;
@@ -147,10 +148,10 @@ export function makeField(r: TerrainRecipe, extend = 0) {
   const path = r.river ? smoothPath(extendRiver(r.river.points, extend, seed)) : null;
   const rw = r.river?.width ?? 0;
   const rivers = path ? new SegIndex(path, rw * 1.4 + 0.5) : null;
-  const waterLevel = r.waterLevel === undefined ? (r.sea ? SEA_DEPTH : r.ponds || r.river ? -0.25 : null) : r.waterLevel;
+  const waterLevel = r.waterLevel === undefined ? (isSeaBed(r) ? SEA_DEPTH : r.shape ? 0 : r.ponds || r.river ? -0.25 : null) : r.waterLevel;
   const keepWet = waterLevel !== null && !!(r.ponds?.length || r.river);
   const plan = { level: waterLevel ?? SEA_DEPTH, sx: (r.width ?? REF_W) / REF_W, sz: depth / REF_D, seed, relief: r.relief ?? 1 };
-  const bed = r.sea === 'headland' ? headland(plan) : r.sea ? seaBed({ bed: r.sea, ...plan }) : null;
+  const bed = !r.shape ? null : r.shape === 'headland' ? headland(plan) : isWaterLand(r.shape) ? waterLand(r.shape, plan) : seaBed({ bed: r.shape, ...plan });
   const raw = (x: number, z: number) => {
     let h = bed ? bed(x, z).h : relief * (N.fbm(x * scale, z * scale, 4) + 0.15 * N.noise(x * scale * 5, z * scale * 5));
     if (r.backRise) {
@@ -217,9 +218,9 @@ export function makeField(r: TerrainRecipe, extend = 0) {
   return { raw, finish, wet, bed, waterLevel, riverDist, pondDist, riverWidth: rw, riverDepth: r.river?.depth ?? 0 };
 }
 
-/** the level a recipe is shifted by: the median of the front half of its box (a sea floor keeps its own heights, which count from its sand) */
+/** the level a recipe is shifted by: the median of the front half of its box (a land with a shape of its own keeps its heights) */
 function levelOf(r: TerrainRecipe, raw: (x: number, z: number) => number, stride: number) {
-  if (r.sea) return 0;
+  if (r.shape) return 0;
   const width = r.width ?? REF_W, depth = r.depth ?? REF_D;
   const sample: number[] = [];
   for (let z = 0; z <= depth / 2 + 1e-6; z += stride) for (let x = -width / 2; x <= width / 2 + 1e-6; x += stride) sample.push(raw(x, z));
@@ -256,23 +257,29 @@ export function generateTerrain(r: TerrainRecipe): Terrain {
   for (let j = Math.floor(nz * 0.5); j < nz; j += 3) for (let i = 0; i < nx; i += 3) sample.push(heights[j * nx + i]);
   sample.sort((a, b) => a - b);
   const median = sample[Math.floor(sample.length / 2)] ?? 0;
-  const norm = r.sea ? 0 : r.ponds?.length || r.river ? Math.max(0, median) * 0.5 : median;
+  const norm = r.shape ? 0 : r.ponds?.length || r.river ? Math.max(0, median) * 0.5 : median;
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const k = j * nx + i;
     heights[k] = f.finish(heights[k] - norm, xOf(i), zOf(j));
   }
-  const t = new Terrain({ width, depth, nx, nz, heights, paint, waterLevel: f.waterLevel, strata: r.strata ?? 'loam', seed });
+  const t = new Terrain({ width, depth, nx, nz, heights, paint, waterLevel: f.waterLevel, levels: ownLevels(f.bed, nx, nz, xOf, zOf), strata: r.strata ?? 'loam', seed });
   t.gen = { recipe, norm };
   applyPaint(t, r.paint ?? 'meadow', seed);
   t.rebuild();
   return t;
 }
 
+/** the water's level at every vertex of a grid over a land that holds it at several (null: it stands at one) */
+export function ownLevels(bed: ((x: number, z: number) => Spot) | null, nx: number, nz: number, xOf: (i: number) => number, zOf: (j: number) => number) {
+  if (bed?.(0, 0).level === undefined) return null;
+  return Float32Array.from({ length: nx * nz }, (_, k) => bed(xOf(k % nx), zOf(Math.floor(k / nx))).level ?? 2 * NO_WATER);
+}
+
 export function applyPaint(t: Terrain, preset: PaintPreset, seed = 1) {
-  const style = STYLE_BY_ID[preset];
-  if (style?.sea) {
+  const style = STYLE_BY_ID[preset], bed = t.gen?.recipe.shape ? makeField(t.gen.recipe).bed : null;
+  if (style && (style.sea || bed)) {
     // the recipe knows what is rock and what is sand; land made otherwise is judged by its shape
-    const bed = t.gen?.recipe.sea ? makeField(t.gen.recipe).bed : null, spots = bed && Array.from(t.heights, (_, k) => bed(t.xOf(k % t.nx), t.zOf(Math.floor(k / t.nx))));
+    const spots = bed && Array.from(t.heights, (_, k) => bed(t.xOf(k % t.nx), t.zOf(Math.floor(k / t.nx))));
     autoPaint(t, style, seed, spots ? Float32Array.from(spots, (s) => s.hard) : undefined);
     spots?.forEach((s, k) => { if (s.on !== undefined) t.paint[k] = s.on; });
     return;
@@ -281,7 +288,7 @@ export function applyPaint(t: Terrain, preset: PaintPreset, seed = 1) {
   const R = rng(seed);
   const G = GROUND_INDEX;
   const wl = t.waterLevel;
-  const dist = waterDistance(t);
+  const dist = t.waterDistance();
   for (let j = 0; j < t.nz; j++) {
     for (let i = 0; i < t.nx; i++) {
       const k = j * t.nx + i;
@@ -425,6 +432,16 @@ export class EdgeContinuation {
   }
 }
 
+/** the height the water stands at beyond a land's box: where its generator has it, raised or lowered as the water in the box has been */
+export function levelBeyond(t: Terrain, bed: ReturnType<typeof makeField>['bed']): (x: number, z: number, spot?: Spot) => number | null {
+  const { levels: L } = t;
+  if (!L || bed?.(0, 0).level === undefined) return () => t.waterLevel;
+  const up: number[] = [];
+  for (let k = 0; k < L.length; k += 7) { const own = L[k] > NO_WATER ? bed(t.xOf(k % t.nx), t.zOf(Math.floor(k / t.nx))).level : null; if (own != null) up.push(L[k] - own); }
+  const by = up.length ? median(up) : 0;
+  return (x, z, spot) => { const l = t.waterLevel === null ? null : (spot ?? bed(x, z)).level; return l == null ? null : l + by; };
+}
+
 /** an outward point's mirror image inside the box, for carrying the ground's pattern across the edge */
 export function mirrorInto(x: number, z: number, hw: number, hd: number): [number, number] {
   const m = (v: number, h: number) => (v > h ? 2 * h - v : v < -h ? -2 * h - v : v);
@@ -447,7 +464,7 @@ export function resampleTerrain(t: Terrain, width: number, depth: number, cell: 
   const extend = Math.max(width, depth);
   const f = fieldHeight(gen ?? { recipe, norm: 0 }, extend);
   const cont = new EdgeContinuation(t, f.height);
-  const wl = t.waterLevel;
+  const wl = t.waterLevel, beyond = levelBeyond(t, f.bed), levels = t.levels && new Float32Array(nx * nz);
   const pg = t.paintGrid;
   const oldPaint = (x: number, z: number) => {
     const ii = Math.round((clamp(x, -ow, ow) + ow) / pg.dx), jj = Math.round((clamp(z, -od, od) + od) / pg.dz);
@@ -464,9 +481,10 @@ export function resampleTerrain(t: Terrain, width: number, depth: number, cell: 
       // the creek keeps flowing through the new land, at the water's level
       if (out > 0 && wl !== null && f.riverWidth > 0) h = carveRiver(h, x, z, f, wl, smoothstep(0, 8, out));
       heights[k] = h;
+      if (levels) levels[k] = (out > 0 ? beyond(x, z) : t.standAt(x, z)) ?? 2 * NO_WATER;
     }
   }
-  const nt = new Terrain({ width, depth, nx, nz, heights, paint, waterLevel: wl, strata: t.strata.id, seed: t.seed });
+  const nt = new Terrain({ width, depth, nx, nz, heights, paint, waterLevel: wl, levels, strata: t.strata.id, seed: t.seed });
   nt.gen = gen;
   // the habitat's own ground for the new land, from its shape
   const grew = outside.some((o) => o > 0);
@@ -481,7 +499,8 @@ export function resampleTerrain(t: Terrain, width: number, depth: number, cell: 
     if (out < band + N.fbm(x * 0.12, z * 0.12, 2) * band * 0.9) {
       const [mx, mz] = mirrorInto(x, z, ow, od);
       // (a pond's muddy shore isn't copied onto dry land, nor a cliff's rock onto gentle ground)
-      if (wl !== null && t.heightAt(mx, mz) < wl + 0.45) continue;
+      const near = t.levelAt(mx, mz);
+      if (near !== null && t.heightAt(mx, mz) < near + 0.45) continue;
       const g = oldPaint(mx, mz);
       if ((g === GROUND_INDEX.rock || g === GROUND_INDEX.cliff) && Math.abs(heights[k] - t.heightAt(mx, mz)) > 0.6) continue;
       paint[k] = g;

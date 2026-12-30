@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { clsx } from 'clsx';
 import { Mountain, ArrowDown, Waves, Eraser, Sparkles, Map as MapIcon, Box, Dices, X, Wand2, Ruler, Paintbrush } from 'lucide-react';
 import { GROUND_TYPES } from 'world-engine/land/ground';
@@ -11,7 +11,7 @@ import type { SculptTool, Terrain } from 'world-engine/land/Terrain';
 import { isSeaBed, type TerrainRecipe } from 'world-engine/land/terrainGen';
 import { WATER_LOOKS, lookOf, waterFor, type WaterKind, type WaterLook } from 'world-engine/water/looks';
 import { BIOMES } from 'world-engine/biomes/templates';
-import type { BiomeTemplate } from 'world-engine/biomes/types';
+import type { BiomeTemplate, OtherLand } from 'world-engine/biomes/types';
 import { gardenOf } from 'world-engine/biomes/gardens';
 import { plantKinds } from '../engine/Gardener';
 import { useEngine, useEngineVersion } from './store';
@@ -131,14 +131,13 @@ const percent = (v: number) => `${Math.round(v * 100)}%`;
 function WaterTools() {
   const engine = useEngine();
   useEngineVersion();
-  const t = engine.terrain!, { env } = engine, level = t.waterLevel, sea = isSeaFloor(t), last = useRef(level), own = waterFor(engine.doc.biome), look = lookOf(env.water, own);
-  if (level !== null) last.current = level;
+  const t = engine.terrain!, { env } = engine, level = t.waterLevel, sea = isSeaFloor(t), own = waterFor(engine.doc.biome), look = lookOf(env.water, own);
   const dial = (key: 'waves' | 'clarity' | 'flow' | 'bleach', label: string, value: number, max: number, hint: string) => (
     <div title={hint}><Slider label={label} value={value} min={0} max={max} step={0.05} format={percent} onChange={(v) => engine.setEnv({ [key]: v }, false)} onCommit={(v) => engine.setEnv({ [key]: v })} /></div>
   );
   return (
     <div data-tour="water" className="space-y-2">
-      <Toggle label="🌊 Water" checked={level !== null} onChange={(v) => engine.setWaterLevel(v ? last.current ?? -0.2 : null)} />
+      <Toggle label="🌊 Water" checked={level !== null} onChange={(v) => engine.setWaterLevel(v ? t.stood : null)} />
       {level !== null && (
         <>
           <Slider label="Water level" value={level} min={-6} max={Math.max(sea ? 20 : 6, level)} step={0.05} unit="m" onChange={(v) => { engine.scenery.dragWater(v); engine.changed(false); }} onCommit={(v) => engine.setWaterLevel(v)} />
@@ -324,9 +323,9 @@ function PlantTools() {
   );
 }
 
-interface ReadyLand { id: string; biome: BiomeTemplate; name: string; emoji: string; recipe: TerrainRecipe }
+interface ReadyLand { id: string; biome: BiomeTemplate; name: string; emoji: string; recipe: TerrainRecipe; env?: OtherLand['env'] }
 /** the lands there are to lay: every habitat's own, and the others it offers (those of one name once) */
-const LANDS: ReadyLand[] = BIOMES.flatMap((b) => (b.terrain ? [{ id: b.id, biome: b, name: b.name, emoji: b.emoji, recipe: b.terrain }, ...(b.lands ?? []).map((l) => ({ id: `${b.id}/${l.id}`, biome: b, name: l.name, emoji: l.emoji, recipe: l.terrain }))] : []))
+const LANDS: ReadyLand[] = BIOMES.flatMap((b) => (b.terrain ? [{ id: b.id, biome: b, name: b.name, emoji: b.emoji, recipe: b.terrain }, ...(b.lands ?? []).map((l) => ({ id: `${b.id}/${l.id}`, biome: b, name: l.name, emoji: l.emoji, recipe: l.terrain, env: l.env }))] : []))
   .filter((l, i, all) => l.biome.id !== 'blank' && all.findIndex((x) => x.name === l.name) === i);
 /** the habitat tiles that have a land of their own to take their place; dioramas built on one keep it */
 const TILE_LAND: Record<string, string> = { 'habitat/coral-reef': 'reef', 'habitat/kelp-forest': 'kelp', 'habitat/tide-pool': 'shore' };
@@ -350,7 +349,7 @@ export function ReadyLandsSection() {
     if (!again && !confirm(`Lay “${l.name}” here? It takes the place of ${goes}. Everything you placed yourself stays.${current ? '' : ' You can undo this.'}`)) return;
     setBusy(true);
     haptic(14);
-    try { await engine.land.wholeLand(l.biome, again ? { ...l.recipe, seed: 1 + Math.floor(Math.random() * 9999) } : l.recipe, grown); setLaid(l); uiSound('place'); } finally { setBusy(false); }
+    try { await engine.land.wholeLand(l.biome, { terrain: again ? { ...l.recipe, seed: 1 + Math.floor(Math.random() * 9999) } : l.recipe, env: l.env }, grown); setLaid(l); uiSound('place'); } finally { setBusy(false); }
   };
   const swap = async (d: AssetDef) => {
     if (d.id === current || !confirm(`Replace the whole land of this diorama with the “${d.name}” habitat tile? Its shape can’t be changed with the land tools. Everything you placed yourself stays.`)) return;
