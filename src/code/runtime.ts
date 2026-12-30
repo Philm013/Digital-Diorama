@@ -2,12 +2,14 @@ import * as THREE from 'three';
 import type { Engine } from '../engine/Engine';
 import type { Actor } from '../engine/Actor';
 import type { ActorDoc, EnvDoc, Weather, Season } from '../engine/types';
-import { getDef } from '../assets/catalog';
-import { eats } from '../assets/foodweb';
+import { getDef } from 'world-engine/assets/catalog';
+import { readSaved } from 'world-engine/assets/saved';
+import { eats } from 'world-engine/assets/foodweb';
 import { compileScripts, type HatInstance, type ScriptFactory } from './compile';
 import { COLORS } from './context';
 import { animalCallFor, playSound, setVolume, speak, stopSpeech } from './sound';
-import { clamp, uid, wrapAngle } from '../engine/util';
+import { clamp, uid, wrapAngle } from 'world-engine/core/util';
+import { liftOf } from 'world-engine/world/placed';
 
 const STOP = Symbol('stop');
 const DEG = Math.PI / 180;
@@ -273,7 +275,7 @@ export class ScriptRuntime {
       pos: (opts.at ?? src.root.position).toArray() as [number, number, number], rotY: src.root.rotation.y,
       scale: opts.scale ?? src.root.scale.x, scripts: undefined,
     };
-    if (opts.asset) { doc.params = {}; doc.lift = e.defaultLift(def); doc.label = { show: true }; }
+    if (opts.asset) { doc.params = {}; doc.lift = liftOf(def); doc.label = { show: true }; }
     const a = await e.spawnTemp(doc, def);
     if (!a) return null;
     a.isClone = true;
@@ -348,7 +350,7 @@ class ThreadApi {
   /* --- motion --- */
   private speed(gait = 'walk') {
     const a = this.me!;
-    const base = a.def.speed ?? 1;
+    const base = a.cruise;
     const sc = Math.max(0.4, Math.sqrt(a.root.scale.x * (a.model?.exhibitScale ?? 1)));
     return base * sc * (gait === 'run' ? 2.3 : 1) * (a.def.loco === 'crawl' ? 0.8 : 1);
   }
@@ -592,7 +594,7 @@ class ThreadApi {
   changeSize(d: number) { const a = this.me; if (a) { a.root.scale.setScalar(clamp(a.root.scale.x + ((Number(d) || 0) / 100) * (a.doc.scale || 1), 0.02, 20)); a.syncLabel(); this.redraw(); } }
   playAnim(name: string) {
     const a = this.me; if (!a) return;
-    const map: Record<string, string[]> = { graze: ['graze', 'peck'], walk: ['walk', 'hop'], trot: ['trot', 'walk'], gallop: ['gallop', 'trot'], flap: ['flap'], glide: ['glide', 'flap'], idle: ['idle', 'perch'], hop: ['hop', 'walk'] };
+    const map: Record<string, string[]> = { graze: ['graze', 'peck'], walk: ['walk', 'hop'], trot: ['trot', 'walk'], gallop: ['gallop', 'trot'], flap: ['flap'], glide: ['glide', 'flap'], idle: ['idle', 'perch'], hop: ['hop', 'walk'], lie: ['lie', 'sit'] };
     for (const c of map[name] ?? [name]) if (a.actions.has(c)) { a.forcedClip = c; a.play(c, 0.25); return; }
     // no clip: give a little procedural flourish instead
     if (name === 'roar' || name === 'alert') a.setRig(a.rigNames.find((n) => /jaw/i.test(n)) ?? '', 25);
@@ -605,9 +607,14 @@ class ThreadApi {
   setLabel(t: unknown) { const a = this.me; if (a) { a.doc.label = { show: true, text: String(t ?? '') }; this.e.syncActorLabel(a); } }
   async setParam(key: string, value: unknown) {
     if (!key) return;
-    if (!this.me) { await this.e.rebuildBase({ [key]: value }, false); this.check(); return; } // World: change the habitat tile
+    if (!this.me) {
+      // the World: how its water is, or a setting of the habitat tile
+      if (this.e.terrain) this.e.setEnv({ [key]: clamp(Number(value) || 0, 0, key === 'waves' || key === 'flow' ? 2 : 1) }, false); else await this.e.rebuildBase({ [key]: value }, false);
+      this.check();
+      return;
+    }
     const a = this.me;
-    a.doc.params = { ...a.doc.params, [key]: value };
+    a.doc.params = { ...a.doc.params, ...readSaved({ asset: a.def.id, params: { [key]: value } }).params };
     await this.e.rebuildActor(a);
     this.check();
   }
@@ -716,7 +723,7 @@ class ThreadApi {
   backdropLife(on: boolean) { this.e.setEnv({ backdropOpts: { ...this.e.env.backdropOpts, life: on ? undefined : false } }, false); }
   fog(p: number) { this.e.setEnv({ fog: clamp((Number(p) || 0) / 100, 0, 1) }, false); }
   wind(p: number) { this.e.setEnv({ wind: clamp((Number(p) || 0) / 100, 0, 1) }, false); }
-  waterLevel(h: number) { if (this.e.terrain) { this.e.terrain.setWaterLevel(Number(h) || 0); this.e.water?.sync(); } }
+  waterLevel(h: number) { this.e.scenery.dragWater(Number(h) || 0); }
   caption(text: unknown, sec: number) { this.rt.onCaption?.(String(text ?? ''), Number(sec) || 3); }
   cameraLook(ref: unknown) { const o = this.rt.resolve(this.me, ref); if (o && typeof o === 'object' && !(o instanceof THREE.Vector3)) this.e.focusActor(o.id); }
   cameraFollow(ref: unknown) { const o = this.rt.resolve(this.me, ref); if (o && typeof o === 'object' && !(o instanceof THREE.Vector3)) { this.e.focusActor(o.id, 0.8, () => this.e.follow(o.id)); } }
@@ -804,7 +811,7 @@ class ThreadApi {
   }
   async sleep(sec: number) {
     const a = this.me; if (!a) return;
-    if (a.actions.has('sit')) { a.forcedClip = 'sit'; a.play('sit', 0.4); }
+    const bed = a.lieDown(); if (bed) a.forcedClip = bed;
     a.say('Zzz…', 0, true);
     this.holdAmbient(Number(sec) + 0.5);
     await this.wait(sec);

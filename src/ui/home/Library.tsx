@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Download, Map as MapIcon, MoreHorizontal, Play, Search, Trash2, Upload, X } from 'lucide-react';
 import { clsx } from 'clsx';
-import { BIOME_BY_ID } from '../../biomes/templates';
+import { BIOME_BY_ID } from 'world-engine/biomes/templates';
 import { deleteProject, exportProject, loadProject, type ProjectMeta } from '../../storage/projects';
 import { Btn } from '../common';
 import { Stars } from '../game/Hud';

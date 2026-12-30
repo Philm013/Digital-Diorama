@@ -1,4 +1,4 @@
-// Food Fight ecological simulation & 14-biome deck verification harness:
+// Food Fight ecological simulation & deck verification harness, for every habitat:
 //   node tools/foodfight-check.mjs
 import { createServer } from 'vite';
 
@@ -15,8 +15,8 @@ const fail = (msg) => {
 };
 
 try {
-  const { BIOMES } = await vite.ssrLoadModule('/src/biomes/templates.ts');
-  const { roleOf } = await vite.ssrLoadModule('/src/assets/foodweb.ts');
+  const { BIOMES } = await vite.ssrLoadModule('/world-engine/src/biomes/templates.ts');
+  const { roleOf } = await vite.ssrLoadModule('/world-engine/src/assets/foodweb.ts');
   const {
     getBiomeSpeciesPool,
     getFoodFightDef,
@@ -29,7 +29,7 @@ try {
   const { chooseBotAction } = await vite.ssrLoadModule('/src/foodfight/ai.ts');
   const { makeRng } = await vite.ssrLoadModule('/src/foodfight/types.ts');
 
-  console.log('=== 1. Checking 14-Biome Totem Pools & 14-Card Tray Food Chains ===');
+  console.log('=== 1. Checking every habitat: totem pools & 14-Card Tray Food Chains ===');
   for (const bm of BIOMES) {
     const pool = getBiomeSpeciesPool(bm.id);
     const totems = getTotemCandidates(pool, bm.id);
@@ -69,7 +69,7 @@ try {
     );
   }
 
-  console.log('\n=== 2. Running 140 Full Match Simulations (10 per Biome, Classic/Expanded, 2P/4P, Alt/Sim) ===');
+  console.log(`\n=== 2. Running ${BIOMES.length * 10} Full Match Simulations (10 per Biome, Classic/Expanded, 2P/4P, Alt/Sim) ===`);
   const tierWins = { primary: 0, secondary: 0, tertiary: 0 };
   const tierEntries = { primary: 0, secondary: 0, tertiary: 0 };
   let extinctionCount = 0;
@@ -169,7 +169,7 @@ try {
     }
   }
 
-  console.log('  140 matches completed cleanly + 14/14 deterministic replays bit-identical.');
+  console.log(`  ${BIOMES.length * 10} matches completed cleanly + ${BIOMES.length}/${BIOMES.length} deterministic replays bit-identical.`);
   console.log(`  Totem extinctions observed: ${extinctionCount}, successful re-introductions: ${comebackCount}`);
   for (const r of ['primary', 'secondary', 'tertiary']) {
     const rate = tierEntries[r] ? ((tierWins[r] / tierEntries[r]) * 100).toFixed(1) : '0.0';

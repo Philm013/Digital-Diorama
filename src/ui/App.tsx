@@ -5,8 +5,8 @@ import { makeFoodFightArenaDoc } from './foodfight/FoodFightHost';
 import { loadSettings, loadProject, type Settings } from '../storage/projects';
 import type { DioramaDoc } from '../engine/types';
 import { newDocById } from '../biomes/factory';
-import { BIOME_BY_ID } from '../biomes/templates';
-import { DIORAMA_SIZES } from '../engine/sizes';
+import { BIOME_BY_ID } from 'world-engine/biomes/templates';
+import { DIORAMA_SIZES } from 'world-engine/core/sizes';
 import { layerOf, useBackLayer } from './backStack';
 
 export function App() {

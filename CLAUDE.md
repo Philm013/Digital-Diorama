@@ -20,23 +20,31 @@ Pages (`.github/workflows/pages.yml`); pull requests run the same build as a che
 ## Layout
 
 ```
-src/assets/            what the library holds and how it is built (TypeScript)
-  catalog.ts           every library entry (AssetDef): id, module path, params, biomes, taxonomy, diet, food tags
-  data-*.ts            species tables (mammals, birds, reptiles, Wildform), diets and body masses, remaps
-  foodweb.ts           who eats whom; used by the food web, health score, quests, tours and code blocks
-  modules.ts           lazy loaders (import.meta.glob) and MODULE_PATHS for the model modules
-  builder.ts           quality tiers, prototype cache and cloning, exhibit scale, consolidation, rig discovery
-  tuning.json          per-asset param overrides written by the workbench
-src/assets/models/     the procedural generators, grouped by the engine they are built on
-  rigs/                mammal-rig, bird-rig, herp-rig, fish-rig, bug-rig, sea-rig + kit.mjs (the shared sweep engine)
-  wildform/            wildform.mjs (body-plan engine) + species.ts (its species plans)
-  water/               water-world tiles, props, flocks, weather + kit.mjs (the shared library)
-  beach/ aquarium/ plants/ rocks/   self-contained modules
-  flora/ builtin/ proc/             the app's own TypeScript models on a vertex-coloured geometry kit (proc/kit.ts)
-src/engine/            three.js world (Engine, Terrain, terrain generation, water, sky, weather, Actor, walk, XR, roam),
-                       legIK.ts (plants a rigged mammal's feet and fits it to the ground), and the painted backdrop:
-                       backdrops.ts (scenes), backdropPainter.ts (paints them, in a worker)
-src/biomes/            the 14 habitat templates and the factory that turns one into a document
+world-engine/          this app's copy of the World Engine: everything that makes a world, shared with other apps
+  src/core/            document types, utilities, wind, size steps
+  src/land/            Terrain, terrain generation, ground types, landform stamps, area shapes, height probe
+  src/water/ src/sky/  water, sky, weather
+  src/backdrop/        the frame styles and the painted backdrop: backdrops.ts (scenes), backdropPainter.ts (paints
+                       them, in a worker)
+  src/cover/           grass, reeds and flowers scattered over the ground
+  src/motion/          legIK.ts (plants a rigged mammal's feet and fits it to the ground), turnBlend.ts
+  src/biomes/          the 16 habitat templates (templates.ts), what grows on each kind of ground (gardens.ts) and what lays their plants and animals out (populate.ts)
+  world-engine/src/assets/          what the library holds and how it is built
+    catalog.ts         every library entry (AssetDef): id, module path, params, biomes, taxonomy, diet, food tags
+    data-*.ts          species tables (mammals, birds, reptiles, Wildform), diets and body masses, remaps
+    foodweb.ts         who eats whom; used by the food web, health score, quests, tours and code blocks
+    modules.ts         lazy loaders and MODULE_PATHS for the model modules
+    builder.ts         quality tiers, prototype cache and cloning, exhibit scale, consolidation, rig discovery
+    tuning.json        per-asset param overrides written by the workbench
+    models/            the procedural generators, grouped by the engine they are built on
+      rigs/            mammal-rig, bird-rig, herp-rig, fish-rig, bug-rig, sea-rig + kit.mjs (the shared sweep engine)
+      wildform/        wildform.mjs (body-plan engine) + species.ts (its species plans)
+      water/           water-world tiles, props, flocks, weather + kit.mjs (the shared library)
+      beach/ aquarium/ plants/ rocks/   self-contained modules
+      flora/ builtin/ proc/             TypeScript models on a vertex-coloured geometry kit (proc/kit.ts)
+  engine.json sync.mjs which version of the engine this is, and the tool that moves changes to and from it
+src/engine/            the app's three.js side: Engine (renderer, camera, actors, undo), Actor, walk, XR, roam, land editor
+src/biomes/            the factory that turns a habitat template into a diorama document (labels, notes, scripts)
 src/code/              Blockly blocks, compiler, runtime, sound
 src/game/ src/learn/   progress, quests, unlocks; Ranger training lessons
 src/foodfight/         Food Fight: deck, the turn engine, Wild Cards, bots, recap pacing (all plain TypeScript, no DOM),
@@ -49,9 +57,26 @@ tools/                 checks and scripts
 public/species/        photos, range maps, media.json and CREDITS.md (written by tools/fetch-species-media.mjs)
 ```
 
-The split: anything under `src/assets/models/` builds a 3D object; everything else in `src/assets/` describes the
-library and assembles models for the app. Model modules are plain three.js (no DOM), so they also run in Node, which
-the rig checks and the fingerprint check rely on.
+The split: `world-engine/` knows nothing about this app (no React, no Blockly, no labels or lessons), and the app
+imports it as `world-engine/<folder>/<file>`. Inside it, anything under `world-engine/src/assets/models/` builds a 3D object;
+everything else in `world-engine/src/assets/` describes the library and assembles models. Model modules are plain three.js (no DOM),
+so they also run in Node, which the rig checks and the fingerprint check rely on.
+
+## The World Engine copy
+
+The engine lives in the World-Engine-Assets repository, in `engine/`; this repository carries its source so that the app
+builds on its own and the workbench can edit models in place. Edit it here like any other code, then hand the change
+back, so the other apps get it too:
+
+```bash
+npm run engine:check        # what differs from the version engine.json records (nothing is written)
+npm run engine:push -- <path to World-Engine-Assets/engine>    # this copy's edits → the engine
+npm run engine:pull -- <path to World-Engine-Assets/engine>    # a newer engine → this copy
+```
+
+Neither overwrites a file that changed on both sides; it names the file and stops. Relative imports inside the engine
+carry their extension (`'../core/util.ts'`), because the engine is also compiled to plain browser modules for apps
+without a bundler.
 
 ## How models plug in
 
@@ -74,7 +99,7 @@ the rig checks and the fingerprint check rely on.
 - Feet on the ground: the mammal rig's clips walk on flat ground. Its gait and turning clips carry each leg's stance
   (`userData.feet`: the phases its foot touches down and lifts) and its assets their legs (`userData.legs`: bones,
   joints at rest, how the clips solve them); from these the Actor plants the feet while they bear weight, steps the
-  ones the clips leave behind, and fits the body and each foot to the ground under it (`src/engine/legIK.ts`). Other
+  ones the clips leave behind, and fits the body and each foot to the ground under it (`world-engine/src/motion/legIK.ts`). Other
   walkers lie along the slope under them.
 
 ## Conventions
@@ -91,8 +116,9 @@ the rig checks and the fingerprint check rely on.
 - Keep each family's shared code in its `kit.mjs`; do not copy helpers into modules.
 - Style: match the surrounding code (dense, long lines up to about 120 columns, two-space indent, single quotes).
   There is no formatter or linter; `npm run typecheck` is the gate for TypeScript.
-- When a model's shape changes, bump `VERSION` in `src/ui/thumbs3d.ts` so cached library thumbnails re-render.
-- The workbench's dev server writes only under `src/assets/` and only for requests from this machine. Saving a model
+- When a model's shape changes, draw its library picture again (`tools/assets.mjs pictures --only <id>` in the World
+  Engine's repository, with `--into` this copy; see the engine's `docs/assets.md`).
+- The workbench's dev server writes only under `world-engine/src/assets/` and only for requests from this machine. Saving a model
   module there hot-swaps it; saving a `kit.mjs` reloads the page (every module of the family imports it).
 
 ## Verification
@@ -104,16 +130,16 @@ Chromium installed on the machine.
 |---|---|
 | anything | `npm run typecheck`, `npm run build` |
 | a refactor of models, kits or the builder that should change nothing | `node tools/fingerprint-check.mjs --save /tmp/before.json` before, `--compare /tmp/before.json` after |
-| a model change meant to change shapes | the fingerprint compare (it lists what changed), then look: `node tools/review-assets.mjs --query "ids=<id>,<id>" --out shots/check` or workbench sheets (`node tools/workbench.mjs sheet --ids <id> --out shots/wb`); bump the thumbnail `VERSION` |
+| a model change meant to change shapes | the fingerprint compare (it lists what changed), then look: `node tools/review-assets.mjs --query "ids=<id>,<id>" --out shots/check` or workbench sheets (`node tools/workbench.mjs sheet --ids <id> --out shots/wb`); draw the library picture again |
 | mammal rig | `node tools/gait-check.mjs --save /tmp/gait.json` before, `--compare` after (≈4 min; `--only horse,lion` for a few) |
-| mammal turning clips, or how the Actor steers and blends them (`Actor.steerTo`, `src/engine/turnBlend.ts`) | `node tools/turn-check.mjs --save /tmp/turn.json` before, `--compare` after (≈9 min; `--only horse,lion,rabbit` for a few): planted feet through pivots and curves |
-| how the Actor places a mammal's feet or fits it to the ground (`src/engine/legIK.ts`, `Actor.placeFeet`), or a mammal rig change that moves its feet | `node tools/terrain-check.mjs --save /tmp/terrain.json` before, `--compare` after (≈12 min; `--only horse,bear --ground bumps` for a few, `--log` lists each stance that slips): slip, depth and height of planted feet setting off, turning, lying down and wandering on flat ground, slopes, bumps and a hill |
+| mammal turning clips, or how the Actor steers and blends them (`Actor.steerTo`, `world-engine/src/motion/turnBlend.ts`) | `node tools/turn-check.mjs --save /tmp/turn.json` before, `--compare` after (≈9 min; `--only horse,lion,rabbit` for a few): planted feet through pivots and curves |
+| how the Actor places a mammal's feet or fits it to the ground (`world-engine/src/motion/legIK.ts`, `Actor.placeFeet`), or a mammal rig change that moves its feet | `node tools/terrain-check.mjs --save /tmp/terrain.json` before, `--compare` after (≈12 min; `--only horse,bear --ground bumps` for a few, `--log` lists each stance that slips): slip, depth and height of planted feet setting off, turning, lying down and wandering on flat ground, slopes, bumps and a hill |
 | herp rig | `node tools/herp-gait-check.mjs` (same flags) |
 | bird rig | `node tools/bird-check.mjs` |
 | fish, bug or sea rig | the fingerprint compare, then look at the species and its clips: `node tools/review-assets.mjs --query "ids=<id>&clip=swim&t=0.4" --out shots/check` (clips: idle, swim or walk, alert, peck, and flap / glide for flyers) |
 | catalog diets, food tags, foodweb.ts | `node tools/foodweb-check.mjs`, then `node tools/foodfight-check.mjs` (Food Fight deals its hands from the food web) |
-| Food Fight rules, deck, Wild Cards, bots (`src/foodfight/`) | `node tools/foodfight-check.mjs` (≈30 s: every habitat's hands, 140 bot matches with replays, the bots' ladder); then play a match in the app (`#fight=savanna`) on a phone, a phone held sideways and a desktop; `FOOD_FIGHT_PLAN.md` gives the rules with their numbers, so change it with them |
-| backdrop painter or presets (`src/engine/backdrops.ts`, `backdropPainter.ts`) | `node tools/backdrop-preview.mjs --out shots/backdrops` (seconds; `--ids`, `--season`, `--snow`, `--side`), then look in the app at a few times of day: the shader in `Frame.ts` adds the sky, the light and everything that moves |
+| Food Fight rules, deck, Wild Cards, bots (`src/foodfight/`) | `node tools/foodfight-check.mjs` (≈30 s: every habitat's hands, 160 bot matches with replays, the bots' ladder); then play a match in the app (`#fight=savanna`) on a phone, a phone held sideways and a desktop; `FOOD_FIGHT_PLAN.md` gives the rules with their numbers, so change it with them |
+| backdrop painter or presets (`world-engine/src/backdrop/backdrops.ts`, `backdropPainter.ts`) | `node tools/backdrop-preview.mjs --out shots/backdrops` (seconds; `--ids`, `--season`, `--snow`, `--side`), then look in the app at a few times of day: the shader in `Frame.ts` adds the sky, the light and everything that moves |
 | UI, panels, navigation | `node tools/ui-check.mjs --out shots/ui-check`, `node tools/home-check.mjs --out shots/home-check` |
 | lessons, coach, anything a lesson drives | `node tools/learn-check.mjs --out shots/learn-check --suite first,tips,more` |
 
@@ -126,10 +152,10 @@ legless snakes read 0; the saved JSON has every measure, including lift.
 
 ## Adding things
 
-- **A species on an existing module:** a row in the matching `src/assets/data-*.ts` table, or an `add({...})` in
+- **A species on an existing module:** a row in the matching `world-engine/src/assets/data-*.ts` table, or an `add({...})` in
   `catalog.ts`: module path, params, biomes, taxonomy, diet, food tags (`tags` it is, `eats` it eats) and a fact.
   Then run the food-web check. Photos and range maps: `node tools/fetch-species-media.mjs --only <id>`.
-- **A tree or herb:** a species in `src/assets/models/flora/trees.ts` or `herbs.ts` plus an `FL(...)` / `HB(...)`
+- **A tree or herb:** a species in `world-engine/src/assets/models/flora/trees.ts` or `herbs.ts` plus an `FL(...)` / `HB(...)`
   line in `catalog.ts`.
 - **A rigged mammal:** a preset in the mammal rig's `SPECIES_DEFS` with `ref: REF.<table>` (tune it with `refLen`,
   `refDepth`, `refW`, `refNeck`, `foreBulkR`, `hindBulkR`, a leg's `seg`, or add a measured `REF` table) and
@@ -140,7 +166,7 @@ legless snakes read 0; the saved JSON has every measure, including lift.
   names each texel's colour zone), then a remap in `data-remap.ts` (Wildform ids) or an `add({...})` in `catalog.ts`.
 - **A model module:** put it in the folder of the engine it is built on, import what it needs from that family's
   `kit.mjs` (or keep it self-contained in beach/, aquarium/, plants/, rocks/), and add a catalog entry with its path.
-- **A biome:** a template in `src/biomes/templates.ts` (terrain recipe or habitat tile, environment, placements, guide).
+- **A biome:** a template in `world-engine/src/biomes/templates.ts` (terrain recipe or habitat tile, environment, placements, guide).
 
 ## Removed material
 
@@ -166,7 +192,7 @@ the sea worms and sea cucumber.
 A removed water-world module is self-contained (it carries its own copy of the library), so it works as it is:
 
 ```bash
-git show f73ad3b:"References/water-world/assets/sailboat.mjs" > src/assets/models/water/sailboat.mjs
+git show f73ad3b:"References/water-world/assets/sailboat.mjs" > world-engine/src/assets/models/water/sailboat.mjs
 ```
 
 Then add a catalog entry (`path: P.water('sailboat')`) and, to keep one copy of the library, replace its inline

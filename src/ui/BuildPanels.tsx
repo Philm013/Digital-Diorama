@@ -1,18 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { clsx } from 'clsx';
-import { Search, Copy, Trash2, Crosshair, Blocks, ArrowDown, Wand2, Sun, Moon, RotateCcw, RotateCw, PanelLeftClose, PanelRightClose, ChevronLeft, ChevronRight, X } from 'lucide-react';
-import { CATALOG, CATEGORY_META, getDef } from '../assets/catalog';
-import type { AssetDef } from '../assets/types';
-import { getSchema } from '../assets/builder';
-import type { ParamSpec } from '../assets/modules';
-import { roleOf, ROLE_META } from '../assets/foodweb';
+import { Search, Copy, Trash2, Crosshair, Blocks, Hand, ArrowDown, Wand2, Sun, Moon, RotateCcw, RotateCw, PanelLeftClose, PanelRightClose, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { CATALOG, CATEGORY_META, getDef, homeOf } from 'world-engine/assets/catalog';
+import { findAssets } from 'world-engine/assets/find';
+import type { AssetDef } from 'world-engine/assets/types';
+import type { PlantHit } from 'world-engine/cover/Planting';
+import { COLOURS, getSettings, inWords, JOINTS, type Setting } from 'world-engine/assets/settings';
+import { roleOf, ROLE_META } from 'world-engine/assets/foodweb';
 import { BackdropControls } from './BackdropPanel';
-import { FeaturePicker, HabitatTilesSection, LandTools, SizeSection } from './LandPanel';
+import { FeaturePicker, LandTools, ReadyLandsSection, SizeSection, readyLandNames } from './LandPanel';
 import type { FrameStyle, Season, Weather } from '../engine/types';
-import { BIOME_BY_ID } from '../biomes/templates';
-import { STAMPS } from '../engine/landforms';
+import { BIOME_BY_ID } from 'world-engine/biomes/templates';
+import { STAMPS } from 'world-engine/land/landforms';
 import { useEngine, useEngineVersion, useEngineEvent } from './store';
-import { Btn, Chip, IconBtn, Section, Segmented, Slider, Toggle, statusColor } from './common';
+import { Btn, Chip, IconBtn, Section, Segmented, Slider, Toggle, statusColor, timeLabel } from './common';
+import { ForecastControls } from './Forecast';
 import { AssetThumb } from './AssetThumb';
 import { useProfile } from './game/useGame';
 import { notePlaced } from '../game/progress';
@@ -21,11 +23,10 @@ import { haptic, uiSound } from './feedback';
 import { habitatUnlocked, isUnlocked, showLocked, type FeatureId } from '../game/unlocks';
 import { LockBadge } from './game/Locked';
 
-// (the land itself is shaped in World & land: its landforms, rocks, water features and habitat tiles are there)
-const CATS: readonly string[] = ['animals', 'plants', 'fungi', 'sky', 'finds', 'human'];
+// (the land itself is shaped in World & land: its landforms, rocks, water features and ready-made lands are there)
+const CATS: readonly string[] = ['animals', 'plants', 'fungi', 'sky', 'finds', 'human', 'vehicles', 'furniture'];
 
 /* =============================== Library (inventory) =============================== */
-const CAT_ICON: Record<string, string> = { animals: '🦊', plants: '🌿', fungi: '🍄', sky: '🌦️', finds: '🐚', human: '🏠' };
 export function LibraryPanel({ compact, onAdded, onCollapse, onOpenLand }: { compact?: boolean; onAdded?: () => void; onCollapse?: () => void; onOpenLand?: () => void }) {
   const engine = useEngine();
   useEngineVersion();
@@ -37,39 +38,35 @@ export function LibraryPanel({ compact, onAdded, onCollapse, onOpenLand }: { com
     return CATS.includes(c) ? c : 'animals';
   });
   const [fits, setFits] = useState(true);
+  const [heading, setHeading] = useState<string | null>(null);
+  const shelves = usePressedInView(cat);
   useEffect(() => { try { localStorage.setItem('dd-lib-cat', cat); } catch { /* ignore */ } }, [cat]);
   const biome = engine.doc?.biome ?? 'blank';
-  const inScene = useMemo(() => new Set(engine.actorList.map((a) => a.def.id)), [engine, engine.version]); // eslint-disable-line react-hooks/exhaustive-deps
+  const inScene = useMemo(() => new Set([...engine.actorList, ...engine.planted].map((a) => a.def.id)), [engine, engine.version]); // eslint-disable-line react-hooks/exhaustive-deps
   // species of habitats further along the ranger path stay hidden until they are unlocked
   const everywhere = isUnlocked('lib-all', profile);
-  // (habitat tiles replace the land, so they are offered in World & land; a search still finds rocks and water features)
+  // (habitat tiles take the place of the land, so they are offered in World & land; a search still finds rocks and water features)
   const allowed = useMemo(() => {
-    const ok = (d: AssetDef) => !d.base && (everywhere || !d.biomes.length || d.biomes.includes(biome) || d.biomes.some((b) => habitatUnlocked(b, profile)));
+    const ok = (d: AssetDef) => !d.base && (everywhere || !homeOf(d).length || homeOf(d).some((b) => b === biome || habitatUnlocked(b, profile)));
     return ok;
   }, [everywhere, biome, profile]);
   const hidden = useMemo(() => CATALOG.filter((d) => !d.base && !allowed(d)).length, [allowed]);
-  const items = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    return CATALOG.filter((d) => {
-      if (!allowed(d)) return false;
-      if (s) return (d.name + ' ' + (d.info.scientific ?? '') + ' ' + d.group + ' ' + (d.info.class ?? '') + ' ' + (d.info.phylum ?? '')).toLowerCase().includes(s);
-      if (d.category !== cat) return false;
-      if (fits && biome !== 'blank' && d.biomes.length && !d.biomes.includes(biome)) return false;
-      return true;
-    });
-  }, [q, cat, fits, biome, allowed]);
+  const items = useMemo(() => (q.trim() ? findAssets(q, { among: CATALOG.filter(allowed) })
+    : CATALOG.filter((d) => allowed(d) && d.category === cat && !(fits && biome !== 'blank' && homeOf(d).length && !homeOf(d).includes(biome)))), [q, cat, fits, biome, allowed]);
   const groups = useMemo(() => {
     const m = new Map<string, AssetDef[]>();
     for (const d of items) { if (!m.has(d.group)) m.set(d.group, []); m.get(d.group)!.push(d); }
     return [...m.entries()];
   }, [items]);
-  const counts = useMemo(() => Object.fromEntries(CATS.map((c) => [c, CATALOG.filter((d) => d.category === c && allowed(d) && (!fits || biome === 'blank' || !d.biomes.length || d.biomes.includes(biome))).length])), [fits, biome, allowed]);
+  // a long shelf can be narrowed down to one of its headings
+  const headings = !q && groups.length > 5 ? groups.map(([g]) => g) : [], only = heading && headings.includes(heading) ? heading : null;
+  const counts = useMemo(() => Object.fromEntries(CATS.map((c) => [c, CATALOG.filter((d) => d.category === c && allowed(d) && (!fits || biome === 'blank' || !homeOf(d).length || homeOf(d).includes(biome))).length])), [fits, biome, allowed]);
   // landforms and habitat tiles are part of the land, not the inventory, so searching for one shows the way to it
   const landHits = useMemo(() => {
     const s = q.trim().toLowerCase();
     if (s.length < 3) return { forms: [], tiles: [] };
     const hit = (n: string) => n.toLowerCase().includes(s);
-    return { forms: STAMPS.filter((d) => hit(d.name)).map((d) => `${d.emoji} ${d.name}`), tiles: CATALOG.filter((d) => d.base && hit(d.name)).map((d) => `${d.emoji} ${d.name}`) };
+    return { forms: STAMPS.filter((d) => hit(d.name)).map((d) => `${d.emoji} ${d.name}`), tiles: readyLandNames().filter(hit) };
   }, [q]);
 
   const add = async (d: AssetDef, e?: React.MouseEvent) => {
@@ -77,8 +74,7 @@ export function LibraryPanel({ compact, onAdded, onCollapse, onOpenLand }: { com
     haptic(12);
     if (e) confetti(e.clientX, e.clientY, 18);
     const t = engine.controls.target;
-    const spot = engine.findSpot(d, t.clone());
-    const a = await engine.addActor(d.id, spot);
+    const a = await engine.place(d.id, engine.placing.near(d, t.clone()));
     if (a) {
       engine.select(a.id);
       engine.focusActor(a.id, 0.9);
@@ -106,15 +102,16 @@ export function LibraryPanel({ compact, onAdded, onCollapse, onOpenLand }: { com
           )}
         </div>
         {!q && (
-          <div className="dd-scroll-x -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+          <div ref={shelves} className="dd-scroll-x -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
             {CATS.map((c) => (
-              <button key={c} data-tour={`inv-cat-${c}`} aria-pressed={cat === c} onClick={() => { setCat(c); uiSound('tick'); }} className={clsx('relative flex shrink-0 items-center gap-1.5 rounded-2xl px-3 font-display text-[13.5px] font-semibold transition', compact ? 'h-9' : 'h-10', cat === c ? 'dd-3d bg-ink text-white [--edge:#000]' : 'bg-white text-ink/75 ring-1 ring-black/10 hover:bg-black/5')}>
-                <span className="text-base">{CAT_ICON[c]}</span>{CATEGORY_META[c].label}
+              <button key={c} data-tour={`inv-cat-${c}`} aria-pressed={cat === c} onClick={() => { setCat(c); setHeading(null); uiSound('tick'); }} className={clsx('relative flex shrink-0 items-center gap-1.5 rounded-2xl px-3 font-display text-[13.5px] font-semibold transition', compact ? 'h-9' : 'h-10', cat === c ? 'dd-3d bg-ink text-white [--edge:#000]' : 'bg-white text-ink/75 ring-1 ring-black/10 hover:bg-black/5')}>
+                <span className="text-base">{CATEGORY_META[c].emoji}</span>{CATEGORY_META[c].label}
                 <span className={clsx('rounded-full px-1.5 text-[10.5px] tabular-nums', cat === c ? 'bg-white/20' : 'bg-black/5 text-ink/45')}>{counts[c]}</span>
               </button>
             ))}
           </div>
         )}
+        {!compact && <Headings list={headings} value={only} onChange={setHeading} />}
         {!compact && !q && biome !== 'blank' && ['animals', 'plants', 'fungi'].includes(cat) && (
           <button onClick={() => setFits(!fits)} className={clsx('flex w-full items-center gap-2 rounded-2xl px-3 py-2 text-left text-[13px] font-semibold transition', fits ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200' : 'bg-black/[0.04] text-ink/60')}>
             <span className={clsx('grid h-5 w-5 place-items-center rounded-md text-[11px] text-white', fits ? 'bg-emerald-600' : 'bg-black/20')}>{fits ? '✓' : ''}</span>
@@ -123,10 +120,11 @@ export function LibraryPanel({ compact, onAdded, onCollapse, onOpenLand }: { com
         )}
       </div>
       <div className={clsx('min-h-0 flex-1 overflow-y-auto overscroll-contain', compact ? 'px-2.5 pb-3 pt-2' : 'p-3')} data-tour={q ? 'inv-grid-search' : `inv-grid-${cat}`}>
+        {compact && headings.length > 0 && <div className="mb-2"><Headings list={headings} value={only} onChange={setHeading} /></div>}
         {(landHits.forms.length > 0 || landHits.tiles.length > 0) && (
           <div className="mb-3 space-y-1 rounded-2xl bg-sky-50 px-3 py-2 text-[12px] font-semibold text-sky-900 ring-1 ring-sky-200" data-tour="inv-land-hint">
             {landHits.forms.length > 0 && <p>{landHits.forms.join(', ')}: {engine.terrain ? 'a landform, stamped right onto the land from 🌍 World & land → Landforms.' : 'a landform, which needs sculptable land (this diorama is a habitat tile).'}</p>}
-            {landHits.tiles.length > 0 && <p>{landHits.tiles.join(', ')}: a habitat tile that replaces the land, in 🌍 World & land → Habitat tiles.</p>}
+            {landHits.tiles.length > 0 && <p>{landHits.tiles.join(', ')}: a whole land to lay in place of this one, in 🌍 World & land → Ready-made lands.</p>}
             {onOpenLand && <button type="button" onClick={() => { uiSound('tick'); onOpenLand(); }} className="mt-0.5 rounded-xl bg-sky-600 px-3 py-1 font-display text-[12.5px] font-bold text-white active:scale-95">Go to World & land</button>}
           </div>
         )}
@@ -136,7 +134,7 @@ export function LibraryPanel({ compact, onAdded, onCollapse, onOpenLand }: { com
             <LockBadge /> {hidden} more species live in habitats you haven’t unlocked yet.
           </button>
         )}
-        {groups.map(([g, list]) => (
+        {groups.filter(([g]) => !only || g === only).map(([g, list]) => (
           <div key={g} className="mb-4">
             <div className="mb-1.5 flex items-center gap-1.5 text-[11.5px] font-bold uppercase tracking-wider text-ink/45">{g} <span className="font-semibold text-ink/30">{list.length}</span></div>
             <div className={clsx('grid gap-2', compact ? 'grid-cols-3 min-[480px]:grid-cols-4' : 'grid-cols-3')}>
@@ -166,13 +164,68 @@ export function LibraryPanel({ compact, onAdded, onCollapse, onOpenLand }: { com
   );
 }
 
+/** keeps the chosen button of a row that scrolls sideways in sight */
+function usePressedInView(chosen: unknown) {
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => { row.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center' }); }, [chosen]);
+  return row;
+}
+
+/** the headings of a long shelf in one row, to see only what is under one of them */
+function Headings({ list, value, onChange }: { list: string[]; value: string | null; onChange: (h: string | null) => void }) {
+  const row = usePressedInView(value);
+  if (!list.length) return null;
+  return (
+    <div ref={row} className="dd-scroll-x -mx-1 flex gap-1 overflow-x-auto px-1 pb-0.5" data-tour="inv-headings">
+      {[null, ...list].map((h) => (
+        <button key={h ?? ''} aria-pressed={value === h} onClick={() => { onChange(h); uiSound('tick'); }}
+          className={clsx('h-7 shrink-0 whitespace-nowrap rounded-full px-2.5 text-[12px] font-semibold transition', value === h ? 'bg-ink/80 text-white' : 'bg-black/[0.05] text-ink/65 hover:bg-black/10')}>{h ?? 'All'}</button>
+      ))}
+    </div>
+  );
+}
+
 /* =============================== Inspector =============================== */
 export function InspectorPanel({ onCollapse, compact }: { onCollapse?: () => void; compact?: boolean } = {}) {
   const engine = useEngine();
   useEngineVersion();
-  const a = engine.getActor(engine.selectedId);
+  const a = engine.getActor(engine.selectedId), plant = engine.garden.picked;
+  if (!a && plant) return <PlantedInspector plant={plant} onCollapse={onCollapse} compact={compact} />;
   if (!a) return <DioramaPanel onCollapse={onCollapse} compact={compact} />;
   return <ActorInspector key={a.id} id={a.id} onCollapse={onCollapse} compact={compact} />;
+}
+
+/** one of the many things that are planted: what it is, and how to take it out or make it an object of its own */
+function PlantedInspector({ plant, onCollapse, compact }: { plant: PlantHit; onCollapse?: () => void; compact?: boolean }) {
+  const engine = useEngine(), { garden } = engine, def = getDef(plant.asset)!, rm = def.living !== false ? ROLE_META[roleOf(def)] : null, n = garden.count(def.id);
+  const act = (sound: 'trash' | 'pop', what: Promise<unknown>) => { uiSound(sound); haptic(10); void what; };
+  return (
+    <div className="flex h-full flex-col" data-tour="planted-inspector">
+      <div className={clsx(compact ? 'px-2.5 pb-1.5 pt-2' : 'px-3 pb-2 pt-3')} style={{ background: `linear-gradient(135deg, ${rm?.color ?? '#9aa3ab'}1f, transparent 70%)` }}>
+        <div className="flex items-start gap-2.5">
+          <div className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-white shadow-sm ring-1 ring-black/5"><AssetThumb id={def.id} emoji={def.emoji} size={50} /></div>
+          <div className="min-w-0 flex-1">
+            <div className="font-display text-lg font-bold leading-tight">{def.name}</div>
+            <div className="truncate text-xs italic text-ink/60">{def.info.scientific ?? def.group}</div>
+            <div className="mt-1 flex flex-wrap gap-1">{rm && <Chip color={rm.color}>{rm.emoji} {rm.label}</Chip>}<Chip color="#4b5b6b">🌱 {n} planted here</Chip></div>
+          </div>
+          <IconBtn label="Deselect" onClick={() => { uiSound('tick'); garden.pick(null); }} className="h-8 w-8 rounded-xl bg-black/[0.05] text-ink/70 hover:bg-black/10"><X size={16} /></IconBtn>
+          {onCollapse && <IconBtn label="Hide panel" onClick={onCollapse} className="h-8 w-8 text-ink/50"><PanelRightClose size={18} /></IconBtn>}
+        </div>
+      </div>
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 pb-4 pt-3 text-sm">
+        <div className="grid grid-cols-2 gap-1.5">
+          <Btn variant="solid" className="col-span-2" data-act="lift" onClick={() => act('pop', garden.lift(plant))} title="Make it an object of its own: move it, label it, code it"><Hand size={15} /> Pick it up</Btn>
+          <Btn onClick={() => engine.focusOn(garden.spot(plant), plant.r, plant.tall)}><Crosshair size={15} /> Focus</Btn>
+          <Btn variant="danger" data-act="take-out" onClick={() => act('trash', garden.remove(plant))}><Trash2 size={15} /> Take out</Btn>
+        </div>
+        <p className="text-[12px] text-ink/60">It was planted with many others. Pick it up to move it, write a label for it or give it code.</p>
+        {(def.info.fact || def.info.blurb) && <p className="leading-relaxed text-ink/85">💡 {def.info.fact ?? def.info.blurb}</p>}
+        <Btn size="sm" className="w-full" onClick={() => { garden.choose({ what: def.id, erase: false }); engine.setLandTool('plant'); uiSound('tick'); }}>🌱 Plant more of it</Btn>
+        {n > 1 && <Btn size="sm" className="w-full" onClick={() => { if (confirm(`Take out all ${n} of the planted ${def.name}? You can undo this.`)) act('trash', garden.remove(plant, true)); }}><Trash2 size={14} /> Take out all {n}</Btn>}
+      </div>
+    </div>
+  );
 }
 
 function ActorInspector({ id, onCollapse, compact }: { id: string; onCollapse?: () => void; compact?: boolean }) {
@@ -180,7 +233,6 @@ function ActorInspector({ id, onCollapse, compact }: { id: string; onCollapse?: 
   useEngineVersion();
   const a = engine.getActor(id)!;
   const def = a.def;
-  const [schema, setSchema] = useState<Record<string, ParamSpec> | null>(null);
   const [tab, setTab] = useState<'place' | 'label' | 'look' | 'about'>('place');
   const [slimName, setSlimName] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -191,11 +243,12 @@ function ActorInspector({ id, onCollapse, compact }: { id: string; onCollapse?: 
     if (sc && sc.scrollTop < h) sc.scrollTo({ top: h, behavior: 'smooth' });
   });
   const [, bump] = useState(0);
-  useEffect(() => { let live = true; void getSchema(def).then((s) => { if (live) setSchema(s); }); return () => { live = false; }; }, [def]);
   useEngineEvent((e) => { if (e.type === 'actors') bump((x) => x + 1); });
   const role = roleOf(def);
   const rm = ROLE_META[role];
   const canFly = def.loco === 'fly' || def.loco === 'swim' || def.water === 'column';
+  // (it stands or hangs on something)
+  const perched = a.doc.grounded === false, ground = perched ? engine.groundAt(a.root.position.x, a.root.position.z) : 0;
   const setTransform = (fn: () => void) => { fn(); engine.commitTransform(a); engine.changed(); bump((x) => x + 1); };
   const deg = Math.round(((180 - (a.root.rotation.y * 180) / Math.PI) % 360 + 360) % 360);
 
@@ -358,12 +411,12 @@ function ActorInspector({ id, onCollapse, compact }: { id: string; onCollapse?: 
               </div>
               <input type="range" min={0.25} max={4} step={0.05} value={a.root.scale.x} onChange={(e) => setTransform(() => { a.root.scale.setScalar(Number(e.target.value)); a.syncLabel(); a.updateRing(); })} className="dd-range mt-1 w-full" />
             </div>
-            {(canFly || a.doc.grounded === false) && (
-              <Slider label={def.loco === 'fly' ? 'Flying height' : a.doc.grounded === false ? 'Perch height' : 'Swimming height'} value={a.doc.grounded === false ? a.root.position.y : a.lift} min={0} max={a.doc.grounded === false ? 15 : 12} step={0.05} unit="m"
-                onChange={(v) => setTransform(() => { if (a.doc.grounded === false) a.root.position.y = v; else { a.lift = v; a.doc.lift = v; a.followGround(engine.worldQuery); } a.syncLabel(); })} />
+            {(canFly || perched || def.category === 'furniture') && (
+              <Slider label={perched || def.category === 'furniture' ? 'Height above the ground' : def.loco === 'fly' ? 'Flying height' : 'Swimming height'} value={perched ? a.root.position.y - ground : a.lift} min={0} max={perched ? Math.max(15, Math.ceil(a.root.position.y - ground)) : 12} step={0.05} unit="m"
+                onChange={(v) => setTransform(() => { if (perched) a.root.position.y = ground + v; else { a.lift = v; a.doc.lift = v; a.followGround(engine.worldQuery); } a.syncLabel(); })} />
             )}
-            {a.doc.grounded === false && <Btn size="sm" onClick={() => setTransform(() => { a.doc.grounded = true; a.followGround(engine.worldQuery); })}><ArrowDown size={14} /> Put back on the ground</Btn>}
-            {a.moves && <Toggle label="Moves around on its own" checked={a.doc.ambient !== false} onChange={(v) => { a.doc.ambient = v; engine.changed(); bump((x) => x + 1); }} hint="Ambient life in Explore mode" />}
+            {perched && <Btn size="sm" onClick={() => setTransform(() => engine.placing.drop(a))}><ArrowDown size={14} /> Put back on the ground</Btn>}
+            {a.moves && <Toggle label="Moves around on its own" checked={a.roams} onChange={(v) => { a.doc.ambient = v; engine.changed(); bump((x) => x + 1); }} hint="Ambient life in Explore mode" />}
             {a.clipNames.length > 0 && (
               <div>
                 <div className="mb-1.5 text-[13px] font-semibold text-ink/80">Animation</div>
@@ -395,7 +448,7 @@ function ActorInspector({ id, onCollapse, compact }: { id: string; onCollapse?: 
             </label>
           </div>
         )}
-        {tab === 'look' && (!schema ? <div className="text-sm text-ink/50">Loading settings…</div> : <ParamControls def={def} schema={schema} values={a.doc.params} onCommit={(patch) => void engine.updateParams(id, patch)} />)}
+        {tab === 'look' && <ParamControls def={def} values={a.doc.params} worn={a.model?.raw.userData.zones} onCommit={(patch) => void engine.updateParams(id, patch)} />}
         {tab === 'about' && (
           <div className="space-y-2 text-sm">
             {(def.info.fact || def.info.blurb) && <p className="leading-relaxed text-ink/85">💡 {def.info.fact ?? def.info.blurb}</p>}
@@ -403,7 +456,7 @@ function ActorInspector({ id, onCollapse, compact }: { id: string; onCollapse?: 
             <div className="space-y-1 rounded-2xl bg-black/[0.03] p-3 text-xs text-ink/65">
               {a.model && <div>Displayed at <b>×{a.model.exhibitScale >= 1.05 ? a.model.exhibitScale.toFixed(a.model.exhibitScale < 10 ? 1 : 0) : '1'}</b> life size{a.model.exhibitScale >= 1.05 ? ' so you can see it' : ''}.</div>}
               {a.model && <div>{a.model.triangles.toLocaleString()} triangles · {a.model.skinned ? 'skinned rig with clips' : a.model.rig.length ? `${a.model.rig.length} animated joints` : 'static'}</div>}
-              <div className="truncate">Source: <code className="text-[10px]">{def.path.replace('/src/assets/models/', '')}</code></div>
+              <div className="truncate">Source: <code className="text-[10px]">{def.path}</code></div>
             </div>
           </div>
         )}
@@ -413,48 +466,58 @@ function ActorInspector({ id, onCollapse, compact }: { id: string; onCollapse?: 
   );
 }
 
-const ALWAYS_HIDE = new Set(['mergeForProduction', 'diorama', 'waterPatch', 'seaWater', 'chainEnds', 'flowOffset', 'detail', 'detailLevel', 'rigMode', 'pose', 'posePhase', 'hide', 'advancedColorOverrides', 'leafDetailLevel', 'needleDetailLevel', 'showGround', 'base', 'tank', '__animal']);
-
-export function ParamControls({ def, schema, values, onCommit }: { def: AssetDef; schema: Record<string, ParamSpec>; values: Record<string, unknown>; onCommit: (patch: Record<string, unknown>) => void }) {
+/** the settings of a model, under the headings the library gives them; `worn`: the colours it wears now */
+function ParamControls({ def, values, worn, onCommit }: { def: AssetDef; values: Record<string, unknown>; worn?: Record<string, unknown>; onCommit: (patch: Record<string, unknown>) => void }) {
+  const [settings, setSettings] = useState<Setting[] | null>(null);
+  // (what is being dragged, until the model has it)
   const [local, setLocal] = useState<Record<string, unknown>>({});
-  const hidden = new Set([...(def.hidden ?? []), ...ALWAYS_HIDE]);
-  const entries = Object.entries(schema).filter(([k, s]) => !hidden.has(k) && s && s.type);
-  const main = entries.filter(([, s]) => s.type !== 'color');
-  const colors = entries.filter(([, s]) => s.type === 'color');
-  const val = (k: string, s: ParamSpec) => (k in local ? local[k] : k in values ? values[k] : k in def.params ? def.params[k] : s.default);
+  const now = JSON.stringify(values);
+  useEffect(() => {
+    let live = true;
+    void getSettings(def, JSON.parse(now) as Record<string, unknown>, worn).then((s) => { if (live) { setSettings(s); setLocal({}); } });
+    return () => { live = false; };
+  }, [def, now, worn]);
+  if (!settings) return <div className="text-sm text-ink/50">Loading settings…</div>;
+  if (!settings.length) return <div className="text-sm text-ink/50">This model has no adjustable settings.</div>;
   const set = (k: string, v: unknown, commit = true) => { setLocal((l) => ({ ...l, [k]: v })); if (commit) onCommit({ [k]: v }); };
-  const label = (k: string, s: ParamSpec) => s.label ?? k.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase());
+  const control = ({ key: k, label, spec: s, value }: Setting) => {
+    const v = k in local ? local[k] : value;
+    if (s.type === 'range') return <Slider key={k} label={label} value={Number(v)} min={s.min ?? 0} max={s.max ?? 1} step={s.step ?? 0.01} unit={s.unit} onChange={(x) => set(k, x, false)} onCommit={(x) => set(k, x)} />;
+    if (s.type === 'choice') return (
+      <label key={k} className="block text-[13px]"><span className="font-semibold text-ink/80">{label}</span>
+        <select className="dd-input mt-1" value={String(v)} onChange={(e) => { const opt = s.options?.find((o) => String(o) === e.target.value); set(k, opt ?? e.target.value); }}>
+          {(s.options ?? []).map((o) => <option key={String(o)} value={String(o)}>{inWords(String(o))}</option>)}
+        </select>
+      </label>
+    );
+    if (s.type === 'toggle') return <Toggle key={k} label={label} checked={!!v} onChange={(x) => set(k, x)} hint={s.describe} />;
+    if (s.type === 'text') return <label key={k} className="block text-[13px]"><span className="font-semibold text-ink/80">{label}</span><input className="dd-input mt-1" defaultValue={String(v ?? '')} onBlur={(e) => set(k, e.target.value)} /></label>;
+    return (
+      <label key={k} className="flex items-center gap-2 text-[12px]" title={s.describe}>
+        <input type="color" value={String(v ?? '#888888').slice(0, 7)} onChange={(e) => set(k, e.target.value, false)} onBlur={(e) => { if (k in local) set(k, e.target.value); }} className="h-7 w-9 cursor-pointer rounded border-0 bg-transparent p-0 [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:w-11" />
+        <span className="truncate text-ink/75">{label}</span>
+      </label>
+    );
+  };
   return (
     <div className="space-y-3">
-      {main.map(([k, s]) => {
-        const v = val(k, s);
-        if (s.type === 'range') return <Slider key={k} label={label(k, s)} value={Number(v)} min={s.min ?? 0} max={s.max ?? 1} step={s.step ?? 0.01} unit={s.unit} onChange={(x) => set(k, x, false)} onCommit={(x) => set(k, x)} />;
-        if (s.type === 'choice') return (
-          <label key={k} className="block text-[13px]"><span className="font-semibold text-ink/80">{label(k, s)}</span>
-            <select className="dd-input mt-1" value={String(v)} onChange={(e) => { const opt = s.options?.find((o) => String(o) === e.target.value); set(k, opt ?? e.target.value); }}>
-              {(s.options ?? []).map((o) => <option key={String(o)} value={String(o)}>{String(o)}</option>)}
-            </select>
-          </label>
+      {[...new Set(settings.map((s) => s.group))].map((g) => {
+        const own = settings.filter((s) => s.group === g), colours = own.filter((s) => s.spec.type === 'color'), rest = own.filter((s) => s.spec.type !== 'color');
+        const inside = (
+          <>
+            {rest.map(control)}
+            {colours.length > 0 && <div className="grid grid-cols-2 gap-2">{colours.map(control)}</div>}
+            {rest.length === 0 && colours.some((s) => values[s.key] !== undefined) && <Btn size="sm" onClick={() => onCommit(Object.fromEntries(colours.map((s) => [s.key, undefined])))}>Reset colours</Btn>}
+          </>
         );
-        if (s.type === 'toggle') return <Toggle key={k} label={label(k, s)} checked={!!v} onChange={(x) => set(k, x)} hint={s.describe} />;
-        if (s.type === 'text') return <label key={k} className="block text-[13px]"><span className="font-semibold text-ink/80">{label(k, s)}</span><input className="dd-input mt-1" defaultValue={String(v ?? '')} onBlur={(e) => set(k, e.target.value)} /></label>;
-        return null;
+        if (g !== JOINTS && rest.length) return <div key={g} className="space-y-3">{g && <h4 className="pt-1 text-[12px] font-bold uppercase tracking-wide text-ink/50">{g}</h4>}{inside}</div>;
+        return (
+          <details key={g} className="rounded-xl bg-black/[0.03] p-2">
+            <summary className="cursor-pointer text-[13px] font-semibold text-ink/70">{g === JOINTS ? '🔧' : '🎨'} {g === COLOURS ? 'Colour zones' : g} ({own.length})</summary>
+            <div className="mt-2 space-y-3">{inside}</div>
+          </details>
+        );
       })}
-      {colors.length > 0 && (
-        <details className="rounded-xl bg-black/[0.03] p-2">
-          <summary className="cursor-pointer text-[13px] font-semibold text-ink/70">🎨 Colour zones ({colors.length})</summary>
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            {colors.map(([k, s]) => (
-              <label key={k} className="flex items-center gap-2 text-[12px]">
-                <input type="color" value={String(val(k, s) ?? '#888888').slice(0, 7)} onChange={(e) => set(k, e.target.value, false)} onBlur={(e) => set(k, e.target.value)} className="h-7 w-9 cursor-pointer rounded border-0 bg-transparent p-0" />
-                <span className="truncate text-ink/75">{label(k, s)}</span>
-              </label>
-            ))}
-          </div>
-          <Btn size="sm" className="mt-2" onClick={() => { const patch: Record<string, unknown> = {}; for (const [k] of colors) patch[k] = undefined; setLocal({}); onCommit(patch); }}>Reset colours</Btn>
-        </details>
-      )}
-      {main.length === 0 && colors.length === 0 && <div className="text-sm text-ink/50">This model has no adjustable settings.</div>}
     </div>
   );
 }
@@ -478,10 +541,7 @@ const WEATHERS: { value: Weather; label: string }[] = [{ value: 'clear', label: 
 const SEASONS: { value: Season; label: string }[] = [{ value: 'spring', label: '🌱 Spring' }, { value: 'summer', label: '☀️ Summer' }, { value: 'autumn', label: '🍂 Autumn' }, { value: 'winter', label: '❄️ Winter' }];
 const FRAMES: { value: FrameStyle; label: string }[] = [{ value: 'shoebox', label: '📦 Shoebox' }, { value: 'museum', label: '🏛️ Museum' }, { value: 'island', label: '🏝️ Floating' }];
 
-export function timeLabel(h: number) {
-  const hh = Math.floor(h), mm = Math.round((h - hh) * 60) % 60;
-  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
-}
+const LOOKS: { value: 'drawn' | 'real'; label: string }[] = [{ value: 'drawn', label: '🎨 Drawn' }, { value: 'real', label: '📷 Realistic' }];
 
 function LockedRow({ what, text }: { what: FeatureId; text: string }) {
   return <button type="button" onClick={() => showLocked(what)} className="flex h-10 w-full items-center gap-2 rounded-xl bg-black/[0.04] px-3 text-left text-[12px] font-semibold text-ink/55"><LockBadge /> {text}</button>;
@@ -498,7 +558,9 @@ export function EnvironmentControls() {
       <Slider label="Day–night cycle speed" value={env.daySpeed} min={0} max={12} step={0.5} format={(v) => (v === 0 ? 'paused' : `${v} h / min`)} onChange={(v) => engine.setEnv({ daySpeed: v }, false)} />
       <div><div className="mb-1 text-[13px] font-semibold text-ink/80">Weather</div>{isUnlocked('weather', profile) ? <Segmented value={env.weather} onChange={(w) => engine.setEnv({ weather: w })} options={WEATHERS} /> : <LockedRow what="weather" text="Weather unlocks with your next completed expedition" />}</div>
       <div><div className="mb-1 text-[13px] font-semibold text-ink/80">Season</div>{isUnlocked('seasons', profile) ? <Segmented size="sm" value={env.season} onChange={(s) => engine.setEnv({ season: s })} options={SEASONS} /> : <LockedRow what="seasons" text="Seasons unlock later on your ranger path" />}</div>
-      <Slider label="Wind" value={env.wind} min={0} max={1} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => engine.setEnv({ wind: v }, false)} onCommit={() => engine.changed()} />
+      {/* (a forecast brings its own wind) */}
+      {!env.forecast && <Slider label="Wind" value={env.wind} min={0} max={1} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => engine.setEnv({ wind: v }, false)} onCommit={() => engine.changed()} />}
+      {isUnlocked('weather', profile) && <ForecastControls edit />}
       <Slider label="Mist" value={env.fog} min={0} max={1} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => engine.setEnv({ fog: v }, false)} onCommit={() => engine.changed()} />
     </>
   );
@@ -554,10 +616,15 @@ function DioramaPanel({ onCollapse, compact }: { onCollapse?: () => void; compac
         {t && <Section title="Land tools" tour="land-section"><LandTools /></Section>}
         {t && <SizeSection />}
         {engine.base && <BaseTileSection />}
-        <HabitatTilesSection />
+        <ReadyLandsSection />
         <Section title="Sky & weather"><EnvironmentControls /></Section>
         <Section title="Backdrop" tour="backdrop-section"><BackdropControls /></Section>
-        <Section title="Display">
+        <Section title="Display" tour="look-section">
+          <div>
+            <div className="mb-1 text-[13px] font-semibold text-ink/80">Look</div>
+            <Segmented value={env.look ?? 'drawn'} onChange={(l) => engine.setEnv({ look: l === 'real' ? 'real' : undefined })} options={LOOKS} />
+            <p className="mt-1 text-[12px] text-ink/55">{env.look ? 'Photographed ground, rocks, bark, leaves and walls.' : 'Plain painted colours, lighter on small devices.'}</p>
+          </div>
           <div><div className="mb-1 text-[13px] font-semibold text-ink/80">Frame</div><Segmented size="sm" value={env.frame === 'open' ? 'island' : env.frame} onChange={(f) => engine.setEnv({ frame: f })} options={FRAMES} /></div>
           <Toggle label="Labels on toothpicks" checked={env.labels} onChange={(v) => engine.setEnv({ labels: v })} />
           <Toggle label="True sizes (no magnifying)" checked={env.trueScale} onChange={(v) => engine.setEnv({ trueScale: v })} />
@@ -570,13 +637,11 @@ function DioramaPanel({ onCollapse, compact }: { onCollapse?: () => void; compac
 function BaseTileSection() {
   const engine = useEngine();
   const base = engine.base!;
-  const [schema, setSchema] = useState<Record<string, ParamSpec> | null>(null);
-  useEffect(() => { let live = true; void getSchema(base.def).then((x) => { if (live) setSchema(x); }); return () => { live = false; }; }, [base.def]);
   const params = engine.doc.base.kind === 'asset' ? engine.doc.base.params : {};
   return (
     <Section title={<span>{base.def.emoji} Habitat tile</span>}>
       <p className="text-[12px] text-ink/60">{base.def.info.blurb}</p>
-      {!schema ? <div className="text-sm text-ink/50">Loading…</div> : <ParamControls def={base.def} schema={schema} values={params} onCommit={(patch) => void engine.rebuildBase(patch)} />}
+      <ParamControls def={base.def} values={params} worn={base.model.raw.userData.zones} onCommit={(patch) => void engine.rebuildBase(patch)} />
       <FeaturePicker />
     </Section>
   );

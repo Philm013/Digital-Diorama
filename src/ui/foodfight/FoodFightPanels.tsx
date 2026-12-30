@@ -10,7 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
-import { ROLE_META, type Role } from '../../assets/foodweb';
+import { ROLE_META, type Role } from 'world-engine/assets/foodweb';
 import { getFoodFightDef, isVirtualSpecies } from '../../foodfight/deck';
 import { canTargetPower, getRelatedTrophicIds } from '../../foodfight/engine';
 import { PACE_LABELS } from '../../foodfight/pacing';

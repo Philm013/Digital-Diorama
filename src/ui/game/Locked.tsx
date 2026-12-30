@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Lock } from 'lucide-react';
 import { FEATURES, STAGES, featureStage, habitatStage, needFor, type FeatureId } from '../../game/unlocks';
-import { BIOME_BY_ID } from '../../biomes/templates';
+import { BIOME_BY_ID } from 'world-engine/biomes/templates';
 import { Modal } from '../Modal';
 import { useProfile } from './useGame';
 import { uiSound } from '../feedback';

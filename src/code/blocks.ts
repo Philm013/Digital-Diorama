@@ -1,7 +1,7 @@
 import * as Blockly from 'blockly';
 import { javascriptGenerator, Order } from 'blockly/javascript';
 import { codeContext, COLORS, COLOR_EMOJI } from './context';
-import { BACKDROPS } from '../engine/backdrops';
+import { BACKDROPS } from 'world-engine/backdrop/backdrops';
 
 /** A dropdown that accepts any stored value, so menus whose options change (objects, joints…) never lose data. */
 class FieldDynamic extends Blockly.FieldDropdown {
@@ -36,10 +36,10 @@ function menuBlock(type: string, field: string, gen: () => Opt[], output: string
 
 const KEYS: Opt[] = [['space', ' '], ['↑ up', 'arrowup'], ['↓ down', 'arrowdown'], ['← left', 'arrowleft'], ['→ right', 'arrowright'], ['any', 'any'],
   ...'abcdefghijklmnopqrstuvwxyz0123456789'.split('').map((k): Opt => [k, k])];
-const ANIMS: Opt[] = [['idle', 'idle'], ['walk', 'walk'], ['trot', 'trot'], ['gallop', 'gallop'], ['graze / peck', 'graze'], ['alert', 'alert'], ['roar', 'roar'], ['sit', 'sit'], ['flap wings', 'flap'], ['glide', 'glide'], ['hop', 'hop']];
+const ANIMS: Opt[] = [['idle', 'idle'], ['walk', 'walk'], ['trot', 'trot'], ['gallop', 'gallop'], ['graze / peck', 'graze'], ['alert', 'alert'], ['roar', 'roar'], ['sit', 'sit'], ['lie down', 'lie'], ['rear up', 'rear'], ['flap wings', 'flap'], ['glide', 'glide'], ['hop', 'hop']];
 const SOUNDS: Opt[] = [['🐦 chirp', 'chirp'], ['🎵 tweet', 'tweet'], ['🦉 hoot', 'hoot'], ['🐸 croak', 'croak'], ['🐺 howl', 'howl'], ['🦁 roar', 'roar'], ['🐘 trumpet', 'trumpet'],
   ['🐝 buzz', 'buzz'], ['🦗 cricket', 'cricket'], ['💦 splash', 'splash'], ['🫧 bubbles', 'bubble'], ['🎈 pop', 'pop'], ['🔔 chime', 'chime'], ['🥁 drum', 'drum'], ['⛈️ thunder', 'thunder'],
-  ['😋 munch', 'munch'], ['💨 whoosh', 'whoosh'], ['🦆 quack', 'quack'], ['🐄 moo', 'moo'], ['🐑 baa', 'baa'], ['🐭 squeak', 'squeak'], ['🐍 hiss', 'hiss'], ['🐦‍⬛ caw', 'caw'], ['🐴 neigh', 'neigh'], ['🐗 grunt', 'grunt'], ['🎉 yay', 'yay']];
+  ['😋 munch', 'munch'], ['💨 whoosh', 'whoosh'], ['🦆 quack', 'quack'], ['🐄 moo', 'moo'], ['🐑 baa', 'baa'], ['🐭 squeak', 'squeak'], ['🐍 hiss', 'hiss'], ['🐦‍⬛ caw', 'caw'], ['🐴 neigh', 'neigh'], ['🐗 grunt', 'grunt'], ['🐕 bark', 'bark'], ['🐈 meow', 'meow'], ['🐒 whoop', 'whoop'], ['🎉 yay', 'yay']];
 const WEATHER: Opt[] = [['☀️ clear', 'clear'], ['⛅ cloudy', 'cloudy'], ['🌧️ rain', 'rain'], ['⛈️ storm', 'storm'], ['❄️ snow', 'snow'], ['🌫️ fog', 'fog']];
 const SCENES: Opt[] = Object.values(BACKDROPS).map((b): Opt => [`${b.emoji} ${b.name}`, b.id]);
 const SEASONS: Opt[] = [['🌱 spring', 'spring'], ['☀️ summer', 'summer'], ['🍂 autumn', 'autumn'], ['❄️ winter', 'winter']];
@@ -212,7 +212,7 @@ Blockly.Blocks['dd_set_param'] = {
     this.appendValueInput('V').appendField('to');
     this.setPreviousStatement(true); this.setNextStatement(true); this.setInputsInline(true);
     this.setStyle('looks_blocks');
-    this.setTooltip('Change one of my design settings, e.g. coral bleaching or lake size (rebuilds the model).');
+    this.setTooltip(() => (codeContext.isWorld() ? 'Change how the water is: waves, clear or murky, currents, coral bleaching (0 to 1).' : 'Change one of my design settings, e.g. how big or old I am (rebuilds the model).'));
   },
 };
 

@@ -3,7 +3,7 @@ import { clsx } from 'clsx';
 import { BADGE_BY_ID, onProgress, type ProgressEvent } from '../../game/progress';
 import { playSound, audio } from '../../code/sound';
 import { FEATURES, STAGES, type Stage } from '../../game/unlocks';
-import { BIOME_BY_ID } from '../../biomes/templates';
+import { BIOME_BY_ID } from 'world-engine/biomes/templates';
 import { FEATURE_LESSON, LESSON_BY_ID } from '../../learn/lessons';
 import { useLayout } from '../shell';
 

@@ -28,8 +28,8 @@ function png(file, w, h, rgba) {
 
 const vite = await createServer({ appType: 'custom', logLevel: 'error', server: { middlewareMode: true, hmr: false } });
 try {
-  const { BACKDROPS, BANDS } = await vite.ssrLoadModule('/src/engine/backdrops.ts');
-  const { newPlate, paintBand, paintClouds, composeStill } = await vite.ssrLoadModule('/src/engine/backdropPainter.ts');
+  const { BACKDROPS, BANDS } = await vite.ssrLoadModule('/world-engine/src/backdrop/backdrops.ts');
+  const { newPlate, paintBand, paintClouds, composeStill } = await vite.ssrLoadModule('/world-engine/src/backdrop/backdropPainter.ts');
   const ids = args.ids ? String(args.ids).split(',') : Object.keys(BACKDROPS);
   for (const id of ids) {
     const st = BACKDROPS[id];

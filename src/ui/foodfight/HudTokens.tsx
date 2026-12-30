@@ -1,6 +1,6 @@
 import { clsx } from 'clsx';
 import type { ReactNode } from 'react';
-import { ROLE_META, roleOf } from '../../assets/foodweb';
+import { ROLE_META, roleOf } from 'world-engine/assets/foodweb';
 import { getFoodFightDef, isVirtualSpecies } from '../../foodfight/deck';
 import type { SpeciesPopDelta } from '../../foodfight/types';
 import { AssetThumb } from '../AssetThumb';

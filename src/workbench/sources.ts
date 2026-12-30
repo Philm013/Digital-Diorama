@@ -7,8 +7,8 @@
  * it, its catalog row, a remap onto a better rig...). Regions are found by searching the
  * current text, so they stay correct while the file is being edited.
  */
-import type { AssetDef } from '../assets/types';
-import { BUILTINS } from '../assets/models/builtin';
+import type { AssetDef } from 'world-engine/assets/types';
+import { BUILTINS } from 'world-engine/assets/models/builtin/index';
 
 export interface Region {
   label: string;
@@ -24,15 +24,16 @@ export interface SourceFile {
   hot: boolean;
 }
 
-const rel = (p: string) => p.replace(/^\//, '');
+/** a model module's file in the repository (the catalog gives its place in the models folder) */
+export const MODELS = 'world-engine/src/assets/models/';
 /**
  * Files the page re-imports in place after a save (devServer.ts HOT_SWAPPABLE); others reload the page. A family's
- * kit.mjs is imported by every module of the family, so saving one reloads the page instead.
+ * kit.mjs and the mammals' animals.mjs are imported by other modules, so saving one reloads the page instead.
  */
-const isHot = (p: string) => /^src\/assets\/models\/(.+\.mjs|builtin\/[^/]+\.ts)$/.test(p) && !p.endsWith('/kit.mjs');
-const RIG_KIT = 'src/assets/models/rigs/kit.mjs';
-const WATER_KIT = 'src/assets/models/water/kit.mjs';
-/** the sweep engine the rigs (mammal, bird, herp, fish, bug, sea) are built on */
+const isHot = (p: string) => /^world-engine\/src\/assets\/models\/(.+\.mjs|builtin\/[^/]+\.ts)$/.test(p) && !/\/(kit|mammals\/animals)\.mjs$/.test(p);
+const RIG_KIT = 'world-engine/src/assets/models/rigs/kit.mjs';
+const WATER_KIT = 'world-engine/src/assets/models/water/kit.mjs';
+/** the sweep engine the rigs of the other animals (bird, herp, fish, bug, sea) are built on */
 const rigKit = (extra: Region[] = []): [string, string, Region[]] => [RIG_KIT, 'rigs/kit.mjs', [
   ...extra,
   region('Loft (sections along a path)', declaration('loft')),
@@ -126,16 +127,6 @@ function declaration(name: string): Region['find'] {
     return [start, end + (semi ? semi[0].length : 0)];
   };
 }
-/** a top-level assignment such as `REF.mouse = { ... };` */
-function assignment(target: string): Region['find'] {
-  return (text) => {
-    const m = new RegExp(`(^|\\n)${esc(target)}\\s*=\\s*`).exec(text);
-    if (!m) return null;
-    const start = m.index + (m[1] ? 1 : 0), open = m.index + m[0].length;
-    const end = matchBracket(text, open);
-    return [start, end + (text[end] === ';' ? 1 : 0)];
-  };
-}
 /** the line(s) of a call like `animal('red-fox', ...)` */
 function call(prefix: string): Region['find'] {
   return (text) => {
@@ -170,102 +161,63 @@ function branch(cond: string): Region['find'] {
 }
 const region = (label: string, find: Region['find']): Region => ({ label, find });
 
-const FAMILY_CONSTS = ['UNGULATE', 'CANID', 'FELID', 'URSID', 'RODENT'];
 const WILD_PLAN_FN: Record<string, string> = { snail: 'mollusk', waterBear: 'lobopod', velvetWorm: 'lobopod' };
-const WILD_CATALOG = 'src/assets/models/wildform/species.ts';
-const WILD_ENGINE = 'src/assets/models/wildform/wildform.mjs';
+const WILD_CATALOG = 'world-engine/src/assets/models/wildform/species.ts';
+const WILD_ENGINE = 'world-engine/src/assets/models/wildform/wildform.mjs';
 
 /** Source files and regions for one catalog asset. `extra` carries what only the loaded module knows. */
 export function sourcesFor(def: AssetDef, extra: { wildPlan?: string } = {}): SourceFile[] {
   const files: SourceFile[] = [];
   const add = (path: string, title: string, regions: Region[]) => {
-    const p = rel(path);
-    const f = files.find((x) => x.path === p);
+    const f = files.find((x) => x.path === path);
     if (f) f.regions.push(...regions);
-    else files.push({ path: p, title, regions, hot: isHot(p) });
+    else files.push({ path, title, regions, hot: isHot(path) });
   };
   const wildId = def.id.startsWith('wild/') ? def.id.slice(5) : null;
   const species = String(def.params.species ?? '');
   switch (def.family) {
     case 'mammal': {
-      const preset = objectEntry('const SPECIES_DEFS = {', species);
-      // the family defaults the preset inherits (`fam: FELID` → const FELID = {...})
-      const family: Region['find'] = (text) => {
-        const at = preset(text);
-        const fam = at && /\bfam:\s*(\w+)/.exec(text.slice(at[0], at[1]))?.[1];
-        return fam && FAMILY_CONSTS.includes(fam) ? declaration(fam)(text) : null;
+      // a species is a line of SPECIES in animals.mjs, written as what sets it apart from its body plan
+      const preset = objectEntry('export const SPECIES = {', species);
+      const plan: Region['find'] = (text) => {
+        const at = preset(text), from = text.indexOf('export const SPECIES = {'), key = at && [...text.slice(from, at[0]).matchAll(/\n {2}(\w+): \{/g)].pop()?.[1];
+        return key ? objectEntry('export const PLANS = {', key)(text) : null;
       };
-      // the measured reference table the preset is laid out from (`ref: REF.equid` → equid: {...} in const REF)
-      const refTable: Region['find'] = (text) => {
-        const at = preset(text);
-        const ref = at && [...text.slice(at[0], at[1]).matchAll(/\bref:\s*REF\.(\w+)/g)].pop()?.[1];
-        // (most tables are entries of `const REF = {...}`; a few are added after it as `REF.name = {...}`)
-        return ref ? objectEntry('const REF = {', ref)(text) ?? assignment(`REF.${ref}`)(text) : null;
-      };
-      // the measured head it is built with (`headRef: HEAD.lion` → lion: {...} in const HEAD)
-      const headTable: Region['find'] = (text) => {
-        const at = preset(text);
-        const head = at && /\bheadRef:\s*HEAD\.(\w+)/.exec(text.slice(at[0], at[1]))?.[1];
-        return head ? objectEntry('const HEAD = {', head)(text) : null;
-      };
-      // (the elephant has its own builder and clips; every other mammal is laid out from a measured reference table;
-      // all share the limb-root blend, the feet's line keeping, the girdle-drop smoothing and the gait tables)
-      const measured = species === 'elephant' ? [] : [
-        region('Reference table (measured layout)', refTable),
-        region('Head table (measured head)', headTable),
-        region('Measured head (headFace)', declaration('headFace')),
-        region('Measured layout (refLayout)', declaration('refLayout')),
-        region('Measured legs (refLeg)', declaration('refLeg')),
-        region('Leg profiles (LEG)', declaration('LEG')),
-        region('Ground clearance (sit, lie)', declaration('clearGround')),
-        region('Tail on the ground', declaration('tailOnGround')),
-      ];
-      const body = species === 'elephant' ? [
-        region('Elephant builder', declaration('elephantBuild')),
-        region('Elephant layout', declaration('eleLayout')),
-        region('Elephant torso', declaration('eleTorso')),
-        region('Elephant legs', declaration('eleLeg')),
-        region('Elephant leg joints', declaration('eleLimbLayout')),
-        region('Elephant head & trunk', declaration('eleHead')),
-        region('Elephant ears', declaration('eleEars')),
-        region('Elephant tusks', declaration('eleTusks')),
-        region('Elephant tail', declaration('eleTail')),
-        region('Elephant skin painter', declaration('elePainter')),
-        region('Elephant clips', declaration('eleSample')),
-        region('Lying down', declaration('eleLieDown')),
-        region('Elephant clip set-up', declaration('eleMotionSetup')),
-      ] : [
-        region('Coat painter', declaration('makePainter')),
-        region('Head', declaration('tetraHead')),
-        region('Ears', declaration('tetraEars')),
-        region('Torso', declaration('tetraTorso')),
-        region('Limb joints (refLimbJoints)', declaration('refLimbJoints')),
-        region('Feet (tetraFoot)', declaration('tetraFoot')),
-        region('Tail', declaration('tetraTail')),
-        region('Horns & antlers', declaration('tetraHorns')),
-        region('Mane', declaration('tetraMane')),
-      ];
-      add(def.path, 'mammal-rig.mjs', [
-        region(`Species preset · ${species}`, preset),
-        region('Family defaults', family),
-        ...measured,
-        region('Defaults (DEF)', declaration('DEF')),
-        ...body,
-        region('Limb roots (blendLimbRoots)', declaration('blendLimbRoots')),
-        region('Gaits', declaration('GAIT_LIB')),
-        region('Gait tuning', declaration('GAIT_TUNE')),
-        region('Foot paths', declaration('footTrack')),
+      add(MODELS + 'rigs/mammals/animals.mjs', 'mammals/animals.mjs', [
+        region(`Species · ${species}`, preset),
+        region('Body plan', plan),
+        region('Kinds of leg (LEGS)', declaration('LEGS')),
+        region('Hair (MANE, FLUFF, SKIRT …)', declaration('MANE')),
+        region('Shape sliders (tune)', declaration('tune')),
+        region('Joints (layout)', declaration('layout')),
+        region('Flesh on the legs', declaration('LEG_FLESH')),
+        region('Heads', declaration('HEADS')),
+        region('Flesh (fleshOut)', declaration('fleshOut')),
+        region('Skin (growSkin)', declaration('growSkin')),
+        region('Ears', declaration('EARS')),
+        region('Horns & antlers', declaration('HORNS')),
+        region('Hooves', declaration('hoofShape')),
+        region('Hair on the skin (growHair)', declaration('growHair')),
+        region('Soles on the ground (stand)', declaration('stand')),
+        region('Levels of detail', declaration('LEVELS')),
+        region('Dressing it (dress)', declaration('dress')),
+        region('From afar (sketch)', declaration('sketch')),
+        region('Coat markings', declaration('MARKS')),
+        region('Gaits', declaration('GAITS')),
+        region('Feet that roll (solesOf)', declaration('solesOf')),
         region('Leg solver (IK)', declaration('solveLeg')),
-        region('Feet on their line (keepOnLine)', declaration('keepOnLine')),
-        region('Girdle drop (dropCurve)', declaration('dropCurve')),
-        region('Proportion sliders (specFor)', declaration('specFor')),
+        region('Poses and gaits (place)', declaration('place')),
       ]);
-      add(...rigKit(species === 'elephant' ? [region('Skin creases (creaseTile)', declaration('creaseTile'))] : []));
-      if (!wildId) add('src/assets/data-mammals.ts', 'data-mammals.ts', [region(`Row · ${species}`, row(species))]);
+      add(MODELS + def.path, 'mammal-rig.mjs', [
+        region('Settings (params)', declaration('params')),
+        region('Build (createAsset)', declaration('createAsset')),
+        region('Clips (createClips)', declaration('createClips')),
+      ]);
+      if (!wildId) add('world-engine/src/assets/data-mammals.ts', 'data-mammals.ts', [region(`Row · ${def.id.slice(7)}`, row(def.id.slice(7)))]);
       break;
     }
     case 'bird':
-      add(def.path, 'bird-rig.mjs', [
+      add(MODELS + def.path, 'bird-rig.mjs', [
         region(`Species preset · ${species}`, objectEntry('const SPECIES = {', species)),
         region('Families (torso, skull, legs)', declaration('FAMILIES')),
         region('Bill shapes', declaration('BILLS')),
@@ -284,7 +236,7 @@ export function sourcesFor(def: AssetDef, extra: { wildPlan?: string } = {}): So
         region('Spec from measurements (specFor)', declaration('specFor')),
       ]);
       add(...rigKit());
-      if (!wildId) add('src/assets/data-birds.ts', 'data-birds.ts', [region(`Row · ${species}`, row(species))]);
+      if (!wildId) add('world-engine/src/assets/data-birds.ts', 'data-birds.ts', [region(`Row · ${species}`, row(species))]);
       break;
     case 'reptile': {
       // (reptiles and amphibians on the herp rig: preset, its measured table, its body plan)
@@ -294,7 +246,7 @@ export function sourcesFor(def: AssetDef, extra: { wildPlan?: string } = {}): So
           const at = preset(text), m = at && re.exec(text.slice(at[0], at[1]))?.[1];
           return m ? declaration(wrap(m))(text) : null;
         };
-        add(def.path, 'herp-rig.mjs', [
+        add(MODELS + def.path, 'herp-rig.mjs', [
           region(`Species preset · ${species}`, preset),
           region('Measured table', fromPreset(/\bT:\s*(T_\w+)/, (m) => m)),
           region('Body plan', fromPreset(/\bplan:\s*'(\w+)'/, (m) => `${m}Build`)),
@@ -308,17 +260,17 @@ export function sourcesFor(def: AssetDef, extra: { wildPlan?: string } = {}): So
           region('Parameters', declaration('params')),
         ]);
         add(...rigKit([region('Scales (scaleTile)', declaration('scaleTile'))]));
-        if (!wildId) add('src/assets/data-reptiles.ts', 'data-reptiles.ts', [region(`Row · ${def.id.slice(8)}`, row(def.id.slice(8)))]);
+        if (!wildId) add('world-engine/src/assets/data-reptiles.ts', 'data-reptiles.ts', [region(`Row · ${def.id.slice(8)}`, row(def.id.slice(8)))]);
         break;
       }
-      add(def.path, def.path.split('/').pop()!, [
+      add(MODELS + def.path, def.path.split('/').pop()!, [
         region('Colours', declaration('BASE')),
         region('Colourways', declaration('COLORWAYS')),
         region('Parameters', declaration('params')),
         region('Rig', declaration('rig')),
         region('Build (createAsset)', declaration('createAsset')),
       ]);
-      if (!wildId) add('src/assets/data-reptiles.ts', 'data-reptiles.ts', [region(`Row · ${def.id.slice(8)}`, row(def.id.slice(8)))]);
+      if (!wildId) add('world-engine/src/assets/data-reptiles.ts', 'data-reptiles.ts', [region(`Row · ${def.id.slice(8)}`, row(def.id.slice(8)))]);
       break;
     }
     case 'fish': case 'bug': case 'sea': {
@@ -330,7 +282,7 @@ export function sourcesFor(def: AssetDef, extra: { wildPlan?: string } = {}): So
         const fn = plan && new RegExp(`const ${map} = \\{[^}]*\\b${esc(plan)}:\\s*(\\w+)`).exec(text)?.[1];
         return fn ? declaration(fn)(text) : null;
       };
-      add(def.path, def.path.split('/').pop()!, [
+      add(MODELS + def.path, def.path.split('/').pop()!, [
         region(`Species preset · ${species}`, preset),
         region('Body plan', viaMap('PLANS')),
         region('Clip poses', viaMap('SAMPLERS')),
@@ -355,20 +307,20 @@ export function sourcesFor(def: AssetDef, extra: { wildPlan?: string } = {}): So
     case 'builtin': {
       const key = def.path.slice(8);
       const fn = BUILTINS[key]?.createAsset?.name;
-      const file = ['seal', 'cetacean'].includes(key) ? 'src/assets/models/builtin/marine.ts' : 'src/assets/models/builtin/fungi.ts';
+      const file = ['seal', 'cetacean'].includes(key) ? 'world-engine/src/assets/models/builtin/marine.ts' : 'world-engine/src/assets/models/builtin/fungi.ts';
       add(file, file.split('/').pop()!, fn ? [region(`Model · ${fn}`, declaration(fn))] : []);
-      add('src/assets/models/builtin/index.ts', 'builtin/index.ts', [region('Registry', declaration('BUILTINS'))]);
+      add('world-engine/src/assets/models/builtin/index.ts', 'builtin/index.ts', [region('Registry', declaration('BUILTINS'))]);
       break;
     }
     case 'aquarium':
-      add(def.path, def.path.split('/').pop()!, [
+      add(MODELS + def.path, def.path.split('/').pop()!, [
         ...(species ? [region(`Species · ${species}`, branch(`P.species === '${species}'`))] : []),
         region('Parameters', declaration('params')),
         region('Build (createAsset)', declaration('createAsset')),
       ]);
       break;
     case 'water':
-      add(def.path, def.path.split('/').pop()!, [region('Parameters', declaration('params')), region('Build (createAsset)', declaration('createAsset'))]);
+      add(MODELS + def.path, def.path.split('/').pop()!, [region('Parameters', declaration('params')), region('Build (createAsset)', declaration('createAsset'))]);
       add(WATER_KIT, 'water/kit.mjs', [
         region('Zones, params and assembly (bindModule)', declaration('bindModule')),
         region('Water material', declaration('makeWaterMaterial')),
@@ -377,12 +329,12 @@ export function sourcesFor(def: AssetDef, extra: { wildPlan?: string } = {}): So
       ]);
       break;
     default:
-      add(def.path, def.path.split('/').pop()!, [region('Parameters', declaration('params')), region('Build (createAsset)', declaration('createAsset'))]);
+      add(MODELS + def.path, def.path.split('/').pop()!, [region('Parameters', declaration('params')), region('Build (createAsset)', declaration('createAsset'))]);
   }
   if (wildId) {
-    add('src/assets/data-remap.ts', 'data-remap.ts', [region(`Remap · ${wildId}`, objectEntry('export const WILDFORM_REMAP', wildId))]);
-    add('src/assets/data-wildform.ts', 'data-wildform.ts', [region(`Library row · ${wildId}`, objectEntry('export const WILDFORM_AUG', wildId))]);
+    add('world-engine/src/assets/data-remap.ts', 'data-remap.ts', [region(`Remap · ${wildId}`, objectEntry('export const WILDFORM_REMAP', wildId))]);
+    add('world-engine/src/assets/data-wildform.ts', 'data-wildform.ts', [region(`Library row · ${wildId}`, objectEntry('export const WILDFORM_AUG', wildId))]);
   }
-  add('src/assets/tuning.json', 'tuning.json', []);
+  add('world-engine/src/assets/tuning.json', 'tuning.json', []);
   return files;
 }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { roleOf } from '../../assets/foodweb';
+import { roleOf } from 'world-engine/assets/foodweb';
 import { newDocById } from '../../biomes/factory';
-import { BIOME_BY_ID } from '../../biomes/templates';
+import { BIOME_BY_ID } from 'world-engine/biomes/templates';
 import type { Engine } from '../../engine/Engine';
 import type { RecapBeat } from '../../foodfight/pacing';
 import { useFoodFightSession } from '../../foodfight/session';

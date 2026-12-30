@@ -84,6 +84,7 @@ export class XRMode {
     session.addEventListener('select', this.onSelect);
     session.addEventListener('end', this.onEnd);
     this.active = true;
+    e.scenery.plainWater = true;
     this.onChange?.();
   }
 
@@ -118,6 +119,7 @@ export class XRMode {
     const e = this.engine;
     if (!this.active) return;
     this.active = false;
+    e.scenery.plainWater = false;
     this.hitSource?.cancel();
     this.hitSource = null;
     this.session = null;

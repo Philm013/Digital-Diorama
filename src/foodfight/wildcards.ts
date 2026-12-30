@@ -1,5 +1,5 @@
 import { getFoodFightDef } from './deck';
-import { ROLE_TUNING, type FoodFightState, type Ruleset, type TurnEvent } from './types';
+import { ROLE_TUNING, type EnvPatch, type FoodFightState, type Ruleset, type TurnEvent } from './types';
 
 /** A habitat shock; the weather it brings to the diorama travels on the event `apply` returns (`envPatch`). */
 export interface WildcardDef {
@@ -12,11 +12,13 @@ export interface WildcardDef {
   apply: (state: FoodFightState, seatId: string) => TurnEvent[];
 }
 
-const MARINE_BIOMES = new Set(['reef', 'kelp', 'shore']);
+const MARINE_BIOMES = new Set(['reef', 'kelp', 'shore', 'deep']);
 const COLD_BIOMES = new Set(['taiga', 'tundra', 'mountain']);
 
-function isMarine(biomeId: string): boolean {
-  return MARINE_BIOMES.has(biomeId);
+/** what a shock is called where it strikes: on land, in the sunlit sea, or in the dark at the bottom of it */
+function where<T>(state: FoodFightState, land: T, sea: T, deep: T): T {
+  const { biomeId } = state.config;
+  return biomeId === 'deep' ? deep : MARINE_BIOMES.has(biomeId) ? sea : land;
 }
 
 function adjustPop(state: FoodFightState, id: string, rawDelta: number): number {
@@ -42,8 +44,7 @@ export const WILDCARDS: readonly WildcardDef[] = [
     classic: true,
     summary: 'Heavy rains (or nutrient upwelling) boost all active Producers by +35%.',
     apply: (state, seatId) => {
-      const marine = isMarine(state.config.biomeId);
-      const title = marine ? 'Deep Nutrient Upwelling' : 'Heavy Rains';
+      const [emoji, title] = where(state, ['🌧️', 'Heavy Rains'], ['🌊', 'Deep Nutrient Upwelling'], ['🌋', 'A New Vent Opens']);
       let gained = 0;
       for (const sp of Object.values(state.board)) {
         if (sp.role === 'producer') {
@@ -58,8 +59,8 @@ export const WILDCARDS: readonly WildcardDef[] = [
         seatId,
         wildcardId: 'rain_upwelling',
         delta: gained,
-        message: `${marine ? '🌊' : '🌧️'} ${title}! Producers surged (+${gained} total growth).`,
-        envPatch: marine ? { wind: 0.4 } : { weather: 'rain', wind: 0.45 },
+        message: `${emoji} ${title}! Producers surged (+${gained} total growth).`,
+        envPatch: where<EnvPatch | undefined>(state, { weather: 'rain', wind: 0.45 }, { wind: 0.4 }, undefined),
       }];
     },
   },
@@ -70,8 +71,7 @@ export const WILDCARDS: readonly WildcardDef[] = [
     classic: true,
     summary: 'Scorching drought (or marine heatwave) reduces Producers by 30% and stresses thirsty wildlife.',
     apply: (state, seatId) => {
-      const marine = isMarine(state.config.biomeId);
-      const title = marine ? 'Marine Heatwave' : 'Severe Drought';
+      const [emoji, title, how] = where(state, ['☀️', 'Severe Drought', 'Heat stress'], ['☀️', 'Marine Heatwave', 'Heat stress'], ['🧊', 'A Vent Runs Cold', 'The loss of its warm, mineral-rich water']);
       let lost = 0;
       for (const sp of Object.values(state.board)) {
         if (sp.role === 'producer') {
@@ -85,8 +85,8 @@ export const WILDCARDS: readonly WildcardDef[] = [
         seatId,
         wildcardId: 'drought_heatwave',
         delta: -lost,
-        message: `☀️ ${title}! Heat stress trimmed ${lost} population across the web.`,
-        envPatch: { weather: 'clear', time: 14.5, fog: 0.05 },
+        message: `${emoji} ${title}! ${how} trimmed ${lost} population across the web.`,
+        envPatch: where<EnvPatch | undefined>(state, { weather: 'clear', time: 14.5, fog: 0.05 }, { weather: 'clear', time: 14.5, fog: 0.05 }, undefined),
       }];
     },
   },
@@ -97,8 +97,7 @@ export const WILDCARDS: readonly WildcardDef[] = [
     classic: true,
     summary: 'Brushfire (or harmful algal bloom) cuts Producers by 40%, leaving mineral ash that enriches soil nutrients.',
     apply: (state, seatId) => {
-      const marine = isMarine(state.config.biomeId);
-      const title = marine ? 'Harmful Red Tide' : 'Brushfire';
+      const [emoji, title] = where(state, ['🔥', 'Brushfire'], ['🧪', 'Harmful Red Tide'], ['🌋', 'Sea-Floor Eruption']);
       let lost = 0;
       for (const sp of Object.values(state.board)) {
         if (sp.role === 'producer') {
@@ -111,8 +110,8 @@ export const WILDCARDS: readonly WildcardDef[] = [
         seatId,
         wildcardId: 'fire_redtide',
         delta: -lost,
-        message: `${marine ? '🧪' : '🔥'} ${title}! Producers lost ${lost}, releasing rich nutrients for future regrowth.`,
-        envPatch: { weather: 'fog', fog: 0.35, wind: 0.55 },
+        message: `${emoji} ${title}! Producers lost ${lost}, releasing rich nutrients for future regrowth.`,
+        envPatch: where<EnvPatch>(state, { weather: 'fog', fog: 0.35, wind: 0.55 }, { weather: 'fog', fog: 0.35, wind: 0.55 }, { fog: 0.35 }),
       }];
     },
   },
@@ -123,8 +122,7 @@ export const WILDCARDS: readonly WildcardDef[] = [
     classic: true,
     summary: 'A sudden swarm strips -4 population from every active Producer.',
     apply: (state, seatId) => {
-      const marine = isMarine(state.config.biomeId);
-      const title = marine ? 'Urchin Grazing Surge' : 'Locust Swarm';
+      const [emoji, title] = where(state, ['🦗', 'Locust Swarm'], ['🟣', 'Urchin Grazing Surge'], ['🐌', 'Limpet Swarm']);
       let lost = 0;
       for (const sp of Object.values(state.board)) {
         if (sp.role === 'producer') {
@@ -136,8 +134,8 @@ export const WILDCARDS: readonly WildcardDef[] = [
         seatId,
         wildcardId: 'grazer_swarm',
         delta: -lost,
-        message: `${marine ? '🟣' : '🦗'} ${title}! Hungry swarms stripped ${lost} Producer biomass.`,
-        envPatch: { wind: 0.7 },
+        message: `${emoji} ${title}! Hungry swarms stripped ${lost} Producer biomass.`,
+        envPatch: where<EnvPatch | undefined>(state, { wind: 0.7 }, { wind: 0.7 }, undefined),
       }];
     },
   },
@@ -179,8 +177,7 @@ export const WILDCARDS: readonly WildcardDef[] = [
     classic: true,
     summary: 'Poaching or overfishing reduces large and top-predator animals by -2 population.',
     apply: (state, seatId) => {
-      const marine = isMarine(state.config.biomeId);
-      const title = marine ? 'Illegal Overfishing' : 'Poacher Activity';
+      const title = where(state, 'Poacher Activity', 'Illegal Overfishing', 'Deep-Sea Trawling');
       let lost = 0;
       for (const sp of Object.values(state.board)) {
         const def = getFoodFightDef(sp.id);
@@ -230,7 +227,7 @@ export const WILDCARDS: readonly WildcardDef[] = [
     name: 'Thunderstorm Squall',
     emoji: '⛈️',
     classic: false,
-    biomes: ['forest', 'rainforest', 'grassland', 'savanna', 'wetland', 'garden', 'blank'],
+    biomes: ['forest', 'rainforest', 'grassland', 'savanna', 'wetland', 'headland', 'garden', 'blank'],
     summary: 'Lightning storm waters Producers (+3) while grounding aerial predators (-1).',
     apply: (state, seatId) => {
       let gained = 0;

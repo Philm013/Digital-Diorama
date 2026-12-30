@@ -275,8 +275,6 @@ textarea.dd-input { resize: vertical; line-height: 1.4; }
 /* thumbnails & tiles */
 .dd-thumb-in { animation: dd-fade-pop 0.35s ease-out; }
 @keyframes dd-fade-pop { from { opacity: 0; transform: scale(0.85); } to { opacity: 1; transform: none; } }
-.dd-shimmer-text { animation: dd-breathe 1.4s ease-in-out infinite; }
-@keyframes dd-breathe { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
 .dd-tile { transition: transform 0.12s ease, box-shadow 0.15s ease; }
 .dd-tile:hover { transform: translateY(-2px); box-shadow: 0 10px 18px -10px rgba(40, 30, 10, 0.5); }
 .dd-tile:active { transform: scale(0.95); }

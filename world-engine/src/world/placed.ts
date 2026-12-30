@@ -1,0 +1,95 @@
+import * as THREE from 'three';
+import { inPhotographs, type BuiltModel } from '../assets/builder.ts';
+import { footprintOf, isCovered, spanLevel } from '../assets/footprint.ts';
+import { seasonParams } from '../assets/season.ts';
+import type { AssetDef } from '../assets/types.ts';
+import type { EnvDoc } from '../core/types.ts';
+import { clamp } from '../core/util.ts';
+import type { Scenery } from './Scenery.ts';
+
+/** Something placed in a world, however the app keeps it: what it is, the node that stands for it, and its model once that is built. */
+export interface Placed {
+  readonly def: AssetDef;
+  readonly root: THREE.Object3D;
+  readonly model?: BuiltModel | null;
+  /** it keeps the height it was given, clear of the ground: on something else, or on legs of its own */
+  readonly raised: boolean;
+}
+
+/** the height above the ground (or the bed) that something is placed at when it says nothing else: birds fly, fish swim */
+export function liftOf(def: AssetDef): number {
+  if (def.family === 'vehicle' || def.category === 'furniture') return 0;
+  if (def.loco === 'fly') return def.family === 'bird' || (def.realLength ?? 1) > 0.15 ? 3.5 : 0.9;
+  return def.loco === 'swim' || def.water === 'column' ? 1.2 : 0;
+}
+
+/** where something stands in a world: its place, its heading, its height above the ground, and how tall and long it is there (m) */
+export interface Stand { x: number; z: number; yaw: number; lift: number; tall: number; long: number }
+export interface Footing {
+  y: number;
+  /** on the ground, afloat on the water, swimming in it, up to the chest in it, or in the air */
+  how: 'stands' | 'floats' | 'swims' | 'wades' | 'flies';
+  ground: number;
+  water: number | null;
+}
+/** how high something comes to be at its place, by its kind: boats on the water, fish in it, birds over it, bridges on their banks, everything else on the ground */
+export function footingOf(def: AssetDef, at: Stand, land: { groundAt(x: number, z: number): number; waterAt(x: number, z: number): number | null }): Footing {
+  const { x, z, lift, tall } = at, ground = land.groundAt(x, z), water = land.waterAt(x, z), as = (how: Footing['how'], y: number): Footing => ({ y, how, ground, water });
+  if (def.water === 'surface') return as('floats', water ?? ground);
+  if (def.water === 'bed') return as('stands', ground);
+  if (def.loco === 'scenery' || def.loco === 'sessile') return as('stands', (def.spans === undefined ? ground : spanLevel(def.spans, at.long / 2, x, z, at.yaw, land.groundAt, land.waterAt)) + lift);
+  if (def.loco === 'swim' || def.water === 'column') {
+    if (water === null || water <= ground + 0.2) return as('stands', ground);
+    const bottom = ground + 0.12;
+    return as('swims', clamp(ground + lift, bottom, Math.max(bottom, water - Math.max(0.15, tall * 0.6))));
+  }
+  if (def.loco === 'fly' && lift > 0.05) return as('flies', Math.max(ground + lift, water === null ? -Infinity : water + 0.3));
+  // (a walker wades, then swims with its head above the water)
+  if (def.loco !== 'drive' && water !== null && water - ground > tall * 0.55) return as('wades', water - tall * 0.55);
+  return as('stands', ground + Math.max(0, lift));
+}
+
+const radiusOf = (p: Placed) => (p.model?.radius ?? 0.5) * p.root.scale.x;
+
+/** tells the scenery about the things placed in its world: what keeps rain and snow off, what the water parts round, where no grass grows, and where smoke rises */
+export function furnish(scenery: Scenery, placed: () => Iterable<Placed>) {
+  const still = () => [...placed()].filter(({ def }) => def.category !== 'animals' && def.category !== 'sky');
+  // (snow and rain fall through plants and past small things)
+  scenery.solids = () => still().filter((p) => p.def.category !== 'plants' && !(p.def.category === 'furniture' && radiusOf(p) < 0.4)).map((p) => p.root);
+  scenery.standing = () => still().filter((p) => p.def.water !== 'surface').map((p) => p.root);
+  scenery.covers = () => coveredBy(placed());
+  scenery.outlets = () => [...placed()].flatMap((p) => (!p.root.visible || !p.model ? [] : p.model.outlets.map((o) => {
+    const { x, y, z } = o.getWorldPosition(new THREE.Vector3());
+    return { x, y, z, size: ((o.userData.size as number) ?? 1) * p.root.scale.x, sunk: p.def.water === 'bed' };
+  })));
+}
+
+/** which spots lie under a rock, a tree stump, a water feature or a floor */
+function coveredBy(placed: Iterable<Placed>): (x: number, z: number) => boolean {
+  const SIDE = 8, by = new Map<number, ((x: number, z: number) => boolean)[]>(), at = (x: number, z: number) => Math.floor(x / SIDE) * 65536 + Math.floor(z / SIDE);
+  for (const p of placed) {
+    const { category, family } = p.def, m = p.model, { x: ax, z: az } = p.root.position;
+    let r = radiusOf(p) * 0.8, on: (x: number, z: number) => boolean;
+    if (!m || category === 'animals') continue;
+    if (family === 'structure' || family === 'furniture') {
+      // (bridges and jetties stand clear of the ground)
+      if (p.raised) continue;
+      const f = footprintOf(m), c = Math.cos(p.root.rotation.y), s = Math.sin(p.root.rotation.y), k = 1 / (p.root.scale.x || 1);
+      r = radiusOf(p) * 1.45;
+      on = (x, z) => { const dx = (x - ax) * k, dz = (z - az) * k; return isCovered(f, dx * c - dz * s, dx * s + dz * c); };
+    } else if (family === 'water' || family === 'rock' || family === 'builtin') { const rr = r * r; on = (x, z) => (x - ax) ** 2 + (z - az) ** 2 < rr; } else continue;
+    for (let i = Math.floor((ax - r) / SIDE); i <= Math.floor((ax + r) / SIDE); i++) for (let j = Math.floor((az - r) / SIDE); j <= Math.floor((az + r) / SIDE); j++) { const key = i * 65536 + j, list = by.get(key); if (list) list.push(on); else by.set(key, [on]); }
+  }
+  return (x, z) => by.get(at(x, z))?.some((on) => on(x, z)) ?? false;
+}
+
+/** lets the wind, the water and the weather at a model that was just built */
+export function expose(scenery: Scenery, d: AssetDef, m: BuiltModel) {
+  // (a tree whose model has a crown of its own to move is moved by the drivers)
+  const under = d.water === 'bed', strength = d.sway ?? (m.rig.some((r) => r.driver === 'wind-sway') || d.category !== 'plants' || d.family === 'water' ? 0 : under ? 1 : d.family === 'plant' ? 0.6 : 0.35);
+  scenery.adopt(m.object, d.category === 'animals' ? 'skin' : 'solid', { sway: strength ? { height: m.height / (m.exhibitScale || 1), strength, under } : undefined, bleaches: d.bleaches });
+}
+
+/** whether a change of the environment builds something in another way: photographed or drawn, or for another season */
+export const wearsAnew = (def: AssetDef, now: EnvDoc, was: EnvDoc): boolean =>
+  (now.look !== was.look && inPhotographs(def)) || (now.season !== was.season && JSON.stringify(seasonParams(def, now.season)) !== JSON.stringify(seasonParams(def, was.season)));

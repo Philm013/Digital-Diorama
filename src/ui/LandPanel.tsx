@@ -1,41 +1,74 @@
 import { useEffect, useMemo, useState } from 'react';
 import { clsx } from 'clsx';
 import { Mountain, ArrowDown, Waves, Eraser, Sparkles, Map as MapIcon, Box, Dices, X, Wand2, Ruler, Paintbrush } from 'lucide-react';
-import { GROUND_TYPES } from '../engine/ground';
-import { AREA_KINDS, GROUND_STYLES, STAMPS, STAMP_BY_ID, styleForBiome } from '../engine/landforms';
-import type { LandTool } from '../engine/Engine';
-import type { AreaSelect } from '../engine/LandEditor';
+import { GROUND_TYPES } from 'world-engine/land/ground';
+import { AREA_KINDS, GROUND_STYLES, STAMPS, STAMP_BY_ID, isSeaFloor, styleForBiome } from 'world-engine/land/landforms';
+import type { LandTool } from 'world-engine/edit/host';
+import type { AreaSelect } from 'world-engine/edit/LandEditor';
 import { Engine } from '../engine/Engine';
-import { DIORAMA_SIZES, MAX_DEPTH, MAX_WIDTH, MIN_SIZE } from '../engine/sizes';
-import type { SculptTool } from '../engine/Terrain';
+import { DIORAMA_SIZES, MAX_DEPTH, MAX_WIDTH, MIN_SIZE } from 'world-engine/core/sizes';
+import type { SculptTool, Terrain } from 'world-engine/land/Terrain';
+import { isSeaBed, type TerrainRecipe } from 'world-engine/land/terrainGen';
+import { WATER_LOOKS, lookOf, waterFor, type WaterKind, type WaterLook } from 'world-engine/water/looks';
+import { BIOMES } from 'world-engine/biomes/templates';
+import type { BiomeTemplate, OtherLand } from 'world-engine/biomes/types';
+import { gardenOf } from 'world-engine/biomes/gardens';
+import { plantKinds } from 'world-engine/edit/Gardener';
 import { useEngine, useEngineVersion } from './store';
 import { Btn, Section, Segmented, Slider, Toggle } from './common';
 import { haptic, uiSound } from './feedback';
 import { learnSignal } from '../learn/signals';
-import { areaKindUnlocked, isUnlocked, showLocked, sizeUnlocked, stampFeature, stampUnlocked, type FeatureId } from '../game/unlocks';
+import { areaFeature, areaKindUnlocked, habitatUnlocked, isUnlocked, showLocked, sizeUnlocked, stampFeature, stampUnlocked, type FeatureId } from '../game/unlocks';
 import { useProfile } from './game/useGame';
 import { LockBadge } from './game/Locked';
-import { CATALOG } from '../assets/catalog';
-import type { AssetDef } from '../assets/types';
+import { CATALOG, getDef } from 'world-engine/assets/catalog';
+import type { AssetDef } from 'world-engine/assets/types';
 import { AssetThumb } from './AssetThumb';
 import { confetti } from './game/Celebrate';
 
-type Tab = 'sculpt' | 'landforms' | 'area' | 'paint';
+type Tab = 'sculpt' | 'landforms' | 'area' | 'paint' | 'plant';
 const TABS: { id: Tab; label: string; emoji: string; needs?: FeatureId }[] = [
   { id: 'landforms', label: 'Landforms', emoji: '🏔️' },
   { id: 'area', label: 'Area', emoji: '⬚', needs: 'area' },
   { id: 'sculpt', label: 'Sculpt', emoji: '✋', needs: 'sculpt' },
   { id: 'paint', label: 'Paint', emoji: '🎨' },
+  { id: 'plant', label: 'Plant', emoji: '🌱' },
 ];
 const SCULPT: { tool: SculptTool; label: string; icon: React.ReactNode }[] = [
   { tool: 'raise', label: 'Raise', icon: <Mountain size={15} /> }, { tool: 'lower', label: 'Dig', icon: <ArrowDown size={15} /> },
   { tool: 'smooth', label: 'Smooth', icon: <Waves size={15} /> }, { tool: 'flatten', label: 'Flatten', icon: <Eraser size={15} /> },
   { tool: 'roughen', label: 'Rocky', icon: <Sparkles size={15} /> },
 ];
-const tabOf = (t: LandTool | null): Tab | null => (t === 'stamp' ? 'landforms' : t === 'area' ? 'area' : t === 'paint' ? 'paint' : t ? 'sculpt' : null);
+const tabOf = (t: LandTool | null): Tab | null => (t === 'stamp' ? 'landforms' : t === 'area' || t === 'paint' || t === 'plant' ? t : t ? 'sculpt' : null);
 let lastTab: Tab = 'landforms';
 
-/** Build mode's land tools: landform stamps, area generation, sculpt brushes and ground paint */
+/**
+ * Which set of landforms, grounds and plants is on offer: those of dry land or those of the sea floor. It starts as
+ * what the diorama's land is, and the student can pick the other set (a reef off an island, a hill above the sea).
+ */
+let side: { land: Terrain; sea: boolean } | null = null;
+function useSea(): [boolean, (sea: boolean) => void] {
+  const engine = useEngine(), t = engine.terrain!;
+  if (side?.land !== t) side = { land: t, sea: isSeaFloor(t) };
+  return [side.sea, (sea) => { side = { land: t, sea }; engine.changed(false); }];
+}
+function SeaSwitch() {
+  const engine = useEngine(), [sea, setSea] = useSea(), open = isUnlocked('seafloor', useProfile());
+  return (
+    <div data-tour="land-sea">
+      <Segmented size="sm" value={sea ? 'sea' : 'land'} options={[{ value: 'land', label: '⛰️ Land' }, { value: 'sea', label: <span data-tour={sea ? 'sea-on' : undefined} className="flex items-center justify-center gap-1">🌊 Sea floor {!open && <LockBadge />}</span> }]}
+        onChange={(v) => {
+          if (v === 'sea' && !open) { showLocked('seafloor'); return; }
+          uiSound('tick');
+          if (engine.brush.tool === 'stamp') engine.setLandTool(null);
+          setSea(v === 'sea');
+        }} />
+    </div>
+  );
+}
+const cardCls = (on: boolean) => clsx('relative flex flex-col items-center gap-0.5 rounded-xl px-1 pb-1.5 pt-1 text-[10.5px] font-bold leading-tight ring-1 transition', on ? 'bg-amber-100 ring-amber-400' : 'bg-white ring-black/10 hover:bg-black/[0.03]');
+
+/** Build mode's land tools, for dry land and the sea floor alike: landform stamps, area generation, sculpt brushes, ground paint and planting */
 export function LandTools() {
   const engine = useEngine();
   useEngineVersion();
@@ -51,20 +84,21 @@ export function LandTools() {
     lastTab = k;
     setTabState(k);
     uiSound('tick');
-    // Area and Paint have one tool each: switching to them picks it up straight away
-    engine.setLandTool(k === 'area' ? 'area' : k === 'paint' ? 'paint' : null);
+    // Area, Paint and Plant have one tool each: switching to them picks it up straight away
+    engine.setLandTool(k === 'area' || k === 'paint' || k === 'plant' ? k : null);
   };
   const arm = (tool: LandTool) => { engine.setLandTool(brush.tool === tool ? null : tool); haptic(6); uiSound('tick'); };
   return (
     <div className="space-y-3" data-tour="land-tools">
-      <div className="grid grid-cols-4 gap-1 rounded-2xl bg-black/[0.05] p-1">
+      <div className="grid grid-cols-5 gap-0.5 rounded-2xl bg-black/[0.05] p-1">
         {TABS.map((x) => (
-          <button key={x.id} data-landtab={x.id} data-tour={`landtab-${x.id}`} aria-pressed={tab === x.id} onClick={() => setTab(x.id)} className={clsx('relative flex h-12 flex-col items-center justify-center rounded-xl font-display text-[11.5px] font-semibold leading-tight transition', tab === x.id ? 'bg-white text-ink shadow-sm' : 'text-ink/60 hover:text-ink', !open(x.id) && 'opacity-55')}>
+          <button key={x.id} data-landtab={x.id} data-tour={`landtab-${x.id}`} aria-pressed={tab === x.id} onClick={() => setTab(x.id)} className={clsx('relative flex h-12 flex-col items-center justify-center rounded-xl font-display text-[11px] font-semibold leading-tight tracking-tight transition', tab === x.id ? 'bg-white text-ink shadow-sm' : 'text-ink/60 hover:text-ink', !open(x.id) && 'opacity-55')}>
             <span className="text-[17px] leading-none">{x.emoji}</span>{x.label}
             {!open(x.id) && <LockBadge className="absolute right-1 top-1" />}
           </button>
         ))}
       </div>
+      {tab !== 'sculpt' && <SeaSwitch />}
       {tab === 'landforms' && <StampTools />}
       {tab === 'area' && <AreaTools />}
       {tab === 'sculpt' && (
@@ -72,21 +106,57 @@ export function LandTools() {
           <div className="grid grid-cols-3 gap-1.5" data-tour="sculpt-tools">
             {SCULPT.map((x) => <Btn key={x.tool} size="sm" active={brush.tool === x.tool} onClick={() => arm(x.tool)} data-tour={`sculpt-${x.tool}`}>{x.icon}{x.label}</Btn>)}
           </div>
-          <p className="text-[11px] text-ink/55">{brush.tool && brush.tool !== 'paint' ? 'Press and hold on the land to keep working one spot, or drag to shape it. Tap the tool again to stop.' : 'Pick a brush, then press and drag on the land.'}</p>
+          <p className="text-[11px] text-ink/55">{tabOf(brush.tool) === 'sculpt' ? 'Press and hold on the land to keep working one spot, or drag to shape it. Tap the tool again to stop.' : 'Pick a brush, then press and drag on the land.'}</p>
           <Slider label="Brush size" value={brush.radius} min={0.5} max={Math.max(8, t.width / 5)} step={0.1} unit="m" onChange={(v) => { brush.radius = v; engine.changed(false); }} />
           <Slider label="Strength" value={brush.strength} min={0.01} max={0.2} step={0.005} format={(v) => `${Math.round(v * 500)}%`} onChange={(v) => { brush.strength = v; engine.changed(false); }} />
         </>
       )}
       {tab === 'paint' && <PaintTools />}
+      {tab === 'plant' && <PlantTools />}
       <div className="flex gap-1.5">
         <Btn size="sm" className="flex-1" active={engine.topView} onClick={() => { engine.setTopView(!engine.topView); uiSound('tick'); }} title="Look straight down (T)">
           {engine.topView ? <Box size={15} /> : <MapIcon size={15} />}{engine.topView ? '3D view' : 'Top view'}
         </Btn>
         {brush.tool && <Btn size="sm" onClick={() => engine.setLandTool(null)} title="Put the tool away (Esc)"><X size={15} /> Done</Btn>}
       </div>
-      <div data-tour="water"><Toggle label="Water" checked={t.waterLevel !== null} onChange={(v) => engine.setWaterLevel(v ? -0.2 : null)} /></div>
-      {t.waterLevel !== null && <Slider label="Water level" value={t.waterLevel} min={-6} max={6} step={0.05} unit="m" onChange={(v) => { t.setWaterLevel(v); engine.water?.sync(); engine.changed(false); }} onCommit={(v) => engine.setWaterLevel(v)} />}
-      <Slider label="Grass" value={engine.env.grass} min={0} max={1.5} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => engine.setEnv({ grass: v }, false)} onCommit={(v) => engine.setEnv({ grass: v })} />
+      <WaterTools />
+      <Slider label={isSeaFloor(t) ? 'Seagrass & small life' : 'Grass'} value={engine.env.grass} min={0} max={1.5} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => engine.setEnv({ grass: v }, false)} onCommit={(v) => engine.setEnv({ grass: v })} />
+    </div>
+  );
+}
+
+const WATER_KINDS = Object.entries(WATER_LOOKS) as [WaterKind, WaterLook][];
+const percent = (v: number) => `${Math.round(v * 100)}%`;
+/** the water: whether there is any, how high it stands, what kind it is, and how it moves */
+function WaterTools() {
+  const engine = useEngine();
+  useEngineVersion();
+  const t = engine.terrain!, { env } = engine, level = t.waterLevel, sea = isSeaFloor(t), own = waterFor(engine.doc.biome), look = lookOf(env.water, own);
+  const dial = (key: 'waves' | 'clarity' | 'flow' | 'bleach', label: string, value: number, max: number, hint: string) => (
+    <div title={hint}><Slider label={label} value={value} min={0} max={max} step={0.05} format={percent} onChange={(v) => engine.setEnv({ [key]: v }, false)} onCommit={(v) => engine.setEnv({ [key]: v })} /></div>
+  );
+  return (
+    <div data-tour="water" className="space-y-2">
+      <Toggle label="🌊 Water" checked={level !== null} onChange={(v) => engine.land.setWater(v ? t.stood : null)} />
+      {level !== null && (
+        <>
+          <Slider label="Water level" value={level} min={-6} max={Math.max(sea ? 20 : 6, level)} step={0.05} unit="m" onChange={(v) => { engine.scenery.dragWater(v); engine.changed(false); }} onCommit={(v) => engine.land.setWater(v)} />
+          <details className="group/w rounded-xl bg-black/[0.03] px-2.5 py-2" open={sea}>
+            <summary className="cursor-pointer list-none text-[12.5px] font-semibold text-ink/70"><span className="mr-1 inline-block transition-transform group-open/w:rotate-90">▸</span>{look.emoji} {look.name}: waves, clearness{sea ? ', bleaching' : ', current'}</summary>
+            <div className="mt-2 space-y-2.5">
+              <label className="block text-[13px]"><span className="font-semibold text-ink/80">Kind of water</span>
+                <select className="dd-input mt-1" data-act="water-kind" value={env.water ?? own} onChange={(e) => engine.setEnv({ water: e.target.value as WaterKind, clarity: undefined })}>
+                  {WATER_KINDS.map(([id, w]) => <option key={id} value={id}>{w.emoji} {w.name}{id === own ? ' (this habitat)' : ''}</option>)}
+                </select>
+              </label>
+              {dial('waves', 'Waves', env.waves ?? 1, 2, 'How high the wind builds the waves')}
+              {dial('clarity', 'Clear', env.clarity ?? look.clarity, 1, 'How far you can see through it')}
+              {!sea && dial('flow', 'Current', env.flow ?? 1, 2, 'How fast its rivers run')}
+              {sea && dial('bleach', 'Bleaching', env.bleach ?? 0, 1, 'When the sea gets too warm, corals lose the algae that feed and colour them')}
+            </div>
+          </details>
+        </>
+      )}
     </div>
   );
 }
@@ -97,8 +167,8 @@ function StampTools() {
   const st = engine.land.stamp;
   const d = STAMP_BY_ID[st.id];
   const armed = engine.brush.tool === 'stamp';
-  const digs = ['canyon', 'valley', 'lake', 'crater'].includes(d.id);
-  const t = engine.terrain!;
+  const digs = d.digs || ['canyon', 'valley', 'lake', 'crater'].includes(d.id);
+  const t = engine.terrain!, [sea] = useSea();
   useProfile();
   const pick = (id: string) => {
     if (!stampUnlocked(id)) { showLocked(stampFeature(id)!); return; }
@@ -109,10 +179,10 @@ function StampTools() {
   };
   return (
     <>
+      {sea && <NeedsSea />}
       <div className="grid grid-cols-4 gap-1.5">
-        {STAMPS.map((s) => (
-          <button key={s.id} data-stamp={s.id} data-tour={`stamp-${s.id}`} onClick={() => pick(s.id)} title={s.hint}
-            className={clsx('relative flex flex-col items-center gap-0.5 rounded-xl px-1 pb-1.5 pt-1 text-[10.5px] font-bold leading-tight ring-1 transition', armed && st.id === s.id ? 'bg-amber-100 ring-amber-400' : 'bg-white ring-black/10 hover:bg-black/[0.03]', !stampUnlocked(s.id) && 'opacity-50 grayscale')}>
+        {STAMPS.filter((s) => !!s.sea === sea).map((s) => (
+          <button key={s.id} data-stamp={s.id} data-tour={`stamp-${s.id}`} onClick={() => pick(s.id)} title={s.hint} className={clsx(cardCls(armed && st.id === s.id), !stampUnlocked(s.id) && 'opacity-50 grayscale')}>
             <span className="text-[22px] leading-none">{s.emoji}</span>
             <span className="truncate">{s.name}</span>
             {!stampUnlocked(s.id) && <LockBadge className="absolute right-0.5 top-0.5" />}
@@ -128,8 +198,21 @@ function StampTools() {
           <Toggle label="Paint the ground to match" checked={st.paint} onChange={(v) => { st.paint = v; engine.changed(false); }} hint="Rocky cliffs, snowy peaks, sandy shores…" />
         </>
       )}
-      <FeaturePicker />
+      <FeaturePicker sea={sea} />
     </>
+  );
+}
+
+/** on dry land, the way to a sea over it */
+function NeedsSea() {
+  const engine = useEngine(), t = engine.terrain!;
+  if (isSeaFloor(t)) return null;
+  const flood = () => { engine.land.flood(); uiSound('place'); haptic(12); };
+  return (
+    <div className="flex items-center gap-2 rounded-2xl bg-sky-50 px-3 py-2 text-[12px] text-sky-950 ring-1 ring-sky-200">
+      <span className="flex-1">These belong under the sea, and this land is dry.</span>
+      <Btn size="sm" data-act="flood" data-tour="flood" onClick={flood}>🌊 Flood it</Btn>
+    </div>
   );
 }
 
@@ -138,12 +221,12 @@ function StampTools() {
  * the land's tools (a search in the inventory finds them too). Each is an object like a plant or an animal: tap it in
  * the diorama to move, turn or size it.
  */
-export function FeaturePicker() {
+export function FeaturePicker({ sea = false }: { sea?: boolean }) {
   const engine = useEngine();
-  const sets = useMemo(() => [
-    { title: '🪨 Rocks & outcrops', defs: CATALOG.filter((d) => d.category === 'land') },
-    { title: '💧 Water features', defs: CATALOG.filter((d) => d.category === 'water') },
-  ], []);
+  const sets = useMemo(() => {
+    const rocks = CATALOG.filter((d) => d.category === 'land'), wet = rocks.filter((d) => d.water === 'bed'), dry = rocks.filter((d) => d.water !== 'bed');
+    return sea ? [{ title: '🪨 Rocks of the sea floor', defs: [...wet, ...dry] }] : [{ title: '🪨 Rocks & outcrops', defs: dry }, { title: '💧 Water features', defs: CATALOG.filter((d) => d.category === 'water') }];
+  }, [sea]);
   const place = async (d: AssetDef, e: React.MouseEvent) => {
     uiSound('place');
     haptic(12);
@@ -172,53 +255,152 @@ export function FeaturePicker() {
   );
 }
 
-/**
- * The habitat tiles: ready-made bases (a coral reef, a tide pool, a frozen lake…) that take the place of the
- * sculptable land, and the way back to it. They open on the ranger path.
- */
-export function HabitatTilesSection() {
+/** Planting: the mixes of whole habitats, single kinds, and what is planted already */
+function PlantTools() {
   const engine = useEngine();
-  useEngineVersion();
-  const profile = useProfile();
-  const tiles = useMemo(() => CATALOG.filter((d) => d.base), []);
-  const open = isUnlocked('tiles', profile);
-  const current = engine.doc?.base.kind === 'asset' ? engine.doc.base.asset : null;
-  const swap = async (d: AssetDef) => {
-    if (d.id === current) return;
-    if (!confirm(`Replace the whole base of this diorama with the “${d.name}” habitat tile? Your plants and animals stay.`)) return;
-    engine.pushUndo();
-    engine.doc.base = { kind: 'asset', asset: d.id, params: { ...d.params } };
-    if (d.id.includes('reef') || d.id.includes('kelp')) { engine.doc.env.underwater = true; engine.doc.env.backdrop = d.id.includes('kelp') ? 'kelp' : 'underwater'; }
-    await engine.load(engine.serialize());
-  };
-  const sculptable = async () => {
-    if (!confirm('Switch back to sculptable land? The habitat tile goes; your plants and animals stay.')) return;
-    engine.pushUndo();
-    const { generateTerrain } = await import('../engine/terrainGen');
-    const t = generateTerrain({ seed: 2, relief: 0.4, paint: 'meadow' });
-    engine.doc.base = { kind: 'terrain', terrain: t.toDoc() };
-    t.dispose();
-    engine.doc.env.underwater = false;
-    await engine.load(engine.serialize());
-  };
+  const version = useEngineVersion();
+  const profile = useProfile(), t = engine.terrain!, [sea] = useSea(), { biome } = engine.doc, { garden } = engine, b = garden.brush, armed = engine.brush.tool === 'plant';
+  const mixes = useMemo(() => [
+    ...garden.gardens(sea), ...(sea ? [] : BIOMES.filter((x) => x.terrain && !isSeaBed(x.terrain) && x.id !== biome && x.id !== 'blank' && habitatUnlocked(x.id, profile)).map((x) => ({ ...gardenOf(x.id), name: x.name, emoji: x.emoji }))),
+  ], [garden, sea, biome, profile, version]); // eslint-disable-line react-hooks/exhaustive-deps
+  const kinds = useMemo(() => plantKinds(biome, sea).filter((d) => isUnlocked('lib-all', profile) || !d.biomes.length || d.biomes.some((x) => x === biome || habitatUnlocked(x, profile))), [biome, sea, profile]);
+  const [q, setQ] = useState('');
+  const planted = engine.planted.sort((x, y) => y.n - x.n), total = planted.reduce((n, p) => n + p.n, 0);
+  const set = (patch: Partial<typeof b>) => { garden.choose(patch); if (!armed) engine.setLandTool('plant'); };
+  // (the other side's mixes are out of sight: begin with the first of this side's)
+  useEffect(() => { if (!b.what.includes('/') && !mixes.some((m) => m.id === b.what)) garden.choose({ what: mixes[0].id }); }, [sea]); // eslint-disable-line react-hooks/exhaustive-deps
+  const find = q.trim().toLowerCase(), offered = (b.erase ? planted.map((p) => p.def) : kinds).filter((d) => !find || `${d.name} ${d.group}`.toLowerCase().includes(find));
+  const one = b.what.includes('/') ? getDef(b.what) : null;
   return (
-    <Section title={<span className="flex items-center gap-1.5">🗺️ Habitat tiles {!open && <LockBadge />}</span>} tour="tiles-section" defaultOpen={!!current}>
-      {!open ? (
-        <button type="button" onClick={() => showLocked('tiles')} className="flex w-full items-center gap-2 rounded-xl bg-black/[0.04] px-3 py-2 text-left text-[12px] font-semibold text-ink/55">
-          <LockBadge /> Swap the land for a reef, a kelp forest, a cave and more — opens later on your ranger path
-        </button>
-      ) : (
-        <div className="space-y-2">
-          <p className="text-[12px] text-ink/60">Swap the whole land for a ready-made habitat. Your plants and animals stay.</p>
-          {current && <Btn size="sm" className="w-full" onClick={() => void sculptable()}><Mountain size={14} /> Use sculptable land instead</Btn>}
-          <div className="grid grid-cols-3 gap-1.5">
-            {tiles.map((d) => (
-              <button key={d.id} data-tile={d.id} onClick={() => void swap(d)} aria-pressed={d.id === current} title={d.info.blurb ?? d.name}
-                className={clsx('flex flex-col items-center rounded-xl px-0.5 pb-1.5 pt-0.5 text-center ring-1 transition active:scale-95', d.id === current ? 'bg-amber-100 ring-amber-400' : 'bg-white ring-black/10 hover:bg-black/[0.03]')}>
-                <AssetThumb id={d.id} emoji={d.emoji} size={52} />
-                <span className="line-clamp-2 text-[10.5px] font-bold leading-tight text-ink/80">{d.name}</span>
+    <div className="space-y-3" data-tour="plant-tools">
+      <Segmented size="sm" value={b.erase ? 'out' : 'in'} onChange={(v) => { set({ erase: v === 'out', what: v === 'out' ? mixes[0].id : b.what }); uiSound('tick'); }}
+        options={[{ value: 'in', label: '🌱 Plant', title: 'Drag on the land to plant' }, { value: 'out', label: '✂️ Take out', title: 'Drag over plants to take them out' }]} />
+      <div className="grid grid-cols-3 gap-1.5" data-tour="plant-mixes">
+        {(b.erase ? [{ id: mixes[0].id, name: 'Everything', emoji: '🌿' }] : mixes).map((m) => (
+          <button key={m.id} data-mix={m.id} aria-pressed={b.what === m.id} onClick={() => { set({ what: m.id }); uiSound('tick'); }} className={cardCls(armed && b.what === m.id)}>
+            <span className="text-[20px] leading-none">{m.emoji}</span><span className="line-clamp-2 text-center">{m.name}</span>
+          </button>
+        ))}
+      </div>
+      <div>
+        <div className="mb-1 flex items-center justify-between gap-2 text-[13px] font-semibold text-ink/80">
+          <span>{b.erase ? 'Or one kind of what is planted' : 'Or one kind'}</span>
+          {(b.erase ? planted.length : kinds.length) > 20 && <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find…" aria-label="Find a plant" className="dd-input h-8 w-28 text-[12.5px]" />}
+        </div>
+        <div className="grid max-h-60 grid-cols-5 gap-1.5 overflow-y-auto overscroll-contain p-0.5" data-tour="plant-kinds">
+          {offered.map((d) => (
+            <button key={d.id} data-plant={d.id} aria-pressed={b.what === d.id} onClick={() => { set({ what: d.id }); haptic(6); uiSound('tick'); }} title={d.name}
+              className={clsx('flex flex-col items-center rounded-xl px-0.5 pb-1 pt-0.5 text-center ring-1 transition active:scale-95', armed && b.what === d.id ? 'bg-amber-100 ring-amber-400' : 'bg-white ring-black/10 hover:bg-black/[0.03]')}>
+              <AssetThumb id={d.id} emoji={d.emoji} size={44} />
+              <span className="line-clamp-2 text-[10px] font-bold leading-tight text-ink/80">{d.name}</span>
+            </button>
+          ))}
+          {!offered.length && <p className="col-span-5 py-3 text-center text-[12px] text-ink/50">{b.erase && !find ? 'Nothing is planted yet.' : 'Nothing by that name.'}</p>}
+        </div>
+      </div>
+      <p className="text-[11px] text-ink/60">{b.erase ? 'Drag over plants to take them out.' : one ? <><b>{one.emoji} {one.name}:</b> tap to plant one, or drag to plant many. It grows only where it can live.</> : 'Drag on the land: everything grows where it can live. What needs rock keeps to the rock, what needs shallow water keeps to the shallows.'}</p>
+      <Slider label="Brush size" value={engine.brush.radius} min={0.5} max={Math.max(8, t.width / 5)} step={0.1} unit="m" onChange={(v) => { engine.brush.radius = v; engine.changed(false); }} />
+      {!b.erase && (
+        <>
+          <Slider label="How thick" value={b.thick} min={0.2} max={2.5} step={0.05} format={percent} onChange={(v) => { b.thick = v; engine.changed(false); }} />
+          <Slider label="Plant size" value={b.size} min={0.5} max={2} step={0.05} format={percent} onChange={(v) => { b.size = v; engine.changed(false); }} />
+        </>
+      )}
+      {total > 0 && (
+        <details className="group/p rounded-xl bg-black/[0.03] px-2.5 py-2">
+          <summary className="cursor-pointer list-none text-[12.5px] font-semibold text-ink/70"><span className="mr-1 inline-block transition-transform group-open/p:rotate-90">▸</span>Planted: {total} of {planted.length} {planted.length === 1 ? 'kind' : 'kinds'}</summary>
+          <div className="mt-2 space-y-1">
+            {planted.map(({ def, n }) => (
+              <button key={def.id} type="button" data-planted={def.id} title={`Show me a ${def.name}`} className="flex w-full items-center gap-2 rounded-lg bg-white px-2 py-1 text-left text-[12px] font-semibold ring-1 ring-black/5 hover:bg-black/[0.03]"
+                onClick={() => { const hit = garden.nearest(def.id); if (!hit) return; uiSound('tick'); engine.setLandTool(null); engine.garden.pick(hit); engine.focusOn(garden.spot(hit), hit.r, hit.tall, 0.8); }}>
+                <span>{def.emoji}</span><span className="min-w-0 flex-1 truncate">{def.name}</span><span className="tabular-nums text-ink/50">{n}</span>
               </button>
             ))}
+          </div>
+        </details>
+      )}
+    </div>
+  );
+}
+
+interface ReadyLand { id: string; biome: BiomeTemplate; name: string; emoji: string; recipe: TerrainRecipe; env?: OtherLand['env'] }
+/** the lands there are to lay: every habitat's own, and the others it offers (those of one name once) */
+const LANDS: ReadyLand[] = BIOMES.flatMap((b) => (b.terrain ? [{ id: b.id, biome: b, name: b.name, emoji: b.emoji, recipe: b.terrain }, ...(b.lands ?? []).map((l) => ({ id: `${b.id}/${l.id}`, biome: b, name: l.name, emoji: l.emoji, recipe: l.terrain, env: l.env }))] : []))
+  .filter((l, i, all) => l.biome.id !== 'blank' && all.findIndex((x) => x.name === l.name) === i);
+/** the habitat tiles that have a land of their own to take their place; dioramas built on one keep it */
+const TILE_LAND: Record<string, string> = { 'habitat/coral-reef': 'reef', 'habitat/kelp-forest': 'kelp', 'habitat/tide-pool': 'shore' };
+
+/** for the inventory's search */
+export const readyLandNames = () => [...LANDS, ...CATALOG.filter((d) => d.base && !TILE_LAND[d.id])].map((l) => `${l.emoji} ${l.name}`);
+
+/**
+ * Ready-made lands: a whole new land in place of this one — a reef, a drop-off, a kelp forest or a desert, to go on
+ * shaping with the land's tools — and the habitat tiles (a cave, a frozen lake…), which are one finished piece. They
+ * open on the ranger path.
+ */
+export function ReadyLandsSection() {
+  const engine = useEngine();
+  useEngineVersion();
+  const profile = useProfile(), open = isUnlocked('tiles', profile), [grown, setGrown] = useState(true), [laid, setLaid] = useState<ReadyLand | null>(null), [busy, setBusy] = useState(false);
+  const current = engine.doc?.base.kind === 'asset' ? engine.doc.base.asset : null, tiles = useMemo(() => CATALOG.filter((d) => d.base && !TILE_LAND[d.id]), []);
+  const lay = async (l: ReadyLand, again = false) => {
+    if (busy) return;
+    const goes = current ? 'the habitat tile' : 'the shape, the ground, the water and the plants of this land';
+    if (!again && !confirm(`Lay “${l.name}” here? It takes the place of ${goes}. Everything you placed yourself stays.${current ? '' : ' You can undo this.'}`)) return;
+    setBusy(true);
+    haptic(14);
+    try { await engine.land.wholeLand(l.biome, { terrain: again ? { ...l.recipe, seed: 1 + Math.floor(Math.random() * 9999) } : l.recipe, env: l.env }, grown); setLaid(l); uiSound('place'); } finally { setBusy(false); }
+  };
+  const swap = async (d: AssetDef) => {
+    if (d.id === current || !confirm(`Replace the whole land of this diorama with the “${d.name}” habitat tile? Its shape can’t be changed with the land tools. Everything you placed yourself stays.`)) return;
+    engine.doc.base = { kind: 'asset', asset: d.id, params: { ...d.params } };
+    engine.doc.env.underwater = false;
+    await engine.load(engine.serialize());
+    engine.changed();
+  };
+  const own = LANDS.find((l) => l.id === (TILE_LAND[current ?? ''] ?? engine.doc.biome)) ?? LANDS[0];
+  const sea = engine.terrain ? isSeaFloor(engine.terrain) : isSeaBed(own.recipe), groups = [{ title: '🌊 Under the sea', list: LANDS.filter((l) => isSeaBed(l.recipe)) }, { title: '⛰️ On dry land', list: LANDS.filter((l) => !isSeaBed(l.recipe)) }];
+  return (
+    <Section title={<span className="flex items-center gap-1.5">🗺️ Ready-made lands {!open && <LockBadge />}</span>} tour="tiles-section" defaultOpen={!!current}>
+      {current && <Btn variant="solid" className="w-full" disabled={busy} data-act="shape" onClick={() => void lay(own)}><Mountain size={14} /> Turn it into {isSeaBed(own.recipe) ? 'a sea floor' : 'land'} you can shape</Btn>}
+      {!open ? (
+        <button type="button" onClick={() => showLocked('tiles')} className="flex w-full items-center gap-2 rounded-xl bg-black/[0.04] px-3 py-2 text-left text-[12px] font-semibold text-ink/55">
+          <LockBadge /> Lay a whole new land — a reef, a drop-off, a desert, a cave — opens later on your ranger path
+        </button>
+      ) : (
+        <div className="space-y-3">
+          <p className="text-[12px] text-ink/60">Lay a whole new land in place of this one, then go on shaping it. The guide and the inventory follow the new habitat.</p>
+          <Toggle label="With its plants growing" checked={grown} onChange={setGrown} />
+          {busy && <p role="status" className="animate-pulse text-[12px] font-bold text-emerald-700">🌱 Laying the land{grown ? ' and growing its plants' : ''}…</p>}
+          {laid && !current && <Btn className="w-full" disabled={busy} data-act="another" onClick={() => void lay(laid, true)}><Dices size={15} /> Another {laid.name}</Btn>}
+          {(sea ? groups : [...groups].reverse()).map((g) => (
+            <div key={g.title}>
+              <div className="mb-1 text-[13px] font-semibold text-ink/80">{g.title}</div>
+              <div className="grid grid-cols-4 gap-1.5">
+                {g.list.map((l) => {
+                  const ok = habitatUnlocked(l.biome.id, profile);
+                  return (
+                    <button key={l.id} data-land={l.id} disabled={busy} onClick={() => { if (ok) void lay(l); else showLocked({ habitat: l.biome.id }); }} title={l.id === l.biome.id ? l.biome.tagline : `${l.name} (${l.biome.name})`} className={clsx(cardCls(laid?.id === l.id), !ok && 'opacity-50 grayscale')}>
+                      <span className="text-[22px] leading-none">{l.emoji}</span><span className="line-clamp-2 text-center">{l.name}</span>
+                      {!ok && <LockBadge className="absolute right-0.5 top-0.5" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+          <div>
+            <div className="mb-1 text-[13px] font-semibold text-ink/80">🧩 Habitat tiles</div>
+            <p className="mb-1.5 text-[11px] text-ink/55">Finished pieces with settings of their own; the land tools don’t work on them.</p>
+            <div className="grid grid-cols-3 gap-1.5">
+              {tiles.map((d) => (
+                <button key={d.id} data-tile={d.id} onClick={() => void swap(d)} aria-pressed={d.id === current} title={d.info.blurb ?? d.name}
+                  className={clsx('flex flex-col items-center rounded-xl px-0.5 pb-1.5 pt-0.5 text-center ring-1 transition active:scale-95', d.id === current ? 'bg-amber-100 ring-amber-400' : 'bg-white ring-black/10 hover:bg-black/[0.03]')}>
+                  <AssetThumb id={d.id} emoji={d.emoji} size={52} />
+                  <span className="line-clamp-2 text-[10.5px] font-bold leading-tight text-ink/80">{d.name}</span>
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       )}
@@ -246,7 +428,7 @@ function AreaTools() {
   const L = engine.land;
   const a = L.area;
   const size = L.areaSize;
-  const t = engine.terrain!;
+  const t = engine.terrain!, [sea] = useSea(), kinds = AREA_KINDS.filter((k) => !!k.sea === sea);
   const [busy, setBusy] = useState(false);
   const kind = AREA_KINDS.find((k) => k.id === a.kind)!;
   const set = (patch: Partial<typeof a>) => { Object.assign(a, patch); L.syncArea(); engine.changed(false); };
@@ -258,8 +440,11 @@ function AreaTools() {
   };
   const biomeStyle = styleForBiome(engine.doc.biome);
   const armed = engine.brush.tool === 'area';
+  // (the other side's kinds are out of sight: begin with the first of this side's)
+  useEffect(() => { if (!kinds.some((k) => k.id === a.kind)) set({ kind: kinds[0].id, style: 'auto' }); }, [sea]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
+      {sea && <NeedsSea />}
       {!armed ? (
         <Btn variant="solid" className="w-full" onClick={() => { engine.setLandTool('area'); uiSound('tick'); }}>⬚ Select an area</Btn>
       ) : (
@@ -288,9 +473,8 @@ function AreaTools() {
         </>
       )}
       <div className="grid grid-cols-4 gap-1.5" data-tour="area-kinds">
-        {AREA_KINDS.map((k) => (
-          <button key={k.id} data-area={k.id} onClick={() => { if (!areaKindUnlocked(k.id)) { showLocked(k.id === 'volcanic' ? 'landforms-4' : ['dunes', 'canyons', 'mesas'].includes(k.id) ? 'landforms-3' : 'landforms-2'); return; } set({ kind: k.id }); uiSound('tick'); }} title={k.hint}
-            className={clsx('relative flex flex-col items-center gap-0.5 rounded-xl px-1 pb-1.5 pt-1 text-[10.5px] font-bold leading-tight ring-1 transition', a.kind === k.id ? 'bg-amber-100 ring-amber-400' : 'bg-white ring-black/10 hover:bg-black/[0.03]', !areaKindUnlocked(k.id) && 'opacity-50 grayscale')}>
+        {kinds.map((k) => (
+          <button key={k.id} data-area={k.id} onClick={() => { if (!areaKindUnlocked(k.id)) { showLocked(areaFeature(k.id)!); return; } set({ kind: k.id }); uiSound('tick'); }} title={k.hint} className={clsx(cardCls(a.kind === k.id), !areaKindUnlocked(k.id) && 'opacity-50 grayscale')}>
             <span className="text-[22px] leading-none">{k.emoji}</span><span className="truncate">{k.name}</span>
             {!areaKindUnlocked(k.id) && <LockBadge className="absolute right-0.5 top-0.5" />}
           </button>
@@ -301,7 +485,9 @@ function AreaTools() {
         <select className="dd-input mt-1" value={a.style} onChange={(e) => set({ style: e.target.value })}>
           <option value="auto">✨ Suits the landform</option>
           <option value="biome">{biomeStyle.emoji} This habitat ({biomeStyle.name})</option>
-          {GROUND_STYLES.map((s) => <option key={s.id} value={s.id}>{s.emoji} {s.name}</option>)}
+          {([['On land', false], ['On the sea floor', true]] as const).map(([label, wet]) => (
+            <optgroup key={label} label={label}>{GROUND_STYLES.filter((s) => !!s.sea === wet).map((s) => <option key={s.id} value={s.id}>{s.emoji} {s.name}</option>)}</optgroup>
+          ))}
         </select>
       </label>
       <Slider label="Height" value={a.relief} min={0.25} max={2.5} step={0.05} format={(v) => (size ? `${L.areaRelief().toFixed(1)} m` : `×${v.toFixed(2)}`)} onChange={(v) => set({ relief: v })} />
@@ -320,11 +506,13 @@ function AreaTools() {
   );
 }
 
+/** grounds of dry land that the sea floor has too */
+const SEA_TOO = ['sand', 'gravel', 'rock', 'cliff', 'mud', 'ash'];
 function PaintTools() {
   const engine = useEngine();
   useEngineVersion();
   const brush = engine.brush;
-  const t = engine.terrain!;
+  const t = engine.terrain!, [sea] = useSea();
   const choose = (i: number) => { brush.ground = i; if (brush.tool !== 'paint') engine.setLandTool('paint'); engine.changed(false); uiSound('tick'); learnSignal('paint-ground'); };
   const style = styleForBiome(engine.doc.biome);
   return (
@@ -335,7 +523,7 @@ function PaintTools() {
           <span className="grid h-6 w-6 place-items-center rounded-lg bg-gradient-to-br from-emerald-400 via-amber-300 to-slate-400 text-[13px]">✨</span>
           <span className="truncate">Auto</span>
         </button>
-        {GROUND_TYPES.map((g, i) => (
+        {GROUND_TYPES.map((g, i) => (sea ? !g.sea && !SEA_TOO.includes(g.id) : g.sea) ? null : (
           <button key={g.id} onClick={() => choose(i)} title={g.name}
             className={clsx('flex flex-col items-center gap-0.5 rounded-xl p-1.5 text-[10.5px] font-bold ring-1', brush.ground === i ? 'bg-amber-100 ring-amber-400' : 'bg-white ring-black/10')}>
             <span className="h-6 w-6 rounded-lg" style={{ background: `linear-gradient(135deg, ${g.color}, ${g.color2})` }} />

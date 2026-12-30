@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
 import { clsx } from 'clsx';
 import { ChevronLeft, Lock, Sparkles } from 'lucide-react';
-import { BIOMES, BIOME_BY_ID } from '../../biomes/templates';
-import type { BiomeTemplate } from '../../biomes/types';
+import { BIOMES, BIOME_BY_ID } from 'world-engine/biomes/templates';
+import type { BiomeTemplate } from 'world-engine/biomes/types';
 import { newDoc } from '../../biomes/factory';
-import { DIORAMA_SIZES, MAX_DEPTH, MAX_WIDTH, MIN_SIZE } from '../../engine/sizes';
-import { CATALOG } from '../../assets/catalog';
+import { isSeaBed } from 'world-engine/land/terrainGen';
+import { DIORAMA_SIZES, MAX_DEPTH, MAX_WIDTH, MIN_SIZE } from 'world-engine/core/sizes';
+import { CATALOG } from 'world-engine/assets/catalog';
 import type { DioramaDoc } from '../../engine/types';
 import type { Settings } from '../../storage/projects';
 import { updateProfile } from '../../game/progress';
@@ -167,14 +168,15 @@ function Briefing({ b, found, total, stars, settings, updateSettings, onBack, on
   const custom = isUnlocked('size-custom', profile);
   const [cw, setCw] = useState(40), [cd, setCd] = useState(28);
   const example = exampleUnlocked(b.id, profile);
-  const tile = !b.terrain;
+  // the land to start on, and whether its plants already grow there (a sea floor's corals and weeds do, unless told otherwise)
+  const [land, setLand] = useState(''), [grown, setGrown] = useState(isSeaBed(b.terrain)), sea = isSeaBed(b.lands?.find((l) => l.id === land)?.terrain ?? b.terrain);
   const start = (model = false) => {
     uiSound('pop');
     const author = (settings.author || profile.name).trim();
     const sz = size === 'custom' ? { width: cw, depth: cd } : (() => { const x = DIORAMA_SIZES.find((y) => y.id === size); return x ? { width: x.w, depth: x.d } : undefined; })();
-    onStart(newDoc(b, settings.quality, model ? { title: `${b.name} (example)`, author: '', model: true } : { title: title.trim() || b.name, author, size: sz }));
+    onStart(newDoc(b, settings.quality, model ? { title: `${b.name} (example)`, author: '', model: true } : { title: title.trim() || b.name, author, size: sz, land, plants: grown }));
   };
-  const sizes = [...DIORAMA_SIZES.map((x) => ({ id: x.id, label: x.label, detail: `${x.w}×${x.d} m`, ok: sizeUnlocked(x.id, profile) })), ...(custom && !tile ? [{ id: 'custom', label: 'Custom', detail: `${cw}×${cd} m`, ok: true }] : [])];
+  const sizes = [...DIORAMA_SIZES.map((x) => ({ id: x.id, label: x.label, detail: `${x.w}×${x.d} m`, ok: sizeUnlocked(x.id, profile) })), ...(custom ? [{ id: 'custom', label: 'Custom', detail: `${cw}×${cd} m`, ok: true }] : [])];
   return (
     <div className="dd-slide-in absolute inset-0 flex flex-col" role="group" aria-label={`${b.name} expedition`}>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-3 sm:px-5">
@@ -199,7 +201,7 @@ function Briefing({ b, found, total, stars, settings, updateSettings, onBack, on
             <div className="mt-3 rounded-2xl bg-[#2fae4b]/[0.08] p-3 ring-1 ring-[#2fae4b]/20">
               <div className="font-display text-[13px] font-bold text-[#1f7f35]">🧭 Your mission</div>
               <p className="mt-0.5 text-[12.5px] leading-snug text-ink/70">
-                {b.id === 'blank' ? 'An empty box: shape the land and fill it with the habitat you are studying.' : `You start with the ${b.name.toLowerCase()}’s land and climate — it’s up to you to bring it to life.`}
+                {b.id === 'blank' ? 'An empty box: shape the land and fill it with the habitat you are studying.' : `You start with the ${b.name.toLowerCase()}’s ${sea ? 'sea floor' : 'land and climate'} — it’s up to you to bring it to life.`}
                 {' '}Add producers, plant-eaters, predators and decomposers, keep the ecosystem healthy, and complete 10 quests (⭐⭐) to finish the expedition.
               </p>
             </div>
@@ -232,8 +234,27 @@ function Briefing({ b, found, total, stars, settings, updateSettings, onBack, on
                   <Slider label="Depth" value={cd} min={MIN_SIZE} max={MAX_DEPTH} step={2} unit="m" onChange={setCd} />
                 </div>
               )}
-              {tile && <p className="mt-1 text-[11px] text-ink/45">This habitat is a ready-made tile: the size sets how big its patch is.</p>}
             </div>
+            {b.lands && (
+              <div>
+                <div className="mb-1 text-[13px] font-semibold text-ink/70">The land</div>
+                <div className="grid grid-cols-2 gap-1.5 min-[420px]:grid-cols-4" role="radiogroup" aria-label="The land">
+                  {[{ id: '', name: b.name, emoji: b.emoji }, ...b.lands].map((l) => (
+                    <button key={l.id} type="button" role="radio" aria-checked={land === l.id} onClick={() => { setLand(l.id); uiSound('tick'); }}
+                      className={clsx('flex h-14 flex-col items-center justify-center rounded-xl px-1 ring-1 transition', land === l.id ? 'bg-ink text-white ring-ink' : 'bg-white text-ink/75 ring-black/10 hover:bg-black/[0.03]')}>
+                      <span className="text-[17px] leading-none">{l.emoji}</span><span className="mt-0.5 line-clamp-2 text-center font-display text-[12px] font-bold leading-tight">{l.name}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {b.id !== 'blank' && (
+              <div>
+                <div className="mb-1 text-[13px] font-semibold text-ink/70">Start with</div>
+                <Segmented size="sm" value={grown ? 'grown' : 'bare'} onChange={(v) => setGrown(v === 'grown')}
+                  options={[{ value: 'bare', label: sea ? '⬜ A bare sea floor' : '⬜ Bare land' }, { value: 'grown', label: sea ? '🪸 Its corals & plants' : '🌱 Its plants growing' }]} />
+              </div>
+            )}
             <div>
               <div className="mb-1 text-[13px] font-semibold text-ink/70">Graphics</div>
               <Segmented size="sm" value={settings.quality} onChange={(q) => updateSettings({ ...settings, quality: q })} options={QUALITY_OPTIONS} />

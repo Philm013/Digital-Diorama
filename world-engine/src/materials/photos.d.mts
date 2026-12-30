@@ -1,0 +1,14 @@
+import type { DataTexture, IUniform, WebGLRenderer } from 'three';
+export type PhotoTier = 'high' | 'medium' | 'low';
+export class Photos {
+  renderer: WebGLRenderer; tier: PhotoTier; table: DataTexture; uniforms: Record<string, IUniform>; layerOf: Map<number, number>; capacity: number;
+  /** the numbers of those on their way */
+  coming: Set<number>;
+  want(numbers: Iterable<number>): void;
+  whenReady(): Promise<void>;
+  setTier(tier: PhotoTier): void;
+  dispose(): void;
+}
+export function photosOf(renderer: WebGLRenderer): Photos;
+export function setPhotoDetail(tier: PhotoTier | 'ultra', renderer?: WebGLRenderer): void;
+export function onPhotos(fn: (photos: Photos) => void): () => void;

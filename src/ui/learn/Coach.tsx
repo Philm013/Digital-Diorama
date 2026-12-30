@@ -26,6 +26,7 @@ const FIRST_STEPS = LESSONS.filter((l) => l.unit === UNITS[0].id);
 
 /* =============================== finding what to point at =============================== */
 type Probe = 'shown' | 'clipped' | 'hidden';
+const SCROLLS = '.overflow-x-auto, .overflow-y-auto, .overflow-auto, .dd-scroll-x';
 /** on screen and not hidden under something else (a dialog, a sheet), or scrolled out of its panel */
 function probe(el: HTMLElement): Probe {
   if (!el.isConnected) return 'hidden';
@@ -33,8 +34,14 @@ function probe(el: HTMLElement): Probe {
   if (r.width < 2 || r.height < 2) return 'hidden';
   const cv = (el as HTMLElement & { checkVisibility?: (o: object) => boolean }).checkVisibility;
   if (cv && !cv.call(el, { opacityProperty: true, visibilityProperty: true, checkOpacity: true, checkVisibilityCSS: true })) return 'hidden';
-  // off the screen inside a row or panel that scrolls (the Explore bar on a phone): it can be scrolled into view
-  if (r.bottom <= 0 || r.right <= 0 || r.top >= innerHeight || r.left >= innerWidth) return el.parentElement?.closest('.overflow-x-auto, .overflow-y-auto, .overflow-auto, .dd-scroll-x') ? 'clipped' : 'hidden';
+  // inside a row or panel that scrolls, but off the screen (the Explore bar on a phone) or out of the part the panel
+  // shows (the land tools' tabs, under the panel's heading): it can be scrolled into view
+  const pane = el.parentElement?.closest<HTMLElement>(SCROLLS);
+  if (r.bottom <= 0 || r.right <= 0 || r.top >= innerHeight || r.left >= innerWidth) return pane ? 'clipped' : 'hidden';
+  if (pane) {
+    const p = pane.getBoundingClientRect();
+    if (r.bottom <= p.top || r.top >= p.bottom || r.right <= p.left || r.left >= p.right) return probe(pane) === 'hidden' ? 'hidden' : 'clipped';
+  }
   // look at points across the part of it that is on screen (a tall journal runs off the bottom)
   const x0 = Math.max(0, r.left), x1 = Math.min(innerWidth - 1, r.right), y0 = Math.max(0, r.top), y1 = Math.min(innerHeight - 1, r.bottom);
   let clipped = false;
@@ -83,7 +90,7 @@ function Spotlight({ engine, aims, ctx, gesture, gestureAt, dim, success, wide, 
   const live = useRef({ aims, ctx, gesture, gestureAt, dim, success, wide, onAim });
   live.current = { aims, ctx, gesture, gestureAt, dim, success, wide, onAim };
   useEffect(() => {
-    let raf = 0, placed = false, lastAim = '', lastScroll = 0;
+    let raf = 0, placed = false, lastAim: string | null = null, lastScroll = 0;
     const v = new THREE.Vector3();
     const tick = () => {
       raf = requestAnimationFrame(tick);
@@ -102,9 +109,9 @@ function Spotlight({ engine, aims, ctx, gesture, gestureAt, dim, success, wide, 
           break;
         }
       }
-      const way = !!found && (found.i > 0 || !!found.aim.force) && !!found.aim.hint;
-      const key = found ? `${found.aim.tour}|${way}` : '';
-      if (key !== lastAim) { lastAim = key; p.onAim?.(found ? { ...found.aim, hint: way ? found.aim.hint : undefined } : null); }
+      const hint = found && (found.i > 0 || found.aim.force) ? found.aim.hint : undefined;
+      const key = found ? `${found.aim.tour}|${hint ?? ''}` : '';
+      if (key !== lastAim) { lastAim = key; p.onAim?.(found ? { ...found.aim, hint } : null); }
       const area = found?.aim.tour === 'viewport';
       let r: Box | null = found ? box(found.el.getBoundingClientRect()) : null;
       // a control in a panel: only the part of it the panel shows (a long list runs on below the tab bar)
@@ -316,7 +323,6 @@ export function Coach({ mode, setMode, game, wide, ready, tips, sound, model, bi
     if (!key || !lesson || !step) return;
     if (prepared.current !== key) prepareFor(key);
     setPhase('doing');
-    setAim(null);
     // a lesson that needs something first (land, living things) says so
     if (checkedFor.current !== lesson.id) {
       checkedFor.current = lesson.id;

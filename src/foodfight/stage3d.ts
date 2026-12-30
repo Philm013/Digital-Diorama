@@ -1,10 +1,11 @@
 import * as THREE from 'three';
-import { getDef } from '../assets/catalog';
+import { getDef } from 'world-engine/assets/catalog';
 import { animalCallFor, playSound } from '../code/sound';
 import type { Actor } from '../engine/Actor';
 import type { Engine } from '../engine/Engine';
 import type { ActorDoc, DioramaDoc, EnvDoc } from '../engine/types';
-import { uid } from '../engine/util';
+import { uid } from 'world-engine/core/util';
+import { liftOf } from 'world-engine/world/placed';
 import { isVirtualSpecies } from './deck';
 import type { RecapBeat } from './pacing';
 import type { FoodFightState, TurnEvent } from './types';
@@ -360,7 +361,7 @@ export class FoodFightStage3D {
 
   private resolveVisualAssetId(speciesId: string): string | null {
     if (!isVirtualSpecies(speciesId)) return speciesId;
-    const under = !!this.engine.env.underwater || this.engine.doc?.biome === 'reef' || this.engine.doc?.biome === 'kelp';
+    const under = !!this.engine.env.underwater;
     if (speciesId === 'ff:algae') return under ? 'plant/seagrass' : 'water/water-lilies';
     if (speciesId === 'ff:plankton') return under ? 'plant/seagrass' : null;
     return null;
@@ -414,7 +415,7 @@ export class FoodFightStage3D {
           pos: [pos.x, pos.y, pos.z],
           rotY: (Math.random() - 0.5) * Math.PI * 2,
           scale: targetScale,
-          lift: this.engine.defaultLift(def),
+          lift: liftOf(def),
           grounded: true,
           label: { show: current.length === 0, text: `${sp.emoji} ${sp.name} · ${sp.pop}` },
         };

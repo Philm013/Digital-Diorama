@@ -5,10 +5,10 @@ import { useEngine, useEngineVersion } from './store';
 import { Box, Chip } from './common';
 import { AssetThumb } from './AssetThumb';
 import { useLayout } from './shell';
-import { dioramaWeb, hasWater } from '../game/ecology';
-import { FOOD_LABEL, LINK_META, ROLE_META, dietText, roleOf, foodSuggestions, isSourceId, partnersOf, removalImpact, type FoodWeb, type LinkKind, type Role, type WebEdge, type WebNode } from '../assets/foodweb';
-import type { AssetDef } from '../assets/types';
-import { getDef } from '../assets/catalog';
+import { dioramaWeb, hasWater, inTheDark } from '../game/ecology';
+import { FOOD_LABEL, LINK_META, ROLE_META, dietText, roleOf, foodSuggestions, isSourceId, partnersOf, removalImpact, type FoodWeb, type LinkKind, type Role, type WebEdge, type WebNode } from 'world-engine/assets/foodweb';
+import type { AssetDef } from 'world-engine/assets/types';
+import { getDef, homeOf } from 'world-engine/assets/catalog';
 import { habitatUnlocked, isUnlocked } from '../game/unlocks';
 import { notePlaced } from '../game/progress';
 import { useProfile } from './game/useGame';
@@ -117,8 +117,8 @@ function layout(web: FoodWeb, show: (e: WebEdge) => boolean, width: number, comp
 }
 const roleRank = (r: Role) => ({ producer: 0, primary: 1, secondary: 2, tertiary: 3, decomposer: 4, abiotic: 5 }[r]);
 
-function rowName(L: number, top: number, compact: boolean) {
-  if (L === 1) return compact ? '🌱 Producers' : '🌱 Producers — make food from sunlight';
+function rowName(L: number, top: number, compact: boolean, dark: boolean) {
+  if (L === 1) return compact ? '🌱 Producers' : `🌱 Producers — make food from ${dark ? 'the chemicals of the vents' : 'sunlight'}`;
   if (L === 2) return compact ? '🐇 Plant-eaters' : '🐇 Primary consumers — eat producers';
   if (L === top) return compact ? '🦁 Top predators' : '🦁 Top predators — nothing here eats them';
   if (L === 3) return compact ? '🦊 Predators' : '🦊 Secondary consumers — eat plant-eaters';
@@ -150,6 +150,7 @@ const MARK: Record<Mark, string> = { starve: '#e5484d', lose: '#f08c2e', freed: 
  */
 export function FoodWebView({ onVisit, initial }: { onVisit: (actorId: string) => void; initial?: string | null }) {
   const engine = useEngine();
+  const dark = inTheDark(engine);
   const version = useEngineVersion();
   const profile = useProfile();
   const { wide, landscape } = useLayout();
@@ -258,9 +259,9 @@ export function FoodWebView({ onVisit, initial }: { onVisit: (actorId: string) =
                   <marker id="fw-hi" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e0662f" /></marker>
                   <linearGradient id="fw-sun" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#ffe08a" stopOpacity="0" /><stop offset="1" stopColor="#ffd34d" stopOpacity=".5" /></linearGradient>
                 </defs>
-                {/* sunlight under the producers, and the recycling of dead matter back to them */}
+                {/* sunlight (in the deep sea, the heat of the vents) under the producers, and the recycling of dead matter back to them */}
                 <rect x={0} y={L.sunY} width={L.W} height={26} fill="url(#fw-sun)" pointerEvents="none" />
-                <text x={L.W / 2} y={L.sunY + 18} textAnchor="middle" fontSize="11.5" fontWeight="700" fill="#a7700c" pointerEvents="none">☀️ Sunlight{L.compact ? '' : ' — producers turn it into food'}</text>
+                <text x={L.W / 2} y={L.sunY + 18} textAnchor="middle" fontSize="11.5" fontWeight="700" fill="#a7700c" pointerEvents="none">{dark ? '🌋 Hot vents' : '☀️ Sunlight'}{L.compact ? '' : dark ? ' — bacteria turn their chemicals into food' : ' — producers turn it into food'}</text>
                 {L.recycle && (
                   <g pointerEvents="none">
                     <rect x={4} y={L.recycle.top} width={L.W - 8} height={L.recycle.bottom - L.recycle.top} rx={16} fill="#8a6a4a" fillOpacity=".08" />
@@ -274,7 +275,7 @@ export function FoodWebView({ onVisit, initial }: { onVisit: (actorId: string) =
                 )}
                 {L.rows.map((r) => (
                   <text key={r.level} x={10} y={r.y} fontSize={L.compact ? 11 : 12} fontWeight="700" fill={r.level === 0 ? '#8a6a4a' : '#8a7a62'} pointerEvents="none">
-                    {r.level === 0 ? (L.compact ? '♻ Decomposers' : '♻ Decomposers — recycle everything that dies') : rowName(r.level, top, L.compact)}
+                    {r.level === 0 ? (L.compact ? '♻ Decomposers' : '♻ Decomposers — recycle everything that dies') : rowName(r.level, top, L.compact, dark)}
                   </text>
                 ))}
                 {web.edges.map((e, i) => {
@@ -450,7 +451,7 @@ function Details({ web, node, whatIf, setWhatIf, impact, onPick, onClose, onVisi
   const present = useMemo(() => web.nodes.filter((n) => n.def).map((n) => n.def!), [web]);
   const suggestions = useMemo(() => {
     if (!d || !node.hungry) return [];
-    const allowed = (x: AssetDef) => isUnlocked('lib-all') || !x.biomes.length || x.biomes.includes(biome) || x.biomes.some((b) => habitatUnlocked(b));
+    const allowed = (x: AssetDef) => isUnlocked('lib-all') || !homeOf(x).length || homeOf(x).some((b) => b === biome || habitatUnlocked(b));
     return foodSuggestions(d, biome, present, { water, allowed });
   }, [d, node.hungry, biome, present, water, profileKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const [adding, setAdding] = useState<string | null>(null);
@@ -484,7 +485,7 @@ function Details({ web, node, whatIf, setWhatIf, impact, onPick, onClose, onVisi
         </div>
         <p className={clsx('mt-2 text-[12.5px] leading-snug text-ink/70', short && 'line-clamp-2')}>
           {node.source ? node.source.blurb
-            : node.role === 'producer' ? 'Makes its own food from sunlight, water and air — the start of every food chain here.'
+            : node.role === 'producer' ? (d?.category === 'animals' ? 'Bacteria inside it make its food from chemicals in the vent water — down here, in the dark, that is where the food chains start.' : 'Makes its own food from sunlight, water and air — the start of every food chain here.')
               : d ? <>In the wild it eats {dietText(d)}.{node.hungry ? '' : levelText(tl, node.role)}</> : null}
         </p>
         {!node.source && (

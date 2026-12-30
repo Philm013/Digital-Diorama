@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { clsx } from 'clsx';
 import { Dices, RotateCcw, X } from 'lucide-react';
-import { BACKDROPS, BANDS, BAND_NAMES, resolveBackdrop, type Band } from '../engine/backdrops';
+import { BACKDROPS, BANDS, BAND_NAMES, resolveBackdrop, type Band } from 'world-engine/backdrop/backdrops';
 import type { BackdropOptions } from '../engine/types';
 import { useEngine, useEngineVersion } from './store';
 import { Btn, Slider, Toggle } from './common';

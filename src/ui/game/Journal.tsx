@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { clsx } from 'clsx';
 import { Search, Lock, X } from 'lucide-react';
-import { CATALOG, CATEGORY_META } from '../../assets/catalog';
-import type { AssetDef } from '../../assets/types';
-import { roleOf, ROLE_META } from '../../assets/foodweb';
-import { BIOMES, BIOME_BY_ID } from '../../biomes/templates';
+import { CATALOG, CATEGORY_META, homeOf } from 'world-engine/assets/catalog';
+import type { AssetDef } from 'world-engine/assets/types';
+import { roleOf, ROLE_META } from 'world-engine/assets/foodweb';
+import { BIOMES, BIOME_BY_ID } from 'world-engine/biomes/templates';
 import { AVATARS, BADGES, levelOf, updateProfile, type Profile } from '../../game/progress';
 import { AssetThumb } from '../AssetThumb';
 import { Meter, TabStrip } from '../common';
@@ -17,7 +17,7 @@ import { loadSpeciesMedia } from '../species/media';
 
 const LIVING = CATALOG.filter((d) => d.living !== false && d.category !== 'habitats');
 /** "Savanna" for "African Savanna": a habitat's name short enough for a tile */
-const SHORT_BIOME = Object.fromEntries(BIOMES.map((b) => [b.id, b.name.replace(/^(African|Tropical|Temperate|Prairie|Arctic|Boreal|Rocky|Coral|Wetland|Backyard) /, '')]));
+const SHORT_BIOME = Object.fromEntries(BIOMES.map((b) => [b.id, b.name.replace(/^(African|Tropical|Temperate|Prairie|Arctic|Boreal|Rocky|Coastal|Coral|Wetland|Backyard|Deep-Sea) /, '')]));
 
 export interface RangerStat { value: number; of: number; label: string; onClick?: () => void }
 
@@ -180,7 +180,7 @@ export function Journal({ initialTab = 'species' }: { initialTab?: 'species' | '
 /** a species in the collection: its portrait once found, a silhouette and where to look until then */
 function SpeciesTile({ d, got, big, onOpen }: { d: AssetDef; got: boolean; big?: boolean; onOpen: () => void }) {
   const rm = ROLE_META[roleOf(d)];
-  const where = d.biomes.map((b) => BIOME_BY_ID[b]).filter(Boolean);
+  const where = homeOf(d).map((b) => BIOME_BY_ID[b]).filter(Boolean);
   const hint = where.length ? `${where[0].emoji} ${SHORT_BIOME[where[0].id]}` : '🌍 Anywhere';
   if (!got) {
     return (

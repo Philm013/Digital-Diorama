@@ -8,8 +8,9 @@
 import type { Engine } from '../engine/Engine';
 import type { ScriptRuntime } from '../code/runtime';
 import type { Mode, Season, Weather } from '../engine/types';
-import { roleOf, type Role } from '../assets/foodweb';
-import { BIOME_BY_ID } from '../biomes/templates';
+import { roleOf, type Role } from 'world-engine/assets/foodweb';
+import { BIOME_BY_ID } from 'world-engine/biomes/templates';
+import { GROUND_TYPES } from 'world-engine/land/groundTypes';
 import { isUnlocked, type FeatureId } from '../game/unlocks';
 import { getProfile, type Profile } from '../game/progress';
 
@@ -17,7 +18,7 @@ import { getProfile, type Profile } from '../game/progress';
 export interface Snapshot {
   /** placed objects as saved: position, turn, size, label and notes (clones aside) */
   actors: Map<string, { x: number; z: number; rot: number; scale: number; label: string; note: string }>;
-  /** living things by their place in the food web */
+  /** living things by their place in the food web, placed and planted */
   roles: Record<Role, number>;
   living: number;
   /** size of all scripts (objects and World), and whether any has an event block to start it */
@@ -64,6 +65,7 @@ export function snapshot(engine: Engine, runtime: ScriptRuntime): Snapshot {
     living++;
     roles[roleOf(a.def)]++;
   }
+  for (const { def, n } of engine.planted) if (def.living !== false) { living += n; roles[roleOf(def)] += n; }
   if (engine.doc?.worldScripts) scriptSize += JSON.stringify(engine.doc.worldScripts).length;
   const env = engine.env;
   const w = engine.walk;
@@ -122,13 +124,15 @@ export interface Lesson {
 export const UNITS: Unit[] = [
   { id: 'start', emoji: '🌱', title: 'Your first habitat', blurb: 'Find your way around, bring the box to life and discover what lives there.' },
   { id: 'eco', emoji: '💚', title: 'Keep it healthy', blurb: 'Ecosystem health, food webs and quests.' },
-  { id: 'land', emoji: '🏔️', title: 'Shape the land', blurb: 'Landforms, painting the ground and water.' },
+  { id: 'land', emoji: '🏔️', title: 'Shape the land', blurb: 'Landforms, painting the ground, water and planting.' },
   { id: 'story', emoji: '📝', title: 'Tell its story', blurb: 'Labels and notes, day and night, and walking inside.' },
   { id: 'life', emoji: '🧩', title: 'Bring it to life', blurb: 'Code with blocks, change the weather and sculpt by hand.' },
-  { id: 'far', emoji: '🔭', title: 'Present and go further', blurb: 'Guided tours, seasons, the Area tool and roaming the wild.' },
+  { id: 'far', emoji: '🔭', title: 'Present and go further', blurb: 'Guided tours, seasons, the Area tool, sea floors and roaming the wild.' },
 ];
 
 /* ---------- helpers ---------- */
+/** how many grounds there are to paint dry land with */
+export const GROUNDS = GROUND_TYPES.filter((g) => !g.sea).length;
 const T = (tour: string, hint?: string, when?: Target['when']): Target => ({ tour, hint, when });
 export const textOf = (t: Text, c: LearnCtx) => (typeof t === 'function' ? t(c) : t);
 const tapWord = (c: LearnCtx) => (c.touch ? 'Tap' : 'Click');
@@ -292,7 +296,16 @@ export const LESSONS: Lesson[] = [
       { id: 'brush', title: 'Paint the land', body: (c) => `${c.touch ? 'Drag your finger' : 'Drag'} across the land to paint it. Neighbouring grounds blend at their edges.`, mode: 'build', targets: [T('viewport', undefined, (x) => x.engine.brush.tool === 'paint'), T('landtab-paint', 'Tap 🎨 Paint'), ...toLand], gesture: 'drag', dim: false, done: (c) => c.seen.has('land:paint') },
       { id: 'water', title: 'Add water', body: 'Every habitat needs water. Tap 🏔️ Landforms, pick 💧 Lake, then tap the land.', mode: 'build', targets: [T('viewport', undefined, (x) => x.engine.brush.tool === 'stamp' && x.engine.land.stamp.id === 'lake'), T('stamp-lake'), T('landtab-landforms', 'Tap 🏔️ Landforms'), ...toLand], done: (c) => c.seen.has('land:water') || c.seen.has('land:stamp:lake') || c.seen.has('land:stamp:island') },
     ],
-    recap: ['🎨 Paint has 22 grounds — ✨ Auto picks one from the shape of the land', 'A 💧 Lake landform digs a lake and adds water', 'The Water switch and slider set the water level'],
+    recap: [`🎨 Paint has ${GROUNDS} grounds — ✨ Auto picks one from the shape of the land`, 'A 💧 Lake landform digs a lake and adds water', 'The Water switch and slider set the water level'],
+  },
+  {
+    id: 'plant', unit: 'land', emoji: '🌱', title: 'Plant with a brush', blurb: 'Grow a wood or a meadow with one stroke.', minutes: 2, xp: 25, requires: needsLand,
+    steps: [
+      { id: 'open', title: 'Open Plant', body: 'In the land tools, tap 🌱 Plant.', mode: 'build', enter: deselect, targets: [T('landtab-plant'), ...toLand], done: (c) => c.engine.brush.tool === 'plant' },
+      { id: 'brush', title: 'Plant a patch', body: (c) => `${c.touch ? 'Drag your finger' : 'Drag'} across the land. The brush plants a mix of what grows in your habitat, each kind on the ground it likes.`, mode: 'build', targets: [T('viewport', undefined, (x) => x.engine.brush.tool === 'plant'), T('landtab-plant', 'Tap 🌱 Plant'), ...toLand], gesture: 'drag', dim: false, done: (c) => c.seen.has('land:plant') },
+      { id: 'kind', title: 'Pick one kind', body: 'Tap a plant under “Or one kind”. Now a tap on the land plants exactly one, and dragging plants many.', mode: 'build', targets: [T('plant-kinds'), T('landtab-plant', 'Tap 🌱 Plant'), ...toLand], done: (c) => c.engine.garden.brush.what.includes('/') },
+    ],
+    recap: ['🌱 Plant grows a mix, or one kind you pick', 'Take out thins them again', 'Tap anything planted to look at it, pick it up or take it out'],
   },
 
   /* ---------------- Tell its story ---------------- */
@@ -388,6 +401,16 @@ export const LESSONS: Lesson[] = [
     recap: ['Select with a box, oval, lasso or brush', 'Generate grows a landform to fill the shape', 'Try another for a new variation'],
   },
   {
+    id: 'seafloor', unit: 'far', emoji: '🪸', title: 'Build under water', blurb: 'Shape a sea floor and plant a reef on it.', minutes: 3, xp: 40, needs: 'seafloor', requires: needsLand,
+    steps: [
+      { id: 'switch', title: 'Go under water', body: 'In the land tools, tap 🌊 Sea floor. The landforms, grounds and plants of the sea take the place of the land’s.', mode: 'build', enter: deselect, targets: [T('land-sea'), T('landtab-landforms', 'Tap 🏔️ Landforms'), ...toLand], done: (c) => c.shown('sea-on') },
+      { id: 'flood', title: 'Let the sea in', body: 'Tap 🌊 Flood it. The water rises over your land, and its ground turns to sand and coral rubble. Undo brings the dry land back.', mode: 'build', targets: [T('flood'), T('landtab-landforms', 'Tap 🏔️ Landforms'), ...toLand], done: (c) => c.shown('sea-on') && !c.shown('flood') },
+      { id: 'stamp', title: 'Raise a bommie', body: (c) => `Pick 🪸 Bommie, then ${c.touch ? 'tap' : 'click'} the sea floor. A bommie is a steep head of old coral that stands on its own.`, mode: 'build', targets: [T('viewport', undefined, (x) => x.engine.brush.tool === 'stamp' && x.engine.land.stamp.id === 'bommie'), T('stamp-bommie'), T('landtab-landforms', 'Tap 🏔️ Landforms'), ...toLand], gesture: 'tap', dim: false, done: (c) => c.seen.has('land:stamp:bommie') },
+      { id: 'plant', title: 'Plant a reef', body: (c) => `Tap 🌱 Plant, then ${c.touch ? 'drag your finger' : 'drag'} over your bommie. Every coral settles where it would live: on hard ground, at the depth it likes.`, mode: 'build', targets: [T('viewport', undefined, (x) => x.engine.brush.tool === 'plant'), T('landtab-plant', 'Tap 🌱 Plant'), ...toLand], gesture: 'drag', dim: false, done: (c) => c.seen.has('land:plant') },
+    ],
+    recap: ['🌊 Sea floor turns every land tool to the sea', 'Corals grow on rock, seagrass on sand', 'The Water section sets the depth, the waves and bleaching'],
+  },
+  {
     id: 'roam', unit: 'far', emoji: '🌍', title: 'Roam the wild', blurb: 'Walk out of the box into an endless landscape.', minutes: 3, xp: 40, needs: 'roam', requires: needsLand,
     steps: [
       { id: 'start', title: 'Start roaming', body: 'Tap Roam in the Explore bar.', mode: 'explore', targets: [T('explore-roam')], done: (c) => c.now.walk.active && c.now.walk.endless },
@@ -409,7 +432,7 @@ export const QUEST_LESSON: Record<string, string> = {
   night: 'time', walk: 'walk', code: 'code', tour: 'tour',
 };
 /** tools the ranger path unlocks, and the lesson that teaches each */
-export const FEATURE_LESSON: Partial<Record<FeatureId, string>> = { code: 'code', weather: 'weather', sculpt: 'sculpt', tour: 'tour', seasons: 'seasons', area: 'area', roam: 'roam' };
+export const FEATURE_LESSON: Partial<Record<FeatureId, string>> = { code: 'code', weather: 'weather', sculpt: 'sculpt', tour: 'tour', seasons: 'seasons', area: 'area', seafloor: 'seafloor', roam: 'roam' };
 
 /** the lesson is open on this device's ranger path */
 export function lessonOpen(l: Lesson, p: Readonly<Profile> = getProfile()) { return !l.needs || isUnlocked(l.needs, p); }

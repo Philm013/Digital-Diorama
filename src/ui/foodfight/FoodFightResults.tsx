@@ -1,7 +1,7 @@
 import { clsx } from 'clsx';
 import { ArrowLeft, RotateCcw, Settings2, Trophy } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { roleOf } from '../../assets/foodweb';
+import { roleOf } from 'world-engine/assets/foodweb';
 import { audio, playSound } from '../../code/sound';
 import { getFoodFightDef } from '../../foodfight/deck';
 import { rankSeats } from '../../foodfight/engine';

@@ -13,9 +13,9 @@
  * tools/review-assets.mjs drives it with Playwright and saves the sheets as PNGs.
  */
 import * as THREE from 'three';
-import { CATALOG } from '../assets/catalog';
-import { buildModel, exhibitScale, type BuiltModel } from '../assets/builder';
-import type { AssetDef } from '../assets/types';
+import { CATALOG } from 'world-engine/assets/catalog';
+import { buildModel, exhibitScale, type BuiltModel } from 'world-engine/assets/builder';
+import type { AssetDef } from 'world-engine/assets/types';
 import type { Quality } from '../engine/types';
 
 type Win = Window & { __REVIEW_DONE__?: boolean; __REVIEW_ERRORS__?: string[]; __REVIEW_PAGES__?: number; __REVIEW_LIST__?: string[] };

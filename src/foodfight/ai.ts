@@ -1,4 +1,4 @@
-import { feedsOn } from '../assets/foodweb';
+import { feedsOn } from 'world-engine/assets/foodweb';
 import { getFoodFightDef } from './deck';
 import { canTargetPower, cloneState, getRelatedTrophicIds, resolveTurn } from './engine';
 import { makeRng, type BotSkill, type FoodFightState, type TurnAction } from './types';

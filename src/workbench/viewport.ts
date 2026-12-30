@@ -4,7 +4,8 @@
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import type { BuiltModel } from '../assets/builder';
+import type { BuiltModel } from 'world-engine/assets/builder';
+import { drive, setNode } from 'world-engine/motion/drivers';
 
 export type ViewName = 'front34' | 'front' | 'side' | 'right' | 'back' | 'back34' | 'top' | 'below' | 'low';
 export const VIEW_DIRS: Record<ViewName, THREE.Vector3> = {
@@ -360,12 +361,13 @@ export class Viewport {
       if (m.rig.length && this.rigAnim && this.playing) {
         for (const r of m.rig) {
           if (r.role === 'leg') continue;
+          if (r.driver) { drive(r, dt * this.speed, { yaw: 0, phase: r.phase, x: 0, z: 0 }); continue; }
           const u = (Math.sin(this.t * r.speed * 1.6 + r.phase) + 1) / 2;
           const v = r.min + (r.max - r.min) * (r.role === 'jaw' && !r.scale ? u * 0.18 : u);
-          if (r.scale) r.node.scale[r.axis] = v; else r.node.rotation[r.axis] = r.base + v * DEG;
+          setNode(r, v);
         }
       } else if (m.rig.length && !this.rigAnim) {
-        for (const r of m.rig) { if (r.scale) r.node.scale[r.axis] = r.base; else r.node.rotation[r.axis] = r.base; }
+        for (const r of m.rig) setNode(r, r.scale ? r.base : 0);
       }
       if (this.playing) m.update?.(this.t);
     }

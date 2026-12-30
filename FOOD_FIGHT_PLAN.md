@@ -1,6 +1,6 @@
 # Food Fight — design and plan
 
-Food Fight is Digital Diorama's turn-based food-web game for one to four players, played in any of the 14 habitats
+Food Fight is Digital Diorama's turn-based food-web game for one to four players, played in any of the 16 habitats
 or in a student's own diorama. Each player grows the food web beneath their **totem animal** on one shared ecosystem,
 and every move ripples up and down a living 3D food web.
 
@@ -93,9 +93,10 @@ Players are ranked by score, then totem population, then the totem's highest pop
   diorama's own species;
 - only living things with a food-web role (fungi count; habitat tiles and groves do not);
 - **Phytoplankton** and **Marine Algae**, two producer cards that exist only in Food Fight (`ff:plankton`, `ff:algae`),
-  in the Coral Reef, Kelp Forest, Rocky Shore, Arctic Tundra and Wetland Marsh, and in any habitat with water where a
-  species eats plankton or algae. In the diorama they show as seagrass under water and the algae as water lilies on
-  land; plankton on land shows nothing.
+  in the Coral Reef, Kelp Forest, Rocky Shore, Coastal Headland, Arctic Tundra and Wetland Marsh, and in any habitat with
+  water where a species eats plankton or algae. In the diorama they show as seagrass under water and the algae as water lilies on
+  land; plankton on land shows nothing;
+- **Vent Bacteria** (`ff:bacteria`), the producer of the Deep-Sea Vents, where no light reaches for plankton or algae.
 
 **Totem candidates** (`getTotemCandidates`) are animals that are plant-eaters, hunters or top predators, not
 parasites, at least 1 cm long, with a food chain down to a producer among the habitat's species. Top predators come
@@ -122,20 +123,22 @@ water, and every habitat gets the Ranger Sanctuary with Expanded rules.
 
 | Habitat | Species | Totems | Plankton & algae | Its own Expanded Wild Cards |
 |---|---:|---:|:---:|---|
-| Temperate Forest | 84 | 49 | ✓ | Mycorrhizal Boom, Thunderstorm Squall, Sudden Blizzard, Nightfall Ambush |
-| Boreal Taiga | 33 | 14 | ✓ | Mycorrhizal Boom, Sudden Blizzard |
-| Prairie Grassland | 57 | 32 | | Thunderstorm Squall, Nightfall Ambush, Oasis Superbloom |
-| African Savanna | 23 | 17 | | Thunderstorm Squall, Nightfall Ambush, Oasis Superbloom |
-| Tropical Rainforest | 43 | 25 | ✓ | Mycorrhizal Boom, Thunderstorm Squall, Nightfall Ambush |
-| Desert | 28 | 11 | | Nightfall Ambush, Oasis Superbloom |
-| Arctic Tundra | 24 | 13 | ✓ | Sudden Blizzard |
-| Wetland Marsh | 55 | 32 | ✓ | Mycorrhizal Boom, Thunderstorm Squall |
-| Mountain Peaks | 38 | 16 | | Sudden Blizzard, Nightfall Ambush, Oasis Superbloom |
-| Coral Reef | 36 | 27 | ✓ | — |
-| Kelp Forest | 23 | 17 | ✓ | — |
-| Rocky Shore | 49 | 34 | ✓ | — |
-| Backyard Habitat | 82 | 48 | ✓ | Mycorrhizal Boom, Thunderstorm Squall, Nightfall Ambush |
-| Blank Diorama | 301 | 163 | | Mycorrhizal Boom, Thunderstorm Squall, Sudden Blizzard, Nightfall Ambush |
+| Temperate Forest | 111 | 75 | ✓ | Mycorrhizal Boom, Thunderstorm Squall, Sudden Blizzard, Nightfall Ambush |
+| Boreal Taiga | 38 | 19 | ✓ | Mycorrhizal Boom, Sudden Blizzard |
+| Prairie Grassland | 93 | 68 | | Thunderstorm Squall, Nightfall Ambush, Oasis Superbloom |
+| African Savanna | 44 | 38 | | Thunderstorm Squall, Nightfall Ambush, Oasis Superbloom |
+| Tropical Rainforest | 64 | 46 | ✓ | Mycorrhizal Boom, Thunderstorm Squall, Nightfall Ambush |
+| Desert | 45 | 30 | | Nightfall Ambush, Oasis Superbloom |
+| Arctic Tundra | 26 | 15 | ✓ | Sudden Blizzard |
+| Wetland Marsh | 62 | 39 | ✓ | Mycorrhizal Boom, Thunderstorm Squall |
+| Mountain Peaks | 51 | 29 | | Sudden Blizzard, Nightfall Ambush, Oasis Superbloom |
+| Coral Reef | 50 | 39 | ✓ | — |
+| Kelp Forest | 29 | 18 | ✓ | — |
+| Rocky Shore | 56 | 35 | ✓ | — |
+| Coastal Headland | 54 | 30 | ✓ | Thunderstorm Squall |
+| Deep-Sea Vents | 17 | 8 | bacteria | — |
+| Backyard Habitat | 93 | 56 | ✓ | Mycorrhizal Boom, Thunderstorm Squall, Nightfall Ambush |
+| Blank Diorama | 416 | 251 | | Mycorrhizal Boom, Thunderstorm Squall, Sudden Blizzard, Nightfall Ambush |
 
 ## 3. The turn (`engine.ts`)
 
@@ -169,7 +172,7 @@ hunter, squeezed between its food and its hunters, gets the chain bonus instead.
 - After the last round the match is finished.
 
 ### The ecosystem tick (`stepEcosystem`)
-The board's food web comes from `buildFoodWeb` (`src/assets/foodweb.ts`, the model the rest of the app uses), and
+The board's food web comes from `buildFoodWeb` (`world-engine/src/assets/foodweb.ts`, the model the rest of the app uses), and
 only feeding links count: eating, egg-eating and scavenging. Every change below is scaled by the tick's pace.
 1. **Supply and demand.** Each species offers food in proportion to its population (×1.25 a producer, ×1.15 a
    plant-eater, ×1.05 a hunter, ×0.9 a top predator); aphids on the land plants count when an aphid-eater is on the
@@ -359,8 +362,8 @@ sequenceDiagram
 `node tools/foodfight-check.mjs` (`npm run check:foodfight`, about 30 s; it exits non-zero on a failure) checks:
 1. **Hands**: in every habitat, 30 hands for random totems under both rules, each with 14 cards (or the whole pool)
    and a food chain from every totem down to a producer inside the hand;
-2. **Matches**: 140 bot matches, 10 per habitat, across both rules, 2 and 4 seats and both turn modes: every board
-   state valid, every match finished, every turn logged with valid recap beats, and 14 of them replayed from their seed
+2. **Matches**: 150 bot matches, 10 per habitat, across both rules, 2 and 4 seats and both turn modes: every board
+   state valid, every match finished, every turn logged with valid recap beats, and 15 of them replayed from their seed
    and moves to identical results. It also reports how often plant-eater, hunter and top-predator totems win;
 3. **Bots**: over 56 games each (8 rounds, taking turns), Ranger must beat Sprout at least 55% of the time and Apex
    must beat Ranger at least 52%. The games come in pairs: each setup (habitat, totems, rules, seed) is played twice
@@ -379,8 +382,8 @@ browsers.
 - **The host never times a player out.** Clients ping every 5 s, but the host does not watch for silence, so a player
   who vanishes without the connection closing keeps their seat until WebRTC gives up.
 - **Sea Wild Cards.** Coral bleaching and marine sanctuary cards were planned for the Coral Reef, Kelp Forest and Rocky
-  Shore; for now the sea habitats get sea names for the Classic cards and, with Expanded rules, the Ranger Sanctuary
-  only.
+  Shore; for now the sea habitats get sea names for the Classic cards (and the Deep-Sea Vents names of their own) and,
+  with Expanded rules, the Ranger Sanctuary only.
 - **Water in the Blank Diorama.** Pond water was planned for a blank arena once an aquatic species is chosen; the
   Blank Diorama has no water, and no plankton or algae cards.
 - **Egg-eaters and scavengers** count as threats on a species' gauge but take nothing from it in the tick unless a

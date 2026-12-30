@@ -1,0 +1,534 @@
+import { Noise2D, clamp, lerp, rng, smoothstep } from '../core/math.ts';
+import { boxOf } from '../assets/sizes.ts';
+import { Grid, Heap, blur } from './grid.ts';
+import { DRY, type Waters } from './drainage.ts';
+import { curveThrough } from './shape.ts';
+import type { Built, Outpost, Place } from './places.ts';
+import type { LineMark, PlaceMark, RegionItem, RegionPlan, Road, RoadKind } from './types.ts';
+
+/** what people have made of a vertex */
+export const FREE = 0, ROAD = 1, YARD = 2, FIELD = 3;
+
+/** the ground a building stands on: its middle, half its width and depth, the way it faces, its height */
+export interface Plot { x: number; z: number; w: number; d: number; turn: number; y: number; role: RegionItem['role'] }
+/** a field: its middle, half its sides, its turn, what grows in it */
+export interface Field { x: number; z: number; w: number; d: number; turn: number; kind: Place['fields'][number]; y: number }
+/** a stretch of fence, wall or hedge */
+export interface Fence { x: number; z: number; turn: number; length: number }
+
+export interface Settled {
+  items: RegionItem[];
+  roads: Road[];
+  plots: Plot[];
+  fields: Field[];
+  fences: Fence[];
+  /** FREE, ROAD, YARD or FIELD for each vertex, and which field (from 1) */
+  use: Uint8Array;
+  field: Uint8Array;
+  /** the middle of the settlement */
+  heart: [number, number] | null;
+}
+
+const WIDTH: Record<RoadKind, number> = { road: 4.6, lane: 3.2, path: 1.6 }, STEEPEST: Record<RoadKind, number> = { road: 0.13, lane: 0.19, path: 0.42 };
+/** how many homes and public buildings a settlement of each size has */
+const SIZE = [{ homes: 0, heart: 0, farms: 0, posts: 0 }, { homes: 0, heart: 0, farms: 1, posts: 2 }, { homes: 5, heart: 2, farms: 1, posts: 3 }, { homes: 11, heart: 4, farms: 1, posts: 4 }, { homes: 22, heart: 7, farms: 2, posts: 5 }];
+/** the way from one coarse vertex to the next: the eight neighbours, and the knight's moves between them */
+const STEPS: [number, number, number][] = [];
+for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) if ((a || b) && (Math.max(Math.abs(a), Math.abs(b)) === 1 || Math.abs(a) + Math.abs(b) === 3)) STEPS.push([a, b, Math.hypot(a, b)]);
+
+/** picks from a list by share (the second thing in each entry, unless `share` says otherwise) */
+export function pickOne<T>(list: T[], R: () => number, share: (t: T) => number = (t) => (t as unknown as number[])[1]): T {
+  let v = R() * list.reduce((a, t) => a + share(t), 0);
+  for (const t of list) { v -= share(t); if (v <= 0) return t; }
+  return list[list.length - 1];
+}
+
+/** Lays out roads, a settlement, farms with their fields, and the buildings that stand alone; and shapes the ground for them. */
+export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Array, waters: Waters): Settled {
+  const R = rng(plan.seed * 41 + 13), N = new Noise2D(plan.seed * 43 + 1), S = Math.min(plan.width, plan.depth), W = plan.width / 2, D = plan.depth / 2, { deep } = waters;
+  const out: Settled = { items: [], roads: [], plots: [], fields: [], fences: [], use: new Uint8Array(g.n), field: new Uint8Array(g.n), heart: null }, { use } = out;
+  const marked = plan.marks.filter((m): m is PlaceMark => m.kind === 'village' || m.kind === 'farm' || m.kind === 'landmark'), drawn = plan.marks.filter((m): m is LineMark => m.kind === 'road');
+  if (plan.people < 1 && !marked.length && !drawn.length) return out;
+
+  // ---- the lie of the land, on a grid as coarse as a road is wide
+  const c = Grid.over(plan.width, plan.depth, clamp(Math.round(S / 2.2), 96, 190)), ch = new Float32Array(c.n), cw = new Uint8Array(c.n), cs = new Float32Array(c.n), taken = new Uint8Array(c.n);
+  const soft = blur(h, g.nx, g.nz, Math.max(1, Math.round(1.6 / g.cell)), 2);
+  for (let k = 0; k < c.n; k++) {
+    const x = c.x(k), z = c.z(k), e = c.cell * 0.36;
+    ch[k] = g.at(soft, x, z);
+    for (const [a, b] of [[0, 0], [e, e], [-e, e], [e, -e], [-e, -e]]) { const v = deep[g.near(x + a, z + b)]; if (v > 0.02) cw[k] = 2; else if (v > -0.45 && !cw[k]) cw[k] = 1; }
+  }
+  for (let k = 0; k < c.n; k++) cs[k] = c.slope(ch, c.x(k), c.z(k), c.cell);
+  const around = (f: Float32Array, m: number) => blur(f, c.nx, c.nz, Math.max(1, Math.round(m / c.cell)), 2), wetness = Float32Array.from(cw, (v) => (v === 2 ? 1 : 0));
+  let low = Infinity, high = -Infinity;
+  for (const v of ch) { low = Math.min(low, v); high = Math.max(high, v); }
+  const altOf = (x: number, z: number) => (g.at(h, x, z) - Math.max(low, waters.toSea ? 0 : -99)) / Math.max(1, high - Math.max(low, waters.toSea ? 0 : -99));
+  const wetAt = (x: number, z: number) => deep[g.near(x, z)];
+  const network: number[] = [];
+
+  // ---- ways
+  /** the cheapest ways over the land from some places to everywhere else */
+  const flood = (from: number[], kind: RoadKind) => {
+    const cost = new Float32Array(c.n).fill(Infinity), back = new Int32Array(c.n).fill(-1), heap = new Heap(c.n), top = STEEPEST[kind], ease = top * 0.5, over = kind === 'path' ? 5 : 7;
+    for (const k of from) { cost[k] = 0; heap.push(0, k); }
+    while (heap.size) {
+      const at = heap.top, k = heap.pop();
+      if (at > cost[k] + 1e-3) continue;
+      const i = k % c.nx, j = (k / c.nx) | 0;
+      for (const [a, b, l] of STEPS) {
+        const x = i + a, z = j + b;
+        if (x < 0 || z < 0 || x >= c.nx || z >= c.nz) continue;
+        const m = z * c.nx + x, len = l * c.cell, wet = cw[k] === 2 || cw[m] === 2, grade = wet ? 0 : Math.abs(ch[m] - ch[k]) / len, rim = x < 3 || z < 3 || x > c.nx - 4 || z > c.nz - 4;
+        let v = len * (1 + (grade / ease) ** 2 * 0.7 + (grade > top ? 14 * (grade / top - 1) + 4 : 0) + (cs[m] > 0.3 ? 5 * (cs[m] - 0.3) : 0) + (wet ? over : cw[m] === 1 ? 1.1 : 0) + (rim ? 2 : 0) + 0.3 * N.noise(x * 0.21, z * 0.21));
+        if (cw[m] === 2 && cw[k] !== 2) v += 12;
+        if (taken[m] === ROAD && taken[k] === ROAD) v *= 0.25; else if (taken[m] >= YARD) v += len * 40;
+        v = Math.max(len * 0.1, v);
+        if (cost[k] + v < cost[m]) { cost[m] = cost[k] + v; back[m] = k; heap.push(cost[m], m); }
+      }
+    }
+    return { cost, back };
+  };
+  const trail = (back: Int32Array, from: number) => { const line: number[] = [from]; let k = from; while (back[k] >= 0) { k = back[k]; line.push(k); } return line; };
+
+  /** makes a way along a line: bridges its waters, evens out its climb, and cuts or banks up the ground under it */
+  const lay = (kind: RoadKind, raw: [number, number][], joins: { start?: number; end?: number } = {}): Road | null => {
+    let line = raw;
+    for (let t = 0; t < (kind === 'path' ? 4 : 7); t++) line = line.map((p, i): [number, number] => (i === 0 || i === line.length - 1 ? p : [(line[i - 1][0] + 2 * p[0] + line[i + 1][0]) / 4, (line[i - 1][1] + 2 * p[1] + line[i + 1][1]) / 4]));
+    line = curveThrough(line, 1);
+    const w = WIDTH[kind], half = w / 2, spans: [number, number][] = [];
+    if (line.length < 4) return null;
+    for (let i = 0; i < line.length; i++) {
+      if (wetAt(...line[i]) <= -0.03) continue;
+      let j = i;
+      while (j + 1 < line.length && wetAt(...line[j + 1]) > -0.03) j++;
+      const a = Math.max(0, i - 2), b = Math.min(line.length - 1, j + 2), last = spans[spans.length - 1];
+      if (last && a - last[1] < 7) last[1] = b; else spans.push([a, b]);
+      i = j + 1;
+    }
+    // a bridge is straight from bank to bank
+    for (const [a, b] of spans) for (let i = a + 1; i < b; i++) { const t = (i - a) / (b - a); line[i] = [lerp(line[a][0], line[b][0], t), lerp(line[a][1], line[b][1], t)]; }
+    const y = line.map(([x, z]) => g.at(h, x, z)), fixed = new Uint8Array(line.length), road: Road = { kind, path: [], width: w, bridges: [] }, n = line.length;
+    for (const [a, b] of spans) {
+      const [ax, az] = line[a], [bx, bz] = line[b], span = Math.hypot(bx - ax, bz - az);
+      let level = -Infinity, bed = Infinity;
+      for (let i = a; i <= b; i++) { const k = g.near(...line[i]); if (deep[k] > -0.03) { level = Math.max(level, h[k] + deep[k]); bed = Math.min(bed, h[k]); } }
+      const deck = Math.max(level + (kind === 'path' ? 0.75 : 1.25), Math.min(level + 3.2, Math.max(y[a], y[b])));
+      for (let i = a; i <= b; i++) { y[i] = deck; fixed[i] = 1; }
+      if (a === 0 || b === n - 1) continue;
+      const how = kind === 'path' ? place.bridge.path : place.bridge.road, type = how.type as string;
+      // (a chain of stones or a moon bridge is for a narrow stream; anything wider needs a deck)
+      const plain = (type === 'stones' && span > 9) || (type === 'moon' && span > 13) || (type === 'logs' && span > 11);
+      road.bridges.push({ x: (ax + bx) / 2, z: (az + bz) / 2, y: deck, turn: Math.atan2(bx - ax, bz - az), span, drop: clamp(deck - bed + 0.4, 0.6, 9) });
+      out.items.push({ asset: 'part/bridge-span', name: 'Bridge', role: 'bridge', x: (ax + bx) / 2, z: (az + bz) / 2, y: deck, rotY: Math.atan2(bx - ax, bz - az), params: { ...how, ...(plain ? { type: 'timber' } : {}), length: Math.round(clamp(span + 1, 3, 60) * 10) / 10, width: w + (kind === 'path' ? 0.2 : 0.8), drop: Math.round(clamp(deck - bed + 0.4, 0.6, 9) * 10) / 10, seed: 1 + Math.floor(R() * 40) } });
+    }
+    if (joins.start !== undefined) { y[0] = joins.start; fixed[0] = 1; }
+    if (joins.end !== undefined) { y[n - 1] = joins.end; fixed[n - 1] = 1; }
+    const most = STEEPEST[kind] * 1.15;
+    for (let t = 0; t < 60; t++) {
+      for (let i = 1; i < n - 1; i++) if (!fixed[i]) y[i] = (y[i - 1] + 2 * y[i] + y[i + 1]) / 4;
+      if (t % 6 === 5) { for (let i = 1; i < n; i++) if (!fixed[i]) y[i] = clamp(y[i], y[i - 1] - most, y[i - 1] + most); for (let i = n - 2; i >= 0; i--) if (!fixed[i]) y[i] = clamp(y[i], y[i + 1] - most, y[i + 1] + most); }
+    }
+    const spanned = new Uint8Array(n);
+    for (const [a, b] of spans) for (let i = a + 1; i < b; i++) spanned[i] = 1;
+    const near = new Map<number, [number, number]>();
+    line.forEach(([x, z], i) => { if (!spanned[i]) g.each(x, z, half + 7, (k, d) => { const was = near.get(k); if (!was || d < was[0]) near.set(k, [d, i]); }); });
+    for (const [k, [d, i]] of near) {
+      if (deep[k] > -0.02 || (use[k] === YARD) || (use[k] === ROAD && d > half * 0.7)) continue;
+      const q = d - half, gap = Math.abs(h[k] - y[i]), verge = clamp(gap * (kind === 'path' ? 1 : 1.7), 0.7, 6.5);
+      if (q < 0) { h[k] = lerp(h[k], y[i] - 0.05, kind === 'path' ? 0.85 : 1); use[k] = ROAD; }
+      else if (q < verge) h[k] = lerp(h[k], y[i], smoothstep(verge, 0, q));
+    }
+    line.forEach(([x, z], i) => { road.path.push([x, z, y[i]]); const k = c.near(x, z); if (!taken[k]) { taken[k] = ROAD; network.push(k); } });
+    out.roads.push(road);
+    return road;
+  };
+  const heightOfWay = (k: number) => { const x = c.x(k), z = c.z(k); let best = Infinity, y = g.at(h, x, z); for (const r of out.roads) for (const p of r.path) { const d = Math.hypot(p[0] - x, p[1] - z); if (d < best) { best = d; y = p[2]; } } return best < 4 ? y : g.at(h, x, z); };
+  /** joins a place to the nearest way there is */
+  const connect = (x: number, z: number, kind: RoadKind, worth: number): Road | null => {
+    if (!network.length) return null;
+    const { cost, back } = flood(network, kind), k = c.near(x, z);
+    if (!(cost[k] < worth)) return null;
+    const line = trail(back, k);
+    if (line.length < 3) return null;
+    const pts = line.map((q): [number, number] => [c.x(q), c.z(q)]);
+    pts[0] = [x, z];
+    return lay(kind, pts, { start: g.at(h, x, z), end: heightOfWay(line[line.length - 1]) });
+  };
+
+  // ---- building plots
+  const corners = (p: Plot, m = 0): [number, number][] => { const co = Math.cos(p.turn), si = Math.sin(p.turn); return ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([a, b]) => { const u = a * (p.w + m), v = b * (p.d + m); return [p.x + u * co + v * si, p.z - u * si + v * co]; }); };
+  /** metres from a point to a plot's edge (negative inside it) */
+  const toPlot = (p: { x: number; z: number; w: number; d: number; turn: number }, x: number, z: number) => { const co = Math.cos(p.turn), si = Math.sin(p.turn), u = Math.abs((x - p.x) * co - (z - p.z) * si) - p.w, v = Math.abs((x - p.x) * si + (z - p.z) * co) - p.d; return Math.max(u, v) > 0 ? Math.hypot(Math.max(0, u), Math.max(0, v)) : Math.max(u, v); };
+  const clash = (a: Plot, b: Plot, m: number) => {
+    const A = corners(a, m), B = corners(b);
+    for (const p of [a, b]) for (const t of [p.turn, p.turn + Math.PI / 2]) { const x = Math.cos(t), z = -Math.sin(t), pa = A.map((q) => q[0] * x + q[1] * z), pb = B.map((q) => q[0] * x + q[1] * z); if (Math.max(...pa) < Math.min(...pb) || Math.max(...pb) < Math.min(...pa)) return false; }
+    return true;
+  };
+  /** the plot a building needs when its origin stands at a point, turned */
+  const plotOf = (asset: string, x: number, z: number, turn: number, role: RegionItem['role'], grow = 0.3): Plot => {
+    const b = boxOf(asset) ?? [-4, 0, -4, 4, 4, 4], co = Math.cos(turn), si = Math.sin(turn), u = (b[0] + b[3]) / 2, v = (b[2] + b[5]) / 2;
+    return { x: x + u * co + v * si, z: z - u * si + v * co, w: (b[3] - b[0]) / 2 + grow, d: (b[5] - b[2]) / 2 + grow, turn, y: 0, role };
+  };
+  /** the ground under a plot: its mean height and how uneven it is, or null when it cannot be built on */
+  const footing = (p: Plot, dry = 0.35): { y: number; rough: number } | null => {
+    let s = 0, n = 0, least = Infinity, most = -Infinity;
+    const co = Math.cos(p.turn), si = Math.sin(p.turn);
+    for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) {
+      const u = (a / 2) * p.w, v = (b / 2) * p.d, x = p.x + u * co + v * si, z = p.z - u * si + v * co;
+      if (!g.inside(x, z, 3) || wetAt(x, z) > -dry || use[g.near(x, z)] === ROAD) return null;
+      const y = g.at(h, x, z);
+      s += y; n++; least = Math.min(least, y); most = Math.max(most, y);
+    }
+    return { y: s / n, rough: most - least };
+  };
+  const free = (p: Plot, m: number) => out.plots.every((o) => Math.hypot(o.x - p.x, o.z - p.z) > o.w + o.d + p.w + p.d + m || !clash(p, o, m));
+  /** levels the ground under a plot and slopes it back to the land around it */
+  const level = (p: { x: number; z: number; w: number; d: number; turn: number }, y: number, mark = true, reach = 4.2) => {
+    g.each(p.x, p.z, Math.hypot(p.w, p.d) + reach + 1, (k, _d, x, z) => {
+      if (deep[k] > -0.02) return;
+      const q = toPlot(p, x, z);
+      if (q <= 0) { if (use[k] !== ROAD) { h[k] = y; if (mark) use[k] = YARD; } }
+      else if (q < reach && use[k] === FREE) h[k] = lerp(h[k], y, smoothstep(reach, 0, q));
+    });
+    if (mark) for (const [x, z] of [[p.x, p.z], ...corners(p as Plot)]) if (g.inside(x, z)) taken[c.near(x, z)] = Math.max(taken[c.near(x, z)], YARD);
+    if (mark) c.each(p.x, p.z, Math.hypot(p.w, p.d), (k, _d, x, z) => { if (toPlot(p, x, z) < 0 && taken[k] !== ROAD) taken[k] = YARD; });
+  };
+  const build = (b: Built | [string, number, Record<string, unknown>?], x: number, z: number, turn: number, role: RegionItem['role'], p: Plot, y: number): RegionItem => {
+    p.y = y;
+    level(p, y);
+    out.plots.push(p);
+    const item: RegionItem = { asset: b[0], x, z, y, rotY: turn, role, ...(b[2] ? { params: b[2] } : {}) };
+    out.items.push(item);
+    return item;
+  };
+  /** tries to stand a building beside a way, facing it */
+  const beside = (road: Road, at: number, side: 1 | -1, b: Built, role: RegionItem['role'], verge: number): Plot | null => {
+    const n = road.path.length, i = clamp(Math.round(at), 1, n - 2), [x, z, y] = road.path[i], a = road.path[Math.max(0, i - 3)], q = road.path[Math.min(n - 1, i + 3)], l = Math.hypot(q[0] - a[0], q[1] - a[1]) || 1;
+    const nx = (-(q[1] - a[1]) / l) * side, nz = ((q[0] - a[0]) / l) * side, box = boxOf(b[0]) ?? [-4, 0, -4, 4, 4, 4], turn = Math.atan2(-nx, -nz), away = road.width / 2 + verge + box[5];
+    // (its middle, not its origin, stands opposite the point on the way)
+    const mid = (box[0] + box[3]) / 2, ox = x + nx * away - mid * Math.cos(turn), oz = z + nz * away + mid * Math.sin(turn), p = plotOf(b[0], ox, oz, turn, role);
+    if (!free(p, 1.6)) return null;
+    const f = footing(p);
+    if (!f || f.rough > 1.4 + 0.16 * Math.min(p.w, p.d) * 2) return null;
+    const yy = clamp(f.y, y - 1.1, y + 1.5);
+    build(b, ox, oz, turn, role, p, yy);
+    return p;
+  };
+
+  /** a building where a lane ends, looking down it (the lane starts at that end) */
+  const atEnd = (road: Road, b: Built): boolean => {
+    const [x, z, y] = road.path[0], [px, pz] = road.path[Math.min(road.path.length - 1, 5)], turn = Math.atan2(px - x, pz - z), box = boxOf(b[0]) ?? [-4, 0, -4, 4, 4, 4], away = box[5] + 1.6, m = (box[0] + box[3]) / 2;
+    const ox = x - Math.sin(turn) * away - m * Math.cos(turn), oz = z - Math.cos(turn) * away + m * Math.sin(turn), p = plotOf(b[0], ox, oz, turn, 'home'), f = footing(p);
+    if (!f || f.rough > 3 || !free(p, 1.6)) return false;
+    build(b, ox, oz, turn, 'home', p, clamp(f.y, y - 0.8, y + 0.9));
+    return true;
+  };
+  /** remembers how things stand; calling what it gives back undoes everything done since */
+  const keepsake = () => {
+    const was = { h: h.slice(), use: use.slice(), taken: taken.slice(), ways: network.length, roads: out.roads.length, items: out.items.length, plots: out.plots.length };
+    return () => { h.set(was.h); use.set(was.use); taken.set(was.taken); network.length = was.ways; out.roads.length = was.roads; out.items.length = was.items; out.plots.length = was.plots; };
+  };
+
+  // ---- the settlement
+  const size = SIZE[clamp(Math.round(plan.people), 0, 4)], slope30 = around(cs, S * 0.1), water30 = around(wetness, S * 0.1), slope14 = around(cs, 12), water14 = around(wetness, 12);
+  // (the land's height evened out over 30 m tells a rise from a hollow)
+  const high30 = around(ch, 30);
+  const village = marked.find((m) => m.kind === 'village');
+  const good = (x: number, z: number, wide: boolean) => {
+    const k = c.near(x, z), s = wide ? slope30 : slope14, w = wide ? water30 : water14, fresh = waters.toFresh[g.near(x, z)], sea = waters.toSea ? waters.toSea[g.near(x, z)] : 1e5, near = Math.min(fresh, place.outposts.some((o) => o[1] === 'shore') ? sea : 1e5);
+    if (cw[k] === 2 || wetAt(x, z) > -0.7) return -Infinity;
+    return -s[k] * 7 - w[k] * 5 - altOf(x, z) * 1.6 + smoothstep(12, 26, near) * smoothstep(110, 50, near) * 0.9 - (Math.hypot(x / W, (z - D * 0.08) / D) ** 2) * 1.1 + 0.2 * N.noise(x / 40, z / 40);
+  };
+  const search = (score: (x: number, z: number) => number, margin: number, tries = 700): [number, number] | null => {
+    let best = -Infinity, at: [number, number] | null = null;
+    for (let q = 0; q < tries; q++) { const x = (R() * 2 - 1) * (W - margin), z = (R() * 2 - 1) * (D - margin), v = score(x, z); if (v > best) { best = v; at = [x, z]; } }
+    return best > -50 ? at : null;
+  };
+  let heart: [number, number] | null = village ? [village.x, village.z] : null;
+  if (!heart && drawn.length) { const p = drawn[0].path, m = curveThrough(p, 6); heart = m.reduce((b, q) => (good(q[0], q[1], true) > good(b[0], b[1], true) ? q : b), m[Math.floor(m.length / 2)]); }
+  heart ??= search((x, z) => good(x, z, plan.people > 1), S * 0.17);
+  if (!heart) return out;
+  out.heart = heart;
+
+  // the way in, and (for anything larger than a farm) the way out on another side
+  if (drawn.length) for (const m of drawn) lay('road', curveThrough(m.path, 4));
+  else if (plan.people > 0 || village) {
+    const kind: RoadKind = plan.people > 1 || village ? 'road' : 'lane', { cost, back } = flood([c.near(...heart)], kind), rim: { k: number; a: number; v: number }[] = [];
+    for (let k = 0; k < c.n; k++) { const i = k % c.nx, j = (k / c.nx) | 0; if ((i === 0 || j === 0 || i === c.nx - 1 || j === c.nz - 1) && cw[k] === 0 && cost[k] < 1e6) rim.push({ k, a: Math.atan2(c.z(k) - heart[1], c.x(k) - heart[0]), v: cost[k] + (j === c.nz - 1 ? -10 : 0) }); }
+    rim.sort((a, b) => a.v - b.v);
+    const one = rim[0], two = one && kind === 'road' ? rim.slice(1).map((r) => { const d = Math.abs(((r.a - one.a + Math.PI * 3) % (Math.PI * 2)) - Math.PI); return { r, v: r.v + (d < 1.7 ? 400 * (1.7 - d) : 0) }; }).sort((a, b) => a.v - b.v)[0]?.r : null;
+    if (!one) {
+      // an island: its road runs from the settlement along the easy ground to the far side
+      let far = -1, most = 0;
+      for (let k = 0; k < c.n; k++) if (cw[k] === 0 && cs[k] < 0.18 && cost[k] < S * 1.1 && cost[k] - altOf(c.x(k), c.z(k)) * 60 > most) { most = cost[k] - altOf(c.x(k), c.z(k)) * 60; far = k; }
+      if (far >= 0) lay(kind, trail(back, far).reverse().map((k): [number, number] => [c.x(k), c.z(k)]));
+    } else {
+      const pts = trail(back, one.k).map((k): [number, number] => [c.x(k), c.z(k)]);
+      if (two) pts.push(...trail(back, two.k).reverse().slice(1).map((k): [number, number] => [c.x(k), c.z(k)]));
+      lay(kind, pts);
+    }
+  }
+  if (!out.roads.length) return out;
+
+  const nearestOn = (r: Road, x: number, z: number) => { let b = 0, d = Infinity; r.path.forEach((p, i) => { const q = Math.hypot(p[0] - x, p[1] - z); if (q < d) { d = q; b = i; } }); return b; };
+  const main = out.roads[0], mid = nearestOn(main, ...heart);
+  if (plan.people > 1 || village) {
+    const want = village && plan.people < 2 ? SIZE[2] : size, homes: Built[] = Array.from({ length: want.homes }, () => pickOne(place.homes, R)), public_ = place.heart.filter((b) => R() < b[1] + (b === place.heart[0] ? 1 : 0)).slice(0, want.heart);
+    // the church and the inn at the middle, houses from there outward on both sides
+    const queue: [Built, RegionItem['role']][] = [];
+    while (public_.length || homes.length) { if (public_.length) queue.push([public_.shift()!, 'landmark']); if (homes.length) queue.push([homes.shift()!, 'home']); if (homes.length && queue.length > 3) queue.push([homes.shift()!, 'home']); }
+    const line = (road: Road, from: number, list: typeof queue, reach: number) => {
+      // four fronts: along both sides of the way, both ways from the middle
+      const front = [[1, 1, 0], [-1, 1, 0], [1, -1, 0], [-1, -1, 0]].map(([dir, side, s]) => ({ dir, side: side as 1 | -1, s }));
+      let turn = Math.floor(R() * 4), idle = 0;
+      while (list.length && idle < 60) {
+        const f = front[turn++ % 4], [b, role] = list[0], box = boxOf(b[0]) ?? [-4, 0, -4, 4, 4, 4], w = box[3] - box[0], at = from + f.dir * (f.s + w / 2 + 0.8);
+        if (f.s > reach || at < 6 || at > road.path.length - 6) { idle++; continue; }
+        const verge = role === 'landmark' ? 2.4 : 1.6 + R() * 2.2, p = beside(road, at, f.side, b, role, verge);
+        if (p) { list.shift(); f.s += w + 1.8 + R() * (plan.people > 3 ? 2 : 5); idle = 0; } else { f.s += 3; idle += 0.4; }
+      }
+    };
+    const reach = 24 + want.homes * 5;
+    line(main, mid, queue, reach * 0.62);
+    // more houses than the street has room for stand along side lanes
+    for (let t = 0; t < 3 && queue.length; t++) {
+      const [hx, hz] = heart, ends = search((x, z) => { const d = Math.hypot(x - hx, z - hz), k = c.near(x, z); return d < 34 || d > 78 || cw[k] === 2 ? -Infinity : -slope14[k] * 8 - water14[k] * 6 - (taken[k] ? 9 : 0) - Math.abs(d - 56) * 0.02 + Math.min(...main.path.map((p) => Math.hypot(p[0] - x, p[1] - z))) * 0.05 + R() * 0.4; }, 14, 260);
+      if (!ends) break;
+      // (a lane that no house finds room on is not built after all)
+      const before = keepsake(), many = queue.length, lane = connect(...ends, 'lane', 420);
+      if (!lane) continue;
+      const home = queue.findIndex((q) => q[1] === 'home');
+      if (home >= 0 && atEnd(lane, queue[home][0])) queue.splice(home, 1);
+      line(lane, Math.floor(lane.path.length * 0.45), queue, 60);
+      if (queue.length === many) before();
+    }
+    // the street itself
+    const verge = main.width / 2 + 0.7;
+    let since = 0, at = 1 as 1 | -1;
+    for (let i = Math.max(4, mid - Math.round(reach * 0.55)); i < Math.min(main.path.length - 4, mid + Math.round(reach * 0.55)); i++) {
+      if (since++ < 9 + R() * 5) continue;
+      since = 0; at = -at as 1 | -1;
+      const [x, z, y] = main.path[i], a = main.path[i - 2], b = main.path[i + 2], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = (-(b[1] - a[1]) / l) * at, nz = ((b[0] - a[0]) / l) * at, px = x + nx * verge, pz = z + nz * verge, thing = pickOne(place.street, R), box = boxOf(thing[0]) ?? [-0.5, 0, -0.5, 0.5, 1, 0.5], big = Math.max(0, box[5] - 0.6);
+      const qx = px + nx * big, qz = pz + nz * big;
+      if (wetAt(qx, qz) > -0.3 || out.plots.some((p) => toPlot(p, qx, qz) < 0.3 + big) || Math.abs(g.at(h, qx, qz) - y) > 0.5) continue;
+      out.items.push({ asset: thing[0], x: qx, z: qz, rotY: Math.atan2(-nx, -nz), role: 'yard', ...(thing[2] ? { params: thing[2] } : {}) });
+    }
+  }
+
+  // ---- farms, their yards and fields
+  const farms: { x: number; z: number; turn: number }[] = [], farmMarks = marked.filter((m) => m.kind === 'farm'), many = Math.max(farmMarks.length, plan.farming > 0.02 || plan.people === 1 ? Math.round(size.farms * (S > 330 ? 2 : 1)) : 0);
+  for (let q = 0; q < many; q++) {
+    const fixed = farmMarks[q], alone = !out.plots.length;
+    const spot: [number, number] | null = fixed ? [fixed.x, fixed.z] : alone && plan.people === 1 ? heart : search((x, z) => {
+      const k = c.near(x, z), d = Math.min(...out.plots.map((p) => toPlot(p, x, z)), 999), e = Math.min(...farms.map((f) => Math.hypot(f.x - x, f.z - z)), 999);
+      return cw[k] === 2 || wetAt(x, z) > -0.8 || d < 24 || e < 70 ? -Infinity : -slope14[k] * 9 - water14[k] * 5 - Math.abs(d - 46) * 0.018 - altOf(x, z) * 0.8 + R() * 0.3;
+    }, S * 0.13);
+    if (!spot) continue;
+    const [x, z] = spot, r = 9.5, y = g.at(soft, x, z);
+    level({ x, z, w: r, d: r, turn: 0 }, y, false, 6);
+    const lane = connect(x, z, 'lane', 900), from = lane ? lane.path[Math.min(lane.path.length - 1, 12)] : [x, z + 10, 0], turn = Math.atan2(from[0] - x, from[1] - z);
+    farms.push({ x, z, turn });
+    // round a yard, the house looking down the lane and the barns to its sides
+    const list = [place.farm[0], ...place.farm.slice(1).filter((b) => R() < b[1] + 0.25)].slice(0, plan.people === 1 ? 5 : 4), ring = [Math.PI, Math.PI / 2, -Math.PI / 2, Math.PI * 0.74, -Math.PI * 0.74];
+    list.forEach((b, i) => {
+      const box = boxOf(b[0]) ?? [-4, 0, -4, 4, 4, 4];
+      for (const [off, more] of [[0, 0], [0.2, 2], [-0.2, 2], [0.35, 5], [-0.35, 5], [0, 7]]) {
+        const a = turn + ring[i] + off, dx = Math.sin(a), dz = Math.cos(a), t = Math.atan2(-dx, -dz), m = (box[0] + box[3]) / 2, away = r - 1.5 + more + box[5], ox = x + dx * away - m * Math.cos(t), oz = z + dz * away + m * Math.sin(t), p = plotOf(b[0], ox, oz, t, i ? 'farm' : 'home'), f = footing(p);
+        if (!f || f.rough > 3.4 || !free(p, 1.4)) continue;
+        build(b, ox, oz, t, i ? 'farm' : 'home', p, clamp(f.y, y - 0.7, y + 0.9));
+        break;
+      }
+    });
+    for (let t = 0; t < 4; t++) {
+      const thing = pickOne(place.farmyard, R), a = turn + (t - 1.5) * 1.3 + 0.5, px = x + Math.sin(a) * (r - 3), pz = z + Math.cos(a) * (r - 3);
+      if (out.plots.every((p) => toPlot(p, px, pz) > 1.7) && use[g.near(px, pz)] !== ROAD) out.items.push({ asset: thing[0], x: px, z: pz, rotY: a + Math.PI, role: 'yard', ...(thing[2] ? { params: thing[2] } : {}) });
+    }
+  }
+  if (plan.farming > 0.02 && place.fields.length) layFields();
+
+  // ---- buildings that stand by themselves
+  const posts: Outpost[] = [], pool = place.outposts.slice();
+  for (const m of marked) if (m.kind === 'landmark') single([m.asset ?? place.heart[0][0], 'open', 1], [m.x, m.z]);
+  const room = Math.round(size.posts * clamp(Math.sqrt(S / 256), 0.7, 1.6));
+  while (posts.length < room && pool.length) { const p = pickOne(pool, R, (o) => o[2]); pool.splice(pool.indexOf(p), 1); if (single(p)) posts.push(p); }
+
+  // boats wait at a jetty where there is water to row on
+  const berth = waters.lakes.filter((l) => l.r > 9).sort((a, b) => b.area - a.area)[0];
+  if (berth && plan.people > 0 && plan.land !== 'wetland') jetty(berth.x, berth.z, berth.r);
+
+  // cut and banked ground settles: beside ways and yards nothing stands steeper than earth will lie
+  const loose: number[] = [], seen = new Uint8Array(g.n);
+  for (let k = 0; k < g.n; k++) if (use[k] === ROAD || use[k] === YARD) g.each(g.x(k), g.z(k), 1.5 * g.cell, (m) => { if (use[m] === FREE && !seen[m]) { seen[m] = 1; loose.push(m); } });
+  for (let from = 0, ring = 1; ring < Math.ceil(7 / g.cell); ring++) { const to = loose.length; for (let i = from; i < to; i++) { const k = loose[i]; for (const m of [k - 1, k + 1, k - g.nx, k + g.nx]) if (m >= 0 && m < g.n && !seen[m] && use[m] === FREE && deep[m] < -0.05) { seen[m] = 1; loose.push(m); } } from = to; }
+  const lies = 0.5 * g.cell;
+  for (let t = 0; t < 30; t++) for (const k of loose) {
+    const x = k % g.nx;
+    if (x < 1 || x > g.nx - 2 || k < g.nx || k >= g.n - g.nx || deep[k] > -0.05) continue;
+    const l = h[k - 1], r = h[k + 1], u = h[k - g.nx], d = h[k + g.nx], least = Math.min(l, r, u, d), most = Math.max(l, r, u, d);
+    if (h[k] - least > lies || most - h[k] > lies) h[k] = lerp(h[k], (l + r + u + d) / 4, 0.6);
+  }
+  return out;
+
+  /** a jetty from a lake's shore, with a boat beside it */
+  function jetty(lx: number, lz: number, r: number) {
+    let best: [number, number, number, number] | null = null, d = Infinity;
+    for (let q = 0; q < 24; q++) {
+      const a = (q / 24) * Math.PI * 2, dx = Math.cos(a), dz = Math.sin(a);
+      for (let s = r * 0.4; s < r * 2.2; s += 0.6) {
+        const x = lx + dx * s, z = lz + dz * s;
+        if (!g.inside(x, z, 4)) break;
+        if (wetAt(x, z) < -0.05) { const way = heart ? Math.hypot(x - heart[0], z - heart[1]) : 0; if (way < d && wetAt(x - dx * 6, z - dz * 6) > 0.35) { d = way; best = [x, z, dx, dz]; } break; }
+      }
+    }
+    if (!best) return;
+    const [x, z, dx, dz] = best, lvl = h[g.near(x - dx * 3, z - dz * 3)] + wetAt(x - dx * 3, z - dz * 3), turn = Math.atan2(dx, dz);
+    out.items.push({ asset: 'thing/jetty', role: 'work', x: x - dx * 6, z: z - dz * 6, y: lvl + 0.45, rotY: turn });
+    out.items.push({ asset: 'thing/dinghy', role: 'work', x: x - dx * 8 + dz * 2.3, z: z - dz * 8 - dx * 2.3, y: lvl - 0.14, rotY: turn + 0.1 });
+    connect(x + dx * 1.5, z + dz * 1.5, 'path', 260);
+  }
+
+  /** finds the spot a lone building needs, builds it there and leads a way to it */
+  function single(o: Outpost, at?: [number, number]): boolean {
+    const [asset, spot, , params] = o, box = boxOf(asset) ?? [-4, 0, -4, 4, 4, 4], r = Math.hypot(box[3] - box[0], box[5] - box[2]) / 2, id = asset.split('/')[1], floats = id === 'houseboat', deck = id === 'pier' || id === 'fishing-pier';
+    const fresh = (x: number, z: number) => waters.toFresh[g.near(x, z)], sea = (x: number, z: number) => (waters.toSea ? waters.toSea[g.near(x, z)] : 1e5);
+    /** the way to the nearest water, felt out all round a point */
+    const toWater = (x: number, z: number, far: number): [number, number, number] | null => {
+      for (let s = 2; s <= far; s += 1.5) { let sx = 0, sz = 0, n = 0; for (let q = 0; q < 20; q++) { const a = (q / 20) * Math.PI * 2, dx = Math.cos(a), dz = Math.sin(a); if (g.inside(x + dx * s, z + dz * s) && wetAt(x + dx * s, z + dz * s) > 0.1) { sx += dx; sz += dz; n++; } } const l = Math.hypot(sx, sz); if (n && l > 0.2) return [sx / l, sz / l, s]; }
+      return null;
+    };
+    const clear = (x: number, z: number, m: number) => out.plots.every((p) => toPlot(p, x, z) > r + m);
+    let turn = 0, spotAt: [number, number] | null = at ?? null, face: [number, number] | null = null;
+    const dist = (x: number, z: number) => (heart ? Math.hypot(x - heart[0], z - heart[1]) : 0);
+    if (!spotAt) {
+      if (spot === 'stream' || spot === 'river' || spot === 'lake' || spot === 'shore' || spot === 'marsh') {
+        const want = spot === 'shore' ? waters.toSea : waters.toFresh;
+        if (!want || (spot === 'stream' && !waters.rivers.length) || (spot === 'river' && !waters.rivers.length) || (spot === 'lake' && !waters.lakes.length)) return false;
+        // how far back from the water its middle stands
+        const back = deck ? 1.5 : floats ? -3.2 : id === 'watermill' ? 6.2 : id === 'boathouse' ? 8.6 : id === 'quay' ? 6.6 : id === 'bird-hide' ? 3.4 : spot === 'river' ? r + 5 : spot === 'shore' ? box[5] + 5 : box[5] + 3;
+        let best = -Infinity;
+        for (let q = 0; q < 900; q++) {
+          let x = (R() * 2 - 1) * (W - r - 5), z = (R() * 2 - 1) * (D - r - 5);
+          if (spot === 'lake') { const l = waters.lakes[Math.floor(R() * waters.lakes.length)], a = R() * 7, s = l.r * (0.8 + R()); x = l.x + Math.cos(a) * s; z = l.z + Math.sin(a) * s; }
+          else if (spot === 'river' || spot === 'stream') { const v = waters.rivers[spot === 'stream' ? Math.floor(R() * waters.rivers.length) : 0]; if (v.dry) continue; const p = v.path[Math.floor(R() * v.path.length)], a = R() * 7, s = p[2] + back; x = p[0] + Math.cos(a) * s; z = p[1] + Math.sin(a) * s; }
+          if (!g.inside(x, z, r + 4)) continue;
+          const d = want[g.near(x, z)];
+          if (floats ? wetAt(x, z) < 0.6 : Math.abs(d - Math.max(0, back)) > 1.6 || wetAt(x, z) > -0.15) continue;
+          if (!clear(x, z, 6)) continue;
+          const w = floats ? [0, 1, 0] as [number, number, number] : toWater(x, z, back + 14);
+          if (!w) continue;
+          const k = c.near(x, z), reach = deck ? -box[2] : 0, open = deck ? (wetAt(x + w[0] * reach * 0.5, z + w[1] * reach * 0.5) > 0.3 && wetAt(x + w[0] * reach, z + w[1] * reach) > 0.3 ? 0 : 60) : 0;
+          if (deck && !g.inside(x + w[0] * (reach + 4), z + w[1] * (reach + 4))) continue;
+          const v = -slope14[k] * 6 - open - Math.abs(dist(x, z) - 60) * 0.008 + R() * 0.5 - (taken[k] ? 8 : 0);
+          if (v > best) { best = v; spotAt = [x, z]; face = [w[0], w[1]]; }
+        }
+        if (!spotAt || best < -20) return false;
+      } else {
+        spotAt = search((x, z) => {
+          const k = c.near(x, z), a = altOf(x, z), s = slope14[k], top = ch[k] - c.at(high30, x, z);
+          if (cw[k] === 2 || wetAt(x, z) > -0.8 || !clear(x, z, 12) || taken[k] >= YARD) return -Infinity;
+          const flat = -Math.max(0, s - 0.1) * 7, far = dist(x, z);
+          if (spot === 'summit') return a < 0.5 ? -Infinity : flat * 0.6 + a * 2 + clamp(top, -2, 6) * 0.35;
+          if (spot === 'height') return a < 0.25 ? -Infinity : flat + clamp(top, -2, 3) * 0.4 - Math.abs(a - 0.55) - Math.abs(far - S * 0.32) * 0.006;
+          if (spot === 'headland') { const e = Math.min(sea(x, z), plan.land === 'canyon' ? 30 : 1e4); return e > 40 || a < 0.05 ? -Infinity : flat + clamp(top, -2, 4) * 0.3 + oceanRound(x, z) * 2.4 - Math.abs(e - 16) * 0.03; }
+          if (spot === 'wood') return flat - Math.abs(far - S * 0.3) * 0.01 + N.fbm(x / 50, z / 50, 2);
+          return flat * 1.4 - Math.abs(far - S * 0.28) * 0.012 - Math.abs(fresh(x, z) - 40) * 0.004;
+        }, r + 6, 420);
+        if (!spotAt) return false;
+      }
+    }
+    const [x, z] = spotAt!;
+    // front to the water, except the piers (which lead out from it) and the mill (its wheel is on its right side)
+    if (face) turn = deck ? Math.atan2(-face[0], -face[1]) : id === 'watermill' ? Math.atan2(-face[1], face[0]) : Math.atan2(face[0], face[1]);
+    else { const e = spot === 'headland' ? toWater(x, z, 50) : null, to = e && id !== 'light-station' ? [x + e[0], z + e[1]] : heart ?? [x, z + 1]; turn = Math.atan2(to[0] - x, to[1] - z) + (R() - 0.5) * 0.3; }
+    const role: RegionItem['role'] = 'landmark', built: Built = [asset, 1, params];
+    if (floats) { const w = waters.rivers[0], p = w?.path.reduce((b, q) => (Math.hypot(q[0] - x, q[1] - z) < Math.hypot(b[0] - x, b[1] - z) ? q : b), w.path[0]); out.items.push({ asset, x, z, y: h[g.near(x, z)] + wetAt(x, z), rotY: p ? Math.atan2(p[0] - x, p[1] - z) + Math.PI / 2 : 0, role, ...(params ? { params } : {}) }); return true; }
+    if (deck) { out.items.push({ asset, x, z, y: g.at(h, x, z), rotY: turn, role, ...(params ? { params } : {}) }); out.plots.push({ ...plotOf(asset, x, z, turn, role), y: g.at(h, x, z) }); connect(x - face![0] * 5, z - face![1] * 5, 'path', 500); return true; }
+    const p = plotOf(asset, x, z, turn, role), dry = face ? -9 : 0.3, f = footing(p, dry);
+    if (!f || !free(p, 2) || (!at && f.rough > Math.min(9, 2.4 + r * 0.42))) return false;
+    // beside water, a building stands at the height of its bank
+    const lvl = face ? shoreLevel(x, z, face) : -Infinity, y = face && lvl > -900 ? clamp(g.at(h, x, z), lvl + 0.35, lvl + (id === 'quay' ? 1.25 : id === 'watermill' ? 0.9 : 1.6)) : f.y;
+    if (id === 'quay') quay(x, z, turn, lvl);
+    build(built, x, z, turn, role, p, y);
+    const door = box[5] + 2.2, front = face ? -1 : 1, kind: RoadKind = spot === 'summit' || spot === 'wood' || spot === 'marsh' || spot === 'height' ? 'path' : 'lane', back = face ? -box[2] + 2 : door;
+    connect(x + Math.sin(turn) * back * front, z + Math.cos(turn) * back * front, kind, 900);
+    return true;
+  }
+  function shoreLevel(x: number, z: number, f: [number, number]) { for (let s = 0; s < 30; s += 1) { const k = g.near(x + f[0] * s, z + f[1] * s); if (deep[k] > 0.05) return h[k] + deep[k]; } return DRY; }
+  /** a quay has deep water right against its wall */
+  function quay(x: number, z: number, turn: number, lvl: number) {
+    const co = Math.cos(turn), si = Math.sin(turn);
+    g.each(x, z, 22, (k, _d, vx, vz) => {
+      const u = (vx - x) * co - (vz - z) * si, v = (vx - x) * si + (vz - z) * co;
+      if (Math.abs(u) > 9.4 || v < 5.9 || v > 17) return;
+      const t = smoothstep(17, 9, v) * smoothstep(9.4, 7.4, Math.abs(u));
+      h[k] = Math.min(h[k], lerp(h[k], lvl - 1.7, t));
+      if (h[k] < lvl) { deep[k] = lvl - h[k]; if (waters.levels) waters.levels[k] = lvl; }
+    });
+  }
+  /** how much of the horizon round a point is sea */
+  function oceanRound(x: number, z: number) { let n = 0; for (let q = 0; q < 16; q++) { const a = (q / 16) * Math.PI * 2; if (waters.toSea && waters.toSea[g.near(x + Math.cos(a) * 34, z + Math.sin(a) * 34)] === 0) n++; } return n / 16; }
+
+  /** lays fields round the farms, along the ways, until enough of the good ground is farmed */
+  function layFields() {
+    const goal = plan.farming * plan.width * plan.depth * 0.24, seats = farms.length ? farms : [{ x: heart![0], z: heart![1], turn: 0 }];
+    let done = 0, last = '';
+    const plots: { x: number; z: number; w: number; d: number; turn: number; far: number }[] = [];
+    for (const f of seats) {
+      // rows follow the lie of the land: across the slope, or along the lane on the flat
+      const gx = c.at(ch, f.x + 16, f.z) - c.at(ch, f.x - 16, f.z), gz = c.at(ch, f.x, f.z + 16) - c.at(ch, f.x, f.z - 16), turn = Math.hypot(gx, gz) > 1.2 ? Math.atan2(gx, gz) : f.turn, co = Math.cos(turn), si = Math.sin(turn);
+      let v = -5.5 * 28;
+      for (let j = 0; j < 11; j++) {
+        const d = 11 + R() * 5;
+        let u = -4.5 * 36 + R() * 14;
+        for (let i = 0; i < 9; i++) { const w = 14 + R() * 8, cu = u + w, cv = v + d; plots.push({ x: f.x + cu * co + cv * si, z: f.z - cu * si + cv * co, w: w - 0.7, d: d - 0.7, turn, far: Math.hypot(cu, cv) }); u += w * 2; }
+        v += d * 2;
+      }
+    }
+    plots.sort((a, b) => a.far - b.far);
+    for (const p of plots) {
+      if (done >= goal || out.fields.length > 250) break;
+      let ok = 0, n = 0, s = 0, least = Infinity, most = -Infinity;
+      const co = Math.cos(p.turn), si = Math.sin(p.turn);
+      for (let a = -4; a <= 4; a++) for (let b = -3; b <= 3; b++) {
+        const u = (a / 4) * p.w, v = (b / 3) * p.d, x = p.x + u * co + v * si, z = p.z - u * si + v * co;
+        n++;
+        if (!g.inside(x, z, 2)) continue;
+        const k = g.near(x, z), y = h[k];
+        if (use[k] !== FREE || deep[k] > -0.4 || c.slope(ch, x, z, 5) > 0.28) continue;
+        ok++; s += y; least = Math.min(least, y); most = Math.max(most, y);
+      }
+      if (ok < n * 0.8) continue;
+      const list = place.fields.filter((f) => f.id !== last), kind = pickOne(list.length ? list : place.fields, R, (f) => f.share), y = s / ok, id = out.fields.length + 1, wet = kind.id === 'paddy' && (waters.levels !== null) && most - least < 2.6;
+      last = kind.id;
+      out.fields.push({ ...p, kind, y });
+      const keep = { ...p, w: p.w + 0.4, d: p.d + 0.4 };
+      g.each(p.x, p.z, Math.hypot(p.w, p.d) + 1, (k, _d, x, z) => {
+        if (use[k] !== FREE || deep[k] > -0.3) return;
+        const q = toPlot(keep, x, z);
+        if (q > 0) return;
+        use[k] = FIELD; out.field[k] = id;
+        // a paddy lies level behind its bund and holds a hand of water; other fields are only smoother than the wild
+        if (wet) { const t = smoothstep(-0.7, -1.5, q); h[k] = lerp(y + 0.2, y - 0.13, t); if (t > 0.2) { waters.levels![k] = y; deep[k] = y - h[k]; } else if (q < -0.2) waters.levels![k] = Math.max(waters.levels![k], y); }
+        else h[k] = lerp(h[k], c.at(ch, x, z), 0.7);
+      });
+      done += 4 * p.w * p.d * (ok / n);
+      if (kind.id === 'paddy') continue;
+      // its fence: the sides it does not share with one already fenced, with a gate towards the farm
+      const sides: [number, number, number, number][] = [[0, 1, p.w, 0], [0, -1, p.w, Math.PI], [1, 0, p.d, Math.PI / 2], [-1, 0, p.d, -Math.PI / 2]];
+      let gate = 0, near = Infinity;
+      sides.forEach(([a, b], i) => { const x = p.x + a * p.w * co + b * p.d * si, z = p.z - a * p.w * si + b * p.d * co, d = Math.min(...seats.map((f) => Math.hypot(f.x - x, f.z - z))); if (d < near) { near = d; gate = i; } });
+      sides.forEach(([a, b, half, t], i) => {
+        const pieces = Math.max(1, Math.round((half * 2) / 5)), len = (half * 2) / pieces;
+        for (let q = 0; q < pieces; q++) {
+          if (i === gate && q === pieces >> 1) continue;
+          const o = -half + (q + 0.5) * len, u = a ? a * (p.w + 0.2) : o, v = b ? b * (p.d + 0.2) : o, x = p.x + u * co + v * si, z = p.z - u * si + v * co, turn = p.turn + t;
+          if (!g.inside(x, z, 1.5)) continue;
+          const k = g.near(x, z);
+          if (use[k] === ROAD || use[k] === YARD || deep[k] > -0.25 || c.slope(ch, x, z, 3) > 0.34) continue;
+          if (out.fences.some((f) => Math.hypot(f.x - x, f.z - z) < 2.6 && Math.abs(Math.sin(f.turn - turn)) < 0.4)) continue;
+          out.fences.push({ x, z, turn, length: len });
+        }
+      });
+    }
+  }
+}

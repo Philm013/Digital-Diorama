@@ -4,8 +4,10 @@ import { clsx } from 'clsx';
 import { LogOut, Footprints, Map as MapIcon, Box, Home, Maximize } from 'lucide-react';
 import type { Mode } from '../engine/types';
 import type { Actor } from '../engine/Actor';
+import type { Engine } from '../engine/Engine';
 import { useStudio, useEngineVersion } from './store';
-import { STAMP_BY_ID } from '../engine/landforms';
+import { STAMP_BY_ID } from 'world-engine/land/landforms';
+import { getDef } from 'world-engine/assets/catalog';
 import { Btn, Segmented } from './common';
 import { haptic, uiSound } from './feedback';
 import { confetti } from './game/Celebrate';
@@ -63,14 +65,14 @@ export function Viewport({ mode, playing, toast }: { mode: Mode; playing: boolea
     let lastTap = { t: 0, id: '' };
     let lastStroke = 0;
     const dragEvent = (on: boolean) => document.dispatchEvent(new CustomEvent('dd-drag', { detail: on }));
-    const RING: Record<string, string> = { raise: '#ffffff', lower: '#ffb4a8', smooth: '#c6ecff', flatten: '#e4dcff', roughen: '#d6ffc4', paint: '#ffe28a' };
+    const RING: Record<string, string> = { raise: '#ffffff', lower: '#ffb4a8', smooth: '#c6ecff', flatten: '#e4dcff', roughen: '#d6ffc4', paint: '#ffe28a', plant: '#b9f59a' };
     /** the brush outline, drawn on the ground by the terrain shader (`flip`: Alt held, the selection brush takes away) */
     const placeRing = (point: THREE.Vector3 | null, flip = false) => {
       const tool = engine.brush.tool;
       const area = engine.land.area;
       if (!point || !tool || tool === 'stamp' || (tool === 'area' && area.select !== 'brush')) { engine.land.setCursor(null); return; }
       if (tool === 'area') { engine.land.setCursor({ x: point.x, z: point.z, rx: area.brush, color: area.erase !== flip ? '#ff9a8a' : '#ffd84a' }); return; }
-      engine.land.setCursor({ x: point.x, z: point.z, rx: engine.brush.radius, color: RING[tool] ?? '#ffffff' });
+      engine.land.setCursor({ x: point.x, z: point.z, rx: engine.brush.radius, color: tool === 'plant' && engine.garden.brush.erase ? '#ff9a8a' : RING[tool] ?? '#ffffff' });
     };
     /** a ground point under the pointer; off the land, the flat plane at a reference height */
     const groundOrPlane = (x: number, y: number, h: number) => {
@@ -88,7 +90,7 @@ export function Viewport({ mode, playing, toast }: { mode: Mode; playing: boolea
       d.armed = true;
       engine.controls.enabled = false;
       const g = engine.pickGround(e.clientX, e.clientY);
-      d.offset = g ? actor.root.position.clone().sub(g.point).setY(0) : new THREE.Vector3();
+      d.offset = g && actor.doc.grounded !== false ? actor.root.position.clone().sub(g.point).setY(0) : new THREE.Vector3();
       if (engine.selectedId !== actor.id) engine.select(actor.id);
     };
 
@@ -110,7 +112,7 @@ export function Viewport({ mode, playing, toast }: { mode: Mode; playing: boolea
       if (pts.size > 1) {
         // a second finger without a held object: hand control back to orbit/zoom
         clearTimeout(longTimer);
-        if (down?.stroke) { engine.endStroke(); placeRing(null); }
+        if (down?.stroke) { engine.strokes.end(); placeRing(null); }
         if (down?.stamp) engine.land.hidePreview();
         if (down?.area) { engine.land.selectCancel(); placeRing(null); }
         if (down?.dragging) { engine.commitTransform(down.actor!); engine.changed(); dragEvent(false); }
@@ -143,8 +145,8 @@ export function Viewport({ mode, playing, toast }: { mode: Mode; playing: boolea
             engine.controls.enabled = false;
             d.stroke = true;
             d.sx = e.clientX; d.sy = e.clientY;
-            engine.beginStroke(g.point);
-            engine.strokeAt(g.point, 1 / 60);
+            engine.strokes.begin(g.point);
+            engine.strokes.at(g.point, 1 / 60);
             placeRing(g.point);
             lastStroke = performance.now();
             // airbrush: keep working every frame while held — holding still builds a hill
@@ -152,7 +154,7 @@ export function Viewport({ mode, playing, toast }: { mode: Mode; playing: boolea
               if (down !== d) return;
               const now = performance.now();
               const gp = engine.pickGround(d.sx!, d.sy!);
-              if (gp) { engine.strokeAt(gp.point, Math.min(0.1, (now - lastStroke) / 1000)); placeRing(gp.point); }
+              if (gp) { engine.strokes.at(gp.point, Math.min(0.1, (now - lastStroke) / 1000)); placeRing(gp.point); }
               lastStroke = now;
               requestAnimationFrame(tick);
             };
@@ -236,18 +238,8 @@ export function Viewport({ mode, playing, toast }: { mode: Mode; playing: boolea
       if (!down.armed) { if (dist > 10) clearTimeout(longTimer); return; }
       if (!down.dragging && dist > 5) { down.dragging = true; engine.pushUndo(); dragEvent(true); }
       if (down.dragging) {
-        const a = down.actor;
-        const perchable = a.def.category === 'animals';
-        const g = engine.pickGround(e.clientX, e.clientY, perchable);
-        if (!g) return;
-        const p = g.point.clone();
-        if (!g.actor) p.add(down.offset ?? new THREE.Vector3());
-        const b = engine.bounds;
-        p.x = THREE.MathUtils.clamp(p.x, b.minX + 0.2, b.maxX - 0.2);
-        p.z = THREE.MathUtils.clamp(p.z, b.minZ + 0.2, b.maxZ - 0.2);
-        a.root.position.x = p.x; a.root.position.z = p.z;
-        if (g.actor && g.actor !== a) { a.doc.grounded = false; a.root.position.y = g.point.y; a.lift = 0; }
-        else { a.doc.grounded = true; a.followGround(engine.worldQuery); }
+        const spot = engine.placing.at(down.actor.def, e.clientX, e.clientY, down.actor);
+        if (spot) engine.placing.put(down.actor, spot, down.offset);
       }
     };
     const onUp = (e: PointerEvent) => {
@@ -268,7 +260,7 @@ export function Viewport({ mode, playing, toast }: { mode: Mode; playing: boolea
       const d = down;
       down = null;
       engine.controls.enabled = true;
-      if (d.stroke) { engine.endStroke(); if (d.touch) placeRing(null); return; }
+      if (d.stroke) { engine.strokes.end(); if (d.touch) placeRing(null); return; }
       if (d.stamp) {
         const st = d.stamp;
         if (st.sized) { engine.land.stamp.radius = +st.radius.toFixed(1); engine.land.stamp.angle = st.angle; }
@@ -301,8 +293,11 @@ export function Viewport({ mode, playing, toast }: { mode: Mode; playing: boolea
         engine.emit({ type: 'tap', id: hit.actor.id });
         haptic(6);
       } else if (m !== 'code') {
+        const plant = engine.pickPlanted(e.clientX, e.clientY);
         engine.select(null);
-        engine.emit({ type: 'tap', id: null });
+        engine.garden.pick(plant);
+        engine.emit({ type: 'tap', id: null, plant: plant ?? undefined });
+        if (plant) haptic(6);
       }
     };
     const onCancel = (e: PointerEvent) => {
@@ -310,7 +305,7 @@ export function Viewport({ mode, playing, toast }: { mode: Mode; playing: boolea
       clearTimeout(longTimer);
       if (twist) { engine.commitTransform(twist.actor); engine.changed(); twist = null; }
       if (down && e.pointerId === down.id) {
-        if (down.stroke) { engine.endStroke(); placeRing(null); }
+        if (down.stroke) { engine.strokes.end(); placeRing(null); }
         if (down.stamp) engine.land.hidePreview();
         if (down.area) { engine.land.selectCancel(); placeRing(null); }
         if (down.dragging && down.actor) { engine.commitTransform(down.actor); engine.changed(); dragEvent(false); }
@@ -324,14 +319,12 @@ export function Viewport({ mode, playing, toast }: { mode: Mode; playing: boolea
       const id = e.dataTransfer?.getData('text/x-dd-asset');
       if (!id) return;
       e.preventDefault();
-      const g = engine.pickGround(e.clientX, e.clientY, true);
-      if (!g) { toast('Drop it onto the diorama ground'); return; }
-      const perched = !!g.actor;
+      const def = getDef(id), spot = def && engine.placing.at(def, e.clientX, e.clientY, undefined, true);
+      if (!spot) { toast('Drop it onto the diorama ground'); return; }
       uiSound('place');
       confetti(e.clientX, e.clientY, 22);
-      const a = await engine.addActor(id, g.point, perched ? { grounded: false, lift: 0 } : {});
+      const a = await engine.place(id, spot);
       if (a) {
-        if (perched) a.root.position.y = g.point.y;
         engine.select(a.id);
         if (a.def.living !== false) notePlaced(a.def.id, a.def.name);
       }
@@ -347,7 +340,7 @@ export function Viewport({ mode, playing, toast }: { mode: Mode; playing: boolea
     el.addEventListener('contextmenu', ctxMenu);
     return () => {
       clearTimeout(longTimer);
-      if (down?.stroke) engine.endStroke();
+      if (down?.stroke) engine.strokes.end();
       down = null; // also stops the brush loop
       host.removeEventListener('pointerdown', onDown, { capture: true });
       window.removeEventListener('pointermove', onMove);
@@ -401,6 +394,13 @@ function areaHint(select: 'box' | 'oval' | 'lasso' | 'brush', selected: boolean,
   return select === 'lasso' ? '➰ Draw a loop around the land you want' : select === 'oval' ? '⬭ Drag across the land to select an oval' : '⬚ Drag across the land to select a box';
 }
 
+/** what the planting brush does: with a mix, with one kind, or taking out */
+function plantHint({ garden }: Engine) {
+  const { what, erase } = garden.brush, mix = garden.garden, one = mix ? null : getDef(what);
+  if (erase) return `✂️ Drag over ${one ? `${one.emoji} ${one.name}` : 'plants'} to take ${one ? 'it' : 'them'} out`;
+  return one ? `${one.emoji} ${one.name}: tap to plant one, or drag to plant many` : `${mix!.emoji} ${mix!.name}: drag on the land to plant`;
+}
+
 /** Build mode, over the 3D view: the top-view switch and what the armed land tool does */
 function BuildViewTools() {
   const { engine } = useStudio();
@@ -411,7 +411,7 @@ function BuildViewTools() {
     : tool === 'stamp' ? `${st.emoji} ${st.name}: tap the land to place it · drag to size${st.aspect ? ' & point' : ''} it`
       : tool === 'area' ? areaHint(engine.land.area.select, !!engine.land.area.shape, engine.land.area.erase)
         : tool === 'paint' ? '🎨 Drag on the land to paint'
-          : `✋ ${{ raise: 'Raise', lower: 'Dig', smooth: 'Smooth', flatten: 'Flatten', roughen: 'Rocky' }[tool]}: press and drag on the land`;
+          : tool === 'plant' ? plantHint(engine) : `✋ ${{ raise: 'Raise', lower: 'Dig', smooth: 'Smooth', flatten: 'Flatten', roughen: 'Rocky' }[tool]}: press and drag on the land`;
   return (
     <>
       <div className="pointer-events-none absolute right-2 top-2 z-20 flex flex-col items-end gap-1.5">

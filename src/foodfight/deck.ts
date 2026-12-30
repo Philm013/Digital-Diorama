@@ -1,10 +1,10 @@
-import { CATALOG, getDef } from '../assets/catalog';
-import { dietText, feedsOn, partnersOf, roleOf } from '../assets/foodweb';
-import type { AssetDef } from '../assets/types';
-import { BIOME_BY_ID } from '../biomes/templates';
+import { CATALOG, getDef } from 'world-engine/assets/catalog';
+import { dietText, feedsOn, partnersOf, roleOf } from 'world-engine/assets/foodweb';
+import type { AssetDef } from 'world-engine/assets/types';
+import { BIOME_BY_ID } from 'world-engine/biomes/templates';
 import { makeRng, ROLE_TUNING, type BoardSpecies, type CardSlot, type Ruleset } from './types';
 
-/** Playable primary-producer cards representing microscopic/film marine productivity in aquatic habitats. */
+/** Playable primary-producer cards for what is too small to place: the plankton and films of sunlit water, and the bacteria that feed the deep sea. */
 export const VIRTUAL_SPECIES: Record<string, AssetDef> = {
   'ff:plankton': {
     id: 'ff:plankton',
@@ -16,7 +16,7 @@ export const VIRTUAL_SPECIES: Record<string, AssetDef> = {
     path: '',
     params: {},
     loco: 'sessile',
-    biomes: ['reef', 'kelp', 'shore', 'tundra', 'wetland'],
+    biomes: ['reef', 'kelp', 'shore', 'headland', 'tundra', 'wetland'],
     water: 'column',
     living: true,
     realLength: 0.02,
@@ -40,7 +40,7 @@ export const VIRTUAL_SPECIES: Record<string, AssetDef> = {
     path: '',
     params: {},
     loco: 'sessile',
-    biomes: ['reef', 'kelp', 'shore', 'tundra', 'wetland'],
+    biomes: ['reef', 'kelp', 'shore', 'headland', 'tundra', 'wetland'],
     water: 'bed',
     living: true,
     realLength: 0.15,
@@ -54,9 +54,33 @@ export const VIRTUAL_SPECIES: Record<string, AssetDef> = {
       blurb: 'Photosynthetic seaweeds and rock-coating films grazed by aquatic herbivores.',
     },
   },
+  'ff:bacteria': {
+    id: 'ff:bacteria',
+    name: 'Vent Bacteria',
+    emoji: '🦠',
+    category: 'plants',
+    group: 'Aquatic flora',
+    family: 'water',
+    path: '',
+    params: {},
+    loco: 'sessile',
+    biomes: ['deep'],
+    water: 'column',
+    living: true,
+    realLength: 0.02,
+    info: {
+      scientific: 'Chemosynthetic bacteria',
+      kingdom: 'Bacteria',
+      diet: 'producer',
+      habitat: 'Hot, mineral-rich water around deep-sea vents',
+      tags: ['plankton', 'algae'],
+      fact: 'Vent bacteria make food from hydrogen sulphide, a chemical in the hot water, with no sunlight at all.',
+      blurb: 'Microbes that drift around the vents and grow in mats on the rocks, feeding a whole community in the dark.',
+    },
+  },
 };
 
-const AQUATIC_PRODUCER_BIOMES = new Set(['reef', 'kelp', 'shore', 'tundra', 'wetland']);
+const AQUATIC_PRODUCER_BIOMES = new Set(['reef', 'kelp', 'shore', 'headland', 'tundra', 'wetland']);
 
 export function getFoodFightDef(id: string): AssetDef | undefined {
   return VIRTUAL_SPECIES[id] ?? getDef(id);
@@ -83,11 +107,12 @@ function isPlayableOrganism(d: AssetDef): boolean {
 export function getBiomeSpeciesPool(biomeId: string, opts: { customAssetIds?: string[]; hasWater?: boolean } = {}): AssetDef[] {
   const byId = new Map<string, AssetDef>();
   const add = (d: AssetDef | undefined) => {
+    if (d?.formOf) d = getDef(d.formOf); // (a lioness plays as a lion)
     if (d && isPlayableOrganism(d)) byId.set(d.id, d);
   };
 
   if (biomeId === 'blank') {
-    for (const d of CATALOG) add(d);
+    for (const d of CATALOG) if (!d.home) add(d);
   } else {
     for (const d of CATALOG) {
       if (d.biomes.includes(biomeId)) add(d);
@@ -106,7 +131,8 @@ export function getBiomeSpeciesPool(biomeId: string, opts: { customAssetIds?: st
     AQUATIC_PRODUCER_BIOMES.has(biomeId) ||
     (water && [...byId.values()].some((d) => (d.info.eats ?? []).some((e) => e === 'plankton' || e === 'algae')));
 
-  if (needsAquaticProducers) {
+  if (biomeId === 'deep') byId.set('ff:bacteria', VIRTUAL_SPECIES['ff:bacteria']); // (no light, so neither plankton nor algae)
+  else if (needsAquaticProducers) {
     byId.set('ff:plankton', VIRTUAL_SPECIES['ff:plankton']);
     byId.set('ff:algae', VIRTUAL_SPECIES['ff:algae']);
   }
@@ -240,7 +266,7 @@ export function toCardSlot(def: AssetDef): CardSlot {
   const t = ROLE_TUNING[role];
   const dietSummary =
     role === 'producer'
-      ? 'Makes food from sunlight'
+      ? def.biomes[0] === 'deep' ? 'Makes food from vent chemicals' : 'Makes food from sunlight'
       : role === 'decomposer'
         ? 'Recycles remains into soil nutrients'
         : `Eats ${dietText(def, 3) || 'smaller organisms'}`;

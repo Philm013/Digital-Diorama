@@ -15,8 +15,8 @@ import {
   Wifi,
 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
-import { dietText, ROLE_META, roleOf, type Role } from '../../assets/foodweb';
-import { BIOMES, BIOME_BY_ID } from '../../biomes/templates';
+import { dietText, ROLE_META, roleOf, type Role } from 'world-engine/assets/foodweb';
+import { BIOMES, BIOME_BY_ID } from 'world-engine/biomes/templates';
 import { getBiomeSpeciesPool, getFoodFightDef, getTotemCandidates } from '../../foodfight/deck';
 import type { NetStatus, SessionRole } from '../../foodfight/session';
 import {
