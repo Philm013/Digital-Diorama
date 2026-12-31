@@ -77,10 +77,12 @@ export function crossing({ spans = 0, shore }: { spans?: number; shore?: boolean
   // (every 7.5°; a bridge is the same from both of its ends)
   for (let i = 0; i < (shore ? 48 : 24); i++) {
     const turn = ((i % 2 ? 1 : -1) * Math.ceil(i / 2) * Math.PI) / 24, t = yaw + turn, s = Math.sin(t), c = Math.cos(t), level = spanLevel(spans, near, x, z, t, land);
-    const wet = (v: number) => land.waterAt(x + s * v, z + c * v), up = (v: number) => land.groundAt(x + s * v, z + c * v), A = wet(near), B = wet(far);
+    const wet = (v: number) => land.waterAt(x + s * v, z + c * v), up = (v: number) => land.groundAt(x + s * v, z + c * v);
+    // (it lies on a bank by 40 cm at least)
+    const A = wet(near) ?? wet(near - 0.4), B = wet(far) ?? (shore ? null : wet(far + 0.4));
     // (one end in the water of a stream beside it is no way across)
     if (shore ? B === null : !over && (A !== null || B !== null)) continue;
-    const foot = (v: number, w: number | null) => (w === null ? Math.abs(level - up(v)) : 6 + w - up(v));
+    const foot = (v: number, w: number | null) => (w === null ? Math.abs(level - up(v)) : 6 + Math.max(0, w - up(v)));
     let bad = Math.abs(turn) * 0.05 + foot(near, A) + (shore ? Math.max(0, 1.5 - (B! - up(far))) + 8 * ashore(x + s * far, z + c * far) : foot(far, B)), under = 0;
     for (let k = 1; k < STEPS; k++) {
       const v = near + ((far - near) * k) / STEPS, water = wet(v) !== null;

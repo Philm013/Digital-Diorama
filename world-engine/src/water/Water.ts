@@ -65,11 +65,11 @@ void main() {
   float far = length(to);
   vec3 V = to / far;
   // ripples: driven by the wind on still water, carried along by a current
-  vec2 slope = vec2(0.0); float froth = 0.0;
+  vec2 slope = vec2(0.0); float froth = 0.0, spread = 0.0;
   float still = 1.0 - smoothstep(0.05, 0.4, speed);
   if (still > 0.0) {
     vec4 a = rip(p * 0.29 - uWindDir * t * 0.055), b = rip(p.yx * 0.17 + 0.37 - uWindDir.yx * t * 0.035 + vec2(t * 0.011, 0.0)), c = rip(p * 0.71 + 0.61 - uWindDir * t * 0.11);
-    slope += (a.xy * 0.5 + b.yx * 0.55 + c.xy * 0.32) * uRough * still;
+    slope += (a.xy * 0.5 + b.yx * 0.55 + c.xy * 0.32) * uRough * still; spread += 0.037 * uRough * uRough * still;
     froth += (a.w * 0.5 + c.w * 0.5) * still;
   }
   if (still < 1.0) {
@@ -78,7 +78,7 @@ void main() {
     vec4 a = mix(rip(p * 0.42 - flow * p0 * 0.7), rip(p * 0.42 + 0.47 - flow * p1 * 0.7), turn);
     vec4 b = mix(rip(p * 0.13 - flow * p0 * 0.24 + 0.2), rip(p * 0.13 + 0.71 - flow * p1 * 0.24), turn);
     float rush = (1.0 - still) * (0.35 + 0.5 * clamp(speed, 0.0, 2.0));
-    slope += (a.xy * 0.75 + b.xy * 0.6) * rush;
+    slope += (a.xy * 0.75 + b.xy * 0.6) * rush; spread += 0.052 * rush * rush;
     froth += mix(a.w, b.w, 0.35) * (1.0 - still);
   }
   if (uSwell > 0.01) {
@@ -95,10 +95,13 @@ void main() {
       slope += d / (r + 1e-3) * sin((r - age * 0.6) * 40.0) * exp(-age * 3.0) * smoothstep(age * 0.6 + 0.05, age * 0.6 - 0.05, r) * 0.3 * weRain;
     }
   }
+  // at a glancing angle the ripples hide each other, and what shows is the side that leans toward the eye; where a pixel
+  // holds many of them, they add up to a duller mirror
+  float over = length(V.xz), rms = sqrt(spread), lean = rms * over / max(V.y, 0.02), foot = length(fwidth(p));
+  slope -= V.xz / max(over, 1e-3) * rms * lean / sqrt(1.0 + 0.64 * lean * lean);
   vec3 N = normalize(vec3(-slope.x, 1.0, -slope.y));
-  // far off, each pixel holds many ripples: they tilt toward the eye, so the mirror never reaches full strength
-  float nv = max(dot(N, V), 0.02 + 0.1 * smoothstep(10.0, 160.0, far));
-  float mirror = 0.02 + 0.98 * pow(1.0 - nv, 5.0);
+  float nv = max(dot(N, V), 0.03), lost = rms * foot / sqrt(foot * foot + 0.06);
+  float mirror = 0.02 + 0.98 * pow(1.0 - nv, 5.0 * exp(-2.69 * lost)) / (1.0 + 22.7 * pow(lost, 1.5));
   vec3 R = reflect(-V, N); R.y = abs(R.y);
   vec3 sky = weSkyIn(R);
   sky += weSunCol * pow(max(dot(R, weSunDir), 0.0), 10.0) * 0.25 * weSunVis;

@@ -378,10 +378,24 @@ export function gardenOn(biome: string, style = ''): Garden {
   const own = gardenOf(biome), bank = own.land && BANKS[style];
   return bank ? { ...own, beds: [...bank, ...own.beds] } : GARDEN_BY_ID[STYLE_GARDEN[style]] ?? own;
 }
+let depths: Map<string, [number, number]> | undefined;
+/** the water a kind stands in, over all the gardens it grows in (its depth in m; below 0: above the water) */
+export function depthOf(asset: string): [least: number, most: number] | undefined {
+  if (!depths) {
+    depths = new Map();
+    for (const { asset: kind, deep: [lo, hi] = [-999, 0.1] } of [...GARDENS.map((g) => g.beds), ...Object.values(HABITAT_BEDS), ...Object.values(BANKS)].flat()) {
+      const was = depths.get(kind);
+      depths.set(kind, was ? [Math.min(was[0], lo), Math.max(was[1], hi)] : [lo, hi]);
+    }
+  }
+  return depths.get(asset);
+}
 /** a garden of one kind of plant, wherever it can stand; `like`: the way it grows in the sea's gardens, if it is one of theirs */
 export function bedOf(asset: string): Bed {
-  const like = GARDENS.flatMap((g) => g.beds).find((b) => b.asset === asset), d = getDef(asset), wide = wideOf(asset);
-  return { ...like, asset, on: {}, n: clamp(70 / Math.max(0.35, wide * wide), 4, 260), s: like?.s ?? [0.8, 1.2], clump: 0, deep: like?.reach ? like.deep : d?.category === 'land' ? [-999, 999] : d?.water === 'bed' ? [-0.6, 999] : [-999, 0.1], steep: [0, d?.water === 'bed' ? 9 : 1.4] };
+  const like = GARDENS.flatMap((g) => g.beds).find((b) => b.asset === asset), d = getDef(asset), wide = wideOf(asset), [least, most] = depthOf(asset) ?? [0.2, 0.1];
+  // (a lily floats, a reed stands in the shallows, a flower on dry land)
+  const deep: [number, number] = like?.reach ? like.deep! : d?.category === 'land' ? [-999, 999] : d?.water === 'bed' ? [-0.6, 999] : d?.water === 'surface' ? [Math.max(0.1, least * 0.7), Math.max(2, most * 1.6)] : [-999, clamp(most, 0.1, 2)];
+  return { ...like, asset, on: {}, n: clamp(70 / Math.max(0.35, wide * wide), 4, 260), s: like?.s ?? [0.8, 1.2], clump: 0, deep, steep: [0, d?.water === 'bed' ? 9 : 1.4] };
 }
 
 /** the land a garden is planted on (a Terrain is one) */

@@ -5,7 +5,7 @@ import { getDef } from '../assets/catalog.ts';
 import { outletsOf } from '../assets/outlets.ts';
 import { seasonParams } from '../assets/season.ts';
 import type { AssetDef } from '../assets/types.ts';
-import { roomOf } from '../biomes/gardens.ts';
+import { depthOf, roomOf } from '../biomes/gardens.ts';
 import { b64ToBytes, type Quality, type Season } from '../core/types.ts';
 import { clamp, cloneMaterial, nextFrame, smoothstep } from '../core/util.ts';
 import { AIR } from '../core/air.ts';
@@ -409,7 +409,7 @@ export class Planting {
     if (def?.water === 'surface') return wl === null || y > wl + 0.02;
     if (!def || (def.category !== 'plants' && def.category !== 'fungi' && !(def.category === 'animals' && def.water))) return false;
     if (def.water === 'bed') return wl === null || y > wl + 0.8;
-    return wl !== null && !def.water && wl - y > Math.max(0.35, 0.25 * p.size * (this.made[p.kind]?.tall ?? 1));
+    return wl !== null && !def.water && wl - y > Math.max(0.35, 0.25 * p.size * (this.made[p.kind]?.tall ?? 1), (depthOf(def.id)?.[1] ?? 0) + 0.05);
   }
 
   /** what stands on the land takes up these spots: what is planted there makes room for it, until it is gone again */

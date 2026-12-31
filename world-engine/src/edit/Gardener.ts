@@ -116,11 +116,11 @@ export class Gardener {
   }
   /** why nothing grew where the brush was, in words for the user */
   why(p: { x: number; z: number }, what = this.brush.what): string {
-    const t = this.e.terrain!, wl = t.levelAt(p.x, p.z), over = wl === null ? -99 : wl - t.heightAt(p.x, p.z), beds = this.beds(what), one = getDef(what)?.name;
+    const t = this.e.terrain!, wl = t.levelAt(p.x, p.z), over = wl === null ? -99 : wl - t.heightAt(p.x, p.z), beds = this.beds(what), def = getDef(what), one = def?.name;
     const deep = beds.filter((b) => !b.deep || (over >= b.deep[0] && over <= b.deep[1])), least = Math.min(...beds.map((b) => b.deep?.[0] ?? -99)), most = Math.max(...beds.map((b) => b.deep?.[1] ?? 99));
     if (!deep.length) {
-      if (over < least) return over <= 0 ? `${one ?? 'These'}: this grows under water, and this spot is dry.` : `${one ?? 'These'}: too shallow here. It takes at least ${least.toFixed(1)} m of water.`;
-      return most <= 0.6 ? `${one ?? 'These'}: this grows on dry land, not under water.` : `${one ?? 'These'}: too deep here. It lives in water up to ${Math.round(most)} m deep.`;
+      if (over < least) return over <= 0 ? `${one ?? 'These'}: this ${def?.water === 'surface' ? 'floats on water' : 'grows under water'}, and this spot is dry.` : `${one ?? 'These'}: too shallow here. It takes at least ${least.toFixed(1)} m of water.`;
+      return most <= 0.15 ? `${one ?? 'These'}: this grows on dry land, not under water.` : `${one ?? 'These'}: too deep here. It lives in water up to ${most < 1.5 ? most.toFixed(1) : Math.round(most)} m deep.`;
     }
     const ground = t.groundAt(p.x, p.z), on = deep.filter((b) => !Object.keys(b.on).length || b.on[ground.id]);
     if (!on.length) {

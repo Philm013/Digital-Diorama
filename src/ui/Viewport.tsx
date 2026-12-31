@@ -8,7 +8,7 @@ import type { Engine } from '../engine/Engine';
 import { useStudio, useEngineVersion } from './store';
 import { STAMP_BY_ID } from 'world-engine/land/landforms';
 import { getDef } from 'world-engine/assets/catalog';
-import { Btn, Segmented } from './common';
+import { Btn, Segmented, ToneContext } from './common';
 import { haptic, uiSound } from './feedback';
 import { confetti } from './game/Celebrate';
 import { notePlaced } from '../game/progress';
@@ -491,7 +491,7 @@ function WalkOverlay({ touch, eye, setEye, onExit }: { touch: boolean; eye: stri
   return (
     <>
       <div className="absolute left-1/2 top-[calc(0.75rem+var(--dd-safe-top,0px))] z-30 flex w-[calc(100%-16px)] -translate-x-1/2 flex-wrap items-center justify-center gap-2">
-        <div className="dd-glass max-w-full overflow-x-auto rounded-2xl p-1" data-tour="walk-eyes"><Segmented size="sm" value={nearestEye(eye)} onChange={setEye} options={EYES} /></div>
+        <div className="dd-glass max-w-full overflow-x-auto rounded-2xl p-1" data-tour="walk-eyes"><ToneContext.Provider value="dark"><Segmented size="sm" value={nearestEye(eye)} onChange={setEye} options={EYES} /></ToneContext.Provider></div>
         {endless && <Btn size="sm" onClick={() => { engine.walk?.goHome(); haptic(8); learnSignal('roam-home'); }} title="Back to your diorama" aria-label="Home" data-tour="walk-home"><Home size={15} /><span className="hidden sm:inline">Home</span></Btn>}
         {endless && document.fullscreenEnabled && <Btn size="sm" onClick={() => { if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen?.().catch(() => {}); }} title="Full screen" aria-label="Full screen"><Maximize size={15} /></Btn>}
         <Btn size="sm" onClick={onExit} title="Leave (Esc)" aria-label="Leave" data-tour="walk-leave"><LogOut size={15} /><span className="hidden sm:inline">Leave</span></Btn>
