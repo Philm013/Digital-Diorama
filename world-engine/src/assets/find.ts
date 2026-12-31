@@ -21,9 +21,8 @@ const formsOf = (word: string): string[] => [...new Set(singular(word).flatMap((
 
 /** what an entry is found by: words, worth more where they say what the thing is and less where they only tell about it, each with what it may be the plural of (and those of a name that some write as one: lamppost) */
 interface Entry { name: string; last: string[]; fields: [worth: number, words: string[][]][] }
-let entries: Map<AssetDef, Entry> | null = null;
+const entries = new WeakMap<AssetDef, Entry>();
 function entryOf(def: AssetDef): Entry {
-  entries ??= new Map();
   let e = entries.get(def);
   if (!e) {
     const { info: i } = def, name = wordsOf(def.name), of = (text: string | undefined) => wordsOf(text).map(singular);
