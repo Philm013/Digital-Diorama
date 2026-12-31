@@ -418,7 +418,7 @@ export interface Sowing {
   most?: number;
 }
 
-/** Plants a garden: every kind where it would grow, the large ones first, each with room to stand. */
+/** Plants a garden: every kind where it would grow, the large ones first, each with room to stand; roads are left free. */
 export function growGarden(land: GardenLand, beds: Bed[], { seed, pattern = seed, amount = 1, room = 1, rect, within, taken = [], view, most = 3600 }: Sowing): Planted[] {
   const R = rng(seed * 131 + 7), N = new Noise2D(pattern * 59 + 3), shore = beds.some((b) => b.shore) ? land.shore?.() : undefined, out: Planted[] = [], cell = 2.5, near = new Map<number, ({ x: number; z: number } & Room)[]>();
   const x0 = Math.max(-land.width / 2 + 0.25, rect?.minX ?? -Infinity), x1 = Math.min(land.width / 2 - 0.25, rect?.maxX ?? Infinity), z0 = Math.max(-land.depth / 2 + 0.25, rect?.minZ ?? -Infinity), z1 = Math.min(land.depth / 2 - 0.25, rect?.maxZ ?? Infinity);
@@ -437,6 +437,13 @@ export function growGarden(land: GardenLand, beds: Bed[], { seed, pattern = seed
     // (under a crown on a bare trunk one can look through)
     return f > 0.012 && f < 1 && Math.abs(sx + (ex - sx) * f - x) < m.r + 0.6 && seen < y + m.tall && seen > y + (m.foot < 0.5 * m.r ? 0.35 * m.tall : 0);
   });
+  /** it would stand in the way of a road: what is wider than a tuft keeps beside one, a tree's trunk a step from it (its crown may reach over) */
+  const onRoad = (x: number, z: number, m: Room) => {
+    if (m.r <= 0.35) return false;
+    const off = Math.max(m.foot + 0.3, Math.min(m.r, m.tall > 3 ? 0.8 : 1.2));
+    for (let a = 0; a < 6; a++) if (land.groundAt(x + Math.cos((a * Math.PI) / 3) * off, z + Math.sin((a * Math.PI) / 3) * off).id === 'track') return true;
+    return false;
+  };
   const area = ((x1 - x0) * (z1 - z0)) / 100;
   for (const [q, b] of beds.map((b, i) => [i, b] as const).sort((a, b) => wideOf(b[1].asset) - wideOf(a[1].asset))) {
     const wide = wideOf(b.asset), tall = tallOf(b.asset), bent = getDef(b.asset)?.windswept, [least, large] = b.s ?? [0.85, 1.2], [flat, steep] = b.steep ?? [0, 1.3], wants = b.n * area * amount, tries = Math.floor(wants) + (R() < wants % 1 ? 1 : 0), clump = b.clump ?? 0, own = Object.keys(b.on).length > 0, across = 3 + wide * 2.2, off = q * 37.1 + 11;
@@ -455,7 +462,7 @@ export function growGarden(land: GardenLand, beds: Bed[], { seed, pattern = seed
       const size = clamp(b.reach ? (over * (b.reach[0] + (b.reach[1] - b.reach[0]) * R())) / tall : least + (large - least) * Math.pow(R(), 1.2), 0.1, 3), full = roomOf(b.asset, size), near = room * (b.close ?? 1), mine: Room = { r: full.r * near, foot: full.foot * near, tall: full.tall };
       // (crowns stay clear of the walls of the box)
       if (mine.tall > 2 && (Math.abs(x) > land.width / 2 - full.r || z < full.r - land.depth / 2)) continue;
-      if (crowded(x, z, mine) || hides(x, y, z, mine)) continue;
+      if (crowded(x, z, mine) || hides(x, y, z, mine) || onRoad(x, z, mine)) continue;
       stand({ x, z, ...mine });
       const hue = b.colours && b.colours[clamp(Math.floor(b.colours.length * (0.5 + 0.7 * N.noise(x / 9 + off, z / 9)) + (R() - 0.5) * 0.7), 0, b.colours.length - 1)];
       const spin = R();

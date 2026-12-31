@@ -33,7 +33,10 @@ export type LandEdit =
   /** a whole landscape (AREA_KINDS): `relief` is how high it gets, `rough` 0 … 1 how rugged; `style` paints it as another habitat is; `plants` grows what belongs there */
   | ({ do: 'area'; form: string; relief?: number; rough?: number; style?: string; plants?: 'none' | 'some' | 'lots'; seed?: number } & Where)
   | ({ do: 'raise' | 'lower' | 'roughen'; by?: number } & Where)
-  /** the height it is brought to (left out: the mean of what is there), with slopes round it that one can walk up */
+  /**
+   * the height it is brought to, with slopes round it that one can walk up. Left out: the mean of what is there, and
+   * along a path a way that goes up and down with the land and is level from side to side; water in it keeps its bed
+   */
   | ({ do: 'flatten'; height?: number } & Where)
   /** `by`: how wide the bumps are that go */
   | ({ do: 'smooth'; by?: number } & Where)
@@ -62,20 +65,51 @@ interface Spot {
   all?: boolean;
 }
 
-const near = (points: Point[], x: number, z: number) => {
-  let best = Math.hypot(x - points[0][0], z - points[0][1]);
-  for (let i = 1; i < points.length; i++) {
-    const [ax, az] = points[i - 1], dx = points[i][0] - ax, dz = points[i][1] - az, k = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
-    best = Math.min(best, Math.hypot(x - ax - dx * k, z - az - dz * k));
+/** how far a place is off the line through some points, and how far along it the nearest of its points lies */
+function near(points: Point[], x: number, z: number) {
+  let off = Math.hypot(x - points[0][0], z - points[0][1]), along = 0;
+  for (let i = 1, before = 0; i < points.length; i++) {
+    const [ax, az] = points[i - 1], dx = points[i][0] - ax, dz = points[i][1] - az, long = Math.hypot(dx, dz), k = clamp(((x - ax) * dx + (z - az) * dz) / (long * long || 1), 0, 1);
+    const d = Math.hypot(x - ax - dx * k, z - az - dz * k);
+    if (d < off) { off = d; along = before + long * k; }
+    before += long;
   }
-  return best;
-};
+  return { off, along };
+}
+
+/**
+ * A way over the land along a line: how high it is every `step` metres, which is as the land goes, with the bumps
+ * taken out (about `even` metres wide) and from bank to bank over water; `over` has the places where it reaches water
+ * and leaves it.
+ */
+function wayAlong(t: Terrain, points: Point[], even: number) {
+  const parts = points.slice(1).map((to, i) => ({ from: points[i], to, long: Math.hypot(to[0] - points[i][0], to[1] - points[i][1]) })), whole = parts.reduce((sum, p) => sum + p.long, 0);
+  const n = Math.max(2, Math.ceil(whole / 0.5) + 1), step = whole / (n - 1) || 1, at: Point[] = [], over: [Point, Point][] = [];
+  for (let i = 0, k = 0, before = 0; i < n; i++) {
+    while (k < parts.length - 1 && i * step > before + parts[k].long) before += parts[k++].long;
+    const { from, to, long } = parts[k], f = long ? (i * step - before) / long : 0;
+    at.push([lerp(from[0], to[0], f), lerp(from[1], to[1], f)]);
+  }
+  let ys = at.map(([x, z]) => t.heightAt(x, z));
+  for (let i = 0; i < n; i++) {
+    if (!t.isUnderwater(...at[i])) continue;
+    let end = i;
+    while (end < n && t.isUnderwater(...at[end])) end++;
+    const a = Math.max(0, i - 1), b = Math.min(n - 1, end), [ya, yb] = [i ? ys[a] : ys[b], end < n ? ys[b] : ys[a]];
+    for (let k = i; k < end; k++) ys[k] = lerp(ya, yb, (k - a) / (b - a || 1));
+    over.push([at[a], at[b]]);
+    i = end;
+  }
+  // (each pass spreads a point by 0.7 of a step)
+  for (let pass = Math.round(2 * (even / step) ** 2); pass > 0; pass--) ys = ys.map((y, i) => (ys[Math.max(0, i - 1)] + 2 * y + ys[Math.min(n - 1, i + 1)]) / 4);
+  return { ys, step, over };
+}
 
 function spotOf(t: Terrain, { at, path, radius = 4, box, oval }: Where): Spot {
   const points = path ?? (at && [at]), corners = box ?? oval, w = t.width / 2, d = t.depth / 2;
   if (points) {
     const xs = points.map((p) => p[0]), zs = points.map((p) => p[1]);
-    return { sd: (x, z) => near(points, x, z) - radius, rect: { minX: Math.min(...xs) - radius, maxX: Math.max(...xs) + radius, minZ: Math.min(...zs) - radius, maxZ: Math.max(...zs) + radius }, half: radius, points };
+    return { sd: (x, z) => near(points, x, z).off - radius, rect: { minX: Math.min(...xs) - radius, maxX: Math.max(...xs) + radius, minZ: Math.min(...zs) - radius, maxZ: Math.max(...zs) + radius }, half: radius, points };
   }
   if (!corners) return { sd: () => -1e3, rect: { minX: -w - 6, maxX: w + 6, minZ: -d - 6, maxZ: d + 6 }, half: Math.min(w, d), all: true };
   // (its edge is soft, so the edge of the land must lie well inside of what reaches that)
@@ -130,6 +164,7 @@ function plan(host: LandHost, t: Terrain, e: LandEdit, index: number): () => { s
       return () => {
         const field = fieldOf(t, spotOf(t, e)), feather = Math.min(2.5, field.depth), style = host.land.styleFor(e.style ?? 'auto', kind), height = e.relief ?? def.relief(field.depth * 2, depthOver(t));
         generateArea(t, { kind, field, feather, height, rough: e.rough ?? 0.5, style, seed, paint: true, keepGround: !e.style && !!AREA_BY_ID[kind].keep });
+        if (e.plants && e.plants !== 'none') t.paintChanged(); // (they go by the ground)
         const grown = e.plants && e.plants !== 'none' ? host.garden.fill(gardenFor(style.id), { seed: seed * 977 + 3, amount: e.plants === 'lots' ? 1.25 : 0.5, rect: field.rect, within: areaMask({ field, feather, seed }) }) : undefined;
         return { said: `${def.name}, up to ${m(height)} of relief`, wait: grown };
       };
@@ -147,6 +182,15 @@ function plan(host: LandHost, t: Terrain, e: LandEdit, index: number): () => { s
     case 'flatten': return () => {
       const s = spotOf(t, e);
       let sum = 0, n = 0, off = 0;
+      if (e.path && e.path.length > 1 && e.height === undefined) {
+        const { path } = e, { ys, step, over } = wayAlong(t, path, 1 + s.half), last = ys.length - 1, bed = (k: number) => (t.levelOf(k) ?? -Infinity) > heights[k];
+        const level = (x: number, z: number) => { const f = near(path, x, z).along / step, i = Math.min(last - 1, Math.floor(f)); return lerp(ys[i], ys[i + 1], f - i); };
+        each(t, s, 1, (k, x, z) => { if (s.sd(x, z) < 1 && !bed(k)) off = Math.max(off, Math.abs(heights[k] - level(x, z))); });
+        const slope = clamp(1.6 * off, 1, 12), steep = Math.max(...ys.map((y, i) => Math.abs(ys[Math.min(last, i + 1)] - y) / step));
+        each(t, s, slope, (k, x, z) => { if (!bed(k)) set(k, lerp(heights[k], level(x, z), smoothstep(slope, 0, s.sd(x, z)))); });
+        const crossed = over.map(([a, b]) => `between ${a.map((v) => +v.toFixed(1)).join(', ')} and ${b.map((v) => +v.toFixed(1)).join(', ')}`);
+        return { said: `a way level from side to side, from ${m(ys[0])} to ${m(ys[last])}, at its steepest ${Math.round(steep * 100)} %${crossed.length ? `. It crosses water ${crossed.join(' and ')}, which stays as it is: a bridge belongs there` : ''}` };
+      }
       each(t, s, 0, (k, x, z) => { if (s.sd(x, z) <= 0) { sum += heights[k]; n++; } });
       if (!n) throw new Error('that part is not on the land');
       const y = e.height ?? sum / n;
@@ -236,8 +280,12 @@ export async function shapeLand(host: LandHost, edits: readonly LandEdit[]): Pro
   if (!steps.length) return [];
   host.pushUndo();
   const level = t.waterLevel, waits: unknown[] = [];
+  let painted = false;
   const reports = steps.map((step, i): EditReport => {
     try {
+      // (what is planted goes by the ground that the edits before it painted)
+      if (edits[i].do !== 'plant') painted ||= edits[i].do !== 'clear';
+      else if (painted) { t.paintChanged(); painted = false; }
       const { wait, ...report } = step();
       waits.push(wait);
       return { do: edits[i].do, ...report };
