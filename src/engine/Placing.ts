@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { AssetDef } from 'world-engine/assets/types';
-import { Places, type Spot as SpotOf } from 'world-engine/world/Places';
+import { Places, takeAlong, type Spot as SpotOf } from 'world-engine/world/Places';
 import type { Actor } from './Actor';
 import type { Engine } from './Engine';
 import type { ActorDoc } from './types';
@@ -22,6 +22,7 @@ export class Placing {
       ridersOf: (a) => this.ridersOf(a),
       groundAt: e.groundAt,
       groundUnder: (ray) => e.scenery.groundUnder(ray),
+      land: () => ({ bounds: e.bounds, waterAt: e.waterAt, trees: e.garden.trees() }),
     });
     e.on((ev) => { if (ev.type === 'actors') this.known = null; });
   }
@@ -40,20 +41,23 @@ export class Placing {
 
   /** takes along what stands on an object that has moved since the last time (what goes its own way stays behind) */
   carry(a: Actor) {
-    const { p, yaw, s } = a.stood, r = a.root, turn = r.rotation.y - yaw, k = r.scale.x / s;
-    if (!turn && k === 1 && p.equals(r.position)) return;
-    const cos = Math.cos(turn), sin = Math.sin(turn);
+    const { p, yaw, s } = a.stood, r = a.root;
+    if (r.rotation.y === yaw && r.scale.x === s && p.equals(r.position)) return;
     for (const b of this.ridersOf(a)) {
       if (b.scripted || b.ambient !== 'idle') continue;
-      const q = b.root.position, x = (q.x - p.x) * k, z = (q.z - p.z) * k;
-      q.set(r.position.x + x * cos + z * sin, r.position.y + (q.y - p.y) * k, r.position.z - x * sin + z * cos);
-      b.root.rotation.y += turn;
+      takeAlong(b.root, a.stood, r);
       this.carry(b);
     }
     a.stand();
   }
   /** once a frame */
   update() { for (const id of this.loads.keys()) { const a = this.e.getActor(id); if (a) this.carry(a); } }
+
+  /** something comes to stand on an object: where that is now (a boat in the waves), with all it stands on and all they carry, is their place */
+  hold(on: Actor) {
+    const below = this.e.getActor(on.doc.on);
+    if (below) this.hold(below); else this.e.commitTransform(on);
+  }
 
   /** lets go of what an object stands on: it drops to the ground */
   drop(a: Actor) { this.put(a, { point: a.root.position.clone() }); }
@@ -64,10 +68,13 @@ export class Placing {
   /** where something new goes that is added near a point: on what is selected if that has room for it, or on the nearest wall, or on free ground */
   near(def: AssetDef, p: THREE.Vector3): Spot {
     const { e } = this, chosen = e.getActor(e.selectedId), holder = chosen && (e.getActor(chosen.doc.on) ?? chosen);
-    return this.places.near(def, p, holder?.model ? holder : null) ?? { point: e.findSpot(def, p) };
+    const spot = this.places.near(def, p, holder?.model ? holder : null), { x, z } = spot?.point ?? this.freeNear(def, p);
+    return spot ?? this.places.onGround(def, x, z);
   }
-  /** whether nothing stands within a distance of a point of the ground */
-  free(x: number, z: number, r: number): boolean { return this.places.free(x, z, r); }
+  /** the nearest free ground that suits something, or water for what lives there; each time in another direction */
+  freeNear(def: AssetDef, p: { x: number; z: number }): THREE.Vector3 {
+    return this.places.freeNear(def, p, { turn: Math.random() * Math.PI * 2 }) ?? new THREE.Vector3(p.x, this.e.groundAt(p.x, p.z), p.z);
+  }
   /** beside something that stands or hangs on another: the place for its copy, if there is one */
   beside(a: Actor): Spot | null { return a.doc.grounded === false ? this.places.beside(a, this.e.getActor(a.doc.on)) : null; }
 
@@ -83,7 +90,7 @@ export class Placing {
     const to = this.pose(a.def, s.on || s.firm || !grip ? s : { ...s, point: s.point.clone().add(grip) }, r.scale.x);
     r.position.set(THREE.MathUtils.clamp(to.pos[0], b.minX + 0.2, b.maxX - 0.2), to.pos[1], THREE.MathUtils.clamp(to.pos[2], b.minZ + 0.2, b.maxZ - 0.2));
     if (to.rotY !== undefined) r.rotation.y = to.rotY;
-    if (d.on !== to.on) { this.known = null; s.on?.stand(); }
+    if (d.on !== to.on) { this.known = null; if (s.on) this.hold(s.on); }
     d.grounded = to.grounded;
     if (to.on) d.on = to.on; else delete d.on;
     if (s.on) a.lift = 0;

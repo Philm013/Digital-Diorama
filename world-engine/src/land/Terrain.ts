@@ -3,26 +3,13 @@ import { NO_WATER, riverThrough, slopeFlow, type River } from '../water/flow.ts'
 import { LandMesh } from './LandMesh.ts';
 import { Noise2D, clamp, median, smoothstep } from '../core/util.ts';
 import { b64ToBytes, bytesToB64, packLevels, unpackLevels, type TerrainDoc } from '../core/types.ts';
+import { STRATA, strataMaterial, type StrataStyle } from './strata.ts';
 import type { TerrainGen } from './terrainGen.ts';
 import { GROUND_TYPES, PaintMap, createGroundMaterial, dominantGround, type GroundType, type PaintGrid } from './ground.ts';
 
 export { GROUND_TYPES, GROUND_INDEX, type GroundType } from './ground.ts';
 export { NO_WATER };
-
-export interface StrataStyle { id: string; name: string; soil: [string, string]; layers: string[]; bottom: string }
-export const STRATA: Record<string, StrataStyle> = {
-  loam: { id: 'loam', name: 'Loam & limestone', soil: ['#3a2a1b', '#5e4129'], layers: ['#806043', '#94744f', '#6f5d4a', '#a08f77', '#7d7468', '#8f8a7f'], bottom: '#3d342c' },
-  desert: { id: 'desert', name: 'Sandstone', soil: ['#d8bb8a', '#c49a66'], layers: ['#c98a54', '#dba46a', '#b9764a', '#e3b47e', '#a8683f', '#cf9560'], bottom: '#7a4a2e' },
-  polar: { id: 'polar', name: 'Snow & permafrost', soil: ['#f0f5f8', '#cfdce5'], layers: ['#8d9399', '#6f777e', '#9ca3a8', '#5f666c', '#7c848a'], bottom: '#3e4448' },
-  peat: { id: 'peat', name: 'Peat & clay', soil: ['#2a2016', '#3b2e1e'], layers: ['#5f604f', '#757260', '#565345', '#6b6a5a', '#4d4b3f'], bottom: '#2c2a24' },
-  laterite: { id: 'laterite', name: 'Red laterite', soil: ['#3a2a18', '#7a4325'], layers: ['#a55a31', '#b8784a', '#8c5233', '#c48a5a', '#7a4a32'], bottom: '#4a2c1e' },
-  coral: { id: 'coral', name: 'Sand over coral limestone', soil: ['#e8dcbc', '#d3c194'], layers: ['#cbbd9c', '#b9ab8c', '#d6cbb0', '#a99c82', '#c4b594', '#b2a68c'], bottom: '#7d735e' },
-  seabed: { id: 'seabed', name: 'Shell sand over slate', soil: ['#a59c82', '#827a66'], layers: ['#6d6f6c', '#5a5f61', '#7b7c76', '#4f5558', '#666a69'], bottom: '#33383a' },
-  basalt: { id: 'basalt', name: 'Ooze over basalt', soil: ['#6b6153', '#4d453b'], layers: ['#3d3a38', '#4a4643', '#332f2e', '#565049', '#3f3b38'], bottom: '#211e1d' },
-  granite: { id: 'granite', name: 'Granite', soil: ['#3e3527', '#5f5545'], layers: ['#8b8a86', '#9c9890', '#7b7a76', '#a7a39b', '#6c6b68'], bottom: '#45443f' },
-};
-
-const tmpB = new THREE.Color();
+export { STRATA, type StrataStyle } from './strata.ts';
 
 export type SculptTool = 'raise' | 'lower' | 'smooth' | 'flatten' | 'roughen';
 /** inclusive rectangle of grid vertices */
@@ -102,7 +89,7 @@ export class Terrain {
     this.group.add(this.surface);
 
     // --- strata sides ---
-    this.sides = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 }));
+    this.sides = new THREE.Mesh(new THREE.BufferGeometry(), strataMaterial(this.strata, this.seed));
     this.sides.name = 'terrain-sides';
     this.sides.receiveShadow = true;
     this.group.add(this.sides);
@@ -274,37 +261,14 @@ export class Terrain {
     this.surface.measure(r.i0, r.j0, r.i1, r.j1);
   }
 
-  private strataColor(depthBelowSurface: number, y: number, s: number, out: THREE.Color) {
-    const st = this.strata;
-    const wob = this.noise.noise(s * 0.45, y * 0.3) * 0.18;
-    if (depthBelowSurface < 0.22 + wob * 0.4) return out.set(st.soil[0]);
-    if (depthBelowSurface < 0.95 + wob) {
-      out.set(st.soil[0]).lerp(tmpB.set(st.soil[1]), smoothstep(0.2, 0.95, depthBelowSurface));
-      return out;
-    }
-    // horizontal sedimentary layers below the soil
-    const band = (y + 40 + wob * 1.5 + this.noise.noise(s * 0.08, 3.1) * 0.6) / 0.85;
-    const li = Math.floor(band);
-    const L = st.layers;
-    out.set(L[((li % L.length) + L.length) % L.length]);
-    const f = band - li;
-    if (f < 0.12) out.lerp(tmpB.set(L[(((li - 1) % L.length) + L.length) % L.length]), (0.12 - f) * 3);
-    // pebbles / fossils speckle
-    const p = this.noise.noise(s * 3.3, y * 3.3);
-    if (p > 0.72) out.multiplyScalar(0.82);
-    return out;
-  }
-
   private sidesBottom = NaN;
   private updateSides() {
     const { nx, nz } = this;
     const bottom = this.bottomY;
     this.sidesBottom = bottom;
-    const ROWS = 22;
-    const pos: number[] = [], col: number[] = [], nor: number[] = [], idx: number[] = [];
+    const pos: number[] = [], cut: number[] = [], nor: number[] = [], idx: number[] = [];
     const wpos: number[] = [], widx: number[] = [], wcol: number[] = [];
     const surfaceCol = new THREE.Color(1, 1, 1), deepCol = new THREE.Color(0.22, 0.26, 0.32), wc = new THREE.Color();
-    const c = new THREE.Color();
     const edges: { pts: [number, number][]; n: [number, number, number] }[] = [];
     const front: [number, number][] = [], back: [number, number][] = [], left: [number, number][] = [], right: [number, number][] = [];
     for (let i = 0; i < nx; i++) { front.push([i, nz - 1]); back.push([nx - 1 - i, 0]); }
@@ -315,20 +279,12 @@ export class Terrain {
       e.pts.forEach(([i, j], si) => {
         const top = this.h(i, j);
         const x = this.xOf(i), z = this.zOf(j);
-        const s = e.n[0] !== 0 ? z * 1.3 + x : x + z * 0.7;
-        for (let r = 0; r <= ROWS; r++) {
-          const f = r / ROWS;
-          const tt = f * f; // denser rows near the surface
-          const y = top + (bottom - top) * tt;
-          pos.push(x, y, z);
-          nor.push(e.n[0], e.n[1], e.n[2]);
-          this.strataColor(top - y, y, s, c);
-          col.push(c.r, c.g, c.b);
-        }
-        if (si > 0) {
-          const a0 = base + (si - 1) * (ROWS + 1), b0 = base + si * (ROWS + 1);
-          for (let r = 0; r < ROWS; r++) idx.push(a0 + r, a0 + r + 1, b0 + r, b0 + r, a0 + r + 1, b0 + r + 1);
-        }
+        // how far along the sides, running around the corners (from the front to both sides, they meet at the back)
+        const s = e.n[2] > 0 ? x : e.n[0] !== 0 ? e.n[0] * (this.width / 2 + this.depth / 2 - z) : -this.width - this.depth - x;
+        pos.push(x, top, z, x, bottom, z);
+        nor.push(...e.n, ...e.n);
+        cut.push(0, s, top - bottom, s);
+        if (si > 0) { const a0 = base + (si - 1) * 2, b0 = a0 + 2; idx.push(a0, a0 + 1, b0, b0, a0 + 1, b0 + 1); }
         // water cross-section above the bed
         if (this.hasWater) {
           const wb = wpos.length / 3;
@@ -345,7 +301,7 @@ export class Terrain {
     const g = this.sides.geometry;
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setAttribute('cut', new THREE.Float32BufferAttribute(cut, 2));
     g.setIndex(idx);
     g.computeBoundingSphere();
     const wg = this.waterSides.geometry;

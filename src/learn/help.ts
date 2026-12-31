@@ -21,6 +21,7 @@ export const HELP: HelpTopic[] = [
       { q: 'How do I move the camera?', a: 'Drag to turn around the box, pinch or scroll to zoom, and drag with two fingers (or the right mouse button) to slide. Overview (O) brings the whole box back.', lesson: 'camera' },
       { q: 'How do I see it from the inside?', a: 'Explore → Walk in. Choose the eye level of a person, fox, frog or ant — or fly over it as a bird. Leave (Esc) steps back out.', lesson: 'walk' },
       { q: 'How do I make it night, or change the weather?', a: 'Explore → the clock sets the time of day and runs a day–night cycle. Weather (once unlocked) brings rain, storms, snow, fog and wind.', lesson: 'time' },
+      { q: 'How do I show a whole day of weather?', a: 'Explore → Weather → A day of weather: choose one, such as a cold front or morning fog, and drag through its chart. In Build → World & land → Sky & weather you can change its readings hour by hour and watch what the sky does.', lesson: 'weather' },
       { q: 'What is Top view?', a: 'In Build, the map button (or T) looks straight down with a metre grid. It makes placing landforms and selecting areas easy.', lesson: 'landforms' },
     ],
   },
@@ -31,6 +32,8 @@ export const HELP: HelpTopic[] = [
       { q: 'How do I copy or delete something?', a: 'Select it, then use Copy or 🗑 in the bar on it (keys D and Delete).', lesson: 'edit' },
       { q: 'I made a mistake — can I undo it?', a: '↶ Undo takes back your last change (Ctrl+Z); ↷ Redo puts it back (Ctrl+Shift+Z).', lesson: 'edit' },
       { q: 'Can a bird sit on a branch or a rock?', a: 'Yes: drag it from the inventory and drop it onto the plant or rock. Flyers and swimmers also have a height slider under Place.' },
+      { q: 'How do I set a table or furnish a house?', a: 'Drop things where they belong: a mug on a table, a picture on a wall, a lamp under a ceiling, a chair on the floor of a house. They stay there, and come along when you move what they stand on.' },
+      { q: 'Can I build on a hill?', a: 'Yes. A building gets level ground when you place it, and plants in its way make room. If you move it afterwards, select it and tap Place → Level the ground here.' },
       { q: 'Why are some little creatures so big?', a: 'Small creatures are magnified so you can see them — the field card says how much. Settings → True sizes turns it off.' },
     ],
   },
@@ -46,6 +49,7 @@ export const HELP: HelpTopic[] = [
       { q: 'Can I swap my land for a finished one?', a: 'World & land → 🗺️ Ready-made lands (once unlocked): every habitat’s own land, grown anew each time you tap Another, and habitat tiles such as a cave or a frozen lake. Everything you placed yourself stays, and Undo brings your land back.' },
       { q: 'How do I raise or dig the land by hand?', a: 'Land tools → ✋ Sculpt (once unlocked): Raise, Dig, Smooth, Flatten and Rocky brushes. Hold still to keep building in one spot.', lesson: 'sculpt' },
       { q: 'How do I make my box bigger or smaller?', a: 'Build with nothing selected → World & land → Diorama size. Growing adds new land of the same habitat around the edges.' },
+      { q: 'How do I make everything look like photographs?', a: 'Build with nothing selected → World & land → Display → 📷 Realistic. 🎨 Drawn brings the painted colours back; they are lighter on small devices.' },
       { q: 'How do I change the picture on the walls?', a: 'Build with nothing selected → World & land → Backdrop. Pick a scene, mix the far, middle and close-up parts from different scenes, change their colours, make the mountains taller, or turn the birds and fireflies on or off.' },
     ],
   },
@@ -119,7 +123,7 @@ export const CHALLENGES = [
 export interface TeacherNote { emoji: string; title: string; text: string; list?: string[] }
 export const TEACHER_NOTES: TeacherNote[] = [
   {
-    emoji: '🎓', title: 'Ranger training', text: 'Twenty short lessons in six units teach the app by doing: each step points at a real button and moves on when the student has done it. They run inside the student’s own diorama, so the first unit also starts their first expedition. Units open along the ranger path with the tools they teach, and every quest has a “Show me” button that starts the lesson for it.',
+    emoji: '🎓', title: 'Ranger training', text: 'Twenty-two short lessons in six units teach the app by doing: each step points at a real button and moves on when the student has done it. They run inside the student’s own diorama, so the first unit also starts their first expedition. Units open along the ranger path with the tools they teach, and every quest has a “Show me” button that starts the lesson for it.',
   },
   {
     emoji: '🗓️', title: 'A first session (30–40 minutes)', text: 'A plan that works for most classes:', list: [

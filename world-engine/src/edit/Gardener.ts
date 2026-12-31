@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { LandHost } from './host.ts';
 import { CATALOG, getDef } from '../assets/catalog.ts';
 import type { AssetDef } from '../assets/types.ts';
-import { GARDENS, GARDEN_BY_ID, bedOf, gardenOf, gardenOn, growGarden, roomOf, type Bed, type Garden, type Sowing } from '../biomes/gardens.ts';
+import { GARDENS, GARDEN_BY_ID, bedOf, gardenOf, gardenOn, growGarden, roomOf, type Bed, type Garden, type Planted, type Sowing } from '../biomes/gardens.ts';
 import type { PlantHit } from '../cover/Planting.ts';
 import { GROUND_TYPES } from '../land/groundTypes.ts';
 import { isSeaFloor } from '../land/landforms.ts';
@@ -19,11 +19,12 @@ export interface PlantBrush {
 
 /** what keeps to one spot and can be planted by the hundred: plants, fungi, rocks, and the animals of the sea bed that never leave their place */
 export const plantable = (d: AssetDef) => d.loco === 'sessile' && !d.base && d.family !== 'structure' && d.group !== 'Groves' && (d.water !== 'surface' || d.category === 'plants') && ['plants', 'fungi', 'land', 'animals'].includes(d.category);
-/** the kinds to choose from for a biome, on land or on the bed of the sea (rocks for both) */
+/** whether it is found on this side: on land, or on the bed of the sea (rocks are found on both) */
+const plantOn = (d: AssetDef, sea: boolean) => plantable(d) && (d.category === 'land' ? sea || d.water !== 'bed' : (d.water === 'bed') === sea);
+/** the kinds to choose from for a biome, on land or on the bed of the sea: its own, or all of them where it has few that live there */
 export function plantKinds(biome: string, sea: boolean): AssetDef[] {
-  const wet = (d: AssetDef) => d.water === 'bed', list = CATALOG.filter((d) => plantable(d) && (d.category === 'land' ? sea || !wet(d) : wet(d) === sea));
-  const here = list.filter((d) => d.biomes.includes(biome));
-  return here.length > 5 ? here : list;
+  const list = CATALOG.filter((d) => plantOn(d, sea)), here = list.filter((d) => d.biomes.includes(biome));
+  return here.filter((d) => d.category !== 'land').length > 5 ? here : list;
 }
 
 /**
@@ -43,15 +44,22 @@ export class Gardener {
 
   /** the garden of this habitat and land (a blank world has none of its own, so it takes one that suits its land) */
   private get here(): Garden { const { biome } = this.e.doc, t = this.e.terrain; return gardenOn(biome !== 'blank' ? biome : t && isSeaFloor(t) ? 'reef' : 'grassland', t?.gen?.recipe.paint); }
+  /** the mix that something stands for (null: it is one kind of plant) */
+  private mix(what: string): Garden | null { return what.includes('/') ? null : what === 'here' ? this.here : GARDEN_BY_ID[what] ?? gardenOf(what); }
   /** the mix the brush plants (null: it plants one kind) */
-  get garden(): Garden | null { const { what } = this.brush; return what.includes('/') ? null : what === 'here' ? this.here : GARDEN_BY_ID[what] ?? gardenOf(what); }
+  get garden(): Garden | null { return this.mix(this.brush.what); }
   /** the mixes there are to choose from: what lives here, and the gardens of the sea or, on dry land, of rivers, lakes and beaches */
   gardens(sea: boolean): Garden[] {
     const { here } = this, own = { ...here, id: 'here', name: 'What lives here' }, inSea = !!GARDEN_BY_ID[here.id] && !here.land;
     return [...(!sea || inSea ? [own] : []), ...GARDENS.filter((g) => !g.land === sea && g.id !== here.id)];
   }
-  private beds(): Bed[] {
-    const k = this.brush.size, beds = this.garden?.beds ?? [bedOf(this.brush.what)], by = (v?: [number, number]): [number, number] | undefined => v && [v[0] * k, v[1] * k];
+  /** turns to what grows on land, or on the bed of the sea: a choice that has no place there gives way to the first mix that has */
+  turnTo(sea: boolean) {
+    const { what } = this.brush, one = getDef(what), mixes = this.gardens(sea);
+    if (one ? !plantOn(one, sea) : !mixes.some((m) => m.id === what) && (sea || !this.mix(what)?.land)) this.choose({ what: mixes[0].id });
+  }
+  private beds(what = this.brush.what, k = this.brush.size): Bed[] {
+    const beds = this.mix(what)?.beds ?? [bedOf(what)], by = (v?: [number, number]): [number, number] | undefined => v && [v[0] * k, v[1] * k];
     return k === 1 ? beds : beds.map((b) => ({ ...b, s: by(b.s ?? [0.85, 1.2]), reach: by(b.reach) }));
   }
   choose(patch: Partial<PlantBrush>) {
@@ -87,22 +95,13 @@ export class Gardener {
     return s?.n ?? 0;
   }
   private sow(p: THREE.Vector3, r: number, first: boolean): number {
-    const t = this.e.terrain;
-    if (!t) return 0;
-    const rect = { minX: p.x - r, maxX: p.x + r, minZ: p.z - r, maxZ: p.z + r }, taken = this.standing(rect), beds = this.beds(), seed = ++this.seed;
+    const { what, thick, size } = this.brush, seed = ++this.seed;
     // a tap plants one of a single kind, right there; from then on, and with a mix, what the brush covers fills up
-    const add = first && !this.garden
-      ? growGarden(t, [{ ...beds[0], n: 4e6, clump: 0 }], { seed, room: 0.35, rect: { minX: p.x - 0.02, maxX: p.x + 0.02, minZ: p.z - 0.02, maxZ: p.z + 0.02 }, taken, most: 1 })
-      : growGarden(t, beds, { seed, amount: this.brush.thick * 1.1, rect, taken, within: (x, z) => 1 - smoothstep(0.6, 1, Math.hypot(x - p.x, z - p.z) / r) });
-    if (add.length) void this.plants.change(add);
-    return add.length;
+    return first && !this.garden
+      ? this.setAt(what, [[p.x, p.z]], { size, seed }).n
+      : this.sowIn(what, { thick, size, seed, rect: { minX: p.x - r, maxX: p.x + r, minZ: p.z - r, maxZ: p.z + r }, within: (x, z) => 1 - smoothstep(0.6, 1, Math.hypot(x - p.x, z - p.z) / r) }).n;
   }
-  private weed(p: THREE.Vector3, r: number): number {
-    const one = this.garden ? null : this.brush.what, out = new Set<number>(), { plants, kinds } = this.plants;
-    plants.forEach((q, i) => { if (Math.hypot(q.x - p.x, q.z - p.z) < r && (!one || kinds[q.kind].asset === one)) out.add(i); });
-    if (out.size) void this.plants.change([], out);
-    return out.size;
-  }
+  private weed(p: THREE.Vector3, r: number): number { return this.clearIn((x, z) => Math.hypot(x - p.x, z - p.z) < r, this.garden ? undefined : this.brush.what).n; }
   /** what stands in (and near) a part of the land already, and how much room it takes */
   private standing(r: Sowing['rect'], m = 3): NonNullable<Sowing['taken']> {
     const { plants, kinds } = this.plants, inside = (x: number, z: number) => !r || (x > r.minX - m && x < r.maxX + m && z > r.minZ - m && z < r.maxZ + m), out: NonNullable<Sowing['taken']> = [];
@@ -110,13 +109,18 @@ export class Gardener {
     for (const s of this.e.standing()) if (inside(s.x, s.z)) out.push(s);
     return out;
   }
+  /** the trees and shrubs that one walks round: where each stands, and how far its stem or its low branches are in the way */
+  trees(): { x: number; z: number; r: number; foot: number; tall: number }[] {
+    const { plants, kinds } = this.plants;
+    return plants.map((q) => ({ x: q.x, z: q.z, ...roomOf(kinds[q.kind].asset, q.size) })).filter((p) => p.tall > 1.5);
+  }
   /** why nothing grew where the brush was, in words for the user */
-  private why(p: THREE.Vector3): string {
-    const t = this.e.terrain!, wl = t.levelAt(p.x, p.z), over = wl === null ? -99 : wl - t.heightAt(p.x, p.z), beds = this.beds(), one = this.garden ? null : getDef(this.brush.what)?.name;
+  why(p: { x: number; z: number }, what = this.brush.what): string {
+    const t = this.e.terrain!, wl = t.levelAt(p.x, p.z), over = wl === null ? -99 : wl - t.heightAt(p.x, p.z), beds = this.beds(what), def = getDef(what), one = def?.name;
     const deep = beds.filter((b) => !b.deep || (over >= b.deep[0] && over <= b.deep[1])), least = Math.min(...beds.map((b) => b.deep?.[0] ?? -99)), most = Math.max(...beds.map((b) => b.deep?.[1] ?? 99));
     if (!deep.length) {
-      if (over < least) return over <= 0 ? `${one ?? 'These'}: this grows under water, and this spot is dry.` : `${one ?? 'These'}: too shallow here. It takes at least ${least.toFixed(1)} m of water.`;
-      return most <= 0.6 ? `${one ?? 'These'}: this grows on dry land, not under water.` : `${one ?? 'These'}: too deep here. It lives in water up to ${Math.round(most)} m deep.`;
+      if (over < least) return over <= 0 ? `${one ?? 'These'}: this ${def?.water === 'surface' ? 'floats on water' : 'grows under water'}, and this spot is dry.` : `${one ?? 'These'}: too shallow here. It takes at least ${least.toFixed(1)} m of water.`;
+      return most <= 0.15 ? `${one ?? 'These'}: this grows on dry land, not under water.` : `${one ?? 'These'}: too deep here. It lives in water up to ${most < 1.5 ? most.toFixed(1) : Math.round(most)} m deep.`;
     }
     const ground = t.groundAt(p.x, p.z), on = deep.filter((b) => !Object.keys(b.on).length || b.on[ground.id]);
     if (!on.length) {
@@ -125,10 +129,37 @@ export class Gardener {
       const names = [...likes].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([g]) => GROUND_TYPES.find((x) => x.id === g)?.name.toLowerCase()).filter(Boolean);
       return `Nothing here grows on ${ground.name.toLowerCase()}. Paint some ${names.join(' or ')} first (🎨 Paint).`;
     }
+    const crown = getDef(what) && roomOf(what, this.brush.size);
+    if (crown && crown.tall > 2 && (Math.abs(p.x) > t.width / 2 - crown.r || p.z < crown.r - t.depth / 2)) return `${one}: too near the edge of the land for its crown.`;
+    if (crown && this.plants.blocked(what, p.x, p.z, this.brush.size)) return `${one}: something stands there, or a building so near that it would grow into it.`;
     return 'There is no room left here, or the ground is too steep.';
   }
 
-  /* ---------------- areas ---------------- */
+  /* ---------------- parts of the land ---------------- */
+  /** plants some and takes some out: how many that is, and when it shows (the land holds them at once) */
+  private replace(add: Planted[], out?: Set<number>) { return { n: add.length + (out?.size ?? 0), wait: add.length || out?.size ? this.plants.change(add, out) : Promise.resolve() }; }
+  /** plants a mix, or one kind, in part of the land, among what grows there already */
+  sowIn(what: string, { thick = 1, size = 1, ...where }: { thick?: number; size?: number } & Pick<Sowing, 'seed' | 'rect' | 'within'>) {
+    return this.replace(growGarden(this.e.terrain!, this.beds(what, size), { ...where, amount: thick * 1.1, taken: this.standing(where.rect) }));
+  }
+  /** plants one of a kind at each point; `left` are those where it cannot grow or something stands already */
+  setAt(kind: string, points: readonly (readonly [x: number, z: number])[], { size = 1, seed }: { size?: number; seed: number }) {
+    const [bed] = this.beds(kind, size), add: Planted[] = [];
+    const left = points.filter(([x, z], i) => {
+      if (this.plants.blocked(kind, x, z, size)) return true;
+      const rect = { minX: x - 0.02, maxX: x + 0.02, minZ: z - 0.02, maxZ: z + 0.02 }, taken = [...this.standing(rect), ...add.map((p) => ({ x: p.x, z: p.z, ...roomOf(p.asset, p.size) }))];
+      const [one] = growGarden(this.e.terrain!, [{ ...bed, n: 4e6, clump: 0 }], { seed: seed + i, room: 0.35, rect, taken, most: 1 });
+      if (one) add.push(one);
+      return !one;
+    });
+    return { ...this.replace(add), left };
+  }
+  /** takes out what is planted where `inside` says, or one kind of it */
+  clearIn(inside: (x: number, z: number) => boolean, kind?: string) {
+    const out = new Set<number>(), { plants, kinds } = this.plants;
+    plants.forEach((q, i) => { if ((!kind || kinds[q.kind].asset === kind) && inside(q.x, q.z)) out.add(i); });
+    return this.replace([], out);
+  }
   /** plants part of the land with a garden, in place of what is planted there */
   async fill(garden: Garden, sowing: Sowing) {
     const t = this.e.terrain;

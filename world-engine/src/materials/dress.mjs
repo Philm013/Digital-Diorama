@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { MATERIALS } from './library.mjs';
 import { NUMBER } from './find.mjs';
-import { photosOf } from './photos.mjs';
+import { photosOf, truthOf } from './photos.mjs';
 
 /**
  * Dresses materials in photographs. The pictures are laid on by size in metres, so a brick is a brick on a hut and on a
@@ -84,7 +84,7 @@ varying vec4 vFace;
 varying vec3 vShade;
 #else
 uniform vec4 phFit;      // pictures' scale, cos and sin of their turn, strength of the relief
-uniform vec4 phWay;      // how much the model's colour counts, pictures around, how worn
+uniform vec4 phWay;      // how much the model's colour counts, pictures around, how worn, 1 if roughness and metal count from the picture's
 varying vec3 vFacing;
 #ifdef PH_UV
 varying vec2 vLaid;
@@ -243,17 +243,24 @@ const FRAGMENT = /* glsl */ `#include <normal_fragment_begin>
     if (w < 0.99) phAdd(a, a0, a1, 1.0 - w, normal, k, m, lean);
     if (w > 0.01) phAdd(e, e0, e1, w, normal, k, m, lean);
     #else
+    vec3 q = vSpot;
+    #ifdef PH_ALONG
+    q = PH_ALONG(q); facing = PH_ALONG(facing);
+    #endif
     vec3 f = normalize(facing), w = pow(abs(f), vec3(12.0)), g = sign(f);
     w /= w.x + w.y + w.z;
-    vec2 ax = turn * vec2(-vSpot.z * g.x, vSpot.y) * s, ay = turn * vec2(vSpot.x, -vSpot.z * g.y) * s, az = turn * vec2(vSpot.x * g.z, vSpot.y) * s;
+    vec2 ax = turn * vec2(-q.z * g.x, q.y) * s, ay = turn * vec2(q.x, -q.z * g.y) * s, az = turn * vec2(q.x * g.z, q.y) * s;
     vec2 x0 = dFdx(ax), x1 = dFdy(ax), y0 = dFdx(ay), y1 = dFdy(ay), z0 = dFdx(az), z1 = dFdy(az);
     if (w.x > 0.01) phAdd(ax, x0, x1, w.x, normal, k, m, lean);
     if (w.y > 0.01) phAdd(ay, y0, y1, w.y, normal, k, m, lean);
     if (w.z > 0.01) phAdd(az, z0, z1, w.z, normal, k, m, lean);
     #endif
     normal = normalize(normal + lean);
-    c = mix(k.rgb * mix(0.92, 1.08, phClouds(vSpot * 0.8)), phTinted(k.rgb, c, 0.0, 0.0), phWay.x);
-    phRough = clamp(m.b + phWay.z, 0.0, 1.0); phMetal = phA.w > 0.5 ? m.a : 0.0; phOpen = phA.w > 0.5 ? 1.0 : m.a;
+    float slow = mix(0.92, 1.08, phClouds(vSpot * 0.8)), metal = phA.w > 0.5 ? m.a : 0.0;
+    c = mix(k.rgb * slow, phTinted(k.rgb, c, 0.0, 0.0) * mix(1.0, slow, phWay.w), phWay.x);
+    phRough = clamp(m.b + phWay.z + phWay.w * (phRough - phB.a), 0.0, 1.0);
+    if (phWay.w > 0.5) metal = phMetal < phD.y ? metal * phMetal / phD.y : mix(metal, 1.0, (phMetal - phD.y) / max(1.0 - phD.y, 0.001));
+    phMetal = metal; phOpen = phA.w > 0.5 ? 1.0 : m.a;
   }
   #endif
   diffuseColor.rgb = c;
@@ -275,7 +282,7 @@ const SHADE = /* glsl */ `#include <aomap_fragment>
   #endif
 }`;
 
-/** adds the patch to a material: its own uniforms, the shader switches, and the numbers of the photographs it needs */
+/** adds the patch to a material: its own uniforms, the shader switches, and the numbers of the photographs it needs on what it is drawn on */
 function patch(material, own, defines, wants, key) {
   const before = material.onBeforeCompile, keyBefore = material.customProgramCacheKey;
   // (three's own key is the text of the patch, which has to be the patch that was there)
@@ -287,22 +294,64 @@ function patch(material, own, defines, wants, key) {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', VERTEX_HEAD).replace('#include <begin_vertex>', VERTEX);
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', FRAGMENT_HEAD).replace('#include <normal_fragment_begin>', FRAGMENT).replace('#include <aomap_fragment>', SHADE);
   };
+  // (the weather that was let at it goes on working: sky/surface.ts)
+  if (before.weather) material.onBeforeCompile.weather = true;
   material.customProgramCacheKey = () => `${base ?? keyBefore.call(material)}|${key}`;
-  material.onBeforeRender = (renderer, scene, camera, geometry) => { if (own.phReal.value > 0) { const w = wants(geometry); if (w) photosOf(renderer).want(w); } };
+  material.onBeforeRender = (renderer, scene, camera, geometry, object) => { if (own.phReal.value > 0) { const w = wants(geometry, object); if (w) photosOf(renderer).want(w); } };
   material.needsUpdate = true;
   return material;
 }
 
-const FACED = new WeakSet(), DRESSED = new WeakMap();
+const FACED = new WeakMap(), DRESSED = new WeakMap();
 /** Lets a material show the pieces its geometry names (`face` and `surf`); geometry.userData.photos lists their numbers. */
 export function faced(material, look = LOOK) {
   if (FACED.has(material)) return material;
-  FACED.add(material);
+  FACED.set(material, look);
   return patch(material, { phReal: look }, { PH_FACE: '' }, (g) => g.userData.photos, 'faced');
 }
 
-const AXES = ['x', 'y', 'z'];
+const ease = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const light = ([r, g, b]) => Math.max(0.2126 * r + 0.7152 * g + 0.0722 * b, 0.004);
+/** The colour a piece of a `faced` model shows, on the whole, that asks for `want` (linear [r, g, b]) in a photograph (phTinted). */
+export function shownColour(id, want) {
+  const m = MATERIALS[NUMBER[id] - 1], lm = light(m.mean), lw = light(want), hue = m.mean.map((v) => v / lm);
+  const unlike = (c) => { const l = light(c); return Math.hypot(...hue.map((h, i) => c[i] / l - h)) * 0.5; };
+  const kept = truthOf(m) * (1 - ease(0.9, 1.7, unlike(want))), c = want.map((v, i) => v + (hue[i] * (lw * 0.7 + lm * 0.3) - v) * kept);
+  const near = 0.4 * (1 - ease(0.1, 0.48, unlike(c)));
+  return c.map((v, i) => v + (m.mean[i] - v) * near);
+}
+
+const AXES = ['x', 'y', 'z'], SCALE = new THREE.Vector3();
+/** how thick a body is around one of its axes, in metres: half the mean of its other two sides */
+function thickness(geometry, object, axis) {
+  if (!geometry.boundingBox) geometry.computeBoundingBox();
+  const { min, max } = geometry.boundingBox, by = SCALE.setFromMatrixScale(object.matrixWorld), [a, b] = AXES.filter((other) => other !== axis);
+  return ((max[a] - min[a]) * by[a] + (max[b] - min[b]) * by[b]) / 4;
+}
+/** how many whole pictures go around a body */
+const timesRound = ({ m, scale, axis, radius }, geometry, object) => Math.max(1, Math.round((Math.PI * 2 * (radius > 0 ? radius : geometry ? thickness(geometry, object, axis) : 0.5)) / (m.size * scale)));
 const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return ((h >>> 0) % 1000) / 1000; };
+/** What the options of `dress` come to, with the usual ones filled in. */
+function fitOf(photo, look, seed) {
+  const number = NUMBER[photo.id], m = MATERIALS[number - 1], wrap = photo.wrap === 'uv' || photo.wrap === 'around' ? photo.wrap : 'box';
+  return {
+    number, m, wrap, axis: AXES.includes(photo.axis) ? photo.axis : wrap === 'box' ? 'x' : 'y', scale: Math.max(0.01, photo.scale ?? 1), turn: THREE.MathUtils.degToRad(photo.turn ?? 0),
+    relief: photo.relief ?? 1, tint: photo.tint ?? (look === ALWAYS && !photo.own ? 0 : 1), rough: photo.rough ?? 0, own: !!photo.own, radius: photo.radius, seed: m.laid ? 0 : hash(String(photo.seed ?? seed)),
+  };
+}
+
+/**
+ * How a material shows photographs at the moment, for one who draws it in another way (textures.mjs): { pieces: true } the
+ * ones its geometry names, else how its own lies (`fitOf`, with `times`, how often it goes around a mesh); null for none.
+ */
+export function wornBy(material) {
+  const had = DRESSED.get(material), look = FACED.get(material) ?? had?.look ?? LOOK, photo = material.userData.photo;
+  if (!(look.value > 0)) return null;
+  if (material.defines?.PH_FACE !== undefined) return { pieces: true };
+  const fit = had?.fit ?? (NUMBER[photo?.id] ? fitOf(photo, look, '') : null);
+  return fit && { ...fit, times: (mesh) => timesRound(fit, mesh.geometry, mesh) };
+}
+
 /**
  * Dresses a material (standard, physical, lambert or phong) in a photograph:
  *   id      the material in the library
@@ -311,9 +360,14 @@ const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h =
  *   tint    0 its own colour, 1 the model's (default 1 when the material follows a world's look, else 0)
  *   relief  1 as photographed, 0 flat
  *   rough   added to its roughness, -1 to 1
+ *   own     true: the material's colour, roughness and metalness count from the photograph's own (`mean`, `rough` and
+ *           `metal` of its row). With those it looks as photographed, and what is changed changes the picture: for a
+ *           studio, whose sliders are the material's. tint is then 1 unless given
  *   wrap    'box' along the body's axes (default), 'around' an axis, 'uv' by the model's own coordinates
- *   axis    the axis to go around: 'x', 'y' (default) or 'z'
- *   radius  how thick the body is there, in metres (default 0.5): the picture repeats a whole number of times
+ *   axis    'around': the axis to go around, 'x', 'y' (default) or 'z'; 'box': the one the picture's width, and with it
+ *           a grain, runs along on every side that holds it (default 'x')
+ *   radius  how thick the body is there, in metres (default: as it is drawn): the picture repeats a whole number of times
+ *   seed    any word: which place of the picture shows, for what has no laid pattern (default: the `seed` of the options)
  * `null` undresses it. Dressing again changes only what differs. The options stay on material.userData.photo.
  */
 export function dress(material, photo, { look = ALWAYS, seed = '' } = {}) {
@@ -323,18 +377,20 @@ export function dress(material, photo, { look = ALWAYS, seed = '' } = {}) {
     delete material.userData.photo;
     return material;
   }
-  const wrap = photo.wrap === 'uv' || photo.wrap === 'around' ? photo.wrap : 'box', axis = AXES.includes(photo.axis) ? photo.axis : 'y', number = NUMBER[photo.id], m = MATERIALS[number - 1], key = wrap === 'around' ? `around-${axis}${m.grain ? '-long' : ''}` : wrap;
+  const fit = fitOf(photo, look, seed), { wrap, axis, number, m } = fit;
+  const key = wrap === 'around' ? `around-${axis}${m.grain ? '-long' : ''}` : wrap === 'box' && axis !== 'x' ? `box-${axis}` : wrap;
   if (had && (had.key !== key || had.look !== look)) { dress(material, null); return dress(material, photo, { look, seed }); }
   const own = had?.own ?? { phReal: look, phWhich: { value: 0 }, phSeed: { value: 0 }, phFit: { value: new THREE.Vector4() }, phWay: { value: new THREE.Vector4() } };
-  const scale = Math.max(0.01, photo.scale ?? 1), a = THREE.MathUtils.degToRad(photo.turn ?? 0);
-  own.phWhich.value = number; own.phSeed.value = m.laid ? 0 : hash(String(seed));
-  own.phFit.value.set(1 / scale, Math.cos(a), Math.sin(a), photo.relief ?? 1);
-  own.phWay.value.set(photo.tint ?? (look === ALWAYS ? 0 : 1), Math.max(1, Math.round((Math.PI * 2 * (photo.radius ?? 0.5)) / (m.size * scale))), photo.rough ?? 0, 0);
+  own.phWhich.value = number; own.phSeed.value = fit.seed;
+  own.phFit.value.set(1 / fit.scale, Math.cos(fit.turn), Math.sin(fit.turn), fit.relief);
+  own.phWay.value.set(fit.tint, timesRound(fit), fit.rough, fit.own ? 1 : 0);
+  const measure = wrap === 'around' && !(fit.radius > 0) ? (geometry, object) => { own.phWay.value.y = timesRound(fit, geometry, object); } : null;
   material.userData.photo = photo;
-  if (had) { had.wants[0] = number; return material; }
-  const wants = [number], defines = wrap === 'uv' ? { PH_UV: '' } : wrap === 'around' ? { 'PH_AROUND(v)': axis === 'x' ? 'v.yxz' : axis === 'z' ? 'v.xzy' : 'v', ...(m.grain ? { PH_SIDEWAYS: '' } : {}) } : {};
-  DRESSED.set(material, { own, key, look, wants, before: [material.onBeforeCompile, material.customProgramCacheKey, material.onBeforeRender, material.defines] });
-  return patch(material, own, defines, () => wants, `dressed-${key}`);
+  if (had) { had.wants[0] = number; had.measure = measure; had.fit = fit; return material; }
+  const wants = [number], defines = wrap === 'uv' ? { PH_UV: '' } : wrap === 'around' ? { 'PH_AROUND(v)': axis === 'x' ? 'v.yxz' : axis === 'z' ? 'v.xzy' : 'v', ...(m.grain ? { PH_SIDEWAYS: '' } : {}) } : axis === 'x' ? {} : { 'PH_ALONG(v)': axis === 'y' ? 'v.yxz' : 'v.zyx' };
+  const worn = { own, key, look, wants, measure, fit, before: [material.onBeforeCompile, material.customProgramCacheKey, material.onBeforeRender, material.defines] };
+  DRESSED.set(material, worn);
+  return patch(material, own, defines, (geometry, object) => { worn.measure?.(geometry, object); return wants; }, `dressed-${key}`);
 }
 
 /** Dresses every material of a model that names a photograph (material.userData.photo). */
@@ -346,13 +402,7 @@ export function dressModel(root, options) {
       const photo = m?.userData?.photo;
       if (!photo || done.has(m)) continue;
       done.add(m);
-      let p = typeof photo === 'string' ? { id: photo } : photo;
-      if (p.wrap === 'around' && !p.radius && o.geometry) {
-        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
-        const s = o.geometry.boundingBox.getSize(new THREE.Vector3()), k = { x: [s.y, s.z], y: [s.x, s.z], z: [s.x, s.y] }[p.axis ?? 'y'];
-        p = { ...p, radius: (k[0] + k[1]) / 4 || 0.5 };
-      }
-      dress(m, p, { seed: o.name || String(o.id), ...options });
+      dress(m, typeof photo === 'string' ? { id: photo } : photo, { seed: o.name || String(o.id), ...options });
     }
   });
   return root;

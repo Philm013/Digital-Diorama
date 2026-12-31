@@ -159,9 +159,10 @@ void main() {
 
     // ---- seen through: bend the eye's ray, let it land on the bed, and look that point up in the picture
     vec3 T = refract(-V, N, .7504); float ty = max(-T.y, .18), dv = bed, out_ = leaves(vW, T); vec2 ruv = suv;
+    if (uBoxOn > 1.5) { dv = max(vW.y - bedAt(vP), 0.); for (int i = 0; i < 2; i++) dv = max(vW.y - bedAt(inBox((vW + T * min(dv / ty, min(40., out_))).xz)), 0.); dv = min(dv, bed); }
     for (int i = 0; i < 2; i++) {
-      vec3 c = toScreen(vW + T * min(dv / ty, min(40., out_))); vec2 cu = clamp(c.xy, .001, .999); float z2 = lin(textureLod(uSceneZ, cu, 0.).r); vec3 w2 = unproject(cu, z2);
-      if (z2 < vZ - .02 || w2.y > vW.y + .02) break;
+      vec3 at = vW + T * min(dv / ty, min(40., out_)); at.xz = inBox(at.xz); vec3 c = toScreen(at); vec2 cu = clamp(c.xy, .001, .999); float z2 = lin(textureLod(uSceneZ, cu, 0.).r); vec3 w2 = unproject(cu, z2);
+      if (z2 < vZ - .02 || w2.y > vW.y + .02 || (uBoxOn > 1.5 && z2 > uFar * .9)) break;
       vec2 ed = min(cu, 1. - cu); ruv = mix(suv, cu, smoothstep(0., .04, min(ed.x, ed.y))); dv = max(vW.y - w2.y, 0.);
     }
     float path = min(dv / ty, out_); vec3 trans = exp(-ext * path), g = ext + Kd * ty;
@@ -198,7 +199,7 @@ void main() {
     float dBed = max(vW.y - bedAt(vP), .1), pB = min(min(dBed / -R.y, 80.), leaves(vW, R)); vec3 src = uScatter * (uSun * sh * ph + uAmbient * .5), mir = src * (1. - exp(-g * pB)) / g;
     // (the bed that it mirrors: as it shows in the picture, or a plain one in the light there)
     vec3 floor_ = vec3(.24, .25, .21) * (uSun * sh * max(uSunDir.y, 0.) / 3.14159 + uAmbient) * exp(-Kd * dBed);
-    vec3 c = toScreen(vW + R * pB); vec2 e = min(c.xy, 1. - c.xy); if (c.z > 0. && min(e.x, e.y) > 0.) { float z2 = lin(texture(uSceneZ, c.xy).r); if (z2 > vZ * .6) floor_ = mix(floor_, texture(uScene, c.xy).rgb, smoothstep(0., .1, min(e.x, e.y))); }
+    vec3 at = vW + R * pB; at.xz = inBox(at.xz); vec3 c = toScreen(at); vec2 e = min(c.xy, 1. - c.xy); if (c.z > 0. && min(e.x, e.y) > 0.) { float z2 = lin(texture(uSceneZ, c.xy).r); if (z2 > vZ * .6) floor_ = mix(floor_, texture(uScene, c.xy).rgb, smoothstep(0., .1, min(e.x, e.y))); }
     mir += floor_ * exp(-ext * pB);
     col = mix(up, mir, F); col = mix(col, (uSun * sh * .06 + uAmbient * .35) * vec3(.8, .95, 1.), foam * .75);
     col += vec3(.015, .30, .82) * uGlow * (rp.w * 1.1 + foam * .6);
@@ -223,12 +224,20 @@ void main() {
   float deep = vTop - vW.y; if (deep <= 0.) discard;
   vec2 suv = gl_FragCoord.xy / uRes; vec3 rd = normalize(vW - cameraPosition), n = vec3(vN.x, 0., vN.y);
   // the ray bends as it goes in, and runs on to whatever it meets, or out through another side or the surface
-  vec3 T = refract(rd, n, .7504); float most = min(leaves(vW - n * .01, T), 200.), d = most; if (T.y > 0.) most = min(most, deep / T.y);
-  vec2 ruv = suv; float z0 = lin(textureLod(uSceneZ, suv, 0.).r); d = min(max(distance(unproject(suv, z0), vW), 0.), most);
+  vec3 T = refract(rd, n, .7504), at; float most = min(leaves(vW - n * .01, T), 200.); bool free = uBoxOn > 1.5, turned = false, met = false; if (T.y > 0. && !free) most = min(most, deep / T.y);
+  vec2 ruv = suv; float z0 = lin(textureLod(uSceneZ, suv, 0.).r), d = min(max(distance(unproject(suv, z0), vW), 0.), most);
+  if (free) {
+    // (among sides that mirror it, and under a surface that does, it comes to the bed in the end; b: how high over the bed it is)
+    float far = min(most, 60.), s = 0., was = 0., a = max(vW.y - bedAt(inBox(vW.xz)), 0.), b = a;
+    for (int i = 1; i < 21; i++) { was = s; a = b; s = far * pow(float(i) / 20., 1.6); at = vW + T * s; at.y = min(at.y, vTop * 2. - at.y); b = at.y - bedAt(inBox(at.xz)); if (b < 0.) { s = mix(was, s, a / (a - b)); met = true; break; } }
+    at = vW + T * s; turned = at.y > vTop; if (turned) at.y = vTop * 2. - at.y;
+    vec2 q = inBox(at.xz); turned = turned || distance(q, at.xz) > .15; at.xz = q; if (turned || z0 > uFar * .9) d = s;
+  }
   for (int i = 0; i < 3; i++) {
-    vec3 c = toScreen(vW + T * d); if (c.z <= 0.) break;
-    vec2 cu = clamp(c.xy, .001, .999); float z2 = lin(textureLod(uSceneZ, cu, 0.).r); if (z2 < vZ - .02) break;
-    vec2 ed = min(cu, 1. - cu); ruv = mix(suv, cu, smoothstep(0., .04, min(ed.x, ed.y))); d = clamp(dot(unproject(cu, z2) - vW, T), 0., most);
+    vec3 c = toScreen(turned || (free && i < 1 && z0 > uFar * .9) ? at : vW + T * d); if (c.z <= 0.) break;
+    vec2 cu = clamp(c.xy, .001, .999); float z2 = lin(textureLod(uSceneZ, cu, 0.).r); if (z2 < vZ - .02 || (met && z2 > uFar * .9)) break;
+    vec2 ed = min(cu, 1. - cu); ruv = mix(suv, cu, smoothstep(0., .04, min(ed.x, ed.y))); if (turned) break;
+    d = clamp(dot(unproject(cu, z2) - vW, T), 0., most);
   }
   vec3 col = submerged(texture(uScene, ruv).rgb, vW, T, d, deep);
   // the pane mirrors a little of the room, and shines along the water's edge

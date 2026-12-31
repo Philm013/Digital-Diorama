@@ -10,8 +10,8 @@
 /* ---------------- worlds ---------------- */
 export { World, Thing, type WorldOptions } from './world/World.ts';
 export { Scenery, type Bounds, type SceneryOptions } from './world/Scenery.ts';
-export { expose, footingOf, furnish, liftOf, wearsAnew, type Footing, type Placed, type Stand } from './world/placed.ts';
-export { Places, type Holder, type PlacesHost, type Pose, type Spot } from './world/Places.ts';
+export { expose, footingOf, furnish, liftOf, wantsLevel, wearsAnew, type Footing, type Placed, type Stand } from './world/placed.ts';
+export { Places, takeAlong, type Holder, type Land, type PlacesHost, type Pose, type Spot, type Stood } from './world/Places.ts';
 export { makeWorld, type WorldDoc, type WorldPlan } from './biomes/make.ts';
 export { BIOMES, BIOME_BY_ID } from './biomes/templates.ts';
 export type { BiomeGuide, BiomeTemplate, OtherLand, Placement } from './biomes/types.ts';
@@ -19,10 +19,12 @@ export { DEFAULT_SIZE, landOf, plantLand, populate, type BiomeLand } from './bio
 export { GARDENS, GARDEN_BY_ID, gardenOf, gardenOn, growGarden, roomOf, type Bed, type Garden, type Planted, type Sowing } from './biomes/gardens.ts';
 
 /* ---------------- tools that shape a world ---------------- */
-export type { BrushState, FreePlant, LandEvent, LandHost, LandTool, Standing } from './edit/host.ts';
+export type { BrushState, FreePlant, LandEvent, LandHost, LandTool } from './edit/host.ts';
+export type { Standing } from './land/seat.ts';
 export { LandEditor, type AreaSelect, type AreaSettings, type StampSettings } from './edit/LandEditor.ts';
 export { Gardener, plantable, plantKinds, type PlantBrush } from './edit/Gardener.ts';
 export { Strokes } from './edit/Strokes.ts';
+export { shapeLand, type EditReport, type LandEdit, type Where } from './edit/edits.ts';
 
 /* ---------------- large lands ---------------- */
 export type { PlantsDoc, Region, RegionItem, RegionPlan } from './region/types.ts';
@@ -34,6 +36,7 @@ export { reviewRegion, type Finding, type Review } from './region/review.ts';
 export { Terrain, STRATA, MIN_HEIGHT, MAX_HEIGHT, type GridRect, type SculptTool } from './land/Terrain.ts';
 export { generateTerrain, resampleTerrain, scaleRecipe, type TerrainGen, type TerrainRecipe } from './land/terrainGen.ts';
 export { GROUND_TYPES, GROUND_INDEX, GROUND_UNIFORMS, type GroundType } from './land/ground.ts';
+export { groundOn } from './land/groundTypes.ts';
 export { AREA_KINDS, GROUND_STYLES, STAMPS, STAMP_BY_ID, STYLE_BY_ID, isSeaFloor, styleForBiome, type AreaKind, type GroundStyle, type StampDef } from './land/landforms.ts';
 export { WATER_LOOKS, WAVES, waterFor, type WaterKind, type WaterLook } from './water/looks.ts';
 export { RealWater } from './water/RealWater.ts';
@@ -47,9 +50,11 @@ export { Planting, type NewPlant, type PlantHit } from './cover/Planting.ts';
 export { CATALOG, CATALOG_BY_ID, CATEGORY_META, getDef } from './assets/catalog.ts';
 export { buildModel, clearModelCache, exhibitScale, getSchema, inPhotographs, type BuiltModel } from './assets/builder.ts';
 export { findAssets } from './assets/find.ts';
-export { getSettings, inWords, JOINTS, COLOURS, type Setting } from './assets/settings.ts';
+export { changeSettings, fitSetting, getSettings, inWords, JOINTS, COLOURS, type Setting } from './assets/settings.ts';
 export { thumbOf } from './assets/thumbs.ts';
+export { habitatPicture } from './biomes/pictures.ts';
 export { boxOf, type Box } from './assets/sizes.ts';
+export { footprintIn, footprintOf, isCovered, type Footprint } from './assets/footprint.ts';
 export { seasonParams } from './assets/season.ts';
 export { Life } from './motion/life.ts';
 export { buildFoodWeb, eats, roleOf, ROLE_META, type FoodWeb, type Role } from './assets/foodweb.ts';
@@ -65,4 +70,7 @@ export { onPhotos, photosOf, setPhotoDetail } from './materials/photos.mjs';
 export * from './core/types.ts';
 export * from './core/util.ts';
 export * from './core/sizes.ts';
+export { Pace } from './core/pace.ts';
 export { WIND, applyWind } from './core/wind.ts';
+export { AIR, WEATHER_NOW, clearAir, withoutWeather } from './core/air.ts';
+export { isWeathered, weathered, weatherModel, type Surface } from './sky/surface.ts';

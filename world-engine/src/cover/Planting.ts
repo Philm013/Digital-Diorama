@@ -5,6 +5,7 @@ import { getDef } from '../assets/catalog.ts';
 import { outletsOf } from '../assets/outlets.ts';
 import { seasonParams } from '../assets/season.ts';
 import type { AssetDef } from '../assets/types.ts';
+import { depthOf, roomOf } from '../biomes/gardens.ts';
 import { b64ToBytes, type Quality, type Season } from '../core/types.ts';
 import { clamp, cloneMaterial, nextFrame, smoothstep } from '../core/util.ts';
 import { AIR } from '../core/air.ts';
@@ -19,6 +20,8 @@ import { CROWN, DITHER, ImpostorAtlas, TONE, impostorMaterial, type AtlasSize, t
 import { crownOf, fewer, isPlain, lighten, takeApart, whole, type Crown } from './lighten.ts';
 
 /** what the plants stand on */
+/** whether something that stands on the land takes up a point of it; `high`: a building or another structure that a tree would reach into */
+export type Covered = (x: number, z: number, high?: boolean) => boolean;
 export interface PlantGround { width: number; depth: number; /** the height water stands at over a point (null: none) */ levelAt(x: number, z: number): number | null; heightAt(x: number, z: number): number }
 /** a plant to be put in: which model, where, how it is turned, how large it grows and how light its colour is */
 export interface NewPlant { asset: string; params?: Record<string, unknown>; x: number; z: number; turn: number; size: number; tone: number }
@@ -59,6 +62,8 @@ interface Kind {
   /** where smoke comes out of it (see outlets.ts) */
   mouths: { at: THREE.Vector3; size: number }[];
   sheet: Squares; layer: number; /** in the wind, or, below 0, in the swell */ sway: number;
+  /** low and wide, as a cushion of moss, a patch of clover or a sea star is: it follows the slope it grows on, its stems upright */
+  lies: boolean;
 }
 
 /** what the bodies of rocks are made of (see stones): it is never seen */
@@ -73,7 +78,7 @@ const cardsIn = ({ geometry: g }: Part) => g.attributes.position.count / (g.user
 /** the squares of all plants whose pictures lie in one atlas */
 class Squares {
   mesh: THREE.Mesh;
-  at!: THREE.InstancedBufferAttribute; size!: THREE.InstancedBufferAttribute; keep!: THREE.InstancedBufferAttribute;
+  at!: THREE.InstancedBufferAttribute; size!: THREE.InstancedBufferAttribute; keep!: THREE.InstancedBufferAttribute; lie!: THREE.InstancedBufferAttribute;
   used = 0;
   private geo = new THREE.InstancedBufferGeometry();
   /** of each kind: the crown its leaves make (within its own extent), and how much it sways and whether it bleaches */
@@ -93,9 +98,9 @@ class Squares {
     this.resize(0);
   }
   resize(n: number) {
-    const make = (a: Float32Array | Uint8Array, norm = false) => { const b = new THREE.InstancedBufferAttribute(a, 4, norm); b.setUsage(THREE.DynamicDrawUsage); return b; };
-    this.at = make(new Float32Array(n * 4)); this.size = make(new Float32Array(n * 4)); this.keep = make(new Uint8Array(n * 4), true);
-    this.geo.setAttribute('aAt', this.at); this.geo.setAttribute('aSize', this.size); this.geo.setAttribute('aKeep', this.keep);
+    const make = (a: Float32Array | Uint8Array, norm = false, of = 4) => { const b = new THREE.InstancedBufferAttribute(a, of, norm); b.setUsage(THREE.DynamicDrawUsage); return b; };
+    this.at = make(new Float32Array(n * 4)); this.size = make(new Float32Array(n * 4)); this.keep = make(new Uint8Array(n * 4), true); this.lie = make(new Float32Array(n * 2), false, 2);
+    this.geo.setAttribute('aAt', this.at); this.geo.setAttribute('aSize', this.size); this.geo.setAttribute('aKeep', this.keep); this.geo.setAttribute('aLie', this.lie);
     this.geo.instanceCount = n;
     this.mesh.visible = n > 0;
   }
@@ -110,6 +115,14 @@ varying vec2 vCard;
 #ifdef IN_CROWN
 uniform vec4 uCrown; uniform vec3 uSunAt; flat varying vec2 vSpin; varying vec3 vCrownAt; varying float vCrownLight;
 ${CROWN}
+#endif`;
+/** the normals of what lies along a slope: three.js reckons them for models that are only turned and sized */
+const ALONG = /* glsl */ `#include <defaultnormal_vertex>
+#ifdef USE_INSTANCING
+{ mat3 im = mat3(instanceMatrix); transformedNormal = normalMatrix * (mat3(cross(im[1], im[2]), cross(im[2], im[0]), cross(im[0], im[1])) * objectNormal); }
+#ifdef FLIP_SIDED
+transformedNormal = -transformedNormal;
+#endif
 #endif`;
 const SWAY = /* glsl */ `#include <begin_vertex>
 vKeep = aKeep;
@@ -129,7 +142,7 @@ vCard = uv;
   vec2 by = uPlantSway.y < 0.0 ? weSurge(at.xz, min(hh, 1.0), s2 / uPlantSway.x, uWindTime) * -uPlantSway.y / s2 : vec2(sin(ph) * 0.8 + sin(ph * 2.3 + transformed.y) * 0.2, cos(ph * 0.8 + 1.3) * 0.5) * k;
   transformed.x += (by.x * instanceMatrix[0].x + by.y * instanceMatrix[0].z) / s2; transformed.z += (by.x * instanceMatrix[2].x + by.y * instanceMatrix[2].z) / s2;
 }`;
-const CARD_PARS = /* glsl */ `flat varying vec4 vKeep; uniform vec2 uPlantSway;
+const CARD_PARS = /* glsl */ `flat varying vec4 vKeep; uniform vec2 uPlantSway; uniform float uMelt;
 ${BLEACH_GLSL}
 ${DITHER}
 ${TONE}
@@ -144,7 +157,7 @@ uniform sampler2D uCards;
 #endif`;
 const CARD = /* glsl */ `if (vKeep.x > 0.0 || vKeep.y < 1.0) { float d = ipDither(0.0); if (d < vKeep.x || d >= vKeep.y) discard; }
 { // what is right in front of the eye melts away
-  float close = clamp(0.35 / uPlantSway.x, 0.15, 1.3);
+  float close = clamp(0.35 / uPlantSway.x, 0.15, 1.3) * uMelt;
   if (vViewPosition.z < close && ipDither(0.37) > smoothstep(close * 0.3, close, vViewPosition.z)) discard;
 }
 diffuseColor.rgb *= ipTone(vKeep.z);
@@ -201,9 +214,12 @@ export class Planting {
   private shown: Int8Array<ArrayBuffer> = new Int8Array(0);
   private changing = new Map<number, { from: number; since: number }>();
   private heights: Float32Array<ArrayBuffer> = new Float32Array(0);
-  /** the ones that are out of their element for now: a coral on dry land, a flower on the bed of a lake. They are kept, but not drawn. */
+  /** how much the land rises along x and z under each one that lies along it (0: it stands) */
+  private slopes: Float32Array<ArrayBuffer> = new Float32Array(0);
+  /** the ones that are out of their element for now, a coral on dry land, a flower on the bed of a lake, or under something that was put there. They are kept, but not drawn. */
   private gone: Uint8Array<ArrayBuffer> = new Uint8Array(0);
   private ground: PlantGround | null = null;
+  private taken: Covered | null = null;
   private season: Season = 'summer';
   /** whether they are drawn in photographs */
   private look = 0;
@@ -213,6 +229,7 @@ export class Planting {
   private stale = true;
   private eye = { value: new THREE.Vector3(0, 1e5, 0) };
   private seen = new THREE.Matrix4();
+  private lens = 1;
   private frustum = new THREE.Frustum();
   /** the rocks among them (see stones), and a number that changes when they do */
   private bodies: THREE.InstancedMesh[] | null = null;
@@ -225,6 +242,8 @@ export class Planting {
   constructor(private renderer: THREE.WebGLRenderer, readonly quality: Quality) { this.tier = TIERS[quality]; this.smooth = !!renderer.getContextAttributes()?.antialias; this.group.name = 'planting'; }
 
   get count() { return this.plants.length; }
+  /** how much of the space before the eye is kept clear of leaves: 1 for somebody who moves about among them, less for the still eye of a film camera */
+  readonly melt = { value: 1 };
 
   /** the land they stand on from now on (null: none), and the season they are dressed for */
   on(ground: PlantGround | null, season: Season) { this.ground = ground; this.season = season; }
@@ -256,12 +275,12 @@ export class Planting {
     this.layOut();
   }
 
-  /** the plants as a document keeps them (with only the kinds there are plants of) */
-  toDoc(): PlantsDoc {
-    const n = this.kinds.map(() => 0), to = new Map<number, number>();
-    for (const p of this.plants) n[p.kind]++;
+  /** the plants as a document keeps them (with only the kinds there are plants of); `shown`: without those that wait for something to go from their place */
+  toDoc(shown = false): PlantsDoc {
+    const list = shown ? this.plants.filter((_, i) => !this.gone[i]) : this.plants, n = this.kinds.map(() => 0), to = new Map<number, number>();
+    for (const p of list) n[p.kind]++;
     this.kinds.forEach((_, i) => { if (n[i]) to.set(i, to.size); });
-    return packPlants(this.kinds.filter((_, i) => n[i]), to.size === n.length ? this.plants : this.plants.map((p) => ({ ...p, kind: to.get(p.kind)! })), this.ground?.width ?? 1, this.ground?.depth ?? 1);
+    return packPlants(this.kinds.filter((_, i) => n[i]), to.size === n.length ? list : list.map((p) => ({ ...p, kind: to.get(p.kind)! })), this.ground?.width ?? 1, this.ground?.depth ?? 1);
   }
 
   /** how many of each kind of thing grow here (one asset may come in several colours) */
@@ -340,7 +359,8 @@ export class Planting {
       sheet.sways.value.set([sway, def.bleaches ? 1 : 0], layer * 2);
       // simple models are drawn further off than intricate ones
       const level = (p: Part[], to: number, fair: number, casts: boolean): Level => { const t = trisOf(p); return { parts: p, tris: t, to: to * clamp(Math.sqrt(fair / Math.max(1, t)), 0.6, 1.8), casts, meshes: [], room: 0, n: 0, matrix: null, keep: null }; };
-      this.made[i] = { asset, params, def, extent, tall, mouths, levels: [...(light === near ? [] : [level(near, tier.near, 16e3, casts)]), level(light, tier.light, 1100, casts && light === near)], sheet, layer, sway };
+      this.made[i] = { asset, params, def, extent, tall, mouths, levels: [...(light === near ? [] : [level(near, tier.near, 16e3, casts)]), level(light, tier.light, 1100, casts && light === near)], sheet, layer, sway,
+        lies: extent.y1 < 0.9 * extent.r && !this.isTree(def) && def.group !== 'Rocks' && def.water !== 'surface' && def.water !== 'column' };
     } catch (e) { console.error('Could not plant', asset, e); }
   }
 
@@ -351,7 +371,7 @@ export class Planting {
     const n = { trees: 0, herbs: 0 };
     for (const k of this.made) if (k) for (const l of k.levels) for (const m of l.meshes) { m.count = 0; m.visible = false; }
     this.gone = new Uint8Array(plants.length);
-    this.slots = new Int32Array(plants.length); this.heights = new Float32Array(plants.length); this.shown = new Int8Array(plants.length).fill(-1); this.changing.clear();
+    this.slots = new Int32Array(plants.length); this.heights = new Float32Array(plants.length); this.slopes = new Float32Array(plants.length * 2); this.shown = new Int8Array(plants.length).fill(-1); this.changing.clear();
     plants.forEach((p, i) => { const k = this.made[p.kind]; this.heights[i] = this.footOf(p); this.gone[i] = this.lost(p, this.heights[i]) ? 1 : 0; this.slots[i] = !k || this.gone[i] ? -1 : k.sheet === sheets.trees ? n.trees++ : n.herbs++; });
     sheets.trees.resize(n.trees); sheets.herbs.resize(n.herbs);
     plants.forEach((p, i) => {
@@ -359,6 +379,7 @@ export class Planting {
       if (!k || s < 0) return;
       const { extent: e, sheet } = k;
       sheet.at.setXYZW(s, p.x, this.heights[i], p.z, p.turn);
+      this.lay(i);
       sheet.size.setXYZW(s, e.r * p.size, ((e.y0 + e.y1) / 2) * p.size, ((e.y1 - e.y0) / 2) * p.size, k.layer);
       const keep = sheet.keep.array as Uint8Array;
       keep[s * 4] = 0; keep[s * 4 + 1] = 255; keep[s * 4 + 2] = Math.round(p.tone * 255); keep[s * 4 + 3] = 255;
@@ -372,13 +393,41 @@ export class Planting {
     const g = this.ground!, y = g.heightAt(p.x, p.z);
     return getDef(this.kinds[p.kind].asset)?.water === 'surface' ? Math.max(y, g.levelAt(p.x, p.z) ?? y) : y;
   }
-  /** a plant that could not live where the land has it stand now: its foot too far out of the water, or too much of it under the water */
+  /** lays a low, wide plant along the land under it */
+  private lay(i: number) {
+    const p = this.plants[i], k = this.made[p.kind]!, g = this.ground!;
+    if (!k.lies) return;
+    const d = clamp(k.extent.r * p.size * 0.6, 0.12, 1.2), x = (g.heightAt(p.x + d, p.z) - g.heightAt(p.x - d, p.z)) / (2 * d), z = (g.heightAt(p.x, p.z + d) - g.heightAt(p.x, p.z - d)) / (2 * d), least = Math.min(1, 2.5 / Math.max(1e-3, Math.hypot(x, z)));
+    this.slopes[i * 2] = x * least; this.slopes[i * 2 + 1] = z * least;
+    k.sheet.lie.setXY(this.slots[i], x * least, z * least);
+    k.sheet.lie.needsUpdate = true;
+  }
+  /** a plant that could not live where the land has it stand now: its foot too far out of the water, too much of it under the water, or something else in its place */
   private lost(p: Plant, y: number) {
+    if (this.blocked(this.kinds[p.kind].asset, p.x, p.z, p.size)) return true;
     const def = getDef(this.kinds[p.kind].asset), wl = this.ground!.levelAt(p.x, p.z);
     if (def?.water === 'surface') return wl === null || y > wl + 0.02;
     if (!def || (def.category !== 'plants' && def.category !== 'fungi' && !(def.category === 'animals' && def.water))) return false;
     if (def.water === 'bed') return wl === null || y > wl + 0.8;
-    return wl !== null && !def.water && wl - y > Math.max(0.35, 0.25 * p.size * (this.made[p.kind]?.tall ?? 1));
+    return wl !== null && !def.water && wl - y > Math.max(0.35, 0.25 * p.size * (this.made[p.kind]?.tall ?? 1), (depthOf(def.id)?.[1] ?? 0) + 0.05);
+  }
+
+  /** what stands on the land takes up these spots: what is planted there makes room for it, until it is gone again */
+  makeRoom(taken: Covered | null) {
+    this.taken = taken;
+    if (this.ground && this.sheets && this.plants.some((p, i) => +this.lost(p, this.heights[i]) !== this.gone[i])) this.layOut();
+  }
+  /**
+   * Whether what stands on the land leaves no room for one of a kind at a point: for a plant with its stem, for a tree
+   * with its trunk and a little around it, and near a building with half its crown, which would grow through the roof.
+   */
+  blocked(asset: string, x: number, z: number, size = 1): boolean {
+    const { taken } = this;
+    if (!taken) return false;
+    if (taken(x, z)) return true;
+    const { r, foot, tall } = roomOf(asset, size), beside = foot + clamp(r * 0.5, 0.8, 2.5);
+    const near = (d: number, high = false) => { for (let a = 0; a < 6.2; a += Math.PI / 4) if (taken(x + d * Math.cos(a), z + d * Math.sin(a), high)) return true; return false; };
+    return tall > 1.2 && (near(foot) || (tall > 3 && [0.4, 0.7, 1].some((k) => near(k * beside, true))));
   }
 
   /** the land under part of it changed, or (with nothing given) the water rose or fell */
@@ -395,6 +444,7 @@ export class Planting {
       const { sheet } = this.made[p.kind]!;
       sheet.at.setY(this.slots[i], y);
       sheet.at.needsUpdate = true;
+      this.lay(i);
     }
     if (other) this.layOut(); else this.stonesMoved();
     this.stale = true;
@@ -488,33 +538,41 @@ export class Planting {
     return { index, plant, asset: k.asset, params: k.params, distance: 0, y: this.heights[index], r: e.r * plant.size, tall: e.y1 * plant.size };
   }
 
+  /** the eye jumps: everything is drawn as it is seen from there at once, without a change from what was seen before */
+  settle() { this.shown.fill(-1); this.changing.clear(); this.stale = true; }
   /** chooses, for the eye of a camera, how each plant is drawn */
   update(camera: THREE.Camera, now = performance.now()) {
     const { plants, sheets, tier, shown, changing } = this;
     if (!sheets || !plants.length) return;
     const e = camera.matrixWorld.elements, was = this.seen.elements;
-    let moved = this.stale || changing.size > 0;
+    // (a long lens brings everything nearer; a view without perspective sees all of it from as far as it is high)
+    const lens = (camera as THREE.PerspectiveCamera).isPerspectiveCamera ? Math.max(1, 0.384 / Math.tan((camera as THREE.PerspectiveCamera).getEffectiveFOV() * (Math.PI / 360))) : 1;
+    const { top, bottom, zoom } = camera as THREE.OrthographicCamera, off = (camera as THREE.OrthographicCamera).isOrthographicCamera ? (1.3 * (top - bottom)) / zoom : 0;
+    let moved = this.stale || changing.size > 0 || Math.abs(lens / this.lens - 1) > 0.02;
     if (!moved) for (let k = 0; k < 16; k++) { const d = Math.abs(e[k] - was[k]); if (d > (k > 11 ? 0.12 : 0.012)) { moved = true; break; } }
     if (!moved) return;
     this.stale = false;
+    this.lens = lens;
     this.seen.copy(camera.matrixWorld);
-    const eye = this.eye.value.setFromMatrixPosition(camera.matrixWorld);
-    this.frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    const planes = this.frustum.planes.slice(0, 5).map((p) => [p.normal.x, p.normal.y, p.normal.z, p.constant]), last = tier.light * 1.8 * this.reach * (1 + LINGER);
+    // (seen in the frame of the plants, which a headset shows small and somewhere in the room)
+    this.group.updateWorldMatrix(true, false);
+    const eye = this.group.worldToLocal(this.eye.value.setFromMatrixPosition(camera.matrixWorld));
+    this.frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(this.group.matrixWorld));
+    const planes = this.frustum.planes.slice(0, 5).map((p) => [p.normal.x, p.normal.y, p.normal.z, p.constant]), reach = this.reach * lens, last = tier.light * 1.8 * reach * (1 + LINGER);
     for (const k of this.made) if (k) for (const l of k.levels) l.n = 0;
     const lo = { trees: Infinity, herbs: Infinity }, hi = { trees: -1, herbs: -1 };
     let tris = 0;
     for (let i = 0; i < plants.length; i++) {
       const p = plants[i], k = this.made[p.kind], s = this.slots[i];
       if (!k || s < 0) continue;
-      const y = this.heights[i], v = k.tall * p.size, dx = p.x - eye.x, dy = y + v * 0.4 - eye.y, dz = p.z - eye.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz), q = d / v, picture = k.levels.length, had = shown[i];
+      const y = this.heights[i], v = k.tall * p.size, dx = p.x - eye.x, dy = y + v * 0.4 - eye.y, dz = p.z - eye.z, d = off || Math.sqrt(dx * dx + dy * dy + dz * dz), q = d / v, picture = k.levels.length, had = shown[i];
       let from = 0, to = 255, own = false, now_ = picture;
       if (q < last || had >= 0) {
         const r = v * 0.62, my = y + v * 0.5;
         let inside = true;
         for (const [a, b, c, w] of planes) if (a * p.x + b * my + c * p.z + w < -r) { inside = false; break; }
         if (inside) {
-          for (now_ = 0; now_ < picture; now_++) if (q < k.levels[now_].to * this.reach * (had >= 0 && had <= now_ ? 1 + LINGER : 1 - LINGER)) break;
+          for (now_ = 0; now_ < picture; now_++) if (q < k.levels[now_].to * reach * (had >= 0 && had <= now_ ? 1 + LINGER : 1 - LINGER)) break;
           // (one that has just come into view is drawn right at once)
           if (had >= 0 && had !== now_) changing.set(i, { from: had, since: now });
           shown[i] = now_;
@@ -524,7 +582,7 @@ export class Planting {
             if (a >= b) return;
             if (l >= picture) { from = a; to = b; return; }
             const level = k.levels[l];
-            this.put(k, level, p, y, a, b); tris += level.tris;
+            this.put(k, level, i, a, b); tris += level.tris;
             if (level.casts && b - a > 127) own = true;
           };
           if (now_ < picture || cut < 255) from = to = 0;
@@ -547,10 +605,10 @@ export class Planting {
     else if (this.reach < 1 && tris < tier.budget * 0.7) { this.reach = Math.min(1, this.reach * 1.05); this.stale = true; }
   }
 
-  private put(k: Kind, l: Level, p: Plant, y: number, lo: number, hi: number) {
+  private put(k: Kind, l: Level, i: number, lo: number, hi: number) {
     if (l.n >= l.room) this.widen(k, l);
-    const a = l.matrix!.array as Float32Array, b = l.keep!.array as Uint8Array, o = l.n * 16, s = p.size, c = Math.cos(p.turn) * s, n = Math.sin(p.turn) * s;
-    a[o] = c; a[o + 1] = 0; a[o + 2] = -n; a[o + 3] = 0; a[o + 4] = 0; a[o + 5] = s; a[o + 6] = 0; a[o + 7] = 0; a[o + 8] = n; a[o + 9] = 0; a[o + 10] = c; a[o + 11] = 0; a[o + 12] = p.x; a[o + 13] = y; a[o + 14] = p.z; a[o + 15] = 1;
+    const p = this.plants[i], a = l.matrix!.array as Float32Array, b = l.keep!.array as Uint8Array, o = l.n * 16, s = p.size, c = Math.cos(p.turn) * s, n = Math.sin(p.turn) * s, gx = this.slopes[i * 2], gz = this.slopes[i * 2 + 1];
+    a[o] = c; a[o + 1] = gx * c - gz * n; a[o + 2] = -n; a[o + 3] = 0; a[o + 4] = 0; a[o + 5] = s; a[o + 6] = 0; a[o + 7] = 0; a[o + 8] = n; a[o + 9] = gx * n + gz * c; a[o + 10] = c; a[o + 11] = 0; a[o + 12] = p.x; a[o + 13] = this.heights[i]; a[o + 14] = p.z; a[o + 15] = 1;
     const q = l.n * 4;
     b[q] = lo; b[q + 1] = hi; b[q + 2] = Math.round(p.tone * 255); b[q + 3] = 0;
     l.n++;
@@ -580,7 +638,7 @@ export class Planting {
 
   /** a material of the model, made to sway, to fade between levels and to vary from plant to plant */
   private material({ material: of, crown: c, cards }: Part, k: Kind): THREE.Material {
-    const key = `${of.uuid}|${!!c}|${!!cards}|${k.extent.y1.toFixed(2)}|${k.sway}|${!!k.def.bleaches}`, had = this.materials.get(key);
+    const key = `${of.uuid}|${!!c}|${!!cards}|${k.extent.y1.toFixed(2)}|${k.sway}|${!!k.def.bleaches}|${k.lies}`, had = this.materials.get(key);
     if (had) return had;
     const m = cloneMaterial(of), own = patched(of) && !isWeathered(of) ? of.onBeforeCompile : null, ownKey = own ? of.customProgramCacheKey.call(of) : '', sway = { value: new THREE.Vector2(1 / Math.max(0.3, k.extent.y1), k.sway < 0 ? k.sway : k.sway * Math.min(1.2, k.extent.y1 * 0.06 + 0.15)) };
     const leaves = of.name === 'plant', crown = c && { value: new THREE.Vector4(c.y, c.r, c.h, c.dense) }, texels = cards ? cards.height : 1;
@@ -588,19 +646,19 @@ export class Planting {
     if (cards) m.alphaToCoverage = this.smooth;
     m.onBeforeCompile = (sh, r) => {
       own?.call(of, sh, r);
-      sh.uniforms.uWindTime = WIND.uTime; sh.uniforms.uWind = WIND.uWind; sh.uniforms.uSurge = SEA.uSurge; sh.uniforms.uBleach = SEA.uBleach; sh.uniforms.uPlantSway = sway;
+      sh.uniforms.uWindTime = WIND.uTime; sh.uniforms.uWind = WIND.uWind; sh.uniforms.uSurge = SEA.uSurge; sh.uniforms.uBleach = SEA.uBleach; sh.uniforms.uPlantSway = sway; sh.uniforms.uMelt = this.melt;
       if (crown) sh.uniforms.uCrown = crown;
       if (leaves || crown) sh.uniforms.uSunAt = AIR.weSunDir;
       if (cards) sh.uniforms.uCards = { value: cards.texture };
       const head = `${this.smooth ? '#define IP_SMOOTH\n' : ''}${leaves ? '#define HAS_LEAVES\n' : ''}${crown ? '#define IN_CROWN\n' : ''}${cards ? '#define ON_CARDS\n' : ''}`;
-      sh.vertexShader = head + sh.vertexShader.replace('#include <common>', `#include <common>\n${SWAY_PARS}`).replace('#include <begin_vertex>', SWAY)
+      sh.vertexShader = head + sh.vertexShader.replace('#include <common>', `#include <common>\n${SWAY_PARS}`).replace('#include <begin_vertex>', SWAY).replace('#include <defaultnormal_vertex>', k.lies ? ALONG : '#include <defaultnormal_vertex>')
         // (the light model lies where its plant's picture throws its shadow: it asks for the light in front of the crown)
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n#if defined(USE_SHADOWMAP) && defined(IN_CROWN)\nworldPosition.xyz += uSunAt * length(instanceMatrix[1].xyz) * max(uCrown.y, uCrown.z) * 1.25;\n#endif');
       sh.fragmentShader = head + sh.fragmentShader.replace('#include <common>', `#include <common>\n#define TEXELS ${texels.toFixed(1)}\n${CARD_PARS}`).replace('#include <map_fragment>', `#include <map_fragment>\n${CARD}`).replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>\n${CARD_NORMAL}`);
       if (k.def.bleaches) sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nif (uBleach > 0.0) diffuseColor.rgb = weBleached(diffuseColor.rgb, vKeep.z);');
       if (leaves) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', THIN_SHADE);
     };
-    m.customProgramCacheKey = () => `planted|${ownKey}|${leaves}|${!!crown}|${cards ? texels : 0}|${this.smooth}|${!!k.def.bleaches}`;
+    m.customProgramCacheKey = () => `planted|${ownKey}|${leaves}|${!!crown}|${cards ? texels : 0}|${this.smooth}|${!!k.def.bleaches}|${k.lies}`;
     weathered(m, 'solid');
     this.materials.set(key, m);
     return m;

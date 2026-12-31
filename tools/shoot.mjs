@@ -41,7 +41,7 @@ try {
   const pg = await ctx.newPage();
   pg.on('pageerror', (e) => console.log('[pageerror]', String(e).slice(0, 400)));
   pg.on('console', (m) => { if (m.type() === 'error' || m.text().startsWith('PERF')) console.log('[console]', m.text().slice(0, 400)); });
-  const paths = String(args.paths ?? '/').split(',');
+  const paths = String(args.paths ?? '/').split(/,(?=[!?#/])/); // (a path may hold commas of its own)
   let i = 0;
   for (const p0 of paths) {
     // a leading "!" means: don't wait for the 3D scene (e.g. the welcome screen)

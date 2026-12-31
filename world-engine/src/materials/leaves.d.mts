@@ -1,11 +1,13 @@
-import type { Mesh, MeshStandardMaterial, Vector3 } from 'three';
+import type { Material, Mesh, MeshStandardMaterial, Vector3 } from 'three';
 /** a part of a picture */
 export interface Patch { mid: number; side: number; from: number; to: number }
 export const LEAFY: Patch;
 export const SHOOT: Patch;
 export const SPRAYS: Patch[];
 export const THIN_SHADE: string;
+export function thin<M extends Material>(material: M): M;
 export function leavesReady(): Promise<boolean>;
+export function leavesOf(material: Material): { file: string; size: number; mean: [number, number, number] } | null;
 export function inPhoto(kind: 'bough' | 'twig', colour: [number, number, number]): [number, number, number];
 export function leafMaterial(kind: 'bough' | 'twig'): MeshStandardMaterial;
 export function spray(random: () => number): { on: Patch; broad: number };

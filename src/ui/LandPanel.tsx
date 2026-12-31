@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { clsx } from 'clsx';
 import { Mountain, ArrowDown, Waves, Eraser, Sparkles, Map as MapIcon, Box, Dices, X, Wand2, Ruler, Paintbrush } from 'lucide-react';
-import { GROUND_TYPES } from 'world-engine/land/ground';
+import { GROUND_TYPES, groundOn } from 'world-engine/land/groundTypes';
 import { AREA_KINDS, GROUND_STYLES, STAMPS, STAMP_BY_ID, isSeaFloor, styleForBiome } from 'world-engine/land/landforms';
 import type { LandTool } from 'world-engine/edit/host';
 import type { AreaSelect } from 'world-engine/edit/LandEditor';
@@ -78,6 +78,9 @@ export function LandTools() {
   const open = (k: Tab) => { const n = TABS.find((x) => x.id === k)?.needs; return !n || isUnlocked(n, profile); };
   const [tab, setTabState] = useState<Tab>(() => { const k = tabOf(brush.tool) ?? lastTab; return open(k) ? k : 'landforms'; });
   useEffect(() => { const k = tabOf(brush.tool); if (k && k !== tab) setTabState(k); }, [brush.tool]); // eslint-disable-line react-hooks/exhaustive-deps
+  // (the ground or the plant that was chosen on the other side, or for another land, may not be found here)
+  const [sea] = useSea();
+  useEffect(() => engine.land.turnTo(sea), [engine, t, sea]);
   const setTab = (k: Tab) => {
     const needs = TABS.find((x) => x.id === k)?.needs;
     if (needs && !isUnlocked(needs)) { showLocked(needs); return; }
@@ -120,7 +123,7 @@ export function LandTools() {
         {brush.tool && <Btn size="sm" onClick={() => engine.setLandTool(null)} title="Put the tool away (Esc)"><X size={15} /> Done</Btn>}
       </div>
       <WaterTools />
-      <Slider label={isSeaFloor(t) ? 'Seagrass & small life' : 'Grass'} value={engine.env.grass} min={0} max={1.5} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => engine.setEnv({ grass: v }, false)} onCommit={(v) => engine.setEnv({ grass: v })} />
+      <Slider label={isSeaFloor(t) ? 'Seagrass & small life' : 'Grass'} value={engine.env.grass} min={0} max={1.5} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={(v, first) => engine.setEnv({ grass: v }, first)} />
     </div>
   );
 }
@@ -133,14 +136,15 @@ function WaterTools() {
   useEngineVersion();
   const t = engine.terrain!, { env } = engine, level = t.waterLevel, sea = isSeaFloor(t), own = waterFor(engine.doc.biome), look = lookOf(env.water, own);
   const dial = (key: 'waves' | 'clarity' | 'flow' | 'bleach', label: string, value: number, max: number, hint: string) => (
-    <div title={hint}><Slider label={label} value={value} min={0} max={max} step={0.05} format={percent} onChange={(v) => engine.setEnv({ [key]: v }, false)} onCommit={(v) => engine.setEnv({ [key]: v })} /></div>
+    <div title={hint}><Slider label={label} value={value} min={0} max={max} step={0.05} format={percent} onChange={(v, first) => engine.setEnv({ [key]: v }, first)} /></div>
   );
   return (
     <div data-tour="water" className="space-y-2">
       <Toggle label="🌊 Water" checked={level !== null} onChange={(v) => engine.land.setWater(v ? t.stood : null)} />
       {level !== null && (
         <>
-          <Slider label="Water level" value={level} min={-6} max={Math.max(sea ? 20 : 6, level)} step={0.05} unit="m" onChange={(v) => { engine.scenery.dragWater(v); engine.changed(false); }} onCommit={(v) => engine.land.setWater(v)} />
+          <Slider label="Water level" value={level} min={-6} max={Math.max(sea ? 20 : 6, level)} step={0.05} unit="m"
+            onChange={(v, first) => { if (first) engine.pushUndo(); engine.scenery.dragWater(v); engine.changed(false); }} onCommit={(v) => engine.land.setWater(v, false)} />
           <details className="group/w rounded-xl bg-black/[0.03] px-2.5 py-2" open={sea}>
             <summary className="cursor-pointer list-none text-[12.5px] font-semibold text-ink/70"><span className="mr-1 inline-block transition-transform group-open/w:rotate-90">▸</span>{look.emoji} {look.name}: waves, clearness{sea ? ', bleaching' : ', current'}</summary>
             <div className="mt-2 space-y-2.5">
@@ -267,12 +271,11 @@ function PlantTools() {
   const [q, setQ] = useState('');
   const planted = engine.planted.sort((x, y) => y.n - x.n), total = planted.reduce((n, p) => n + p.n, 0);
   const set = (patch: Partial<typeof b>) => { garden.choose(patch); if (!armed) engine.setLandTool('plant'); };
-  // (the other side's mixes are out of sight: begin with the first of this side's)
-  useEffect(() => { if (!b.what.includes('/') && !mixes.some((m) => m.id === b.what)) garden.choose({ what: mixes[0].id }); }, [sea]); // eslint-disable-line react-hooks/exhaustive-deps
   const find = q.trim().toLowerCase(), offered = (b.erase ? planted.map((p) => p.def) : kinds).filter((d) => !find || `${d.name} ${d.group}`.toLowerCase().includes(find));
   const one = b.what.includes('/') ? getDef(b.what) : null;
   return (
     <div className="space-y-3" data-tour="plant-tools">
+      {sea && <NeedsSea />}
       <Segmented size="sm" value={b.erase ? 'out' : 'in'} onChange={(v) => { set({ erase: v === 'out', what: v === 'out' ? mixes[0].id : b.what }); uiSound('tick'); }}
         options={[{ value: 'in', label: '🌱 Plant', title: 'Drag on the land to plant' }, { value: 'out', label: '✂️ Take out', title: 'Drag over plants to take them out' }]} />
       <div className="grid grid-cols-3 gap-1.5" data-tour="plant-mixes">
@@ -506,8 +509,6 @@ function AreaTools() {
   );
 }
 
-/** grounds of dry land that the sea floor has too */
-const SEA_TOO = ['sand', 'gravel', 'rock', 'cliff', 'mud', 'ash'];
 function PaintTools() {
   const engine = useEngine();
   useEngineVersion();
@@ -523,7 +524,7 @@ function PaintTools() {
           <span className="grid h-6 w-6 place-items-center rounded-lg bg-gradient-to-br from-emerald-400 via-amber-300 to-slate-400 text-[13px]">✨</span>
           <span className="truncate">Auto</span>
         </button>
-        {GROUND_TYPES.map((g, i) => (sea ? !g.sea && !SEA_TOO.includes(g.id) : g.sea) ? null : (
+        {GROUND_TYPES.map((g, i) => !groundOn(g, sea) ? null : (
           <button key={g.id} onClick={() => choose(i)} title={g.name}
             className={clsx('flex flex-col items-center gap-0.5 rounded-xl p-1.5 text-[10.5px] font-bold ring-1', brush.ground === i ? 'bg-amber-100 ring-amber-400' : 'bg-white ring-black/10')}>
             <span className="h-6 w-6 rounded-lg" style={{ background: `linear-gradient(135deg, ${g.color}, ${g.color2})` }} />

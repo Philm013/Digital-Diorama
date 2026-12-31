@@ -1,8 +1,9 @@
 # CLAUDE.md
 
 Digital Diorama is a browser app (React 19 + three.js + Blockly, built with Vite) where students build, explore, code
-and present 3D habitat dioramas. Every 3D model is procedural code; there are no model files. The README describes the
-features for teachers and students; this file is for working on the code.
+and present 3D habitat dioramas. Every 3D model is procedural code; there are no model files. (The pictures in the tree
+are photographs of materials, leaves and species, and small pictures of the library's pieces and the habitats.) The
+README describes the features for teachers and students; this file is for working on the code.
 
 ## Commands
 
@@ -21,29 +22,52 @@ Pages (`.github/workflows/pages.yml`); pull requests run the same build as a che
 
 ```
 world-engine/          this app's copy of the World Engine: everything that makes a world, shared with other apps
-  src/core/            document types, utilities, wind, size steps
-  src/land/            Terrain, terrain generation, ground types, landform stamps, area shapes, height probe
-  src/water/ src/sky/  water, sky, weather
+  src/core/            document types, size steps, utilities (math.ts holds those that need no three.js, for workers), the
+                       uniforms all shaders share (air, wind, sea, film), pace.ts (fewer pixels on a slow device)
+  src/land/            Terrain (heights, paint, water levels), terrain generation, the shapes of water lands, sea floors
+                       and the headland, ground types and how they meet, landform stamps, area shapes, the cut sides
+                       (strata.ts), a land laid round what stands there (seat.ts), height probe
+  src/edit/            the land tools: LandEditor, Gardener (planting), Strokes (brushes), edits.ts (a landscape told as a
+                       list of edits), host.ts (what they ask of an app; here the Engine)
+  src/cover/           Planting (trees, plants, rocks and corals by the hundred, far ones as pictures); grass, flowers,
+                       pebbles and shells scattered by the kind of ground
+  src/water/           RealWater (deep water: waves, streams, surf, rings, light on the bed) and its parts, falls, spray,
+                       looks.ts (kinds of water), Water (the plain surface at low quality and in headsets)
+  src/sky/             sky, clouds, rain and snow, surface.ts (what weather does to every material), forecast.ts (a day of
+                       weather), mist, smoke and fireflies
+  src/world/           Scenery (land, water, sky, light and plants, drawn through Stage), Places and placed.ts (where and
+                       how high things stand), World (a whole world for a simple app; not used here)
+  src/materials/       249 photographed materials, how a surface wears one (dress.mjs), the trees' photographed leaves
   src/backdrop/        the frame styles and the painted backdrop: backdrops.ts (scenes), backdropPainter.ts (paints
                        them, in a worker)
-  src/cover/           grass, reeds and flowers scattered over the ground
-  src/motion/          legIK.ts (plants a rigged mammal's feet and fits it to the ground), turnBlend.ts
-  src/biomes/          the 16 habitat templates (templates.ts), what grows on each kind of ground (gardens.ts) and what lays their plants and animals out (populate.ts)
-  world-engine/src/assets/          what the library holds and how it is built
+  src/motion/          legIK.ts (plants a rigged mammal's feet and fits it to the ground), turnBlend.ts, drivers.ts
+                       (wheels, rotors, doors, what the wind turns), life.ts (what a model does by itself)
+  src/biomes/          the 16 habitat templates (templates.ts), what grows on each kind of ground (gardens.ts), what lays
+                       their plants and animals out (populate.ts), whole new worlds (make.ts), the habitats' pictures
+  src/region/          large landscapes with roads and villages, made from a plan (the app does not offer them)
+  src/assets/          what the library holds and how it is built
     catalog.ts         every library entry (AssetDef): id, module path, params, biomes, taxonomy, diet, food tags
-    data-*.ts          species tables (mammals, birds, reptiles, Wildform), diets and body masses, remaps
+    data-*.ts          its tables: species (mammals, birds, reptiles, Wildform, reef), structures, vehicles, furniture,
+                       diets and body masses, remaps
     foodweb.ts         who eats whom; used by the food web, health score, quests, tours and code blocks
+    find.ts settings.ts   the library's search; which settings of a piece are shown, and in which words
     modules.ts         lazy loaders and MODULE_PATHS for the model modules
     builder.ts         quality tiers, prototype cache and cloning, exhibit scale, consolidation, rig discovery
+    saved.ts           puts the settings of older dioramas in the terms of the models that read them
+    thumbs/ sizes.json a picture and the bounding box of every entry, written by the engine's tools/assets.mjs
     tuning.json        per-asset param overrides written by the workbench
     models/            the procedural generators, grouped by the engine they are built on
-      rigs/            mammal-rig, bird-rig, herp-rig, fish-rig, bug-rig, sea-rig + kit.mjs (the shared sweep engine)
+      rigs/            the mammals (mammals/animals.mjs grows and poses them, mammal-rig.mjs makes them models); bird-rig,
+                       herp-rig, fish-rig, bug-rig, sea-rig + kit.mjs (the sweep engine these share)
       wildform/        wildform.mjs (body-plan engine) + species.ts (its species plans)
+      structures/      building parts, the plans that put them together (plans/), and what they share (lib/)
+      vehicles/ furniture/ garden/ weather/   each on a kit.mjs of its own
       water/           water-world tiles, props, flocks, weather + kit.mjs (the shared library)
-      beach/ aquarium/ plants/ rocks/   self-contained modules
+      beach/ aquarium/ plants/ rocks/ sky/ added/   self-contained modules
       flora/ builtin/ proc/             TypeScript models on a vertex-coloured geometry kit (proc/kit.ts)
   engine.json sync.mjs which version of the engine this is, and the tool that moves changes to and from it
-src/engine/            the app's three.js side: Engine (renderer, camera, actors, undo), Actor, walk, XR, roam, land editor
+src/engine/            the app's three.js side: Engine (renderer, camera, actors, undo), Actor, Placing (what stands on
+                       what), Nearby (far buildings and animals drawn simply), walk, XR, roam
 src/biomes/            the factory that turns a habitat template into a diorama document (labels, notes, scripts)
 src/code/              Blockly blocks, compiler, runtime, sound
 src/game/ src/learn/   progress, quests, unlocks; Ranger training lessons
@@ -58,8 +82,8 @@ public/species/        photos, range maps, media.json and CREDITS.md (written by
 ```
 
 The split: `world-engine/` knows nothing about this app (no React, no Blockly, no labels or lessons), and the app
-imports it as `world-engine/<folder>/<file>`. Inside it, anything under `world-engine/src/assets/models/` builds a 3D object;
-everything else in `world-engine/src/assets/` describes the library and assembles models. Model modules are plain three.js (no DOM),
+imports it as `world-engine/<folder>/<file>`. Inside it, anything under `src/assets/models/` builds a 3D object;
+everything else in `src/assets/` describes the library and assembles models. Model modules are plain three.js (no DOM),
 so they also run in Node, which the rig checks and the fingerprint check rely on.
 
 ## The World Engine copy
@@ -76,31 +100,48 @@ npm run engine:pull -- <path to World-Engine-Assets/engine>    # a newer engine 
 
 Neither overwrites a file that changed on both sides; it names the file and stops. Relative imports inside the engine
 carry their extension (`'../core/util.ts'`), because the engine is also compiled to plain browser modules for apps
-without a bundler.
+without a bundler (Model Maker Studio runs that form). For the same reason a worker imports nothing that needs three.js:
+a page's import map does not reach it.
+
+The engine's repository has its guides (`docs/worlds.md`, `docs/assets.md`, `docs/materials.md`), unit tests (`npm run
+build && npm test`), a small app of its own (`npm run dev`, tested by `npm run test:demo`), and the tools that add
+assets and materials and draw the library's and the habitats' pictures. Run its tests after a change to the engine.
 
 ## How models plug in
 
 - A model module exports `createAsset(params)` and a `params` schema (the inspector's controls are generated from it);
-  most also export `rig`, `COLORWAYS`, and rigs `createClips` / `setPose`. Water-world and aquarium objects carry
-  `userData.update(t)` and `userData.setNight(k)`, which the engine calls every frame.
+  most also export `rig`, `COLORWAYS`, and rigs `createClips` / `setPose`. A module whose settings depend on each other
+  exports `getRelevantParams(values)`, those that do something now, or `getSchema(params)`. What moves or shines by
+  itself carries `userData.update(t)` and `userData.setNight(k)`, which the engine calls every frame.
+- It stands on `y = 0`, in metres, and faces +z (or its entry says how it is turned, `yaw`). `y = 0` is the ground: what
+  is rooted reaches below it (foundations 1.3 m, the legs of bridges 2.4 m, trees up to 0.8 m), so that it stands on a
+  slope without a gap.
 - A catalog entry points at a module with `path` (from `MODULE_PATHS`, e.g. `P.water('lighthouse')`) and gives its
-  params. `modules.ts` globs the model folders, so a new file in one of them is loadable at once; a family's
-  `kit.mjs` is excluded from the globs because it is a library, not a model.
+  params. It also says where the thing belongs: `rests` (`'top'` of something, on a `'wall'`, under a `'ceiling'`),
+  `spans` (it rests on its banks), `water` (it floats, or lives in the water or on its bed). `modules.ts` globs the
+  model folders, so a new file in one of them is loadable at once; a family's `kit.mjs` is excluded from the globs
+  because it is a library, not a model.
 - Shared code lives in the family's `kit.mjs`; a module imports only what it uses. Helpers that read a module's own
   tables (its BASE colour zones, COLORWAYS, params schema, rig) come from `bindModule({...})`, which the module calls
   once with its tables; `params` and `rig` are passed as getters (`params: () => params`) so they can be defined
   further down the file.
 - Asset ids (`mammal/lion`, `water/fish-school`, …) are stored in saved dioramas, journals and tuning.json: never
-  rename one. Paths and file names can change freely.
-- Species presets: the mammal rig lays every animal out from a measured reference table (`REF`) and builds its head
-  from a measured head (`HEAD`); the bird rig from
-  field-guide measurements (`M`); the herp rig from measured tables per body plan. `specOverride` deep-merges changes
-  onto a preset, which is how related species share a rig (data-remap.ts, catalog.ts, tuning.json).
+  rename one. Paths and file names can change freely. Kinds of ground are stored by their number: add new ones at the
+  end of `GROUND_TYPES`. A setting that gets another name is translated in `saved.ts`.
+- The realistic look (`env.look`): a model names the photographs its materials wear, by `dress(material, { id }, {
+  look: LOOK })` or, in a module of its own, `material.userData.photo`; its colours are those of the drawn look, and
+  tint the photograph. A material's shader is also patched for the weather when a model joins the scenery (`weathered`
+  in `sky/surface.ts`), so a patch of its own must leave three.js's chunks for the normal maps, the end of the lights
+  and the opaque colour in place, and a material is copied with `cloneMaterial` (three.js's `clone()` drops patches).
+- Species presets: a mammal is a line in `SPECIES` (`animals.mjs`) that says how it differs from its body plan, in
+  shares of its shoulder height; the bird rig lays its species out from field-guide measurements (`M`); the herp rig
+  from measured tables per body plan. A bird's `specOverride` deep-merges changes onto a preset, which is how related
+  species share one (data-remap.ts, catalog.ts, tuning.json).
 - Feet on the ground: the mammal rig's clips walk on flat ground. Its gait and turning clips carry each leg's stance
   (`userData.feet`: the phases its foot touches down and lifts) and its assets their legs (`userData.legs`: bones,
-  joints at rest, how the clips solve them); from these the Actor plants the feet while they bear weight, steps the
-  ones the clips leave behind, and fits the body and each foot to the ground under it (`world-engine/src/motion/legIK.ts`). Other
-  walkers lie along the slope under them.
+  joints at rest, soles, how the clips solve them); from these the Actor plants the feet while they bear weight, steps
+  the ones the clips leave behind, and fits the body and each foot to the ground under it
+  (`world-engine/src/motion/legIK.ts`). Other walkers lie along the slope under them.
 
 ## Conventions
 
@@ -118,8 +159,9 @@ without a bundler.
   There is no formatter or linter; `npm run typecheck` is the gate for TypeScript.
 - When a model's shape changes, draw its library picture again (`tools/assets.mjs pictures --only <id>` in the World
   Engine's repository, with `--into` this copy; see the engine's `docs/assets.md`).
-- The workbench's dev server writes only under `world-engine/src/assets/` and only for requests from this machine. Saving a model
-  module there hot-swaps it; saving a `kit.mjs` reloads the page (every module of the family imports it).
+- The workbench's dev server writes only under `world-engine/src/assets/` and only for requests from this machine.
+  Saving a model module there hot-swaps it; saving a `kit.mjs` or the mammals' `animals.mjs` reloads the page (other
+  modules import it).
 
 ## Verification
 
@@ -129,11 +171,14 @@ Chromium installed on the machine.
 | Change | Run |
 |---|---|
 | anything | `npm run typecheck`, `npm run build` |
+| the engine | its own tests, in its repository after `npm run engine:push`: `npm run build && npm test` |
+| land, ground, water, sky, plants, or any shader of theirs | look at it in every quality and both looks, as each has shaders of its own: `node tools/shoot.mjs --out shots --paths "?harness=1&biome=reef&q=low,?harness=1&biome=forest&q=medium&real=1"` (`land=`, `starter=1`, `time=`, `season=`, `weather=`, `look=x,y,z,tx,ty,tz` and more: `src/harness.tsx`) |
+| land tools, planting, placing things | `node tools/learn-check.mjs --suite more --lessons landforms,paint,plant,sculpt,area,seafloor` |
 | a refactor of models, kits or the builder that should change nothing | `node tools/fingerprint-check.mjs --save /tmp/before.json` before, `--compare /tmp/before.json` after |
 | a model change meant to change shapes | the fingerprint compare (it lists what changed), then look: `node tools/review-assets.mjs --query "ids=<id>,<id>" --out shots/check` or workbench sheets (`node tools/workbench.mjs sheet --ids <id> --out shots/wb`); draw the library picture again |
-| mammal rig | `node tools/gait-check.mjs --save /tmp/gait.json` before, `--compare` after (≈4 min; `--only horse,lion` for a few) |
-| mammal turning clips, or how the Actor steers and blends them (`Actor.steerTo`, `world-engine/src/motion/turnBlend.ts`) | `node tools/turn-check.mjs --save /tmp/turn.json` before, `--compare` after (≈9 min; `--only horse,lion,rabbit` for a few): planted feet through pivots and curves |
-| how the Actor places a mammal's feet or fits it to the ground (`world-engine/src/motion/legIK.ts`, `Actor.placeFeet`), or a mammal rig change that moves its feet | `node tools/terrain-check.mjs --save /tmp/terrain.json` before, `--compare` after (≈12 min; `--only horse,bear --ground bumps` for a few, `--log` lists each stance that slips): slip, depth and height of planted feet setting off, turning, lying down and wandering on flat ground, slopes, bumps and a hill |
+| mammal rig | `node tools/gait-check.mjs --save /tmp/gait.json` before, `--compare` after (all 171 in ≈25 s; `--only horse,lion` for a few) |
+| mammal turning clips, or how the Actor steers and blends them (`Actor.steerTo`, `world-engine/src/motion/turnBlend.ts`) | `node tools/turn-check.mjs --save /tmp/turn.json` before, `--compare` after (all in ≈20 s): planted feet through pivots and curves |
+| how the Actor places a mammal's feet or fits it to the ground (`world-engine/src/motion/legIK.ts`, `Actor.placeFeet`), or a mammal rig change that moves its feet | `node tools/terrain-check.mjs --save /tmp/terrain.json` before, `--compare` after (six species in ≈25 s, `--all` for every one, `--only horse,bear --ground bumps` for a few, `--log` lists each stance that slips): slip, depth and height of planted feet setting off, turning, lying down and wandering on flat ground, slopes, bumps and a hill |
 | herp rig | `node tools/herp-gait-check.mjs` (same flags) |
 | bird rig | `node tools/bird-check.mjs` |
 | fish, bug or sea rig | the fingerprint compare, then look at the species and its clips: `node tools/review-assets.mjs --query "ids=<id>&clip=swim&t=0.4" --out shots/check` (clips: idle, swim or walk, alert, peck, and flap / glide for flyers) |
@@ -143,30 +188,38 @@ Chromium installed on the machine.
 | UI, panels, navigation | `node tools/ui-check.mjs --out shots/ui-check`, `node tools/home-check.mjs --out shots/home-check` |
 | lessons, coach, anything a lesson drives | `node tools/learn-check.mjs --out shots/learn-check --suite first,tips,more` |
 
-The fingerprint check builds all ~375 catalog assets at three tiers in about 35 s and hashes geometry, materials,
-textures, skeletons, clips, rig pivots, schema and userData (Math.random is seeded per build). `userData.params`
-echoes the input params, so dropping a no-op key from a `specOverride` changes `ud` there but nothing else; check
-which parts differ before deciding a difference matters. Screenshots go to `shots/` (git-ignored). The gait checks
-print depth and slip in cm to 0.01, so small animals that plant their feet exactly (a tuatara, a sand lizard) and the
-legless snakes read 0; the saved JSON has every measure, including lift.
+The fingerprint check builds all 1,089 catalog assets at three tiers in about three minutes (`--only` and `--tiers`
+narrow it) and hashes geometry, materials, textures, skeletons, clips, rig pivots, schema and userData (Math.random is
+seeded per build). `userData.params` echoes the input params, so dropping a no-op key from a `specOverride` changes
+`ud` there but nothing else; check which parts differ before deciding a difference matters. Screenshots go to `shots/`
+(git-ignored). The gait checks print depth and slip in cm to 0.01, so small animals that plant their feet exactly (a
+tuatara, a sand lizard) and the legless snakes read 0; the saved JSON has every measure, including lift.
 
 ## Adding things
 
-- **A species on an existing module:** a row in the matching `world-engine/src/assets/data-*.ts` table, or an `add({...})` in
-  `catalog.ts`: module path, params, biomes, taxonomy, diet, food tags (`tags` it is, `eats` it eats) and a fact.
-  Then run the food-web check. Photos and range maps: `node tools/fetch-species-media.mjs --only <id>`.
-- **A tree or herb:** a species in `world-engine/src/assets/models/flora/trees.ts` or `herbs.ts` plus an `FL(...)` / `HB(...)`
-  line in `catalog.ts`.
-- **A rigged mammal:** a preset in the mammal rig's `SPECIES_DEFS` with `ref: REF.<table>` (tune it with `refLen`,
-  `refDepth`, `refW`, `refNeck`, `foreBulkR`, `hindBulkR`, a leg's `seg`, or add a measured `REF` table) and
-  `headRef: HEAD.<head>` (scale it with `headLen`, `headW`, `headD`, `snoutW`, `snoutD`, `snoutLen`, or add a measured
-  head); a row in `data-mammals.ts`.
+- **A species on an existing module:** a row in the matching `world-engine/src/assets/data-*.ts` table, or an
+  `add({...})` in `catalog.ts`: module path, params, biomes, taxonomy, diet, food tags (`tags` it is, `eats` it eats)
+  and a fact. Then run the food-web check. Photos and range maps: `node tools/fetch-species-media.mjs --only <id>`.
+- **A tree or herb:** a species in `world-engine/src/assets/models/flora/trees.ts` or `herbs.ts` plus an `FL(...)` /
+  `HB(...)` line in `catalog.ts`; with a line in the beds of `biomes/gardens.ts` it grows where a habitat is planted. A
+  garden plant: a module on `garden/kit.mjs` and a `GD(...)` line.
+- **A mammal:** a line in `SPECIES` of `rigs/mammals/animals.mjs` under its body plan — copy the nearest animal's and
+  change what differs — and a row in `data-mammals.ts`; then `gait-check` and `turn-check` with `--only`.
 - **A fish, an arthropod or another sea animal:** a preset in the `SPECIES` table of `fish-rig.mjs`, `bug-rig.mjs` or
   `sea-rig.mjs` on one of the rig's body plans (its sizes as fractions of its length `V`, a palette and a painter that
   names each texel's colour zone), then a remap in `data-remap.ts` (Wildform ids) or an `add({...})` in `catalog.ts`.
+- **A building or another structure:** a plan in `models/structures/plans/` (each part with its settings and place) and
+  a row in `data-structures.ts`; **a vehicle** or **a piece of furniture:** a module on its family's kit (or a function
+  in one of the furniture modules) and a row in `data-vehicles.ts` or `data-furniture.ts`.
 - **A model module:** put it in the folder of the engine it is built on, import what it needs from that family's
   `kit.mjs` (or keep it self-contained in beach/, aquarium/, plants/, rocks/), and add a catalog entry with its path.
-- **A biome:** a template in `world-engine/src/biomes/templates.ts` (terrain recipe or habitat tile, environment, placements, guide).
+  One that needs three.js alone goes in with a single command, entry, picture and size included: `node tools/assets.mjs
+  add model.mjs --name "…"` in the engine's repository (its `docs/assets.md`).
+- **A photographed material:** `node tools/materials.mjs add …` in the engine's repository (its `docs/materials.md`).
+- **A biome:** a template in `world-engine/src/biomes/templates.ts` (terrain recipe, environment, garden, placements,
+  guide, other lands, the size and land of its example) and its garden in `gardens.ts`.
+
+Anything new in the library needs its picture and its size (`assets.mjs pictures --only <id>`).
 
 ## Removed material
 
@@ -181,6 +234,9 @@ tree. The last commit that has them is `f73ad3b`, under `References/`:
   decor, filtration and substrate modules
 - parametric-conifer.mjs and the Terra Former tree (superseded by `models/flora`), the Terra Former and Landscape
   generator terrain engines, the 20 per-species reptile models (superseded by the herp rig)
+
+The last commit that has the mammal rig that laid its animals out from measured outlines (`REF` and `HEAD` tables) is
+`8f7c24c`.
 
 The models the fish, bug and sea-life rigs replaced were removed after `23ff767`, the last commit that has them: the
 app's own fish (`builtin/fish.ts`), man o' war and sea hare (in `builtin/marine.ts`); the aquarium's coral-soft,
@@ -200,7 +256,9 @@ helpers with imports from `./kit.mjs` (they are identical).
 
 ## Licences
 
-Model modules keep the licence in their headers: the rigs and their kit, Wildform, Worldflora and the flora library
-are CC0; the water-world modules and their kit, beach, aquarium and rock modules are MIT. Other code in `src/` is MIT.
-`plants/deciduous.mjs` states no licence in its header. Species photos and descriptions carry their own licences
-(`public/species/CREDITS.md`).
+Model modules keep the licence in their headers: the bird, herp, fish, bug and sea-life rigs and their kit, Wildform,
+Worldflora and the flora library are CC0; the water-world modules and their kit, structures, vehicles, garden plants,
+beach, aquarium and rock modules and the hypercar are MIT; the weather instruments and the clouds are free to use,
+modify and ship. The mammals, the furniture and `plants/deciduous.mjs` state none. Other code in `src/` is MIT. The
+photographed materials are CC0 but for a few (`world-engine/src/materials/CREDITS.md`); species photos and descriptions
+carry their own licences (`public/species/CREDITS.md`).

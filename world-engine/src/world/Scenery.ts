@@ -10,7 +10,7 @@ import { BACKDROPS, resolveBackdrop } from '../backdrop/backdrops.ts';
 import { mixHex } from '../backdrop/backdropPainter.ts';
 import { GrassField } from '../cover/GrassField.ts';
 import { Groundcover } from '../cover/Groundcover.ts';
-import { Planting, type PlantHit } from '../cover/Planting.ts';
+import { Planting, type Covered, type PlantHit } from '../cover/Planting.ts';
 import { GROUND_TYPES, groundColours, seasonGround } from '../land/ground.ts';
 import { probeHeights, sampleGrid, type HeightGrid } from '../land/HeightProbe.ts';
 import { Terrain } from '../land/Terrain.ts';
@@ -63,10 +63,13 @@ const tmpA = new THREE.Color(), tmpB = new THREE.Color();
  */
 export class Scenery {
   readonly renderer: THREE.WebGLRenderer;
-  readonly scene: THREE.Scene;
+  /** where it is drawn (enter) */
+  scene: THREE.Scene;
   /** the eye the world is dressed for and drawn through; an app with several cameras sets it before update() */
   camera: THREE.PerspectiveCamera;
   quality: Quality;
+  /** all that the world adds to the scene: a host hides it, or moves it into a frame of its own, in one go */
+  readonly root = new THREE.Group();
   /** the land, the water and whatever the host places */
   group = new THREE.Group();
   env!: EnvDoc;
@@ -111,10 +114,11 @@ export class Scenery {
   /** people who ask for less motion get gentler lightning */
   set calm(v: boolean) { this.weather.calm = v; }
 
-  /** set by the host: what stands in the world (for its shelter), what of that parts the water it stands in, which spots grass can't grow on, its lamps */
+  /** set by the host: what stands in the world (for its shelter), what of that parts the water it stands in, which spots grass can't grow on, and which nothing planted has room on */
   solids: () => THREE.Object3D[] = () => [];
   standing: () => THREE.Object3D[] = () => this.solids();
   covers: () => (x: number, z: number) => boolean = () => () => false;
+  taken: () => Covered = () => this.covers();
   /** … and where smoke comes out of it */
   outlets: () => Outlet[] = () => [];
   onNight?: (lamps: number) => void;
@@ -133,6 +137,8 @@ export class Scenery {
   private bedDue = 0;
   private groundGrid: HeightGrid | null = null;
   private waterGrid: HeightGrid | null = null;
+  /** the colour of the room that a boxed world stands in */
+  private wall: THREE.Color | null = null;
   private lightDir = new THREE.Vector3(0, 1, 0);
   private day: Day | null = null;
   private dayKey = '';
@@ -166,8 +172,10 @@ export class Scenery {
     this.plants = new Planting(o.renderer, o.quality);
     this.drift = new Drift(o.quality);
     this.group.add(this.drift.falls.mesh);
-    this.scene.add(this.group, this.cover.group, this.field.group, this.plants.group, this.weather.group, this.drift.group);
-    if (!this.bare) this.scene.add(this.sun, this.sun.target, this.hemi, this.fill, this.frame.group, this.sky.mesh);
+    this.root.name = 'scenery';
+    this.root.add(this.group, this.cover.group, this.field.group, this.plants.group, this.weather.group, this.drift.group);
+    if (!this.bare) this.root.add(this.sun, this.sun.target, this.hemi, this.fill, this.frame.group, this.sky.mesh);
+    this.scene.add(this.root);
   }
 
   /* ================= building the world ================= */
@@ -360,7 +368,7 @@ export class Scenery {
 
   /** where a ray meets the ground, or, beside a habitat tile's own, the level that the world lies at */
   groundUnder(ray: THREE.Raycaster): THREE.Vector3 | null {
-    const of = this.terrain?.surface ?? this.tile?.root, hit = of && ray.intersectObject(of, true).find((h) => (h.object as THREE.Mesh).isMesh && !isWater(h.object as THREE.Mesh));
+    const land = this.terrain?.surface, of = land ?? this.tile?.root, hit = of && ray.intersectObject(of, true).find((h) => land || ((h.object as THREE.Mesh).isMesh && !isWater(h.object as THREE.Mesh)));
     if (hit) return hit.point.clone();
     const p = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -(this.seaLevel ?? 0)), new THREE.Vector3()), b = this.bounds;
     return p && p.x > b.minX && p.x < b.maxX && p.z > b.minZ && p.z < b.maxZ ? p.setY(this.groundAt(p.x, p.z)) : null;
@@ -394,7 +402,7 @@ export class Scenery {
     this.frame.build(env.frame, this.backdropSetup(), { minX: b.minX, maxX: b.maxX, minZ: b.minZ, maxZ: b.maxZ, bottomY: b.bottom, topY: b.top, groundY, backGroundY: backY }, this.title, this.subtitle);
     const far = !!this.around, room = (env.frame === 'shoebox' || env.frame === 'museum') && !far;
     this.sky.mesh.visible = this.openSky;
-    this.scene.background = room ? new THREE.Color(ROOM) : null;
+    this.scene.background = this.wall = room ? new THREE.Color(ROOM) : null;
     // out in the streamed land there is no box: just land and sky
     this.frame.group.visible = !far;
     t?.inOpenLand(far);
@@ -463,8 +471,14 @@ export class Scenery {
     this.day = null; this.dayKey = ''; this.report = null;
     return conditionsOf(env);
   }
-  /** jump to the weather asked for, without the time it takes to gather */
-  settle() { this.snap = true; }
+  /** goes over into another scene, with its background and its mist: a world can be made ready out of sight and brought in when all of it is there */
+  enter(scene: THREE.Scene) {
+    scene.add(this.root);
+    scene.background = this.scene.background; scene.fog = this.scene.fog;
+    this.scene = scene;
+  }
+  /** jump to the weather asked for, without the time it takes to gather, and to how the world looks from where the camera is now (another camera, a cut in a film) */
+  settle() { this.snap = true; this.plants.settle(); }
   /** snow lies on the land */
   get snowy() { return this.env.season === 'winter' || this.wanted().cover > 0.3; }
 
@@ -510,7 +524,7 @@ export class Scenery {
       this.sky.apply(s, over, this.time, tmpB.copy(s.horizon).lerp(BELOW, 0.4).multiplyScalar(1 - night * 0.7), { fog: now.fog, mist, deep: now.deep, cloud: now.cloud });
       const inside = this.walking || !!this.around;
       this.applyHaze(clamp(env.fog + now.fog * (inside ? 0.8 : 0.2) + (inside ? Math.min(0.42, now.snow * 0.08 + now.rain * 0.013) : 0) + (under ? (this.walking ? 0.45 : 0.12) : 0), 0, 1), mist);
-      if (this.scene.background instanceof THREE.Color) this.scene.background.set(ROOM).multiplyScalar((1 - night * 0.6) * (1 - 0.18 * over));
+      this.wall?.set(ROOM).multiplyScalar((1 - night * 0.6) * (1 - 0.18 * over));
     }
     this.applyAir(s, rain, mist, under);
     WIND.uWind.value = now.wind / FULL_WIND;
@@ -521,6 +535,8 @@ export class Scenery {
   /** how bright the picture is made, and how far an eye under water is used to the dimmer light there */
   private exposure = 1.05;
   private adapted = 1;
+  /** … and what the host makes of that: 1 as the hour and the weather have it */
+  brightness = 1;
   /** how brightly lamps burn: at night, and under a storm that turns day to dusk */
   get lamps() { return Math.max(this.skyState.night, smoothstep(0.82, 0.98, this.now.overcast) * 0.6); }
 
@@ -590,13 +606,14 @@ export class Scenery {
   }
 
   /* ================= grass ================= */
-  /** scatters the grass, flowers and pebbles again (soon, or now) */
+  /** scatters the grass, flowers and pebbles again (soon, or now), and has the plants make room for what stands there */
   rebuildCover(now = false) {
     clearTimeout(this.coverTimer);
     if (!this.terrain) { this.cover.clear(); this.field.clear(); return; }
     const run = () => {
       const t = this.terrain;
       if (!t) return;
+      this.plants.makeRoom(this.taken());
       const snowy = this.snowyCover = this.snowy;
       if (this.large) { this.cover.clear(); this.field.build(t, this.env.grass * (snowy ? 0.3 : 1), snowy ? 'winter' : this.env.season, this.covers()); return; }
       this.field.clear();
@@ -693,12 +710,12 @@ export class Scenery {
     if (this.deepWater) {
       if (this.stonesSeen !== this.plants.stonesAt) { this.stonesSeen = this.plants.stonesAt; this.bedDue = t + 0.25; }
       if (this.bedDue && t > this.bedDue) { this.bedDue = 0; this.real!.recast(this.inWater()); }
-      this.real!.update({ dt, time: t, eye: this.eye, wind: now.wind, heading: now.heading, rain: AIR.weRain.value, night: this.skyState.night, sun: this.sun, hemi: this.hemi });
+      this.real!.update({ dt, time: t, eye: this.eye, wind: now.wind, heading: now.heading, rain: AIR.weRain.value, night: this.skyState.night, sun: this.sun, hemi: this.hemi, free: this.openSky });
       this.real!.air();
     }
     const used = this.deepWater ? this.real!.dimmed(this.eye) : 1;
     this.adapted = this.snap ? used : this.adapted + (used - this.adapted) * Math.min(1, dt * 3);
-    if (!this.bare) this.renderer.toneMappingExposure = this.exposure * this.adapted;
+    if (!this.bare) this.renderer.toneMappingExposure = this.exposure * this.adapted * this.brightness;
     this.tile?.model?.update?.(t);
     if (this.shadowsFollow && !this.bare) { this.shadeWidth(); this.placeSun(); }
     if (this.large && this.terrain) {
@@ -749,6 +766,6 @@ export class Scenery {
     this.sky.mesh.geometry.dispose();
     (this.sky.mesh.material as THREE.Material).dispose();
     this.sun.shadow.map?.dispose();
-    this.scene.remove(this.group, this.cover.group, this.field.group, this.weather.group, this.drift.group, this.sun, this.sun.target, this.hemi, this.fill, this.frame.group, this.sky.mesh);
+    this.scene.remove(this.root);
   }
 }

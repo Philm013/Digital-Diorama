@@ -22,7 +22,8 @@ const EDGE = { brick: [0.006, 0.25], stone: [0.014, 0.3], roof: [0.005, 0.2], me
 const EDGE_OF = [['roof-thatch', [0.07, 0]], ['moss', [0.03, 0]], ['wood-log', [0.02, 0.1]], ['wood-old', [0.012, 0.35]], ['wood-cracked', [0.012, 0.35]], ['wood-driftwood', [0.014, 0.35]]];
 /** how far a material keeps to the colours it is found in, whatever colour a building asks for: brick and stone do, paint and cloth do not */
 const TRUE = { brick: 0.82, stone: 0.7, roof: 0.66, rock: 0.66, bark: 0.8, paving: 0.7, ground: 0.55, tile: 0.4, wood: 0.5, metal: 0.35, concrete: 0.35 };
-const edgeOf = (m) => EDGE_OF.find(([id]) => m.id?.startsWith(id))?.[1] ?? EDGE[m.group] ?? EDGE.other, truthOf = (m) => (/painted|moss/.test(m.id) ? 0 : (TRUE[m.group] ?? 0));
+const edgeOf = (m) => EDGE_OF.find(([id]) => m.id?.startsWith(id))?.[1] ?? EDGE[m.group] ?? EDGE.other;
+export const truthOf = (m) => (/painted|moss/.test(m.id) ? 0 : (TRUE[m.group] ?? 0));
 const stores = new WeakMap(), listeners = new Set();
 let tierNow = 'high';
 

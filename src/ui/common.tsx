@@ -1,5 +1,5 @@
 import { clsx } from 'clsx';
-import { createContext, useContext, type ReactNode, type ButtonHTMLAttributes } from 'react';
+import { createContext, useContext, useRef, type ReactNode, type ButtonHTMLAttributes, type SyntheticEvent } from 'react';
 
 /** what the controls are drawn on: the cream of the reading panels, or the HUD's dark glass (dark trays, popovers) */
 export const ToneContext = createContext<'light' | 'dark'>('light');
@@ -51,21 +51,35 @@ export function IconBtn({ label, className, active, children, ...rest }: ButtonH
   );
 }
 
-export function Slider({ label, value, min, max, step = 0.01, onChange, format, unit, onCommit }: { label: ReactNode; value: number; min: number; max: number; step?: number; onChange: (v: number) => void; onCommit?: (v: number) => void; format?: (v: number) => string; unit?: string }) {
-  const dark = useTone() === 'dark';
+/**
+ * Tells the first of the changes that a control makes in a row (a slider that is dragged, a line that is typed): it makes
+ * the step to undo for all of them. `end` when it is let go; it says whether there was a change.
+ */
+export function useRow() {
+  const going = useRef(false), was = (now: boolean) => { const before = going.current; going.current = now; return before; };
+  return { first: () => !was(true), end: () => was(false) };
+}
+
+interface RangeProps { value: number; min: number; max: number; step?: number; onChange: (v: number, first: boolean) => void; onCommit?: (v: number) => void }
+/** the bar of a slider: `onChange` learns whether a change is the first of a drag, `onCommit` hears of its end */
+export function Range({ value, min, max, step = 0.01, onChange, onCommit, className }: RangeProps & { className?: string }) {
+  const dark = useTone() === 'dark', row = useRow();
+  const letGo = (e: SyntheticEvent<HTMLInputElement>) => { if (row.end()) onCommit?.(Number(e.currentTarget.value)); };
+  return (
+    <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value), row.first())}
+      onPointerUp={letGo} onPointerCancel={letGo} onKeyUp={letGo} onBlur={letGo} className={clsx('dd-range', dark && 'dd-range-dark', className)} />
+  );
+}
+
+export function Slider({ label, format, unit, ...bar }: RangeProps & { label: ReactNode; format?: (v: number) => string; unit?: string }) {
+  const dark = useTone() === 'dark', { value } = bar;
   return (
     <label className="block">
       <div className="mb-1 flex items-baseline justify-between gap-2 text-[13px]">
         <span className={clsx('font-semibold', dark ? 'text-white/85' : 'text-ink/80')}>{label}</span>
         <span className={clsx('tabular-nums', dark ? 'text-white/60' : 'text-ink/60')}>{format ? format(value) : `${+value.toFixed(2)}${unit ? ' ' + unit : ''}`}</span>
       </div>
-      <input
-        type="range" min={min} max={max} step={step} value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        onPointerUp={(e) => onCommit?.(Number((e.target as HTMLInputElement).value))}
-        onKeyUp={(e) => onCommit?.(Number((e.target as HTMLInputElement).value))}
-        className={clsx('dd-range w-full', dark && 'dd-range-dark')}
-      />
+      <Range {...bar} className="w-full" />
     </label>
   );
 }

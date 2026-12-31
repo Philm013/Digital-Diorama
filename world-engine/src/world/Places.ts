@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import { crossing } from '../assets/footprint.ts';
 import { boxOf } from '../assets/sizes.ts';
 import type { AssetDef, Category } from '../assets/types.ts';
-import { liftOf } from './placed.ts';
+import { liftOf, wantsLevel } from './placed.ts';
 
 /** Something that stands in a world and that others can be put on or hung on: a piece of the library, or (without a `def`) something the app made itself. */
 export interface Holder {
@@ -34,12 +35,30 @@ export interface PlacesHost<H extends Holder> {
   groundAt(x: number, z: number): number;
   /** the point of the ground that a ray meets */
   groundUnder(ray: THREE.Raycaster): THREE.Vector3 | null;
+  /** the land of the world, where it has one: a place that is looked for is to suit what goes there */
+  land?(): Land | null;
+}
+/** a land: how far it goes, where its water stands, and its trees, each with how far it is in the way */
+export interface Land {
+  bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+  waterAt(x: number, z: number): number | null;
+  trees: readonly { x: number; z: number; foot: number }[];
 }
 
 /** animals sit anywhere on plants and rocks; people's things carry them, and carry furniture, where they are level */
 const ROUGH: readonly Category[] = ['plants', 'land', 'fungi'], LEVEL: readonly Category[] = ['human', 'vehicles', 'furniture'];
 const UP = new THREE.Vector3(0, 1, 0), DOWN = new THREE.Vector3(0, -1, 0), matrix = new THREE.Matrix4();
 const kindOf = (h: Holder): Category => h.def?.category ?? 'human';
+/** people's things that are set out on floors, decks and flat roofs as they are on the ground: benches, lamps, crates, parts of a building */
+const setOut = (def: AssetDef) => def.category === 'human' && !def.rests && !def.water && def.spans === undefined && !wantsLevel(def);
+/** where something stood when what stands on it was last taken along: its place, its turn and its size */
+export interface Stood { p: THREE.Vector3; yaw: number; s: number }
+/** takes a thing along that stands or hangs on another, which stood at `was` and stands at `now` */
+export function takeAlong(rider: THREE.Object3D, { p, yaw, s }: Stood, now: THREE.Object3D) {
+  const q = rider.position, turn = now.rotation.y - yaw, k = now.scale.x / s, cos = Math.cos(turn), sin = Math.sin(turn), x = (q.x - p.x) * k, z = (q.z - p.z) * k;
+  q.set(now.position.x + x * cos + z * sin, now.position.y + (q.y - p.y) * k, now.position.z - x * sin + z * cos);
+  rider.rotation.y += turn;
+}
 /** which way something faces: the turn about the vertical, however its angles are written */
 const yawOf = ({ quaternion: { x, y, z, w } }: THREE.Object3D) => Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y));
 
@@ -49,6 +68,39 @@ function facing(h: THREE.Intersection, along: THREE.Vector3): THREE.Vector3 {
   if (many.isInstancedMesh && h.instanceId !== undefined) { many.getMatrixAt(h.instanceId, matrix); n.transformDirection(matrix); }
   n.transformDirection(h.object.matrixWorld);
   return n.dot(along) > 0 ? n.negate() : n;
+}
+
+/** the room something of a size takes round its middle when a place is found for it (m); the crowns of trees may meet */
+function reachOf(def: AssetDef, b?: readonly number[]): number {
+  if (!b) return 0.4;
+  const w = b[3] - b[0], d = b[5] - b[2], most = Math.max(w, d);
+  return def.category === 'plants' ? most * 0.36 : Math.hypot(w, d) * 0.4 + Math.min(1, most * 0.15);
+}
+/** points spread evenly over a circle of radius 1 */
+const SPREAD = Array.from({ length: 24 }, (_, i) => [Math.sqrt((i + 0.5) / 24) * Math.cos(i * 2.4), Math.sqrt((i + 0.5) / 24) * Math.sin(i * 2.4)]);
+/**
+ * How well a place on a land suits something that takes this much room: null where it cannot be, which is in the water or,
+ * for what lives there, out of it; else how far one would go for a better place (m): nowhere from open, fairly level ground,
+ * or from water that is deep enough. Under a building the ground is levelled and trees make room, so it minds both less.
+ * A bridge would go some way to lead over water.
+ */
+function suits(def: AssetDef, size: readonly number[] | undefined, x: number, z: number, reach: number, groundAt: (x: number, z: number) => number, { bounds: b, waterAt, trees }: Land): number | null {
+  const wet = def.loco === 'swim' || !!def.water, across = def.spans !== undefined, builds = wantsLevel(def), water = waterAt(x, z), ground = groundAt(x, z);
+  const over = Math.max(b.minX - x, x - b.maxX, b.minZ - z, z - b.maxZ);
+  if (over > 0 || (!across && (water !== null) !== wet)) return null;
+  let far = Math.max(0, over + reach + 0.5) * 4, low = ground, high = ground;
+  for (const [i, j] of SPREAD) {
+    const u = x + i * reach, v = z + j * reach, h = groundAt(u, v);
+    low = Math.min(low, h); high = Math.max(high, h);
+    if (!across && (waterAt(u, v) !== null) !== wet) far += 5;
+  }
+  if (wet) {
+    const need = 0.2 + (!size ? 0 : def.water === 'surface' ? -size[1] : size[4] * 1.2);
+    far += Math.max(0, need - (water! - ground)) * 12;
+  } else if (!across) far += Math.max(0, high - low - 0.3 - reach * 0.5) * (builds ? 2 : 6);
+  else { const way = size && (def.shore || water !== null) ? crossing(def, size, x, z, { groundAt, waterAt }) : null; far += way ? Math.min(12, way.bad * 2) : 12; }
+  for (const t of trees) if (Math.hypot(t.x - x, t.z - z) < reach + t.foot) far += builds ? 1.5 : 8;
+  return far;
 }
 
 /**
@@ -86,8 +138,8 @@ export class Places<H extends Holder> {
    * plants and rocks whatever it is.
    */
   at(def: AssetDef, ray: THREE.Raycaster, self?: H, fresh = false): Spot<H> | null {
-    const at = this.host.groundUnder(ray), ground = at && { point: at }, own = def.category === 'furniture', animal = def.category === 'animals';
-    const on = own ? (['land', ...LEVEL] as const) : animal ? (def.loco === 'swim' || def.water ? ROUGH : [...ROUGH, ...LEVEL]) : fresh ? ROUGH : [], { list, roots } = this.things(on, self);
+    const at = this.host.groundUnder(ray), ground = at && (fresh ? this.onGround(def, at.x, at.z) : { point: at }), own = def.category === 'furniture', out = setOut(def), animal = def.category === 'animals';
+    const on: readonly Category[] = own ? ['land', ...LEVEL] : animal ? (def.loco === 'swim' || def.water ? ROUGH : [...ROUGH, ...LEVEL]) : [...(fresh ? ROUGH : []), ...(out ? (['human'] as const) : [])], { list, roots } = this.things(on, self);
     if (!list.length) return ground;
     const along = ray.ray.direction, most = at ? at.distanceTo(ray.ray.origin) : Infinity;
     // the first thing in the way decides, except where one looks through it or it is of no use
@@ -105,9 +157,9 @@ export class Places<H extends Holder> {
         if (rough || o.height <= 0.05) continue;
         return n.y < -0.6 ? { point: p, on: o } : this.ceilingOver(p.addScaledVector(n, 0.2)) ?? (n.y > 0.9 ? { point: p.setY(p.y - 0.2 + (def.lift ?? 2) + (boxOf(def.id)?.[4] ?? 0) * (self?.root.scale.x ?? 1)), on: o } : null);
       }
-      if (own && !def.rests && o.def) {
-        // (furniture stands on floors, decks and flat roofs, but not on other furniture)
-        if (o.def.category !== 'human' || o.radius < 1.5 || post) continue;
+      if ((own || (out && !rough)) && !def.rests && o.def) {
+        // (it stands on floors, decks and flat roofs, but not on furniture nor on a rail)
+        if (o.def.category !== 'human' || o.radius < 1.5 || post || (n.y > 0.9 && !def.id.startsWith('part/') && !this.broad(p, o))) continue;
         return wall ? this.footOf(wall, o, def, self) : n.y > 0.9 ? { point: p, on: o } : null;
       }
       if ((rough && !own) || (n.y > 0.5 && !wall)) return { point: p, on: o };
@@ -137,6 +189,11 @@ export class Places<H extends Holder> {
     // (the stone or the log at that point may lean a little to one side: it faces square to the line from its left to its right)
     return { point: p.clone().addScaledVector(out, 0.4 - Math.min(...all)), on: o, rotY: Math.atan2(out.x, out.z) + (w > 0.1 && Math.abs(l + r - 0.8) < 0.03 ? Math.atan2(r - l, 2 * w) : 0) };
   }
+  /** whether what a point is on top of goes on round it, on most sides */
+  private broad(p: THREE.Vector3, o: H): boolean {
+    const root = [this.body(o)];
+    return [0, 1, 2, 3, 4, 5].filter((i) => this.hits(new THREE.Vector3(p.x + 0.18 * Math.cos((i * Math.PI) / 3), p.y + 0.15, p.z + 0.18 * Math.sin((i * Math.PI) / 3)), DOWN, 0.3, root).length).length > 3;
+  }
   /** the ceiling over a point */
   private ceilingOver(p: THREE.Vector3): Spot<H> | null {
     const { list, roots } = this.things(['human']), h = this.hits(p, UP, 7, roots).find((t) => facing(t, UP).y < -0.6);
@@ -160,6 +217,11 @@ export class Places<H extends Holder> {
     return Math.max(g, h?.point.y ?? g);
   }
 
+  /** a point of the ground as the place for something new: what leads over water is turned across it. `b`: its box, seen from that point */
+  onGround(def: AssetDef, x: number, z: number, b = boxOf(def.id)): Spot<H> {
+    const { host } = this, land = host.land?.(), way = def.spans !== undefined && b && land && crossing(def, b, x, z, { groundAt: (u, v) => host.groundAt(u, v), waterAt: (u, v) => land.waterAt(u, v) });
+    return { point: new THREE.Vector3(x, host.groundAt(x, z), z), rotY: way ? way.yaw : undefined };
+  }
   /** where something new goes that is added near a point, if that is not the ground: on `chosen` (what somebody has selected, or what that stands on) where there is room, or on the nearest wall */
   near(def: AssetDef, p: THREE.Vector3, chosen?: H | null): Spot<H> | null {
     return def.rests === 'top' && chosen && (!chosen.def || chosen.def.category === 'furniture' || (chosen.def.category === 'human' && chosen.height < 1.4)) ? this.roomOn(chosen, def) : def.rests === 'wall' ? this.wallNear(def, p) : null;
@@ -173,35 +235,88 @@ export class Places<H extends Holder> {
     return w.isEmpty() ? null : { b: [...w.min.toArray(), ...w.max.toArray()], k: 1, yaw: 0, at: new THREE.Vector3() };
   }
   /** whether nothing stands within a distance of a point of the ground (a rug is not in the way, nor what is far overhead) */
-  free(x: number, z: number, r: number): boolean {
-    return this.host.holders().every((a) => {
-      const e = this.extentOf(a);
-      if (!e) return true;
-      const { b, k, yaw, at } = e;
-      if ((b[4] - b[1]) * k < 0.06 || at.y + b[1] * k > this.host.groundAt(x, z) + 2) return true;
+  free(x: number, z: number, r: number): boolean { return this.clearOf(this.extents(), x, z, r); }
+  private extents() { return this.host.holders().flatMap((o) => this.extentOf(o) ?? []); }
+  private clearOf(taken: ReturnType<Places<H>['extents']>, x: number, z: number, r: number): boolean {
+    const ground = this.host.groundAt(x, z);
+    return taken.every(({ b, k, yaw, at }) => {
+      if ((b[4] - b[1]) * k < 0.06 || at.y + b[1] * k > ground + 2) return true;
       const dx = x - at.x, dz = z - at.z, c = Math.cos(yaw), s = Math.sin(yaw), lx = dx * c - dz * s, lz = dx * s + dz * c;
       return Math.hypot(Math.max(b[0] * k - lx, 0, lx - b[3] * k), Math.max(b[2] * k - lz, 0, lz - b[5] * k)) > r;
     });
   }
-  /** a free place on top of a table, a shelf or a bed, as near its middle as can be */
-  private roomOn(o: H, def: AssetDef): Spot<H> | null {
+  /**
+   * The ground nearest to a point where something new goes: free of other things, and as good for it as the land has any.
+   * `size`: its box, where that is not the library's; `turn`: which way from the point it is looked for first; `wish`: how
+   * much further one would go rather than have it at a place (m).
+   */
+  freeNear(def: AssetDef, at: { x: number; z: number }, { size = boxOf(def.id), turn = 0, wish }: { size?: readonly number[]; turn?: number; wish?: (x: number, z: number) => number } = {}): THREE.Vector3 | null {
+    const { host } = this, land = host.land?.(), taken = this.extents(), reach = reachOf(def, size), step = Math.max(0.1, reach * 0.5), groundAt = (x: number, z: number) => host.groundAt(x, z);
+    let best: THREE.Vector3 | null = null, least = Infinity;
+    // (rings round the point, further apart the further away they are)
+    for (let ring = 0; ring < 100; ring++) {
+      const r = ring * step * (1 + ring / 40), many = Math.max(1, Math.ceil(ring * 6.3));
+      if (r >= least) break;
+      for (let i = 0; i < many; i++) {
+        const a = turn + ((i % 2 ? -1 : 1) * Math.ceil(i / 2) * Math.PI * 2) / many, x = at.x + Math.cos(a) * r, z = at.z - Math.sin(a) * r;
+        if (!this.clearOf(taken, x, z, reach)) continue;
+        const bad = land ? suits(def, size, x, z, reach, groundAt, land) : 0;
+        if (bad === null || r + bad >= least) continue;
+        const far = r + bad + (wish?.(x, z) ?? 0);
+        if (far < least) { least = far; best = new THREE.Vector3(x, groundAt(x, z), z); }
+      }
+    }
+    return best;
+  }
+  /** a free place on top of a table, a shelf or a bed, or on the `floor` of a building clear of its walls, as near its middle as can be */
+  private roomOn(o: H, def: AssetDef, floor?: (x: number, z: number) => THREE.Intersection | undefined): Spot<H> | null {
     const e = this.extentOf(o), of = boxOf(def.id);
     if (!e || !of) return null;
     const { b, k, yaw, at } = e, need = (Math.max(of[3] - of[0], of[5] - of[2]) / 2) * 0.9, from = new THREE.Vector3();
     for (let i = 0; i < 60; i++) {
       const r = Math.sqrt(i / 60), t = i * 2.4;
       from.set(((b[0] + b[3]) / 2 + (r * Math.cos(t) * (b[3] - b[0])) / 2.2) * k, b[4] * k + 0.3, ((b[2] + b[5]) / 2 + (r * Math.sin(t) * (b[5] - b[2])) / 2.2) * k).applyAxisAngle(UP, yaw).add(at);
-      const h = this.hits(from, DOWN, 1.3, [this.body(o)])[0];
+      const h = floor ? floor(from.x, from.z) : this.hits(from, DOWN, 1.3, [this.body(o)])[0];
       if (!h || facing(h, DOWN).y < 0.9) continue;
+      if (floor && [0, 1, 2, 3, 4, 5, 6, 7].some((i) => this.hits(h.point.clone().setY(h.point.y + 0.4), new THREE.Vector3(Math.sin((i * Math.PI) / 4), 0, Math.cos((i * Math.PI) / 4)), need + 0.1, [this.body(o)]).length)) continue;
       if (this.host.ridersOf(o).every((a) => Math.hypot(a.root.position.x - from.x, a.root.position.z - from.z) > a.radius + need || Math.abs(a.root.position.y - h.point.y) > 0.4)) return { point: h.point, on: o };
     }
     return null;
   }
-  /** a free place on the nearest wall, at the height that such a thing usually hangs at */
-  private wallNear(def: AssetDef, near: THREE.Vector3): Spot<H> | null {
-    const b = boxOf(def.id), { roots, list } = this.things(LEVEL);
+  /**
+   * Where something goes that is to be on one certain thing: on its top (furniture in a building on the floor), on its
+   * wall or under its ceiling, or null when there is no place for it there. `at` is the point, seen from above; for what
+   * hangs on a wall, one in front of that wall. Without it there is room to be found. `tall`: the height it takes up.
+   */
+  on(def: AssetDef, o: H, at?: { x: number; z: number }, tall = 0): Spot<H> | null {
+    const e = this.extentOf(o);
+    if (!e) return null;
+    const { b, k, yaw, at: { x, y, z } } = e, root = [this.body(o)], out = (u: number, v: number) => new THREE.Vector3(u, 0, v).applyAxisAngle(UP, yaw), mid = out(((b[0] + b[3]) / 2) * k, ((b[2] + b[5]) / 2) * k).add({ x, y: 0, z }), p = at ? new THREE.Vector3(at.x, 0, at.z) : mid;
+    if (def.rests === 'wall') {
+      // (seen from inside a building, or from either side of a wall that stands by itself)
+      const w = ((b[3] - b[0]) / 2) * k + 0.6, d = ((b[5] - b[2]) / 2) * k + 0.6;
+      for (const from of at ? [p] : [mid, ...[out(0, d), out(0, -d), out(w, 0), out(-w, 0)].map((v) => v.add(mid))]) { const spot = this.wallNear(def, from, o); if (spot) return spot; }
+      return null;
+    }
+    const top = y + b[4] * k + 0.3, foot = y + Math.min(0, b[1] * k) - 0.3, ground = this.host.groundAt(p.x, p.z);
+    if (def.rests === 'ceiling') {
+      const h = this.hits(p.setY(this.floorUnder(p.setY(ground + 1), o) + 0.5), UP, 9, root).find((t) => facing(t, UP).y < -0.6);
+      return h ? { point: h.point, on: o } : null;
+    }
+    const levels = (u: number, v: number) => this.hits(new THREE.Vector3(u, top, v), DOWN, top - foot, root).filter((h) => facing(h, DOWN).y > (def.category === 'furniture' ? 0.9 : 0.5) && h.point.y > this.host.groundAt(u, v) - 0.05);
+    // furniture stands on the lowest floor of a building that has the height for it (a mug on top of a wardrobe)
+    const inside = def.category === 'furniture' && o.height > 1.7 && (!def.rests || o.def?.category === 'human');
+    const floor = (u: number, v: number) => levels(u, v).reverse().find((h) => !this.hits(h.point.clone().setY(h.point.y + 0.05), UP, Math.max(0.3, tall), root).length);
+    const free = at ? null : this.roomOn(o, def, inside ? floor : undefined);
+    if (free) return free;
+    const h = (inside && floor(p.x, p.z)) || levels(p.x, p.z)[0];
+    return h ? { point: h.point, on: o } : null;
+  }
+  /** a free place on the nearest wall (`only`: of one thing), at the height that such a thing usually hangs at */
+  private wallNear(def: AssetDef, near: THREE.Vector3, only?: H): Spot<H> | null {
+    const b = boxOf(def.id), { roots, list } = only ? { list: [only], roots: [this.body(only)] } : this.things(LEVEL);
     if (!b) return null;
-    const tall = roots.filter((_, i) => list[i].height > 1.7), mid = (b[1] + b[4]) / 2, wide = b[3] - b[0], from = near.clone(), dir = new THREE.Vector3();
+    const tall = only ? roots : roots.filter((_, i) => list[i].height > 1.7), mid = (b[1] + b[4]) / 2, wide = b[3] - b[0], from = near.clone(), dir = new THREE.Vector3();
     from.y = this.host.groundAt(near.x, near.z) + (def.lift ?? 1) + mid;
     let best: Spot<H> | null = null, far = 14;
     for (let i = 0; i < 24; i++) {

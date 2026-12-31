@@ -1,8 +1,9 @@
 import { boxOf } from '../assets/sizes.ts';
+import { roomFor, seat, spotFor, type Standing } from '../land/seat.ts';
 import { generateTerrain, scaleRecipe, type TerrainRecipe } from '../land/terrainGen.ts';
 import { plantsDoc } from '../region/plants.ts';
 import { gardenOn, growGarden, roomOf, type GardenLand } from './gardens.ts';
-import { cellFor } from '../core/sizes.ts';
+import { MAX_DEPTH, MAX_WIDTH, cellFor } from '../core/sizes.ts';
 import type { BaseDoc, ItemDoc, Quality } from '../core/types.ts';
 import { rng, uid, clamp } from '../core/util.ts';
 import { getDef } from '../assets/catalog.ts';
@@ -31,12 +32,20 @@ function sizedTileParams(p: Record<string, unknown>, size?: { width: number; dep
 
 /**
  * A biome's land at a size. Its rivers, ponds and hills are fitted to the size, on a grid fine enough to sculpt and
- * coarse enough to stay smooth; a biome that is a habitat tile gives the tile's parameters.
+ * coarse enough to stay smooth; a biome that is a habitat tile gives the tile's parameters. With `around`, things that
+ * stand there already, it is laid so that they stand on its ground (land/seat.ts); `own`: no other part of the land
+ * comes to lie in the middle for that, because what goes with it has places of its own.
  */
-export function landOf(biome: BiomeTemplate, size?: { width: number; depth: number }, recipe: TerrainRecipe | undefined = biome.terrain): BiomeLand {
+export function landOf(biome: BiomeTemplate, size?: { width: number; depth: number }, recipe: TerrainRecipe | undefined = biome.terrain, around?: Standing[], own = false): BiomeLand {
   if (recipe) {
-    const { width, depth } = size ?? DEFAULT_SIZE;
-    const t = generateTerrain({ ...scaleRecipe(recipe, width, depth), cell: cellFor(width, depth) });
+    const { width, depth } = roomFor(around ?? [], size ?? DEFAULT_SIZE, { width: MAX_WIDTH, depth: MAX_DEPTH }), sea = !!biome.env.underwater;
+    const whole = { ...scaleRecipe(recipe, width, depth), cell: cellFor(width, depth) };
+    let t = generateTerrain(whole);
+    if (around) {
+      const at = own ? null : spotFor(t, around, sea);
+      if (at) { t.dispose(); t = generateTerrain({ ...whole, at }); }
+      seat(t, around, sea);
+    }
     const land: BiomeLand = {
       base: { kind: 'terrain', terrain: t.toDoc() },
       bounds: { minX: -t.width / 2, maxX: t.width / 2, minZ: -t.depth / 2, maxZ: t.depth / 2 },
@@ -61,16 +70,18 @@ export function landOf(biome: BiomeTemplate, size?: { width: number; depth: numb
 
 /**
  * Grows a biome's garden on its land, clear of the things that stand on it; `amount`: how thickly (1 as the garden says).
- * Someone who looks at the box from in front sees every animal, and where there is none yet, into a glade.
+ * Someone who looks at the box from in front sees every animal and the things `around` its middle, and where there is
+ * none yet, into a glade.
  */
-export function plantLand(biome: BiomeTemplate, { base, soil }: BiomeLand, items: ItemDoc[] = [], amount = 1, seed = biome.terrain?.seed ?? 5) {
+export function plantLand(biome: BiomeTemplate, { base, soil }: BiomeLand, items: ItemDoc[] = [], amount = 1, seed = biome.terrain?.seed ?? 5, around: Standing[] = []) {
   if (!soil || base.kind !== 'terrain') return;
   const { width: W, depth: D } = soil, low = items.filter((i) => !(i.lift && i.lift > 0.6)), wide = (i: ItemDoc) => { const b = boxOf(i.asset); return (b ? Math.max(b[3] - b[0], b[5] - b[2]) : 1) * i.scale; };
   const plant = (i: ItemDoc) => getDef(i.asset)?.category === 'plants', back = 0.8 * W + 0.47 * D, seen = items.filter((i) => !plant(i)).map((i): [number, number, number] => [i.pos[0], i.pos[2], i.lift ?? 0]);
+  for (const s of [...around].sort((a, b) => b.r - a.r).slice(0, 12)) seen.push([s.x, s.z, 0]);
   if (!seen.length) seen.push([-0.2 * W, 0.02 * D, 0], [0, 0.12 * D, 0], [0.2 * W, 0, 0]);
   const list = growGarden(soil, gardenOn(biome.id, base.terrain!.gen?.recipe.paint).beds, {
     seed, amount,
-    taken: low.map((i) => ({ x: i.pos[0], z: i.pos[2], ...(plant(i) ? roomOf(i.asset, i.scale) : { r: Math.max(0.3, wide(i) * 0.42) }) })),
+    taken: [...low.map((i) => ({ x: i.pos[0], z: i.pos[2], ...(plant(i) ? roomOf(i.asset, i.scale) : { r: Math.max(0.3, wide(i) * 0.42) }) })), ...around.map(({ x, z, r }) => ({ x, z, r: r + 0.15 }))],
     view: { eye: [0, 0.48 * back, 0.88 * back], spots: seen.map(([x, z, up]) => [x, soil.heightAt(x, z) + 0.6 + up, z]) },
   });
   if (list.length) base.plants = plantsDoc(list, soil.width, soil.depth);
@@ -81,11 +92,12 @@ const scatterOf = (biome: BiomeTemplate) => rng((biome.terrain?.seed ?? 5) * 101
 
 /**
  * Everything a biome places on its land, each thing with the placement it came from: at its fixed spot, or scattered
- * over the land or an area of it, on dry or wet ground, kept apart from what is there already.
+ * over the land or an area of it, on dry or wet ground, kept apart from what is there already (`around`: what the app has
+ * standing there; a fixed spot on which such a thing stands stays free).
  */
-export function populate(biome: BiomeTemplate, land: BiomeLand, quality: Quality): { item: ItemDoc; placement: Placement }[] {
+export function populate(biome: BiomeTemplate, land: BiomeLand, quality: Quality, around: Standing[] = []): { item: ItemDoc; placement: Placement }[] {
   const R = scatterOf(biome), { bounds, groundAt, wetAt } = land;
-  const placed: { x: number; z: number; r: number }[] = [], out: { item: ItemDoc; placement: Placement }[] = [];
+  const placed: Standing[] = around.map(({ x, z, r }) => ({ x, z, r: r + 0.6 })), out: { item: ItemDoc; placement: Placement }[] = [];
   const names = new Map<string, number>();
   const nameFor = (n: string) => { const c = (names.get(n) ?? 0) + 1; names.set(n, c); return c === 1 ? n : `${n} ${c}`; };
   for (const pl of biome.placements) {
@@ -96,7 +108,11 @@ export function populate(biome: BiomeTemplate, land: BiomeLand, quality: Quality
     const spacing = pl.spacing ?? (def.category === 'plants' ? 1.5 : 1.2);
     for (let i = 0; i < count; i++) {
       let x = 0, z = 0;
-      if (pl.at && count === 1) { [x, z] = pl.at; }
+      if (pl.at && count === 1) {
+        [x, z] = pl.at;
+        const b = boxOf(def.id), r = b ? Math.max(b[3] - b[0], b[5] - b[2]) * 0.4 : 0.5;
+        if (around.some((s) => Math.hypot(s.x - x, s.z - z) < s.r + r)) continue;
+      }
       else {
         let ok = false;
         for (let k = 0; k < 80 && !ok; k++) {

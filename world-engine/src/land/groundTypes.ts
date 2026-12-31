@@ -82,3 +82,7 @@ export const GROUND_TYPES: GroundType[] = [
 /** the two colours of a kind of ground at a time of year */
 export const groundColours = (g: GroundType, season: Season): [string, string] => (season === 'autumn' && g.autumn) || [g.color, g.color2];
 export const GROUND_INDEX: Record<string, number> = Object.fromEntries(GROUND_TYPES.map((g, i) => [g.id, i]));
+/** the grounds of dry land that the bed of the sea has too */
+const ON_BOTH = ['sand', 'gravel', 'rock', 'cliff', 'mud', 'ash'];
+/** whether a ground is found on this side: on dry land, or on the bed of the sea */
+export const groundOn = (g: GroundType, sea: boolean): boolean => (sea ? !!g.sea || ON_BOTH.includes(g.id) : !g.sea);

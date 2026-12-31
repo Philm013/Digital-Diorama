@@ -39,8 +39,9 @@ if (params.get('still')) {
 };
 const biome = params.get('biome') || 'forest';
 // ?region=vale&seed=3&size=256 makes a large environment (&bare=1 leaves out what stands in it)
-const region = params.get('region'), size = Number(params.get('size') || 256);
-const doc = region ? regionDoc(makeRegion(planFor(region, { seed: Number(params.get('seed') || 1), width: size, depth: size, ...JSON.parse(params.get('plan') || '{}') })).region) : newDocById(biome, q, { model: params.get('starter') === null, plants: params.get('starter') === 'plants', land: params.get('land') ?? undefined });
+// ?box=96x64 gives the land another size
+const region = params.get('region'), size = Number(params.get('size') || 256), box = params.get('box')?.split('x').map(Number);
+const doc = region ? regionDoc(makeRegion(planFor(region, { seed: Number(params.get('seed') || 1), width: size, depth: size, ...JSON.parse(params.get('plan') || '{}') })).region) : newDocById(biome, q, { model: params.get('starter') === null, plants: params.get('starter') === 'plants', land: params.get('land') ?? undefined, size: box ? { width: box[0], depth: box[1] } : undefined });
 if (params.get('bare')) doc.actors = [];
 // ?plants=tree/oak,tree/birch&gap=12 stands one of each in a row on level ground, drawn as a large environment draws them
 const plants = params.get('plants')?.split(',');

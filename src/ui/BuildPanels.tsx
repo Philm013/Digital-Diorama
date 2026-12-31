@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { clsx } from 'clsx';
-import { Search, Copy, Trash2, Crosshair, Blocks, Hand, ArrowDown, Wand2, Sun, Moon, RotateCcw, RotateCw, PanelLeftClose, PanelRightClose, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { Search, Copy, Trash2, Crosshair, Blocks, Hand, ArrowDown, ArrowDownToLine, Wand2, Sun, Moon, RotateCcw, RotateCw, PanelLeftClose, PanelRightClose, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { CATALOG, CATEGORY_META, getDef, homeOf } from 'world-engine/assets/catalog';
 import { findAssets } from 'world-engine/assets/find';
 import type { AssetDef } from 'world-engine/assets/types';
@@ -12,8 +12,9 @@ import { FeaturePicker, LandTools, ReadyLandsSection, SizeSection, readyLandName
 import type { FrameStyle, Season, Weather } from '../engine/types';
 import { BIOME_BY_ID } from 'world-engine/biomes/templates';
 import { STAMPS } from 'world-engine/land/landforms';
+import { wantsLevel } from 'world-engine/world/placed';
 import { useEngine, useEngineVersion, useEngineEvent } from './store';
-import { Btn, Chip, IconBtn, Section, Segmented, Slider, Toggle, statusColor, timeLabel } from './common';
+import { Btn, Chip, IconBtn, Range, Section, Segmented, Slider, Toggle, statusColor, timeLabel, useRow } from './common';
 import { ForecastControls } from './Forecast';
 import { AssetThumb } from './AssetThumb';
 import { useProfile } from './game/useGame';
@@ -249,7 +250,10 @@ function ActorInspector({ id, onCollapse, compact }: { id: string; onCollapse?: 
   const canFly = def.loco === 'fly' || def.loco === 'swim' || def.water === 'column';
   // (it stands or hangs on something)
   const perched = a.doc.grounded === false, ground = perched ? engine.groundAt(a.root.position.x, a.root.position.z) : 0;
-  const setTransform = (fn: () => void) => { fn(); engine.commitTransform(a); engine.changed(); bump((x) => x + 1); };
+  const typed = useRow();
+  /** changes something about the object; `first`: of the changes of a drag, or of a line that is typed, which are one step to undo */
+  const edit = (fn: () => void, first = true) => { if (first) engine.pushUndo(); fn(); engine.changed(); bump((x) => x + 1); };
+  const setTransform = (fn: () => void, first?: boolean) => edit(() => { fn(); engine.commitTransform(a); }, first);
   const deg = Math.round(((180 - (a.root.rotation.y * 180) / Math.PI) % 360 + 360) % 360);
 
   const heroBg = { background: `linear-gradient(135deg, ${rm.color}1f, transparent 70%)` };
@@ -291,7 +295,7 @@ function ActorInspector({ id, onCollapse, compact }: { id: string; onCollapse?: 
         <div className={clsx('grid shrink-0 place-items-center bg-white shadow-sm ring-1 ring-black/5', compact ? 'h-11 w-11 rounded-xl' : 'h-16 w-16 rounded-2xl')}><AssetThumb id={def.id} emoji={def.emoji} size={compact ? 40 : 58} /></div>
         <div className="min-w-0 flex-1">
           <input className={clsx('w-full rounded-lg bg-transparent px-1 font-display font-bold outline-none hover:bg-black/5 focus:bg-white', compact ? 'text-base leading-tight' : 'text-lg')} value={a.doc.name}
-            onChange={(e) => { a.doc.name = e.target.value; engine.syncActorLabel(a); engine.changed(); bump((x) => x + 1); }} />
+            onChange={(e) => edit(() => { a.doc.name = e.target.value; engine.syncActorLabel(a); }, typed.first())} onBlur={typed.end} />
           {compact ? (
             <div className="flex min-w-0 items-center gap-1.5 px-1 text-[11.5px]">
               <span className="truncate italic text-ink/60">{def.info.scientific ?? def.name}</span>
@@ -400,7 +404,7 @@ function ActorInspector({ id, onCollapse, compact }: { id: string; onCollapse?: 
               <div className="mb-1.5 flex items-baseline justify-between text-[13px]"><span className="font-semibold text-ink/80">Turn</span><span className="tabular-nums text-ink/60">{deg}°</span></div>
               <div className="flex items-center gap-1.5">
                 <Btn size="md" className="w-12" onClick={() => setTransform(() => { a.root.rotation.y += Math.PI / 4; })} title="Turn left 45°"><RotateCcw size={16} /></Btn>
-                <input type="range" min={0} max={359} step={1} value={deg} onChange={(e) => setTransform(() => { a.root.rotation.y = Math.PI - (Number(e.target.value) * Math.PI) / 180; })} className="dd-range min-w-0 flex-1" />
+                <Range min={0} max={359} step={1} value={deg} onChange={(v, first) => setTransform(() => { a.root.rotation.y = Math.PI - (v * Math.PI) / 180; }, first)} className="min-w-0 flex-1" />
                 <Btn size="md" className="w-12" onClick={() => setTransform(() => { a.root.rotation.y -= Math.PI / 4; })} title="Turn right 45°"><RotateCw size={16} /></Btn>
               </div>
             </div>
@@ -409,14 +413,15 @@ function ActorInspector({ id, onCollapse, compact }: { id: string; onCollapse?: 
               <div className="grid grid-cols-5 gap-1.5">
                 {[0.5, 0.75, 1, 1.5, 2].map((v) => <Btn key={v} size="sm" active={Math.abs(a.root.scale.x - v) < 0.01} onClick={() => setTransform(() => { a.root.scale.setScalar(v); a.syncLabel(); a.updateRing(); })}>{v * 100}%</Btn>)}
               </div>
-              <input type="range" min={0.25} max={4} step={0.05} value={a.root.scale.x} onChange={(e) => setTransform(() => { a.root.scale.setScalar(Number(e.target.value)); a.syncLabel(); a.updateRing(); })} className="dd-range mt-1 w-full" />
+              <Range min={0.25} max={4} step={0.05} value={a.root.scale.x} onChange={(v, first) => setTransform(() => { a.root.scale.setScalar(v); a.syncLabel(); a.updateRing(); }, first)} className="mt-1 w-full" />
             </div>
             {(canFly || perched || def.category === 'furniture') && (
               <Slider label={perched || def.category === 'furniture' ? 'Height above the ground' : def.loco === 'fly' ? 'Flying height' : 'Swimming height'} value={perched ? a.root.position.y - ground : a.lift} min={0} max={perched ? Math.max(15, Math.ceil(a.root.position.y - ground)) : 12} step={0.05} unit="m"
-                onChange={(v) => setTransform(() => { if (perched) a.root.position.y = ground + v; else { a.lift = v; a.doc.lift = v; a.followGround(engine.worldQuery); } a.syncLabel(); })} />
+                onChange={(v, first) => setTransform(() => { if (perched) a.root.position.y = ground + v; else { a.lift = v; a.doc.lift = v; a.followGround(engine.worldQuery); } a.syncLabel(); }, first)} />
             )}
             {perched && <Btn size="sm" onClick={() => setTransform(() => engine.placing.drop(a))}><ArrowDown size={14} /> Put back on the ground</Btn>}
-            {a.moves && <Toggle label="Moves around on its own" checked={a.roams} onChange={(v) => { a.doc.ambient = v; engine.changed(); bump((x) => x + 1); }} hint="Ambient life in Explore mode" />}
+            {!perched && engine.terrain && wantsLevel(def) && <Btn size="sm" onClick={() => { engine.levelUnder(a); bump((x) => x + 1); }}><ArrowDownToLine size={14} /> Level the ground here</Btn>}
+            {a.moves && <Toggle label="Moves around on its own" checked={a.roams} onChange={(v) => edit(() => { a.doc.ambient = v; })} hint="Ambient life in Explore mode" />}
             {a.clipNames.length > 0 && (
               <div>
                 <div className="mb-1.5 text-[13px] font-semibold text-ink/80">Animation</div>
@@ -436,15 +441,15 @@ function ActorInspector({ id, onCollapse, compact }: { id: string; onCollapse?: 
         )}
         {tab === 'label' && (
           <div className="space-y-3">
-            <Toggle label="Show toothpick label" checked={a.doc.label?.show !== false} onChange={(v) => { a.doc.label = { ...(a.doc.label ?? {}), show: v }; engine.syncActorLabel(a); engine.changed(); bump((x) => x + 1); }} />
+            <Toggle label="Show toothpick label" checked={a.doc.label?.show !== false} onChange={(v) => edit(() => { a.doc.label = { ...(a.doc.label ?? {}), show: v }; engine.syncActorLabel(a); })} />
             {!engine.env.labels && <p className="-mt-1 text-[11px] text-ink/50">Labels are hidden — turn on “Labels” in Explore or press L.</p>}
             <label className="block text-[13px]"><span className="font-semibold text-ink/80">Label text</span>
               <input className="dd-input mt-1" data-tour="label-text" placeholder={`e.g. “Producer: makes food from sunlight” (default: ${a.doc.name})`} value={a.doc.label?.text ?? ''}
-                onChange={(e) => { a.doc.label = { show: a.doc.label?.show !== false, text: e.target.value }; engine.syncActorLabel(a); engine.changed(); bump((x) => x + 1); }} />
+                onChange={(e) => edit(() => { a.doc.label = { show: a.doc.label?.show !== false, text: e.target.value }; engine.syncActorLabel(a); }, typed.first())} onBlur={typed.end} />
             </label>
             <label className="block text-[13px]"><span className="font-semibold text-ink/80">My research notes</span>
               <textarea className="dd-input mt-1 h-32" data-tour="notes" placeholder="What did you learn about it? Shown in the field card and read aloud on the tour." value={a.doc.note ?? ''}
-                onChange={(e) => { a.doc.note = e.target.value; engine.changed(false); bump((x) => x + 1); }} onBlur={() => engine.changed()} />
+                onChange={(e) => edit(() => { a.doc.note = e.target.value; }, typed.first())} onBlur={typed.end} />
             </label>
           </div>
         )}
@@ -554,14 +559,14 @@ export function EnvironmentControls() {
   const env = engine.env;
   return (
     <>
-      <Slider label={<span className="flex items-center gap-1">{env.time > 6 && env.time < 19 ? <Sun size={14} /> : <Moon size={14} />} Time of day</span>} value={env.time} min={0} max={23.99} step={0.05} format={timeLabel} onChange={(v) => engine.setEnv({ time: v }, false)} onCommit={() => engine.changed()} />
-      <Slider label="Day–night cycle speed" value={env.daySpeed} min={0} max={12} step={0.5} format={(v) => (v === 0 ? 'paused' : `${v} h / min`)} onChange={(v) => engine.setEnv({ daySpeed: v }, false)} />
+      <Slider label={<span className="flex items-center gap-1">{env.time > 6 && env.time < 19 ? <Sun size={14} /> : <Moon size={14} />} Time of day</span>} value={env.time} min={0} max={23.99} step={0.05} format={timeLabel} onChange={(v, first) => engine.setEnv({ time: v }, first)} />
+      <Slider label="Day–night cycle speed" value={env.daySpeed} min={0} max={12} step={0.5} format={(v) => (v === 0 ? 'paused' : `${v} h / min`)} onChange={(v, first) => engine.setEnv({ daySpeed: v }, first)} />
       <div><div className="mb-1 text-[13px] font-semibold text-ink/80">Weather</div>{isUnlocked('weather', profile) ? <Segmented value={env.weather} onChange={(w) => engine.setEnv({ weather: w })} options={WEATHERS} /> : <LockedRow what="weather" text="Weather unlocks with your next completed expedition" />}</div>
       <div><div className="mb-1 text-[13px] font-semibold text-ink/80">Season</div>{isUnlocked('seasons', profile) ? <Segmented size="sm" value={env.season} onChange={(s) => engine.setEnv({ season: s })} options={SEASONS} /> : <LockedRow what="seasons" text="Seasons unlock later on your ranger path" />}</div>
       {/* (a forecast brings its own wind) */}
-      {!env.forecast && <Slider label="Wind" value={env.wind} min={0} max={1} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => engine.setEnv({ wind: v }, false)} onCommit={() => engine.changed()} />}
+      {!env.forecast && <Slider label="Wind" value={env.wind} min={0} max={1} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={(v, first) => engine.setEnv({ wind: v }, first)} />}
       {isUnlocked('weather', profile) && <ForecastControls edit />}
-      <Slider label="Mist" value={env.fog} min={0} max={1} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => engine.setEnv({ fog: v }, false)} onCommit={() => engine.changed()} />
+      <Slider label="Mist" value={env.fog} min={0} max={1} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={(v, first) => engine.setEnv({ fog: v }, first)} />
     </>
   );
 }

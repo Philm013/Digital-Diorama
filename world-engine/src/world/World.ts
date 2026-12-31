@@ -3,18 +3,22 @@ import { buildModel, type BuiltModel } from '../assets/builder.ts';
 import { getDef } from '../assets/catalog.ts';
 import { readSaved } from '../assets/saved.ts';
 import { seasonParams } from '../assets/season.ts';
+import { boxOf } from '../assets/sizes.ts';
 import type { AssetDef } from '../assets/types.ts';
 import type { WorldDoc } from '../biomes/make.ts';
+import { Pace } from '../core/pace.ts';
 import { DEFAULT_ENV, type BaseDoc, type EnvDoc, type ItemDoc, type Quality } from '../core/types.ts';
 import { clamp, uid } from '../core/util.ts';
 import { Gardener } from '../edit/Gardener.ts';
-import type { BrushState, FreePlant, LandEvent, LandHost, LandTool, Standing } from '../edit/host.ts';
+import type { BrushState, FreePlant, LandEvent, LandHost, LandTool } from '../edit/host.ts';
 import { LandEditor } from '../edit/LandEditor.ts';
 import { Strokes } from '../edit/Strokes.ts';
 import type { AreaRect } from '../land/areaShape.ts';
+import type { Standing } from '../land/seat.ts';
 import type { Terrain } from '../land/Terrain.ts';
 import { Life } from '../motion/life.ts';
-import { expose, footingOf, furnish, liftOf, wearsAnew, type Placed } from './placed.ts';
+import { Places, takeAlong, type Holder, type Spot, type Stood } from './Places.ts';
+import { expose, footingOf, furnish, wantsLevel, wearsAnew, type Placed } from './placed.ts';
 import { Scenery } from './Scenery.ts';
 
 export interface WorldOptions { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; quality?: Quality }
@@ -26,15 +30,24 @@ function sharing<T extends object>(now: T, was: T | null | undefined): T {
   return now;
 }
 
-/** something placed in a world: it stands, idles, turns with the wind and rides the waves */
-export class Thing implements Placed {
+/** something placed in a world: it stands, idles, turns with the wind and rides the waves, and carries what is put on it */
+export class Thing implements Placed, Holder {
   readonly root = new THREE.Group();
   readonly def: AssetDef;
   doc: ItemDoc;
   model: BuiltModel | null = null;
   private life: Life | null = null;
-  constructor(doc: ItemDoc, def: AssetDef) { this.doc = doc; this.def = def; this.root.name = doc.name; this.root.userData.itemId = doc.id; this.take(doc); }
+  /** where it stood when what is on it was last taken along */
+  readonly stood: Stood = { p: new THREE.Vector3(), yaw: 0, s: 1 };
+  constructor(doc: ItemDoc, def: AssetDef) { this.doc = doc; this.def = def; this.root.name = doc.name; this.root.userData.itemId = doc.id; this.take(doc); this.settle(); }
+  get id() { return this.doc.id; }
   get raised() { return this.doc.grounded === false; }
+  get body() { return this.model?.object ?? this.root; }
+  get height() { return (this.model?.height ?? 1) * this.root.scale.y; }
+  get radius() { return (this.model?.radius ?? 0.5) * this.root.scale.x; }
+  get joints() { return this.model?.joints; }
+  settle() { const { stood, root } = this; stood.p.copy(root.position); stood.yaw = root.rotation.y; stood.s = root.scale.x; }
+  get moved() { const { stood, root } = this; return stood.yaw !== root.rotation.y || stood.s !== root.scale.x || !stood.p.equals(root.position); }
   /** goes where its document says */
   take(doc: ItemDoc) {
     this.doc = doc;
@@ -83,8 +96,10 @@ export class World implements LandHost {
   readonly land: LandEditor;
   readonly garden: Gardener;
   readonly strokes: Strokes;
-  readonly brush: BrushState = { tool: null, radius: 2.5, strength: 0.5, ground: -1 };
+  readonly brush: BrushState = { tool: null, radius: 2.5, strength: 0.06, ground: -1 };
   readonly things = new Map<string, Thing>();
+  /** where things go when they are put down: on the ground, on a table, on a wall, under a ceiling */
+  readonly places: Places<Thing>;
   /** the world's document; `base` and the places of things are brought up to date by toDoc() */
   doc!: WorldDoc;
   quality: Quality;
@@ -96,11 +111,16 @@ export class World implements LandHost {
   private undone: WorldDoc[] = [];
   private last: WorldDoc | null = null;
   private clock = 0;
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly pace = new Pace();
+  /** the most pixels the app has asked for, for each of the page's */
+  private finest = 0;
   /** goes up with every world that is opened: what was still being built for the one before is dropped */
   private run = 0;
 
   constructor({ quality = 'medium', ...o }: WorldOptions) {
     this.quality = quality;
+    this.renderer = o.renderer;
     this.scenery = new Scenery({ ...o, quality, staged: true });
     furnish(this.scenery, () => this.placed());
     this.scenery.onNight = (lamps) => { for (const p of this.placed()) p.model?.setNight?.(lamps); };
@@ -108,6 +128,13 @@ export class World implements LandHost {
     this.land = new LandEditor(this);
     this.garden = new Gardener(this);
     this.strokes = new Strokes(this);
+    this.places = new Places<Thing>({
+      holders: () => this.shown,
+      ridersOf: (t) => this.ridersOf(t),
+      groundAt: (x, z) => this.scenery.groundAt(x, z),
+      groundUnder: (ray) => this.scenery.groundUnder(ray),
+      land: () => ({ bounds: this.scenery.bounds, waterAt: (x, z) => this.scenery.waterAt(x, z), trees: this.garden.trees() }),
+    });
   }
   get terrain() { return this.scenery.terrain; }
   get env() { return this.doc.env; }
@@ -155,7 +182,7 @@ export class World implements LandHost {
     for (const id of [...this.things.keys()]) if (!want.has(id)) this.drop(id);
     for (const item of items) {
       const doc = plain(item), t = this.things.get(doc.id), same = t && JSON.stringify(t.doc.params) === JSON.stringify(doc.params);
-      if (!t) await this.put(doc); else { t.take(doc); if (!same) await this.build(t); }
+      if (!t) await this.put(doc); else { t.take(doc); if (!same) await this.build(t); t.settle(); }
     }
   }
   clear() {
@@ -176,38 +203,112 @@ export class World implements LandHost {
     if (this.env.daySpeed > 0) this.env.time = (this.env.time + (dt * this.env.daySpeed) / 60) % 24;
     this.land.tick(t);
     for (const thing of this.things.values()) thing.update(dt, t, this.scenery);
+    for (const thing of this.things.values()) if (thing.doc.on) { const on = this.things.get(thing.doc.on); if (on?.moved) this.carry(on); }
     this.scenery.atWork = !!this.brush.tool;
     this.scenery.update(dt, t);
   }
   /** draws it on the screen, or `into` a picture for the app's own effects (see Scenery.render) */
   draw(into: THREE.WebGLRenderTarget | null = null) { this.scenery.render(into); }
-  /** one frame at a time (s), for an app that has nothing to do between the two */
-  frame(t: number) { const dt = clamp(t - this.clock, 0, 0.1); this.clock = t; this.update(dt, t); this.draw(); }
+  /**
+   * One frame at a time (s), for an app with a loop of its own and nothing to do between the two. Where frames come too
+   * slowly it draws fewer pixels than the app has set, and then simpler water.
+   */
+  frame(t: number) {
+    const dt = clamp(t - this.clock, 0, 0.1), { renderer } = this, ratio = renderer.getPixelRatio();
+    this.clock = t;
+    this.update(dt, t);
+    this.draw();
+    this.finest = Math.max(this.finest, ratio);
+    const next = this.pace.step(dt, ratio, this.finest, () => this.scenery.easeOff());
+    if (next !== ratio) renderer.setPixelRatio(next);
+  }
 
   /* ================= the things placed in it ================= */
   placed(): Iterable<Placed> { return this.things.values(); }
-  /** places something new: at the height that its kind has there, unless `own` says that it is raised */
-  async add(asset: string, at: { x: number; z: number }, own: Partial<ItemDoc> = {}): Promise<Thing | null> {
+  private get shown() { return [...this.things.values()].filter((t) => t.model && t.root.visible); }
+  /** what stands or hangs on something */
+  ridersOf(t: Thing): Thing[] { return [...this.things.values()].filter((o) => o.doc.on === t.id); }
+  /** takes along what stands on something that has moved; `keep`: that is their place from now on */
+  private carry(t: Thing, keep = false) {
+    if (!t.moved) return;
+    for (const o of this.ridersOf(t)) {
+      takeAlong(o.root, t.stood, t.root);
+      if (keep) { o.doc.pos = o.root.position.toArray(); o.doc.rotY = o.root.rotation.y; }
+      this.carry(o, keep);
+    }
+    t.settle();
+  }
+  /** something comes to stand on `t`: where that is now (a boat in the waves), with all it stands on and all they carry, is their place */
+  private hold(t: Thing) {
+    const below = this.things.get(t.doc.on ?? ''), keep = (o: Thing) => {
+      this.carry(o);
+      o.doc.pos = o.root.position.toArray(); o.doc.rotY = o.root.rotation.y;
+      this.ridersOf(o).forEach(keep);
+    };
+    if (below) this.hold(below); else keep(t);
+  }
+  /** the thing that a ray through the screen meets, unless the land is in front of it */
+  thingUnder(ray: THREE.Raycaster): Thing | null {
+    const ground = this.scenery.groundUnder(ray), [hit] = ray.intersectObjects(this.shown.map((t) => t.root), true);
+    if (!hit || (ground && ground.distanceTo(ray.ray.origin) < hit.distance)) return null;
+    for (let o: THREE.Object3D | null = hit.object; o; o = o.parent) if (o.userData.itemId) return this.things.get(o.userData.itemId as string) ?? null;
+    return null;
+  }
+  /** how something of a kind is written down that stands at a spot (see Places) */
+  private standsAt(def: AssetDef, spot: Spot<Thing>, k = 1): Pick<ItemDoc, 'pos' | 'lift' | 'grounded'> & Pick<Partial<ItemDoc>, 'on' | 'rotY'> {
+    if (spot.on) this.hold(spot.on);
+    const { x, y, z, lift, on, rotY } = this.places.pose(def, spot, k);
+    return { pos: [x, y, z], lift, grounded: !on, on: on?.id, ...(rotY === undefined ? {} : { rotY }) };
+  }
+  /**
+   * Where something new goes near a point when nobody says where: on `chosen` (a table, a shelf …) if that has room for it,
+   * on the nearest wall, or on free ground that suits it.
+   */
+  spotFor(asset: string, near: { x: number; z: number }, chosen?: Thing | null): Spot<Thing> | null {
+    const def = getDef(asset);
+    if (!def) return null;
+    const spot = this.places.near(def, new THREE.Vector3(near.x, this.scenery.groundAt(near.x, near.z) + 1.5, near.z), chosen), { x, z } = spot?.point ?? this.places.freeNear(def, near) ?? near;
+    return spot ?? this.places.onGround(def, x, z);
+  }
+  /**
+   * Places something new: at a point of the ground, at the height that its kind has there (unless `own` says that it is
+   * raised), or at a spot that `places` found. A building gets level ground under it.
+   */
+  async add(asset: string, at: { x: number; z: number } | Spot<Thing>, own: Partial<ItemDoc> = {}): Promise<Thing | null> {
     const def = getDef(asset);
     if (!def) return null;
     this.pushUndo();
-    const thing = await this.put({ id: uid('i'), asset, name: def.name, params: {}, pos: [at.x, this.scenery.groundAt(at.x, at.z), at.z], rotY: 0, scale: 1, lift: liftOf(def), grounded: true, ...own });
+    const spot = 'point' in at ? at : this.places.onGround(def, at.x, at.z);
+    const item: ItemDoc = { id: uid('i'), asset, name: def.name, params: {}, rotY: 0, scale: 1, ...this.standsAt(def, spot, own.scale), ...own }, box = item.grounded && wantsLevel(def) ? boxOf(asset) : null;
+    if (box) this.land.levelUnder(box, { x: item.pos[0], z: item.pos[2], yaw: item.rotY, k: item.scale });
+    const thing = await this.put(item);
     this.touched();
     return thing;
   }
-  /** changes something: its settings, its place, its size, its name */
+  /** changes something: its settings, its place, its size, its name; what stands on it goes along */
   async change(id: string, patch: Partial<Omit<ItemDoc, 'id' | 'asset'>>) {
     const thing = this.things.get(id);
     if (!thing) return;
     this.pushUndo();
-    thing.take({ ...thing.doc, ...plain(patch) });
+    const doc: ItemDoc = { ...thing.doc, ...plain(patch) };
+    if ('on' in patch && !patch.on) delete doc.on;
+    thing.take(doc);
     if (patch.params) await this.build(thing); else thing.stand(this.scenery);
+    this.carry(thing, true);
     this.touched();
   }
+  /** puts something at another spot that `places` found */
+  async move(id: string, spot: Spot<Thing>) {
+    const thing = this.things.get(id);
+    if (thing) await this.change(id, this.standsAt(thing.def, spot, thing.doc.scale));
+  }
+  /** takes something out, with what stands or hangs on it */
   remove(id: string) {
-    if (!this.things.has(id)) return;
+    const thing = this.things.get(id);
+    if (!thing) return;
     this.pushUndo();
-    this.drop(id);
+    const out = (t: Thing) => { for (const o of this.ridersOf(t)) out(o); this.drop(t.id); };
+    out(thing);
     this.touched();
   }
   private touched() { this.scenery.moved(); this.scenery.rebuildCover(); this.changed(); }
@@ -240,7 +341,11 @@ export class World implements LandHost {
   standing(): Standing[] { return [...this.things.values()].filter((t) => t.doc.lift < 0.6 && t.def.category !== 'sky').map(({ root: r, model }) => ({ x: r.position.x, z: r.position.z, r: Math.max(0.3, (model?.radius ?? 0.5) * r.scale.x * 0.85) })); }
   items(): ItemDoc[] { return [...this.things.values()].map((t) => t.doc); }
   reground(area: AreaRect | null, _keep: boolean) {
-    for (const t of this.things.values()) { const { x, z } = t.root.position; if (!area || (x > area.minX && x < area.maxX && z > area.minZ && z < area.maxZ)) t.stand(this.scenery); }
+    for (const t of this.things.values()) {
+      const { x, z } = t.root.position;
+      if (!area || (x > area.minX && x < area.maxX && z > area.minZ && z < area.maxZ)) t.stand(this.scenery);
+      this.carry(t, true);
+    }
   }
   async setFree(p: FreePlant) {
     const def = getDef(p.asset);
@@ -305,8 +410,11 @@ export class World implements LandHost {
   dropUndo() { this.steps.pop(); }
   get canUndo() { return this.steps.length > 0; }
   get canRedo() { return this.undone.length > 0; }
-  async undo() { await this.go(this.steps, this.undone); }
-  async redo() { await this.go(this.undone, this.steps); }
+  private going: Promise<void> = Promise.resolve();
+  undo() { return this.after(() => this.go(this.steps, this.undone)); }
+  redo() { return this.after(() => this.go(this.undone, this.steps)); }
+  /** one step after another: asked for while the one before is still being shown, it would write down half a world */
+  private after(step: () => Promise<void>) { return (this.going = this.going.catch(() => {}).then(step)); }
   private async go(from: WorldDoc[], to: WorldDoc[]) {
     const doc = from.pop();
     if (!doc) return;

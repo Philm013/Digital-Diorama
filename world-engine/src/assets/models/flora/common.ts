@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import type { ParamSpec } from '../../modules.ts';
-import { dress, LOOK } from '../../../materials/dress.mjs';
+import { dress, LOOK, type Photo } from '../../../materials/dress.mjs';
 import { materialById } from '../../../materials/find.mjs';
-import { inPhoto, LeafCards, spray } from '../../../materials/leaves.mjs';
+import { inPhoto, LeafCards, spray, thin } from '../../../materials/leaves.mjs';
 import { Geo, V, TAU, clamp, lerp, sstep, mulberry, rgb, mixc, shade, jitter, fbm3, noise3, sweep, leaf, LEAF, along, bentPath, sideOf, vcMaterial, meshOf, type RGB, type RNG } from '../proc/kit.ts';
 
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
@@ -19,6 +19,8 @@ export interface Ctx {
   /** in a world of photographs: the bark its wood wears, and cards with photographed needles or leaves on them (see materials/leaves.mjs) */
   photo: { id: string; scale: number } | null;
   cards: { bough: LeafCards; twig: LeafCards } | null;
+  /** mats of moss, lichen and the like, and the photograph each wears in such a world (its colours stay the mat's own) */
+  mats: { geo: Geo; name: string; photo: Photo }[];
   /** mouths that smoke (see assets/outlets.ts): where, and how wide next to a chimney pot */
   mouths: { at: THREE.Vector3; size: number }[];
   /** detail multiplier: ~0.45 phones, 0.75 balanced, 1 detailed */
@@ -34,11 +36,11 @@ export function makeCtx(P: Record<string, any>, photo?: [id: string, scale?: num
   const bark = new Geo(), worn = P.real && photo ? { id: photo[0], scale: photo[1] ?? 1 } : null;
   if (worn) bark.wears((materialById(worn.id)?.size ?? 1) * worn.scale);
   const cards = P.real ? { bough: new LeafCards('bough', 3), twig: new LeafCards('twig', 2) } : null;
-  return { R: mulberry(Number(P.seed) || 1), seed: Number(P.seed) || 1, bark, leaf: new Geo(), fruit: worn ? new Geo() : bark, photo: worn, cards, mouths: [], q, season, P };
+  return { R: mulberry(Number(P.seed) || 1), seed: Number(P.seed) || 1, bark, leaf: new Geo(), fruit: worn ? new Geo() : bark, photo: worn, cards, mats: [], mouths: [], q, season, P };
 }
 
 /** wrap the geometry into a group: woody parts (front-sided) + foliage (double-sided) */
-export function finish(ctx: Ctx, name: string, o: { leafRough?: number; barkRough?: number; glow?: Geo; glowColor?: string } = {}) {
+export function finish(ctx: Ctx, name: string, o: { leafRough?: number; barkRough?: number; glow?: Geo; glowColor?: string; /** light comes through its leaves and petals */ thin?: boolean } = {}) {
   const g = new THREE.Group();
   g.name = name;
   const wood = vcMaterial({ roughness: o.barkRough ?? 0.92, name: 'bark' });
@@ -46,7 +48,9 @@ export function finish(ctx: Ctx, name: string, o: { leafRough?: number; barkRoug
   if (ctx.fruit !== ctx.bark && ctx.fruit.triangles) g.add(meshOf(ctx.fruit, vcMaterial({ roughness: 0.7, name: 'fruit' }), 'fruit'));
   if (ctx.cards?.bough.triangles) g.add(ctx.cards.bough.mesh('boughs'));
   if (ctx.cards?.twig.triangles) g.add(ctx.cards.twig.mesh('sprigs'));
-  if (ctx.leaf.triangles) g.add(meshOf(ctx.leaf, vcMaterial({ roughness: o.leafRough ?? 0.78, side: THREE.DoubleSide, name: 'leaves' }), 'foliage'));
+  for (const { geo, name, photo } of ctx.mats) { const m = vcMaterial({ roughness: 0.95, name }); g.add(meshOf(geo, ctx.P.real ? dress(m, photo, { look: LOOK }) : m, name)); }
+  const leaves = vcMaterial({ roughness: o.leafRough ?? 0.78, side: THREE.DoubleSide, name: 'leaves' });
+  if (ctx.leaf.triangles) g.add(meshOf(ctx.leaf, o.thin ? thin(leaves) : leaves, 'foliage'));
   if (o.glow && o.glow.triangles) g.add(meshOf(o.glow, vcMaterial({ roughness: 0.6, emissive: o.glowColor ?? '#ffffff', emissiveIntensity: 0.05, name: 'glow' }), 'glow', false));
   ctx.mouths.forEach(({ at, size }, i) => { const o = new THREE.Object3D(); o.name = `smoke_outlet_${i}`; o.position.copy(at); o.userData.size = size; g.add(o); });
   let tris = 0;
@@ -253,23 +257,20 @@ export function seasonal(ctx: Ctx, pal: Partial<Record<Season, string[]>> & { su
   return list ? list.map(rgb) : null;
 }
 
-/** a tank bromeliad rosette (also used on its own in herbs) */
+/** a tank bromeliad: a rosette of arching straps round a cup of coloured bracts (also used on its own in herbs) */
 export function bromeliad(ctx: Ctx, at: THREE.Vector3, size: number, bract = '#d8342a') {
-  const R = ctx.R;
-  const n = Math.round(lerp(8, 14, ctx.q));
-  const green = rgb('#3f7a3a'), lite = rgb('#7ea84e');
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * TAU + R() * 0.3;
-    const el = rnd(R, 0.6, 1.2);
-    const d = V(Math.cos(a) * Math.cos(el), Math.sin(el), Math.sin(a) * Math.cos(el));
-    leaf(ctx.leaf, at, d, V(-Math.sin(a), 0, Math.cos(a)), size * rnd(R, 0.8, 1.1), 0.18, { shape: LEAF.strap, segs: 3, color: jitter(green, R, 0.1), tip: lite, curl: 0.6, fold: 0.35, bias: V(0, 1, 0), biasAmt: 0.4 });
-  }
-  const bc = rgb(bract);
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * TAU;
-    const d = V(Math.cos(a) * 0.4, 1, Math.sin(a) * 0.4).normalize();
-    leaf(ctx.leaf, at.clone().add(V(0, size * 0.1, 0)), d, V(-Math.sin(a), 0, Math.cos(a)), size * 0.45, 0.35, { shape: LEAF.lance, segs: 2, color: bc, curl: 0.2, fold: 0.3, bias: d });
-  }
+  const R = ctx.R, n = Math.round(lerp(10, 19, ctx.q)), segs = ctx.q < 0.6 ? 2 : 4, flat = ctx.q < 0.9, green = rgb('#3f7a3a'), lite = rgb('#8fb052');
+  const ring = (count: number, turn: number, add: (a: number, i: number) => void) => { for (let i = 0; i < count; i++) add(i * 2.39996 + turn, i); };
+  // (the outermost leaves are the oldest: they lie lowest and are the longest)
+  ring(n, R() * TAU, (a, i) => {
+    const el = lerp(0.45, 1.3, i / n) + (R() - 0.5) * 0.15, d = V(Math.cos(a) * Math.cos(el), Math.sin(el), Math.sin(a) * Math.cos(el));
+    leaf(ctx.leaf, at, d, V(-Math.sin(a), 0, Math.cos(a)), size * lerp(1.1, 0.72, i / n) * rnd(R, 0.9, 1.1), size * 0.15, { shape: (t) => Math.min(1, 0.7 + t * 1.6) * (1 - Math.pow(t, 3)), segs, color: jitter(green, R, 0.12), tip: lite, curl: lerp(1.5, 0.5, i / n), fold: 0.5, bias: V(0, 1, 0), biasAmt: 0.35, flat });
+  });
+  const colour = rgb(bract), tip = mixc(colour, rgb('#f6c23a'), 0.75);
+  ring(Math.round(lerp(7, 13, ctx.q)), R() * TAU, (a, i) => {
+    const el = lerp(0.85, 1.45, i / 12), d = V(Math.cos(a) * Math.cos(el), Math.sin(el), Math.sin(a) * Math.cos(el));
+    leaf(ctx.leaf, at.clone().add(V(0, size * 0.05, 0)), d, V(-Math.sin(a), 0, Math.cos(a)), size * lerp(0.48, 0.62, i / 12), size * 0.13, { shape: LEAF.lance, segs: ctx.q < 0.6 ? 1 : 2, color: jitter(colour, R, 0.08), tip, curl: 0.7, fold: 0.4, bias: V(0, 1, 0), biasAmt: 0.4, flat });
+  });
 }
 
 

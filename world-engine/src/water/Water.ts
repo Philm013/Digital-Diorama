@@ -65,21 +65,25 @@ void main() {
   float far = length(to);
   vec3 V = to / far;
   // ripples: driven by the wind on still water, carried along by a current
-  vec2 slope = vec2(0.0); float froth = 0.0;
+  vec2 slope = vec2(0.0); float froth = 0.0, spread = 0.0;
   float still = 1.0 - smoothstep(0.05, 0.4, speed);
   if (still > 0.0) {
     vec4 a = rip(p * 0.29 - uWindDir * t * 0.055), b = rip(p.yx * 0.17 + 0.37 - uWindDir.yx * t * 0.035 + vec2(t * 0.011, 0.0)), c = rip(p * 0.71 + 0.61 - uWindDir * t * 0.11);
-    slope += (a.xy * 0.5 + b.yx * 0.55 + c.xy * 0.32) * uRough * still;
+    slope += (a.xy * 0.5 + b.yx * 0.55 + c.xy * 0.32) * uRough * still; spread += 0.037 * uRough * uRough * still;
     froth += (a.w * 0.5 + c.w * 0.5) * still;
   }
   if (still < 1.0) {
-    // two copies of the pattern, each carried along and faded out before it stretches, take turns
+    // two copies of the pattern, each carried along and faded out before it stretches, take turns; the larger ripples
+    // lie at an angle to the small ones, and foam gathers in patches, so that no grid shows in a wide river (the patches
+    // stand still: a flow that differs from place to place would tear them into streaks as time goes on)
     float ph = t * 0.55, p0 = fract(ph), p1 = fract(ph + 0.5), turn = abs(p0 * 2.0 - 1.0);
+    mat2 askew = mat2(0.8, 0.6, -0.6, 0.8);
+    vec2 q = askew * p, along = askew * flow;
     vec4 a = mix(rip(p * 0.42 - flow * p0 * 0.7), rip(p * 0.42 + 0.47 - flow * p1 * 0.7), turn);
-    vec4 b = mix(rip(p * 0.13 - flow * p0 * 0.24 + 0.2), rip(p * 0.13 + 0.71 - flow * p1 * 0.24), turn);
-    float rush = (1.0 - still) * (0.35 + 0.5 * clamp(speed, 0.0, 2.0));
-    slope += (a.xy * 0.75 + b.xy * 0.6) * rush;
-    froth += mix(a.w, b.w, 0.35) * (1.0 - still);
+    vec4 b = mix(rip(q * 0.13 - along * p0 * 0.24 + 0.2), rip(q * 0.13 + 0.71 - along * p1 * 0.24), turn);
+    float rush = (1.0 - still) * (0.35 + 0.5 * clamp(speed, 0.0, 2.0)), patches = rip(q.yx * 0.031).b;
+    slope += (a.xy * 0.75 + b.xy * askew * 0.6) * rush; spread += 0.052 * rush * rush;
+    froth += (mix(a.w, b.w, 0.4) + 0.5 * (patches - 0.56)) * (1.0 - still);
   }
   if (uSwell > 0.01) {
     float deep = clamp(depth / (0.4 + uSwell), 0.0, 1.0);
@@ -95,18 +99,23 @@ void main() {
       slope += d / (r + 1e-3) * sin((r - age * 0.6) * 40.0) * exp(-age * 3.0) * smoothstep(age * 0.6 + 0.05, age * 0.6 - 0.05, r) * 0.3 * weRain;
     }
   }
+  // at a glancing angle the ripples hide each other, and what shows is the side that leans toward the eye; where a pixel
+  // holds many of them, they add up to a duller mirror
+  float over = length(V.xz), rms = sqrt(spread), lean = rms * over / max(V.y, 0.02), foot = length(fwidth(p));
+  slope -= V.xz / max(over, 1e-3) * rms * lean / sqrt(1.0 + 0.64 * lean * lean);
   vec3 N = normalize(vec3(-slope.x, 1.0, -slope.y));
-  // far off, each pixel holds many ripples: they tilt toward the eye, so the mirror never reaches full strength
-  float nv = max(dot(N, V), 0.02 + 0.1 * smoothstep(10.0, 160.0, far));
-  float mirror = 0.02 + 0.98 * pow(1.0 - nv, 5.0);
+  float nv = max(dot(N, V), 0.03), lost = rms * foot / sqrt(foot * foot + 0.06);
+  float mirror = 0.02 + 0.98 * pow(1.0 - nv, 5.0 * exp(-2.69 * lost)) / (1.0 + 22.7 * pow(lost, 1.5));
   vec3 R = reflect(-V, N); R.y = abs(R.y);
   vec3 sky = weSkyIn(R);
   sky += weSunCol * pow(max(dot(R, weSunDir), 0.0), 10.0) * 0.25 * weSunVis;
   vec3 H = normalize(V + weSunDir);
   float gloss = mix(900.0, 90.0, smoothstep(4.0, 140.0, far)), glint = pow(max(dot(N, H), 0.0), gloss) * (gloss + 8.0) * 0.045 * weSunVis * step(0.0, weSunDir.y + 0.05);
-  // foam: where water laps at its edge, tumbles fast, or breaks on a crest
+  // foam: where water laps at its edge, breaks on a crest, or runs faster than its own waves (its Froude number is over
+  // 1), as it does over a drop and in the shallows of a rapid; deep pools between them have a few streaks
   float lap = smoothstep(0.13, 0.0, depth + 0.045 * sin(t * 1.1 + froth * 7.0) - 0.02) * smoothstep(0.42, 0.8, froth);
-  float rapid = smoothstep(0.85, 2.4, speed) * smoothstep(0.62 - 0.12 * clamp(speed - 1.0, 0.0, 1.5), 0.86, froth);
+  float wild = min(smoothstep(0.85, 1.5, speed / sqrt(9.8 * max(depth, 0.06))) + 0.3 * smoothstep(1.2, 3.0, speed), 1.0);
+  float rapid = wild * smoothstep(0.64 - 0.24 * wild, 0.88, froth);
   float crest = smoothstep(0.35, 1.3, uSwell) * smoothstep(0.55, 0.9, froth) * smoothstep(0.1, 0.34, length(slope));
   float foam = clamp((lap * 0.6 + rapid * 0.85 + crest * 0.7) * uFoam, 0.0, 1.0);
   vec3 c = mix(sky, weAmb * vec3(0.9, 0.95, 0.96) + weSunCol * 0.12 * weSunVis, clamp(foam / (foam + mirror * 0.8 + 1e-3), 0.0, 1.0));

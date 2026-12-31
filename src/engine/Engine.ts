@@ -15,9 +15,10 @@ import { GROUND_UNIFORMS } from 'world-engine/land/ground';
 import type { PlantHit } from 'world-engine/cover/Planting';
 import { isSeaFloor } from 'world-engine/land/landforms';
 import { inferGen, isSeaBed, resampleTerrain, type TerrainGen, type TerrainRecipe } from 'world-engine/land/terrainGen';
+import { Pace } from 'world-engine/core/pace';
 import { cellFor } from 'world-engine/core/sizes';
 import { Scenery } from 'world-engine/world/Scenery';
-import { expose, furnish, liftOf, wearsAnew } from 'world-engine/world/placed';
+import { expose, furnish, liftOf, wantsLevel, wearsAnew } from 'world-engine/world/placed';
 import { DEFAULT_ENV, type ActorDoc, type BaseDoc, type DioramaDoc, type EnvDoc, type Mode, type Quality, type TerrainDoc } from './types';
 import { boxOf } from 'world-engine/assets/sizes';
 import { getDef } from 'world-engine/assets/catalog';
@@ -25,7 +26,7 @@ import type { BuiltModel } from 'world-engine/assets/builder';
 import { readSaved } from 'world-engine/assets/saved';
 import { seasonParams } from 'world-engine/assets/season';
 import type { AssetDef } from 'world-engine/assets/types';
-import { clamp, nextFrame, uid, disposeObject } from 'world-engine/core/util';
+import { clamp, lerp, nextFrame, uid, disposeObject } from 'world-engine/core/util';
 import { BACKDROPS } from 'world-engine/backdrop/backdrops';
 
 export type EngineEvent =
@@ -93,7 +94,7 @@ export class Engine implements LandHost {
   private lastStep: Step | null = null;
   private dirtyTimer = 0;
   private pixelRatio = 1;
-  private frameTimes: number[] = [];
+  private readonly pace = new Pace();
   private maxPixelRatio = 2;
   onTick = new Set<(dt: number, t: number) => void>();
   /** set by the code runtime */
@@ -295,6 +296,8 @@ export class Engine implements LandHost {
       if (this.disposed) return;
     }
     done++;
+    // (grass and plants make room for what stands there now)
+    this.rebuildGroundcover(true);
     this.frameCamera(true);
     this.loading = false;
     this.undoStack = [];
@@ -423,6 +426,8 @@ export class Engine implements LandHost {
   }
 
   rebuildGroundcover(now = false) { this.scenery.moved(); this.scenery.rebuildCover(now); }
+  /** whether grass and plants make room for something, and rain, snow and streams mind it */
+  private covers(a: Actor) { return a.def.category !== 'animals' && a.def.category !== 'plants' && a.def.category !== 'sky'; }
 
   /* ================= actors ================= */
   get actorList() { return [...this.actors.values()]; }
@@ -434,28 +439,18 @@ export class Engine implements LandHost {
     for (let i = 2; ; i++) if (!names.has(`${base} ${i}`)) return `${base} ${i}`;
   }
 
-  /** find a dry (or wet, for swimmers) free spot near a point */
+  /** free ground (or water, for swimmers) for something new: near a point, or anywhere */
   findSpot(def: AssetDef, near?: THREE.Vector3): THREE.Vector3 {
-    const b = this.bounds;
-    const wantWet = def.loco === 'swim' || !!def.water, size = boxOf(def.id), need = size ? Math.min(6, Math.max(size[3] - size[0], size[5] - size[2]) * 0.45) : 0.4;
-    let best: THREE.Vector3 | null = null, fits = false;
-    for (let k = 0; k < 60; k++) {
-      const r = near ? 1 + k * 0.4 : 0;
-      const x = near ? near.x + (Math.random() - 0.5) * r * 2 : b.minX + 2 + Math.random() * (b.maxX - b.minX - 4);
-      const z = near ? near.z + (Math.random() - 0.5) * r * 2 : b.minZ + 2 + Math.random() * (b.maxZ - b.minZ - 4) * 0.8 + (b.maxZ - b.minZ) * 0.1;
-      const cx = clamp(x, b.minX + 1, b.maxX - 1), cz = clamp(z, b.minZ + 1, b.maxZ - 1);
-      const wet = this.waterAt(cx, cz) !== null, right = wet === wantWet || (def.water === 'surface' && wet), free = right && this.placing.free(cx, cz, need);
-      if (!best || free || (right && !fits)) { best = new THREE.Vector3(cx, this.groundAt(cx, cz), cz); fits = right; }
-      if (free) break;
-    }
-    return best!;
+    const { minX, maxX, minZ, maxZ } = this.bounds;
+    return this.placing.freeNear(def, near ?? { x: lerp(minX + 2, maxX - 2, Math.random()), z: lerp(minZ + 2, maxZ - 2, 0.1 + Math.random() * 0.8) });
   }
 
   async addActor(assetId: string, at?: THREE.Vector3, opts: Partial<ActorDoc> = {}, record = true): Promise<Actor | null> {
     const def = getDef(assetId);
     if (!def) return null;
     if (record) this.pushUndo();
-    const p = at ?? this.findSpot(def);
+    const p = at ?? this.findSpot(def), on = this.getActor(opts.on);
+    if (on) this.placing.hold(on);
     const doc: ActorDoc = {
       id: uid('a'), asset: def.id, name: this.uniqueName(def.name), params: {},
       pos: [p.x, p.y, p.z], rotY: (Math.random() - 0.5) * (def.windswept ? 0.7 : 1.6), scale: 1,
@@ -468,14 +463,25 @@ export class Engine implements LandHost {
     return actor;
   }
 
-  /** adds something at a spot found for it (see Placing) */
+  /** adds something at a spot found for it (see Placing), a building on ground that is levelled for it */
   async place(assetId: string, spot: Spot): Promise<Actor | null> {
     const def = getDef(assetId);
     if (!def) return null;
     const { pos, rotY, ...rest } = this.placing.pose(def, spot), p = new THREE.Vector3(...pos), quarter = Math.PI / 2;
     // (what belongs in a room stands square to it, facing the viewer)
     const turn = rotY ?? (def.category === 'furniture' ? Math.round(Math.atan2(this.camera.position.x - p.x, this.camera.position.z - p.z) / quarter) * quarter : undefined);
-    return this.addActor(assetId, p, turn === undefined ? rest : { ...rest, rotY: turn });
+    if (spot.on || !wantsLevel(def)) return this.addActor(assetId, p, turn === undefined ? rest : { ...rest, rotY: turn });
+    this.pushUndo();
+    const yaw = turn ?? (Math.random() - 0.5) * 1.6;
+    this.land.levelUnder(boxOf(def.id)!, { x: p.x, z: p.z, yaw });
+    return this.addActor(assetId, p, { ...rest, rotY: yaw }, false);
+  }
+  /** levels the ground under a building where it stands now */
+  levelUnder(a: Actor) {
+    this.pushUndo();
+    if (this.land.levelUnder(boxOf(a.def.id)!, { x: a.root.position.x, z: a.root.position.z, yaw: a.root.rotation.y, k: a.root.scale.x })) return;
+    this.dropUndo();
+    this.toast('The ground is level here, under water, or too steep to be levelled.');
   }
 
   removeActor(id: string, record = true) {
@@ -509,6 +515,7 @@ export class Engine implements LandHost {
     a.doc.params = { ...a.doc.params, ...params };
     for (const [k, v] of Object.entries(params)) if (v === undefined) delete a.doc.params[k];
     await this.rebuildActor(a);
+    if (this.covers(a)) this.rebuildGroundcover();
     this.changed();
   }
 
@@ -540,6 +547,7 @@ export class Engine implements LandHost {
     a.doc.rotY = a.root.rotation.y;
     a.doc.scale = a.root.scale.x;
     a.setHome();
+    if (this.covers(a)) this.rebuildGroundcover();
     for (const b of this.placing.ridersOf(a)) this.commitTransform(b);
   }
 
@@ -1098,19 +1106,9 @@ export class Engine implements LandHost {
     }
   }
 
-  private slow = 0;
   private adaptResolution(dt: number) {
-    this.frameTimes.push(dt);
-    if (this.frameTimes.length < 45) return;
-    const avg = this.frameTimes.reduce((a, b) => a + b, 0) / this.frameTimes.length;
-    this.frameTimes = [];
-    const max = Math.min(window.devicePixelRatio || 1, this.maxPixelRatio);
-    let pr = this.pixelRatio;
     // (where even the coarsest picture comes too slowly, the water is drawn more simply)
-    this.slow = avg > 1 / 32 && pr <= 0.75 && !this.loading ? this.slow + 1 : 0;
-    if (this.slow > 2) { this.slow = 0; if (this.scenery.easeOff()) pr = Math.min(max, 1); }
-    else if (avg > 1 / 32 && pr > 0.75) pr = Math.max(0.75, pr - 0.25);
-    else if (avg < 1 / 55 && pr < max) pr = Math.min(max, pr + 0.25);
+    const most = Math.min(window.devicePixelRatio || 1, this.maxPixelRatio), pr = this.pace.step(dt, this.pixelRatio, most, this.loading ? undefined : () => this.scenery.easeOff());
     if (pr !== this.pixelRatio) { this.pixelRatio = pr; this.renderer.setPixelRatio(pr); this.resize(); }
   }
 

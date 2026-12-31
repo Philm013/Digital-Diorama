@@ -28,10 +28,10 @@ const POSITION = /* glsl */ `#include <project_vertex>
 const settle = (kind: Surface, rough: boolean) => /* glsl */ `#include <normal_fragment_maps>
 float weWetHere = 0.0, wePuddle = 0.0;
 ${kind === 'blades' ? '' : /* glsl */ `if (weInWaters(vWe.xz)) {
-  // whatever stands at the water's edge, or was just washed over, is dark and shines
+  // whatever stands at the water's edge, or was just washed over, is dark and shines (deeper down the water's own colour takes over)
   vec4 weW = weWaterAt(vWe.xz); float weUp = vWe.y - (weWaterY < 1e3 ? weWaterY : weW.r);
-  if (weUp > -0.4 && weUp < 0.6) {
-    float weSoak = smoothstep(0.3 * (0.35 + texture2D(weNoise, vWe.xz * 0.31).r), 0.02, weUp);
+  if (weUp > -1.1 && weUp < 0.6) {
+    float weSoak = smoothstep(0.3 * (0.35 + texture2D(weNoise, vWe.xz * 0.31).r), 0.02, weUp) * smoothstep(-1.1, -0.1, weUp);
     weSoak = weBody > 1.5 ? max(weSoak * step(0.01, weW.g), weW.a * smoothstep(0.5, 0.05, weUp)) : weSoak * smoothstep(-0.7, -0.1, weW.g);
     diffuseColor.rgb *= mix(vec3(1.0), vec3(0.5, 0.52, 0.56) + diffuseColor.rgb * 0.25, weSoak);
     ${rough ? 'roughnessFactor = mix(roughnessFactor, min(roughnessFactor, 0.24), weSoak * 0.82 * step(0.0, weUp));' : ''}
@@ -110,6 +110,9 @@ ${settles ? /* glsl */ `if (weWetHere > 0.0) {
 ${plain ? 'outgoingLight = weUnfilm(outgoingLight);\n' : ''}outgoingLight = weMisted(outgoingLight, vWe);
 #include <opaque_fragment>`;
 
+/** the land goes to the very edge of the box, which the water's own ends a little short of: its rim counts as in there (else a line of snow lies along it under water) */
+const RIM = '#define WE_RIM 0.3\n';
+
 type Patch = THREE.Material['onBeforeCompile'] & { weather?: true };
 /** whether the weather was let at a material (told by the patch itself: a copy made by three's clone has neither the patch nor the mark) */
 export const isWeathered = (material: THREE.Material) => !!(material.onBeforeCompile as Patch).weather;
@@ -131,7 +134,7 @@ export function weathered(material: THREE.Material, kind: Surface = 'solid') {
     if (!shader.vertexShader.includes('#include <project_vertex>') || !shader.fragmentShader.includes('#include <opaque_fragment>')) return;
     useAir(shader.uniforms);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWe;').replace('#include <project_vertex>', POSITION);
-    let fs = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWe;\n' + AIR_GLSL + (material.toneMapped ? '' : UNFILM));
+    let fs = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWe;\n' + (kind === 'ground' ? RIM : '') + AIR_GLSL + (material.toneMapped ? '' : UNFILM));
     const land = settles && fs.includes('#include <normal_fragment_maps>'), sunk = !!lit && fs.includes('#include <lights_fragment_end>');
     if (land) fs = fs.replace('#include <normal_fragment_maps>', settle(kind, !!m.isMeshStandardMaterial));
     if (sunk) fs = fs.replace('#include <lights_fragment_end>', (m.isMeshStandardMaterial && kind !== 'ground' && kind !== 'blades' ? mirror(land) : '') + SUNK);

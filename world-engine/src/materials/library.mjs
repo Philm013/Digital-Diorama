@@ -1,6 +1,6 @@
 /**
  * The photographed materials: every one is a real surface, photographed square on and made to repeat, with its relief,
- * roughness, shade and metal. All are CC0 (CREDITS.md says where each comes from).
+ * roughness, shade and metal. Nearly all are CC0 (CREDITS.md says where each comes from).
  *
  * One row for each: `id` (kept for good: documents store it), `name`, `group`, `size` (metres one picture covers),
  * `from` (where tools/materials.mjs fetches it: ph: Poly Haven, acg: ambientCG), `tags` (words to find it by) and what
@@ -8,8 +8,9 @@
  * piece whose grain runs along the picture; neither, a surface that may be shifted and turned freely. How it is packed:
  * `turn` a quarter turn, `crop` [left, top, right, bottom] of the picture with `blend` of it blended to repeat again,
  * `px` the width of the colour picture, `even` how much of its slow light and dark is taken out (0 to 1; most of it
- * unless told otherwise). The tool measures `mean` (the average colour, linear), `rough`, `metal` and `deep` (how deep
- * the relief is, in metres).
+ * unless told otherwise), `matt` the roughness it has on the whole, for grass and moss: their pictures hold that of a
+ * single blade, which is glossy, but a field of blades that point every way is not. The tool measures `mean` (the
+ * average colour, linear), `rough`, `metal` and `deep` (how deep the relief is, in metres).
  *
  * Add one with:  node tools/materials.mjs add ph:<name> --id <id> --name "<Name>" --group <group> --size <metres>
  */
@@ -187,14 +188,14 @@ export const MATERIALS = [
   { id: 'marble-black', name: 'Black veined marble', group: 'tile', size: 1.6, from: 'acg:Marble016', tags: 'polished dark floor', mean: [0.0537, 0.0577, 0.0556], rough: 0.11, deep: 0.0001 },
   { id: 'marble-green', name: 'Dark green marble', group: 'tile', size: 1.6, from: 'acg:Marble009', tags: 'polished serpentine column', mean: [0.0075, 0.0109, 0.0098], rough: 0.06, deep: 0.0001 },
   // ground
-  { id: 'grass-meadow', name: 'Meadow grass', group: 'ground', size: 1.4, from: 'acg:Grass004', tags: 'field lawn green turf pasture', mean: [0.1268, 0.1612, 0.0343], rough: 0.26, deep: 0.0039 },
-  { id: 'grass-dark', name: 'Dark lawn', group: 'ground', size: 1.4, from: 'acg:Grass001', tags: 'grass green shade turf', mean: [0.0603, 0.1091, 0.0226], rough: 0.54, deep: 0.0043 },
-  { id: 'grass-lawn', name: 'Mown lawn', group: 'ground', size: 1.5, from: 'acg:Grass005', tags: 'grass bright green park garden football', mean: [0.1352, 0.2357, 0.0266], rough: 0.7, deep: 0.0022 },
+  { id: 'grass-meadow', name: 'Meadow grass', group: 'ground', size: 1.4, matt: 0.84, from: 'acg:Grass004', tags: 'field lawn green turf pasture', mean: [0.1268, 0.1612, 0.0343], rough: 0.84, deep: 0.0039 },
+  { id: 'grass-dark', name: 'Dark lawn', group: 'ground', size: 1.4, matt: 0.84, from: 'acg:Grass001', tags: 'grass green shade turf', mean: [0.0603, 0.1091, 0.0226], rough: 0.84, deep: 0.0043 },
+  { id: 'grass-lawn', name: 'Mown lawn', group: 'ground', size: 1.5, matt: 0.84, from: 'acg:Grass005', tags: 'grass bright green park garden football', mean: [0.1352, 0.2357, 0.0266], rough: 0.84, deep: 0.0022 },
   { id: 'grass-patchy', name: 'Patchy grass', group: 'ground', size: 2.51, from: 'ph:grass_ground', tags: 'dry worn field brown green', mean: [0.1581, 0.1191, 0.0492], rough: 0.94, metal: 0.01, deep: 0.0048 },
-  { id: 'grass-worn', name: 'Mossy worn turf', group: 'ground', size: 2.1, from: 'acg:Ground037', tags: 'grass moss field green earth', mean: [0.3302, 0.3058, 0.1107], rough: 0.46, deep: 0.0124 },
+  { id: 'grass-worn', name: 'Mossy worn turf', group: 'ground', size: 2.1, matt: 0.86, from: 'acg:Ground037', tags: 'grass moss field green earth', mean: [0.3302, 0.3058, 0.1107], rough: 0.86, deep: 0.0124 },
   { id: 'grass-twigs', name: 'Woodland grass', group: 'ground', size: 2, from: 'ph:forrest_ground_01', tags: 'twigs forest glade green', mean: [0.2917, 0.2482, 0.1196], rough: 0.93, metal: 0.01, deep: 0.0125 },
   { id: 'grass-dry', name: 'Dry leafy grass', group: 'ground', size: 2, from: 'ph:leafy_grass', tags: 'autumn savanna yellow red scrub', mean: [0.3196, 0.2356, 0.106], rough: 0.68, metal: 0.01, deep: 0.012 },
-  { id: 'moss', name: 'Deep moss', group: 'ground', size: 1, from: 'acg:Moss002', tags: 'green soft forest cushion hedge topiary', mean: [0.0738, 0.1387, 0.011], rough: 0.61, deep: 0.0056 },
+  { id: 'moss', name: 'Deep moss', group: 'ground', size: 1, matt: 0.86, from: 'acg:Moss002', tags: 'green soft forest cushion hedge topiary', mean: [0.0738, 0.1387, 0.011], rough: 0.86, deep: 0.0056 },
   { id: 'forest-floor', name: 'Forest floor', group: 'ground', size: 3, from: 'ph:forest_leaves_02', tags: 'leaf litter moss bark twigs orange', mean: [0.2927, 0.1782, 0.0566], rough: 0.93, metal: 0.01, deep: 0.0903 },
   { id: 'leaves-brown', name: 'Dead leaves', group: 'ground', size: 2.3, from: 'ph:forest_leaves_03', tags: 'leaf litter dark forest jungle rainforest', mean: [0.0712, 0.0465, 0.0189], rough: 0.78, metal: 0.01, deep: 0.0556 },
   { id: 'leaves-autumn', name: 'Autumn leaves', group: 'ground', size: 1.26, from: 'ph:leaves_forest_ground', tags: 'fall orange birch litter', mean: [0.1975, 0.1179, 0.0455], rough: 0.71, metal: 0.01, deep: 0.0255 },
@@ -206,7 +207,7 @@ export const MATERIALS = [
   { id: 'soil-red', name: 'Red laterite', group: 'ground', size: 2, from: 'ph:red_laterite_soil_stones', tags: 'earth africa australia tropical', mean: [0.132, 0.05, 0.0283], rough: 0.74, metal: 0.01, deep: 0.0088 },
   { id: 'soil-dry', name: 'Dry savanna ground', group: 'ground', size: 4, from: 'ph:dry_ground_rocks', tags: 'earth orange stones arid africa', mean: [0.3122, 0.1825, 0.0841], rough: 0.81, metal: 0.01, deep: 0.026 },
   { id: 'soil-clover', name: 'Clover on earth', group: 'ground', size: 1.3, from: 'ph:brown_mud_leaves_01', tags: 'seedlings plants green brown', mean: [0.1384, 0.0994, 0.0375], rough: 0.92, metal: 0.01, deep: 0.0087 },
-  { id: 'soil-ash', name: 'Burnt ground', group: 'ground', size: 1, from: 'ph:burned_ground_01', tags: 'ash charcoal black fire campfire volcanic', mean: [0.1545, 0.1153, 0.0824], rough: 0.52, metal: 0.01, deep: 0.0076 },
+  { id: 'soil-ash', name: 'Burnt ground', group: 'ground', size: 1, matt: 0.86, from: 'ph:burned_ground_01', tags: 'ash charcoal black fire campfire volcanic', mean: [0.1545, 0.1153, 0.0824], rough: 0.86, metal: 0.01, deep: 0.0076 },
   { id: 'mud', name: 'Mud', group: 'ground', size: 1.3, from: 'ph:brown_mud', tags: 'wet earth dark marsh riverbank', mean: [0.115, 0.0961, 0.0737], rough: 0.96, metal: 0.01, deep: 0.0171 },
   { id: 'mud-cracked', name: 'Cracked dry mud', group: 'ground', size: 1.5, from: 'ph:mud_cracked_dry_03', tags: 'desert drought lake bed clay', mean: [0.6341, 0.4032, 0.2255], rough: 0.75, deep: 0.0203 },
   { id: 'sand', name: 'Sand', group: 'ground', size: 2, from: 'acg:Ground080', tags: 'beach dune yellow desert', mean: [0.4618, 0.3429, 0.1649], rough: 0.66, deep: 0.0288 },
