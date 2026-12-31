@@ -20,6 +20,8 @@ import { CROWN, DITHER, ImpostorAtlas, TONE, impostorMaterial, type AtlasSize, t
 import { crownOf, fewer, isPlain, lighten, takeApart, whole, type Crown } from './lighten.ts';
 
 /** what the plants stand on */
+/** whether something that stands on the land takes up a point of it; `high`: a building or another structure that a tree would reach into */
+export type Covered = (x: number, z: number, high?: boolean) => boolean;
 export interface PlantGround { width: number; depth: number; /** the height water stands at over a point (null: none) */ levelAt(x: number, z: number): number | null; heightAt(x: number, z: number): number }
 /** a plant to be put in: which model, where, how it is turned, how large it grows and how light its colour is */
 export interface NewPlant { asset: string; params?: Record<string, unknown>; x: number; z: number; turn: number; size: number; tone: number }
@@ -217,7 +219,7 @@ export class Planting {
   /** the ones that are out of their element for now, a coral on dry land, a flower on the bed of a lake, or under something that was put there. They are kept, but not drawn. */
   private gone: Uint8Array<ArrayBuffer> = new Uint8Array(0);
   private ground: PlantGround | null = null;
-  private taken: ((x: number, z: number) => boolean) | null = null;
+  private taken: Covered | null = null;
   private season: Season = 'summer';
   /** whether they are drawn in photographs */
   private look = 0;
@@ -273,12 +275,12 @@ export class Planting {
     this.layOut();
   }
 
-  /** the plants as a document keeps them (with only the kinds there are plants of) */
-  toDoc(): PlantsDoc {
-    const n = this.kinds.map(() => 0), to = new Map<number, number>();
-    for (const p of this.plants) n[p.kind]++;
+  /** the plants as a document keeps them (with only the kinds there are plants of); `shown`: without those that wait for something to go from their place */
+  toDoc(shown = false): PlantsDoc {
+    const list = shown ? this.plants.filter((_, i) => !this.gone[i]) : this.plants, n = this.kinds.map(() => 0), to = new Map<number, number>();
+    for (const p of list) n[p.kind]++;
     this.kinds.forEach((_, i) => { if (n[i]) to.set(i, to.size); });
-    return packPlants(this.kinds.filter((_, i) => n[i]), to.size === n.length ? this.plants : this.plants.map((p) => ({ ...p, kind: to.get(p.kind)! })), this.ground?.width ?? 1, this.ground?.depth ?? 1);
+    return packPlants(this.kinds.filter((_, i) => n[i]), to.size === n.length ? list : list.map((p) => ({ ...p, kind: to.get(p.kind)! })), this.ground?.width ?? 1, this.ground?.depth ?? 1);
   }
 
   /** how many of each kind of thing grow here (one asset may come in several colours) */
@@ -402,7 +404,7 @@ export class Planting {
   }
   /** a plant that could not live where the land has it stand now: its foot too far out of the water, too much of it under the water, or something else in its place */
   private lost(p: Plant, y: number) {
-    if (this.inTheWay(p)) return true;
+    if (this.blocked(this.kinds[p.kind].asset, p.x, p.z, p.size)) return true;
     const def = getDef(this.kinds[p.kind].asset), wl = this.ground!.levelAt(p.x, p.z);
     if (def?.water === 'surface') return wl === null || y > wl + 0.02;
     if (!def || (def.category !== 'plants' && def.category !== 'fungi' && !(def.category === 'animals' && def.water))) return false;
@@ -411,19 +413,21 @@ export class Planting {
   }
 
   /** what stands on the land takes up these spots: what is planted there makes room for it, until it is gone again */
-  makeRoom(taken: ((x: number, z: number) => boolean) | null) {
+  makeRoom(taken: Covered | null) {
     this.taken = taken;
     if (this.ground && this.sheets && this.plants.some((p, i) => +this.lost(p, this.heights[i]) !== this.gone[i])) this.layOut();
   }
-  /** a plant with its stem, or a tree with its trunk and a little around it, on a spot that is taken */
-  private inTheWay(p: Plant) {
+  /**
+   * Whether what stands on the land leaves no room for one of a kind at a point: for a plant with its stem, for a tree
+   * with its trunk and a little around it, and near a building with half its crown, which would grow through the roof.
+   */
+  blocked(asset: string, x: number, z: number, size = 1): boolean {
     const { taken } = this;
     if (!taken) return false;
-    if (taken(p.x, p.z)) return true;
-    const { foot, tall } = roomOf(this.kinds[p.kind].asset, p.size);
-    if (tall < 1.2) return false;
-    for (let a = 0; a < 6.2; a += Math.PI / 3) if (taken(p.x + foot * Math.cos(a), p.z + foot * Math.sin(a))) return true;
-    return false;
+    if (taken(x, z)) return true;
+    const { r, foot, tall } = roomOf(asset, size), beside = foot + clamp(r * 0.5, 0.8, 2.5);
+    const near = (d: number, high = false) => { for (let a = 0; a < 6.2; a += Math.PI / 4) if (taken(x + d * Math.cos(a), z + d * Math.sin(a), high)) return true; return false; };
+    return tall > 1.2 && (near(foot) || (tall > 3 && [0.4, 0.7, 1].some((k) => near(k * beside, true))));
   }
 
   /** the land under part of it changed, or (with nothing given) the water rose or fell */

@@ -10,7 +10,7 @@ import { BACKDROPS, resolveBackdrop } from '../backdrop/backdrops.ts';
 import { mixHex } from '../backdrop/backdropPainter.ts';
 import { GrassField } from '../cover/GrassField.ts';
 import { Groundcover } from '../cover/Groundcover.ts';
-import { Planting, type PlantHit } from '../cover/Planting.ts';
+import { Planting, type Covered, type PlantHit } from '../cover/Planting.ts';
 import { GROUND_TYPES, groundColours, seasonGround } from '../land/ground.ts';
 import { probeHeights, sampleGrid, type HeightGrid } from '../land/HeightProbe.ts';
 import { Terrain } from '../land/Terrain.ts';
@@ -118,7 +118,7 @@ export class Scenery {
   solids: () => THREE.Object3D[] = () => [];
   standing: () => THREE.Object3D[] = () => this.solids();
   covers: () => (x: number, z: number) => boolean = () => () => false;
-  taken: () => (x: number, z: number) => boolean = () => this.covers();
+  taken: () => Covered = () => this.covers();
   /** … and where smoke comes out of it */
   outlets: () => Outlet[] = () => [];
   onNight?: (lamps: number) => void;

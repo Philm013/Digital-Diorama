@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { clsx } from 'clsx';
-import { Search, Copy, Trash2, Crosshair, Blocks, Hand, ArrowDown, Wand2, Sun, Moon, RotateCcw, RotateCw, PanelLeftClose, PanelRightClose, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { Search, Copy, Trash2, Crosshair, Blocks, Hand, ArrowDown, ArrowDownToLine, Wand2, Sun, Moon, RotateCcw, RotateCw, PanelLeftClose, PanelRightClose, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { CATALOG, CATEGORY_META, getDef, homeOf } from 'world-engine/assets/catalog';
 import { findAssets } from 'world-engine/assets/find';
 import type { AssetDef } from 'world-engine/assets/types';
@@ -12,6 +12,7 @@ import { FeaturePicker, LandTools, ReadyLandsSection, SizeSection, readyLandName
 import type { FrameStyle, Season, Weather } from '../engine/types';
 import { BIOME_BY_ID } from 'world-engine/biomes/templates';
 import { STAMPS } from 'world-engine/land/landforms';
+import { wantsLevel } from 'world-engine/world/placed';
 import { useEngine, useEngineVersion, useEngineEvent } from './store';
 import { Btn, Chip, IconBtn, Section, Segmented, Slider, Toggle, statusColor, timeLabel } from './common';
 import { ForecastControls } from './Forecast';
@@ -416,6 +417,7 @@ function ActorInspector({ id, onCollapse, compact }: { id: string; onCollapse?: 
                 onChange={(v) => setTransform(() => { if (perched) a.root.position.y = ground + v; else { a.lift = v; a.doc.lift = v; a.followGround(engine.worldQuery); } a.syncLabel(); })} />
             )}
             {perched && <Btn size="sm" onClick={() => setTransform(() => engine.placing.drop(a))}><ArrowDown size={14} /> Put back on the ground</Btn>}
+            {!perched && engine.terrain && wantsLevel(def) && <Btn size="sm" onClick={() => { engine.levelUnder(a); bump((x) => x + 1); }}><ArrowDownToLine size={14} /> Level the ground here</Btn>}
             {a.moves && <Toggle label="Moves around on its own" checked={a.roams} onChange={(v) => { a.doc.ambient = v; engine.changed(); bump((x) => x + 1); }} hint="Ambient life in Explore mode" />}
             {a.clipNames.length > 0 && (
               <div>

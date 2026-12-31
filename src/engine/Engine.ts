@@ -17,7 +17,7 @@ import { isSeaFloor } from 'world-engine/land/landforms';
 import { inferGen, isSeaBed, resampleTerrain, type TerrainGen, type TerrainRecipe } from 'world-engine/land/terrainGen';
 import { cellFor } from 'world-engine/core/sizes';
 import { Scenery } from 'world-engine/world/Scenery';
-import { expose, furnish, liftOf, wearsAnew } from 'world-engine/world/placed';
+import { expose, furnish, liftOf, wantsLevel, wearsAnew } from 'world-engine/world/placed';
 import { DEFAULT_ENV, type ActorDoc, type BaseDoc, type DioramaDoc, type EnvDoc, type Mode, type Quality, type TerrainDoc } from './types';
 import { boxOf } from 'world-engine/assets/sizes';
 import { getDef } from 'world-engine/assets/catalog';
@@ -468,14 +468,25 @@ export class Engine implements LandHost {
     return actor;
   }
 
-  /** adds something at a spot found for it (see Placing) */
+  /** adds something at a spot found for it (see Placing), a building on ground that is levelled for it */
   async place(assetId: string, spot: Spot): Promise<Actor | null> {
     const def = getDef(assetId);
     if (!def) return null;
     const { pos, rotY, ...rest } = this.placing.pose(def, spot), p = new THREE.Vector3(...pos), quarter = Math.PI / 2;
     // (what belongs in a room stands square to it, facing the viewer)
     const turn = rotY ?? (def.category === 'furniture' ? Math.round(Math.atan2(this.camera.position.x - p.x, this.camera.position.z - p.z) / quarter) * quarter : undefined);
-    return this.addActor(assetId, p, turn === undefined ? rest : { ...rest, rotY: turn });
+    if (spot.on || !wantsLevel(def)) return this.addActor(assetId, p, turn === undefined ? rest : { ...rest, rotY: turn });
+    this.pushUndo();
+    const yaw = turn ?? (Math.random() - 0.5) * 1.6;
+    this.land.levelUnder(boxOf(def.id)!, { x: p.x, z: p.z, yaw });
+    return this.addActor(assetId, p, { ...rest, rotY: yaw }, false);
+  }
+  /** levels the ground under a building where it stands now */
+  levelUnder(a: Actor) {
+    this.pushUndo();
+    if (this.land.levelUnder(boxOf(a.def.id)!, { x: a.root.position.x, z: a.root.position.z, yaw: a.root.rotation.y, k: a.root.scale.x })) return;
+    this.dropUndo();
+    this.toast('The ground is level here, under water, or too steep to be levelled.');
   }
 
   removeActor(id: string, record = true) {

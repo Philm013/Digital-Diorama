@@ -2,9 +2,11 @@ import * as THREE from 'three';
 import { inPhotographs, type BuiltModel } from '../assets/builder.ts';
 import { footprintOf, isCovered, spanLevel } from '../assets/footprint.ts';
 import { seasonParams } from '../assets/season.ts';
+import { boxOf } from '../assets/sizes.ts';
 import type { AssetDef } from '../assets/types.ts';
 import type { EnvDoc } from '../core/types.ts';
 import { clamp } from '../core/util.ts';
+import type { Covered } from '../cover/Planting.ts';
 import type { Scenery } from './Scenery.ts';
 
 /** Something placed in a world, however the app keeps it: what it is, the node that stands for it, and its model once that is built. */
@@ -21,6 +23,12 @@ export function liftOf(def: AssetDef): number {
   if (def.family === 'vehicle' || def.category === 'furniture') return 0;
   if (def.loco === 'fly') return def.family === 'bird' || (def.realLength ?? 1) > 0.15 ? 3.5 : 0.9;
   return def.loco === 'swim' || def.water === 'column' ? 1.2 : 0;
+}
+
+/** whether something wants level ground under it: a building or a tent, but not a bridge, a boat, or a part of a building */
+export function wantsLevel(def: AssetDef): boolean {
+  const b = def.category === 'human' && def.spans === undefined && !def.water && !def.id.startsWith('part/') ? boxOf(def.id) : null;
+  return !!b && Math.min(b[3] - b[0], b[5] - b[2]) > 2.5;
 }
 
 /** where something stands in a world: its place, its heading, its height above the ground, and how tall and long it is there (m) */
@@ -65,12 +73,15 @@ export function furnish(scenery: Scenery, placed: () => Iterable<Placed>) {
   })));
 }
 
-/** which spots lie under a rock, a tree stump, a water feature or a floor, and with `parked` also under vehicles, which leave the grass as it is */
-function coveredBy(placed: Iterable<Placed>, parked = false): (x: number, z: number) => boolean {
-  const SIDE = 8, by = new Map<number, ((x: number, z: number) => boolean)[]>(), at = (x: number, z: number) => Math.floor(x / SIDE) * 65536 + Math.floor(z / SIDE);
+/**
+ * Which spots lie under a rock, a tree stump, a water feature or a floor, and with `parked` also under vehicles, which
+ * leave the grass as it is. What it gives also takes `high`: only buildings and other structures over 2.2 m count.
+ */
+function coveredBy(placed: Iterable<Placed>, parked = false): Covered {
+  const SIDE = 8, by = new Map<number, Covered[]>(), at = (x: number, z: number) => Math.floor(x / SIDE) * 65536 + Math.floor(z / SIDE);
   for (const p of placed) {
     const { category, family } = p.def, m = p.model;
-    let r = radiusOf(p) * 0.8, on: (x: number, z: number) => boolean;
+    let r = radiusOf(p) * 0.8, on: Covered;
     if (!m || category === 'animals') continue;
     p.root.updateWorldMatrix(true, false);
     const e = p.root.matrixWorld.elements, ax = e[12], az = e[14];
@@ -79,11 +90,12 @@ function coveredBy(placed: Iterable<Placed>, parked = false): (x: number, z: num
       if (p.raised) continue;
       const f = footprintOf(m), wide = Math.hypot(e[0], e[2]) || 1, c = e[0] / wide, s = -e[2] / wide, k = 1 / wide;
       r = radiusOf(p) * 1.45;
-      on = (x, z) => { const dx = (x - ax) * k, dz = (z - az) * k; return isCovered(f, dx * c - dz * s, dx * s + dz * c); };
-    } else if (family === 'water' || family === 'rock' || family === 'builtin') { const rr = r * r; on = (x, z) => (x - ax) ** 2 + (z - az) ** 2 < rr; } else continue;
+      const low = family !== 'structure' || m.height * wide < 2.2;
+      on = (x, z, high) => { if (high && low) return false; const dx = (x - ax) * k, dz = (z - az) * k; return isCovered(f, dx * c - dz * s, dx * s + dz * c); };
+    } else if (family === 'water' || family === 'rock' || family === 'builtin') { const rr = r * r; on = (x, z, high) => !high && (x - ax) ** 2 + (z - az) ** 2 < rr; } else continue;
     for (let i = Math.floor((ax - r) / SIDE); i <= Math.floor((ax + r) / SIDE); i++) for (let j = Math.floor((az - r) / SIDE); j <= Math.floor((az + r) / SIDE); j++) { const key = i * 65536 + j, list = by.get(key); if (list) list.push(on); else by.set(key, [on]); }
   }
-  return (x, z) => by.get(at(x, z))?.some((on) => on(x, z)) ?? false;
+  return (x, z, high) => by.get(at(x, z))?.some((on) => on(x, z, high)) ?? false;
 }
 
 /** lets the wind, the water and the weather at a model that was just built */

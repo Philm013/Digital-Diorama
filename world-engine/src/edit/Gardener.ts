@@ -120,6 +120,7 @@ export class Gardener {
     }
     const crown = getDef(what) && roomOf(what, this.brush.size);
     if (crown && crown.tall > 2 && (Math.abs(p.x) > t.width / 2 - crown.r || p.z < crown.r - t.depth / 2)) return `${one}: too near the edge of the land for its crown.`;
+    if (crown && this.plants.blocked(what, p.x, p.z, this.brush.size)) return `${one}: something stands there, or a building so near that it would grow into it.`;
     return 'There is no room left here, or the ground is too steep.';
   }
 
@@ -134,6 +135,7 @@ export class Gardener {
   setAt(kind: string, points: readonly (readonly [x: number, z: number])[], { size = 1, seed }: { size?: number; seed: number }) {
     const [bed] = this.beds(kind, size), add: Planted[] = [];
     const left = points.filter(([x, z], i) => {
+      if (this.plants.blocked(kind, x, z, size)) return true;
       const rect = { minX: x - 0.02, maxX: x + 0.02, minZ: z - 0.02, maxZ: z + 0.02 }, taken = [...this.standing(rect), ...add.map((p) => ({ x: p.x, z: p.z, ...roomOf(p.asset, p.size) }))];
       const [one] = growGarden(this.e.terrain!, [{ ...bed, n: 4e6, clump: 0 }], { seed: seed + i, room: 0.35, rect, taken, most: 1 });
       if (one) add.push(one);

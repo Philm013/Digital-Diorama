@@ -183,16 +183,17 @@ export class Places<H extends Holder> {
       return Math.hypot(Math.max(b[0] * k - lx, 0, lx - b[3] * k), Math.max(b[2] * k - lz, 0, lz - b[5] * k)) > r;
     });
   }
-  /** a free place on top of a table, a shelf or a bed, as near its middle as can be */
-  private roomOn(o: H, def: AssetDef): Spot<H> | null {
+  /** a free place on top of a table, a shelf or a bed, or on the `floor` of a building clear of its walls, as near its middle as can be */
+  private roomOn(o: H, def: AssetDef, floor?: (x: number, z: number) => THREE.Intersection | undefined): Spot<H> | null {
     const e = this.extentOf(o), of = boxOf(def.id);
     if (!e || !of) return null;
     const { b, k, yaw, at } = e, need = (Math.max(of[3] - of[0], of[5] - of[2]) / 2) * 0.9, from = new THREE.Vector3();
     for (let i = 0; i < 60; i++) {
       const r = Math.sqrt(i / 60), t = i * 2.4;
       from.set(((b[0] + b[3]) / 2 + (r * Math.cos(t) * (b[3] - b[0])) / 2.2) * k, b[4] * k + 0.3, ((b[2] + b[5]) / 2 + (r * Math.sin(t) * (b[5] - b[2])) / 2.2) * k).applyAxisAngle(UP, yaw).add(at);
-      const h = this.hits(from, DOWN, 1.3, [this.body(o)])[0];
+      const h = floor ? floor(from.x, from.z) : this.hits(from, DOWN, 1.3, [this.body(o)])[0];
       if (!h || facing(h, DOWN).y < 0.9) continue;
+      if (floor && [0, 1, 2, 3, 4, 5, 6, 7].some((i) => this.hits(h.point.clone().setY(h.point.y + 0.4), new THREE.Vector3(Math.sin((i * Math.PI) / 4), 0, Math.cos((i * Math.PI) / 4)), need + 0.1, [this.body(o)]).length)) continue;
       if (this.host.ridersOf(o).every((a) => Math.hypot(a.root.position.x - from.x, a.root.position.z - from.z) > a.radius + need || Math.abs(a.root.position.y - h.point.y) > 0.4)) return { point: h.point, on: o };
     }
     return null;
@@ -217,11 +218,13 @@ export class Places<H extends Holder> {
       const h = this.hits(p.setY(this.floorUnder(p.setY(ground + 1), o) + 0.5), UP, 9, root).find((t) => facing(t, UP).y < -0.6);
       return h ? { point: h.point, on: o } : null;
     }
-    const free = at ? null : this.roomOn(o, def);
+    const levels = (u: number, v: number) => this.hits(new THREE.Vector3(u, top, v), DOWN, top - foot, root).filter((h) => facing(h, DOWN).y > (def.category === 'furniture' ? 0.9 : 0.5) && h.point.y > this.host.groundAt(u, v) - 0.05);
+    // furniture stands on the lowest floor of a building that has the height for it (a mug on top of a wardrobe)
+    const inside = def.category === 'furniture' && o.height > 1.7 && (!def.rests || o.def?.category === 'human');
+    const floor = (u: number, v: number) => levels(u, v).reverse().find((h) => !this.hits(h.point.clone().setY(h.point.y + 0.05), UP, Math.max(0.3, tall), root).length);
+    const free = at ? null : this.roomOn(o, def, inside ? floor : undefined);
     if (free) return free;
-    const level = this.hits(p.setY(top), DOWN, top - foot, root).filter((h) => facing(h, DOWN).y > (def.category === 'furniture' ? 0.9 : 0.5) && h.point.y > ground - 0.05);
-    // furniture stands on the lowest floor that has the height for it
-    const floor = def.category === 'furniture' && !def.rests && o.height > 1.7 && level.reverse().find((h) => !this.hits(h.point.clone().setY(h.point.y + 0.05), UP, Math.max(0.3, tall), root).length), h = floor || level[0];
+    const h = (inside && floor(p.x, p.z)) || levels(p.x, p.z)[0];
     return h ? { point: h.point, on: o } : null;
   }
   /** a free place on the nearest wall (`only`: of one thing), at the height that such a thing usually hangs at */

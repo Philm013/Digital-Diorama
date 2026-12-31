@@ -15,7 +15,8 @@ import { gardenFor } from '../biomes/gardens.ts';
 import { landOf, plantLand } from '../biomes/populate.ts';
 import type { BiomeTemplate, OtherLand } from '../biomes/types.ts';
 import type { PlantsDoc } from '../region/types.ts';
-import { clamp, lerp } from '../core/util.ts';
+import type { Box } from '../assets/sizes.ts';
+import { clamp, lerp, smoothstep } from '../core/util.ts';
 
 export interface StampSettings { id: string; radius: number; height: number; angle: number; paint: boolean }
 /** how dragging on the land selects an area: a box, an oval, a lasso drawn around it, or a brush painted over it */
@@ -420,6 +421,40 @@ export class LandEditor {
     else { t.rebuild(rect); e.scenery.landSettled(); }
     this.stood(rect && { minX: t.xOf(rect.i0) - 0.5, maxX: t.xOf(rect.i1) + 0.5, minZ: t.zOf(rect.j0) - 0.5, maxZ: t.zOf(rect.j1) + 0.5 });
     if (waterChanged) e.emit({ type: 'land', tool: 'water' });
+  }
+  /**
+   * Levels the ground under a building that stands (or is to stand) at a place: its box, drawn at size `k`. The ground
+   * comes to the middle of the heights it has there, or just over the water, with slopes round it; a stream beside it
+   * keeps its bed. Part of an edit of the host's own, which begins it with pushUndo. False, and nothing is changed,
+   * where it is level as it is, where its middle is under water, and on ground so steep that a hill would go.
+   */
+  levelUnder(b: Box, { x, z, yaw, k = 1 }: { x: number; z: number; yaw: number; k?: number }): boolean {
+    const t = this.e.terrain;
+    if (!t) return false;
+    const s = Math.sin(yaw), c = Math.cos(yaw), reach = Math.hypot(Math.max(-b[0], b[3]), Math.max(-b[2], b[5])) * k, { heights } = t;
+    // how far a point is from the building's outline (0: under it)
+    const off = (px: number, pz: number) => {
+      const u = (c * (px - x) - s * (pz - z)) / k, v = (s * (px - x) + c * (pz - z)) / k;
+      return Math.hypot(Math.max(b[0] - u, u - b[3], 0), Math.max(b[2] - v, v - b[5], 0)) * k;
+    };
+    const each = (g: GridRect, fn: (i: number, far: number) => void) => { for (let j = g.j0; j <= g.j1; j++) for (let i = g.i0; i <= g.i1; i++) fn(j * t.nx + i, off(t.xOf(i), t.zOf(j))); };
+    const dry: number[] = [], wet: number[] = [], sunk = (i: number) => (t.levelOf(i) ?? -Infinity) > heights[i];
+    let level = -Infinity;
+    each(t.rectFor(x - reach, z - reach, x + reach, z + reach), (i, far) => {
+      if (far > 0.3) return;
+      (sunk(i) ? wet : dry).push(heights[i]);
+      if (sunk(i)) level = Math.max(level, t.levelOf(i)!);
+    });
+    // (a corner that reaches into the water gets ground under it; more than that would dam a stream)
+    const fill = wet.length <= dry.length / 4, under = (fill ? [...dry, ...wet] : dry).sort((a, b) => a - b), y = Math.max(under[under.length >> 1], level + 0.25), most = Math.max(under[under.length - 1] - y, y - under[0]);
+    if (!under.length || t.isUnderwater(x, z) || most < 0.1 || most > 4) return false;
+    const slope = clamp(1.6 * most, 1, 6), over = reach + slope + 0.5, rect = t.rectFor(x - over, z - over, x + over, z + over);
+    each(rect, (i, far) => {
+      const bed = sunk(i);
+      if (fill || !bed) heights[i] = lerp(heights[i], y, smoothstep(bed ? 1 : slope, 0, far - 0.3));
+    });
+    this.edited(rect, false);
+    return true;
   }
   /** lets the water stand at a level (null: the land is dry) */
   setWater(level: number | null) {

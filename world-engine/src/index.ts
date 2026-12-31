@@ -10,7 +10,7 @@
 /* ---------------- worlds ---------------- */
 export { World, Thing, type WorldOptions } from './world/World.ts';
 export { Scenery, type Bounds, type SceneryOptions } from './world/Scenery.ts';
-export { expose, footingOf, furnish, liftOf, wearsAnew, type Footing, type Placed, type Stand } from './world/placed.ts';
+export { expose, footingOf, furnish, liftOf, wantsLevel, wearsAnew, type Footing, type Placed, type Stand } from './world/placed.ts';
 export { Places, type Holder, type PlacesHost, type Pose, type Spot } from './world/Places.ts';
 export { makeWorld, type WorldDoc, type WorldPlan } from './biomes/make.ts';
 export { BIOMES, BIOME_BY_ID } from './biomes/templates.ts';
