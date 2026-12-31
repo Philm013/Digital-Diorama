@@ -439,18 +439,23 @@ export class LandEditor {
   }
 
   /* ---------------- whole lands ---------------- */
-  /** puts dry land under the sea: the water rises well over its typical ground, which turns to sand and rubble; its highest hills stay islands */
+  /** puts dry land under the sea, as one edit */
   flood() {
+    if (!this.e.terrain) return;
+    this.e.pushUndo();
+    this.sink();
+    this.edited(null, true);
+  }
+  /** the water rises well over the land's typical ground, which turns to sand and rubble; its highest hills stay islands */
+  sink() {
     const e = this.e, t = e.terrain;
     if (!t) return;
-    e.pushUndo();
     this.lastGen = null;
     // (the sea is one water: a river with levels of its own goes under in it)
     t.levels = null;
     t.setWaterLevel(terrainLevels(t).base + 7);
     autoPaint(t, STYLE_BY_ID.seafloor, t.seed);
     e.setEnv({ underwater: true, backdrop: 'underwater', water: 'sea' }, false);
-    this.edited(null, true);
   }
   /**
    * Lays a ready-made land in place of the present one, at the same size: its shape, its ground and its water, the scene

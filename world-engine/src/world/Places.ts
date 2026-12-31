@@ -197,11 +197,38 @@ export class Places<H extends Holder> {
     }
     return null;
   }
-  /** a free place on the nearest wall, at the height that such a thing usually hangs at */
-  private wallNear(def: AssetDef, near: THREE.Vector3): Spot<H> | null {
-    const b = boxOf(def.id), { roots, list } = this.things(LEVEL);
+  /**
+   * Where something goes that is to be on one certain thing: on its top (furniture in a building on the floor), on its
+   * wall or under its ceiling, or null when there is no place for it there. `at` is the point, seen from above; for what
+   * hangs on a wall, one in front of that wall. Without it there is room to be found. `tall`: the height it takes up.
+   */
+  on(def: AssetDef, o: H, at?: { x: number; z: number }, tall = 0): Spot<H> | null {
+    const e = this.extentOf(o);
+    if (!e) return null;
+    const { b, k, yaw, at: { x, y, z } } = e, root = [this.body(o)], out = (u: number, v: number) => new THREE.Vector3(u, 0, v).applyAxisAngle(UP, yaw), mid = out(((b[0] + b[3]) / 2) * k, ((b[2] + b[5]) / 2) * k).add({ x, y: 0, z }), p = at ? new THREE.Vector3(at.x, 0, at.z) : mid;
+    if (def.rests === 'wall') {
+      // (seen from inside a building, or from either side of a wall that stands by itself)
+      const w = ((b[3] - b[0]) / 2) * k + 0.6, d = ((b[5] - b[2]) / 2) * k + 0.6;
+      for (const from of at ? [p] : [mid, ...[out(0, d), out(0, -d), out(w, 0), out(-w, 0)].map((v) => v.add(mid))]) { const spot = this.wallNear(def, from, o); if (spot) return spot; }
+      return null;
+    }
+    const top = y + b[4] * k + 0.3, foot = y + Math.min(0, b[1] * k) - 0.3, ground = this.host.groundAt(p.x, p.z);
+    if (def.rests === 'ceiling') {
+      const h = this.hits(p.setY(this.floorUnder(p.setY(ground + 1), o) + 0.5), UP, 9, root).find((t) => facing(t, UP).y < -0.6);
+      return h ? { point: h.point, on: o } : null;
+    }
+    const free = at ? null : this.roomOn(o, def);
+    if (free) return free;
+    const level = this.hits(p.setY(top), DOWN, top - foot, root).filter((h) => facing(h, DOWN).y > (def.category === 'furniture' ? 0.9 : 0.5) && h.point.y > ground - 0.05);
+    // furniture stands on the lowest floor that has the height for it
+    const floor = def.category === 'furniture' && !def.rests && o.height > 1.7 && level.reverse().find((h) => !this.hits(h.point.clone().setY(h.point.y + 0.05), UP, Math.max(0.3, tall), root).length), h = floor || level[0];
+    return h ? { point: h.point, on: o } : null;
+  }
+  /** a free place on the nearest wall (`only`: of one thing), at the height that such a thing usually hangs at */
+  private wallNear(def: AssetDef, near: THREE.Vector3, only?: H): Spot<H> | null {
+    const b = boxOf(def.id), { roots, list } = only ? { list: [only], roots: [this.body(only)] } : this.things(LEVEL);
     if (!b) return null;
-    const tall = roots.filter((_, i) => list[i].height > 1.7), mid = (b[1] + b[4]) / 2, wide = b[3] - b[0], from = near.clone(), dir = new THREE.Vector3();
+    const tall = only ? roots : roots.filter((_, i) => list[i].height > 1.7), mid = (b[1] + b[4]) / 2, wide = b[3] - b[0], from = near.clone(), dir = new THREE.Vector3();
     from.y = this.host.groundAt(near.x, near.z) + (def.lift ?? 1) + mid;
     let best: Spot<H> | null = null, far = 14;
     for (let i = 0; i < 24; i++) {

@@ -24,6 +24,7 @@ export type { Standing } from './land/seat.ts';
 export { LandEditor, type AreaSelect, type AreaSettings, type StampSettings } from './edit/LandEditor.ts';
 export { Gardener, plantable, plantKinds, type PlantBrush } from './edit/Gardener.ts';
 export { Strokes } from './edit/Strokes.ts';
+export { shapeLand, type EditReport, type LandEdit, type Where } from './edit/edits.ts';
 
 /* ---------------- large lands ---------------- */
 export type { PlantsDoc, Region, RegionItem, RegionPlan } from './region/types.ts';
@@ -48,7 +49,7 @@ export { Planting, type NewPlant, type PlantHit } from './cover/Planting.ts';
 export { CATALOG, CATALOG_BY_ID, CATEGORY_META, getDef } from './assets/catalog.ts';
 export { buildModel, clearModelCache, exhibitScale, getSchema, inPhotographs, type BuiltModel } from './assets/builder.ts';
 export { findAssets } from './assets/find.ts';
-export { getSettings, inWords, JOINTS, COLOURS, type Setting } from './assets/settings.ts';
+export { changeSettings, fitSetting, getSettings, inWords, JOINTS, COLOURS, type Setting } from './assets/settings.ts';
 export { thumbOf } from './assets/thumbs.ts';
 export { habitatPicture } from './biomes/pictures.ts';
 export { boxOf, type Box } from './assets/sizes.ts';
