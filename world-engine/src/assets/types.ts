@@ -55,6 +55,8 @@ export interface AssetDef {
   rests?: 'top' | 'wall' | 'ceiling';
   /** it leads over water (a bridge, a jetty): how far above the water its foot stays at least (m); 0 stands on the water's level */
   spans?: number;
+  /** … and it leads out from the shore, where its near end (+z) is, instead of from bank to bank */
+  shore?: boolean;
   /** real-world body length (m) used for the exhibit-scale magnification */
   realLength?: number;
   /** explicit display scale, overrides the exhibit formula */

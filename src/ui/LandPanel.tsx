@@ -123,7 +123,7 @@ export function LandTools() {
         {brush.tool && <Btn size="sm" onClick={() => engine.setLandTool(null)} title="Put the tool away (Esc)"><X size={15} /> Done</Btn>}
       </div>
       <WaterTools />
-      <Slider label={isSeaFloor(t) ? 'Seagrass & small life' : 'Grass'} value={engine.env.grass} min={0} max={1.5} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => engine.setEnv({ grass: v }, false)} onCommit={(v) => engine.setEnv({ grass: v })} />
+      <Slider label={isSeaFloor(t) ? 'Seagrass & small life' : 'Grass'} value={engine.env.grass} min={0} max={1.5} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={(v, first) => engine.setEnv({ grass: v }, first)} />
     </div>
   );
 }
@@ -136,14 +136,15 @@ function WaterTools() {
   useEngineVersion();
   const t = engine.terrain!, { env } = engine, level = t.waterLevel, sea = isSeaFloor(t), own = waterFor(engine.doc.biome), look = lookOf(env.water, own);
   const dial = (key: 'waves' | 'clarity' | 'flow' | 'bleach', label: string, value: number, max: number, hint: string) => (
-    <div title={hint}><Slider label={label} value={value} min={0} max={max} step={0.05} format={percent} onChange={(v) => engine.setEnv({ [key]: v }, false)} onCommit={(v) => engine.setEnv({ [key]: v })} /></div>
+    <div title={hint}><Slider label={label} value={value} min={0} max={max} step={0.05} format={percent} onChange={(v, first) => engine.setEnv({ [key]: v }, first)} /></div>
   );
   return (
     <div data-tour="water" className="space-y-2">
       <Toggle label="🌊 Water" checked={level !== null} onChange={(v) => engine.land.setWater(v ? t.stood : null)} />
       {level !== null && (
         <>
-          <Slider label="Water level" value={level} min={-6} max={Math.max(sea ? 20 : 6, level)} step={0.05} unit="m" onChange={(v) => { engine.scenery.dragWater(v); engine.changed(false); }} onCommit={(v) => engine.land.setWater(v)} />
+          <Slider label="Water level" value={level} min={-6} max={Math.max(sea ? 20 : 6, level)} step={0.05} unit="m"
+            onChange={(v, first) => { if (first) engine.pushUndo(); engine.scenery.dragWater(v); engine.changed(false); }} onCommit={(v) => engine.land.setWater(v, false)} />
           <details className="group/w rounded-xl bg-black/[0.03] px-2.5 py-2" open={sea}>
             <summary className="cursor-pointer list-none text-[12.5px] font-semibold text-ink/70"><span className="mr-1 inline-block transition-transform group-open/w:rotate-90">▸</span>{look.emoji} {look.name}: waves, clearness{sea ? ', bleaching' : ', current'}</summary>
             <div className="mt-2 space-y-2.5">

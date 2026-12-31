@@ -238,6 +238,15 @@ export class World implements LandHost {
     }
     t.settle();
   }
+  /** something comes to stand on `t`: where that is now (a boat in the waves), with all it stands on and all they carry, is their place */
+  private hold(t: Thing) {
+    const below = this.things.get(t.doc.on ?? ''), keep = (o: Thing) => {
+      this.carry(o);
+      o.doc.pos = o.root.position.toArray(); o.doc.rotY = o.root.rotation.y;
+      this.ridersOf(o).forEach(keep);
+    };
+    if (below) this.hold(below); else keep(t);
+  }
   /** the thing that a ray through the screen meets, unless the land is in front of it */
   thingUnder(ray: THREE.Raycaster): Thing | null {
     const ground = this.scenery.groundUnder(ray), [hit] = ray.intersectObjects(this.shown.map((t) => t.root), true);
@@ -247,7 +256,7 @@ export class World implements LandHost {
   }
   /** how something of a kind is written down that stands at a spot (see Places) */
   private standsAt(def: AssetDef, spot: Spot<Thing>, k = 1): Pick<ItemDoc, 'pos' | 'lift' | 'grounded'> & Pick<Partial<ItemDoc>, 'on' | 'rotY'> {
-    spot.on?.settle();
+    if (spot.on) this.hold(spot.on);
     const { x, y, z, lift, on, rotY } = this.places.pose(def, spot, k);
     return { pos: [x, y, z], lift, grounded: !on, on: on?.id, ...(rotY === undefined ? {} : { rotY }) };
   }
@@ -256,8 +265,10 @@ export class World implements LandHost {
    * on the nearest wall, or on free ground that suits it.
    */
   spotFor(asset: string, near: { x: number; z: number }, chosen?: Thing | null): Spot<Thing> | null {
-    const def = getDef(asset), point = new THREE.Vector3(near.x, this.scenery.groundAt(near.x, near.z), near.z);
-    return def ? this.places.near(def, point.clone().setY(point.y + 1.5), chosen) ?? { point: this.places.freeNear(def, near) ?? point } : null;
+    const def = getDef(asset);
+    if (!def) return null;
+    const spot = this.places.near(def, new THREE.Vector3(near.x, this.scenery.groundAt(near.x, near.z) + 1.5, near.z), chosen), { x, z } = spot?.point ?? this.places.freeNear(def, near) ?? near;
+    return spot ?? this.places.onGround(def, x, z);
   }
   /**
    * Places something new: at a point of the ground, at the height that its kind has there (unless `own` says that it is
@@ -267,7 +278,7 @@ export class World implements LandHost {
     const def = getDef(asset);
     if (!def) return null;
     this.pushUndo();
-    const spot = 'point' in at ? at : { point: new THREE.Vector3(at.x, 0, at.z) };
+    const spot = 'point' in at ? at : this.places.onGround(def, at.x, at.z);
     const item: ItemDoc = { id: uid('i'), asset, name: def.name, params: {}, rotY: 0, scale: 1, ...this.standsAt(def, spot, own.scale), ...own }, box = item.grounded && wantsLevel(def) ? boxOf(asset) : null;
     if (box) this.land.levelUnder(box, { x: item.pos[0], z: item.pos[2], yaw: item.rotY, k: item.scale });
     const thing = await this.put(item);

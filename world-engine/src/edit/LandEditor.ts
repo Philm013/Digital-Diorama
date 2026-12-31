@@ -470,10 +470,10 @@ export class LandEditor {
     return true;
   }
   /** lets the water stand at a level (null: the land is dry) */
-  setWater(level: number | null) {
+  setWater(level: number | null, recordUndo = true) {
     const { e } = this;
     if (!e.terrain) return;
-    e.pushUndo();
+    if (recordUndo) e.pushUndo();
     e.scenery.setWaterLevel(level);
     this.stood(null);
     e.emit({ type: 'land', tool: 'water' });

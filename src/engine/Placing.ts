@@ -53,6 +53,12 @@ export class Placing {
   /** once a frame */
   update() { for (const id of this.loads.keys()) { const a = this.e.getActor(id); if (a) this.carry(a); } }
 
+  /** something comes to stand on an object: where that is now (a boat in the waves), with all it stands on and all they carry, is their place */
+  hold(on: Actor) {
+    const below = this.e.getActor(on.doc.on);
+    if (below) this.hold(below); else this.e.commitTransform(on);
+  }
+
   /** lets go of what an object stands on: it drops to the ground */
   drop(a: Actor) { this.put(a, { point: a.root.position.clone() }); }
 
@@ -62,7 +68,8 @@ export class Placing {
   /** where something new goes that is added near a point: on what is selected if that has room for it, or on the nearest wall, or on free ground */
   near(def: AssetDef, p: THREE.Vector3): Spot {
     const { e } = this, chosen = e.getActor(e.selectedId), holder = chosen && (e.getActor(chosen.doc.on) ?? chosen);
-    return this.places.near(def, p, holder?.model ? holder : null) ?? { point: this.freeNear(def, p) };
+    const spot = this.places.near(def, p, holder?.model ? holder : null), { x, z } = spot?.point ?? this.freeNear(def, p);
+    return spot ?? this.places.onGround(def, x, z);
   }
   /** the nearest free ground that suits something, or water for what lives there; each time in another direction */
   freeNear(def: AssetDef, p: { x: number; z: number }): THREE.Vector3 {
@@ -83,7 +90,7 @@ export class Placing {
     const to = this.pose(a.def, s.on || s.firm || !grip ? s : { ...s, point: s.point.clone().add(grip) }, r.scale.x);
     r.position.set(THREE.MathUtils.clamp(to.pos[0], b.minX + 0.2, b.maxX - 0.2), to.pos[1], THREE.MathUtils.clamp(to.pos[2], b.minZ + 0.2, b.maxZ - 0.2));
     if (to.rotY !== undefined) r.rotation.y = to.rotY;
-    if (d.on !== to.on) { this.known = null; s.on?.stand(); }
+    if (d.on !== to.on) { this.known = null; if (s.on) this.hold(s.on); }
     d.grounded = to.grounded;
     if (to.on) d.on = to.on; else delete d.on;
     if (s.on) a.lift = 0;

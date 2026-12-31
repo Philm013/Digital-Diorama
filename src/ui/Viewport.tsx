@@ -260,7 +260,7 @@ export function Viewport({ mode, playing, toast }: { mode: Mode; playing: boolea
       const d = down;
       down = null;
       engine.controls.enabled = true;
-      if (d.stroke) { engine.strokes.end(); if (d.touch) placeRing(null); return; }
+      if (d.stroke) { engine.strokes.end(engine.pickGround(e.clientX, e.clientY)?.point); if (d.touch) placeRing(null); return; }
       if (d.stamp) {
         const st = d.stamp;
         if (st.sized) { engine.land.stamp.radius = +st.radius.toFixed(1); engine.land.stamp.angle = st.angle; }

@@ -3,7 +3,7 @@ import { Pause, Play, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { clamp, smoothstep } from 'world-engine/core/util';
 import { BEAUFORT_NAMES, compass, Day, observe, SCENARIOS, type Forecast, type ForecastKey, type Observation, type Report, type Scenario } from 'world-engine/sky/forecast';
-import { Btn, Slider, timeLabel, useTone } from './common';
+import { Btn, Slider, timeLabel, useRow, useTone } from './common';
 import { useEngine, useEngineVersion } from './store';
 import { haptic, uiSound } from './feedback';
 
@@ -44,8 +44,8 @@ function skyColour(r: Report) {
 const LEFT = 28, RIGHT = 10, STRIP = 15, PLOT = 32, WINDS = 24;
 
 /** The day as a chart: daylight and cloud, temperature, rain and snow, and the wind; drag along it to move through the day. */
-function DayChart({ day, hour, height, onSeek, onMove }: { day: Day; hour: number; height: number; onSeek: (h: number) => void; onMove?: (k: ForecastKey, h: number) => void }) {
-  const box = useRef<HTMLDivElement>(null), drag = useRef<'seek' | number | null>(null), [w, setW] = useState(300);
+function DayChart({ day, hour, height, onSeek, onMove }: { day: Day; hour: number; height: number; onSeek: (h: number) => void; onMove?: (k: ForecastKey, h: number, first: boolean) => void }) {
+  const box = useRef<HTMLDivElement>(null), drag = useRef<'seek' | number | null>(null), row = useRow(), letGo = () => { drag.current = null; row.end(); }, [w, setW] = useState(300);
   useEffect(() => {
     const ro = new ResizeObserver(([e]) => setW(Math.max(200, e.contentRect.width)));
     ro.observe(box.current!);
@@ -82,8 +82,8 @@ function DayChart({ day, hour, height, onSeek, onMove }: { day: Day; hour: numbe
       <svg width={w} height={height} className="block cursor-ew-resize touch-none select-none" role="slider" tabIndex={0} aria-label="Hour of the day" aria-valuemin={0} aria-valuemax={24} aria-valuenow={+hour.toFixed(2)} aria-valuetext={timeLabel(hour)}
         onKeyDown={(e) => { const s = e.shiftKey ? 1 : 0.25, to = e.key === 'ArrowLeft' ? hour - s : e.key === 'ArrowRight' ? hour + s : e.key === 'Home' ? 0 : e.key === 'End' ? 23.99 : null; if (to === null) return; onSeek(clamp(to, 0, 23.99)); e.preventDefault(); e.stopPropagation(); }}
         onPointerDown={(e) => { drag.current ??= 'seek'; e.currentTarget.setPointerCapture(e.pointerId); if (drag.current === 'seek') onSeek(hourAt(e)); }}
-        onPointerMove={(e) => { const d = drag.current; if (d === 'seek') onSeek(hourAt(e)); else if (d !== null && onMove) { const k = day.keys[d], to = Math.round(hourAt(e) * 12) / 12; if (k && to > (day.keys[d - 1]?.h ?? -1) + 0.2 && to < (day.keys[d + 1]?.h ?? 25) - 0.2) onMove(k, to); } }}
-        onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}>
+        onPointerMove={(e) => { const d = drag.current; if (d === 'seek') onSeek(hourAt(e)); else if (d !== null && onMove) { const k = day.keys[d], to = Math.round(hourAt(e) * 12) / 12; if (k && to > (day.keys[d - 1]?.h ?? -1) + 0.2 && to < (day.keys[d + 1]?.h ?? 25) - 0.2) onMove(k, to, row.first()); } }}
+        onPointerUp={letGo} onPointerCancel={letGo}>
         <rect width={w} height={height} fill="transparent" />
         {chart}
         {[0, 6, 12, 18, 24].map((h) => Math.abs(clamp(x(h), LEFT + 12, w - RIGHT - 12) - tag) > 31 && <text key={h} x={x(h)} y={10} fontSize={10} fill="currentColor" fillOpacity={0.6} textAnchor={h === 24 ? 'end' : h ? 'middle' : 'start'}>{h}:00</text>)}
@@ -136,7 +136,7 @@ const FIELDS: { f: keyof Observation; label: string; min: number; max: number; s
 
 /** `edit`: the day's readings can be changed */
 export function ForecastControls({ edit = false }: { edit?: boolean }) {
-  const engine = useEngine(), hour = useHour(), dark = useTone() === 'dark', { forecast, daySpeed } = engine.env, grabbed = useRef('');
+  const engine = useEngine(), hour = useHour(), dark = useTone() === 'dark', { forecast, daySpeed } = engine.env;
   const day = useMemo(() => (forecast ? new Day(forecast) : null), [forecast]);
   const run = (s: Scenario | null) => {
     haptic(8);
@@ -144,18 +144,17 @@ export function ForecastControls({ edit = false }: { edit?: boolean }) {
     engine.setEnv(s ? { forecast: { name: s.name, place: s.place, keys: s.keys }, time: s.start, daySpeed: daySpeed || PACE } : { forecast: undefined, daySpeed: 0 });
   };
   const seek = (h: number) => engine.setEnv({ time: h, daySpeed: 0 }, false);
-  /** writes the readings down again; a drag is one step to undo */
-  const write = (what: string, keys: ForecastKey[], time: number) => {
+  /** writes the readings down again; `first`: of the changes of a drag, which are one step to undo */
+  const write = (keys: ForecastKey[], time: number, first = true) => {
     const f = forecast!, own = SCENARIOS.find((s) => s.name === f.name), next: Forecast = { ...f, name: own ? mine(own) : f.name, keys };
-    engine.setEnv({ forecast: next, time, daySpeed: 0 }, grabbed.current !== what);
-    grabbed.current = what;
+    engine.setEnv({ forecast: next, time, daySpeed: 0 }, first);
   };
   const near = forecast?.keys.reduce<ForecastKey | null>((best, k) => (Math.abs(k.h - hour) < NEAR && (!best || Math.abs(k.h - hour) < Math.abs(best.h - hour)) ? k : best), null) ?? null;
-  const setField = (f: keyof Observation, v: number) => {
+  const setField = (f: keyof Observation, v: number, first: boolean) => {
     const { keys } = forecast!;
-    if (near) return write(f, keys.map((k) => (k === near ? { ...k, [f]: v } : k)), Math.min(23.99, near.h));
+    if (near) return write(keys.map((k) => (k === near ? { ...k, [f]: v } : k)), Math.min(23.99, near.h), first);
     const h = Math.round(hour * 12) / 12;
-    write(f, [...keys, { ...observe(keys, h), h, [f]: v }].sort((a, b) => a.h - b.h), h);
+    write([...keys, { ...observe(keys, h), h, [f]: v }].sort((a, b) => a.h - b.h), h, first);
   };
   const r = day?.at(hour);
   return (
@@ -182,14 +181,14 @@ export function ForecastControls({ edit = false }: { edit?: boolean }) {
             </button>
             <div className="min-w-0 leading-tight"><div className="truncate font-display text-[13.5px] font-bold">{r.label}</div><div className={clsx('truncate text-[11px]', dark ? 'text-white/60' : 'text-ink/60')}>{forecast!.name}, {timeLabel(hour)}</div></div>
           </div>
-          <DayChart day={day} hour={hour} height={edit ? 132 : 112} onSeek={seek} onMove={edit ? (k, h) => write('move', forecast!.keys.map((q) => (q === k ? { ...q, h } : q)), Math.min(23.99, h)) : undefined} />
+          <DayChart day={day} hour={hour} height={edit ? 132 : 112} onSeek={seek} onMove={edit ? (k, h, first) => write(forecast!.keys.map((q) => (q === k ? { ...q, h } : q)), Math.min(23.99, h), first) : undefined} />
           <Reading r={r} before={day.at(Math.max(0, hour - 3))} />
           {edit && (
-            <details className="rounded-xl bg-black/[0.03] p-2" data-tour="forecast-edit" onPointerUp={() => { grabbed.current = ''; }} onKeyUp={() => { grabbed.current = ''; }}>
+            <details className="rounded-xl bg-black/[0.03] p-2" data-tour="forecast-edit">
               <summary className="cursor-pointer font-display text-[13px] font-semibold text-ink/70">✏️ Change this day</summary>
               <p className="my-1.5 text-[11.5px] leading-snug text-ink/60">Move a slider to change the weather at {timeLabel(hour)}. The diamonds on the chart are the readings the day is made of; drag them to another hour.</p>
-              <div className="space-y-2">{FIELDS.map((x) => <Slider key={x.f} label={x.label} value={+r[x.f].toFixed(2)} min={x.min} max={x.max} step={x.step} format={x.show} onChange={(v) => setField(x.f, v)} />)}</div>
-              <Btn size="sm" className="mt-2" disabled={!near || forecast!.keys.length < 3} onClick={() => { grabbed.current = ''; write('remove', forecast!.keys.filter((k) => k !== near), hour); grabbed.current = ''; }}><Trash2 size={13} /> Remove the reading at {timeLabel(near?.h ?? hour)}</Btn>
+              <div className="space-y-2">{FIELDS.map((x) => <Slider key={x.f} label={x.label} value={+r[x.f].toFixed(2)} min={x.min} max={x.max} step={x.step} format={x.show} onChange={(v, first) => setField(x.f, v, first)} />)}</div>
+              <Btn size="sm" className="mt-2" disabled={!near || forecast!.keys.length < 3} onClick={() => write(forecast!.keys.filter((k) => k !== near), hour)}><Trash2 size={13} /> Remove the reading at {timeLabel(near?.h ?? hour)}</Btn>
             </details>
           )}
         </>

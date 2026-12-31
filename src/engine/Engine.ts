@@ -296,6 +296,8 @@ export class Engine implements LandHost {
       if (this.disposed) return;
     }
     done++;
+    // (grass and plants make room for what stands there now)
+    this.rebuildGroundcover(true);
     this.frameCamera(true);
     this.loading = false;
     this.undoStack = [];
@@ -424,6 +426,8 @@ export class Engine implements LandHost {
   }
 
   rebuildGroundcover(now = false) { this.scenery.moved(); this.scenery.rebuildCover(now); }
+  /** whether grass and plants make room for something, and rain, snow and streams mind it */
+  private covers(a: Actor) { return a.def.category !== 'animals' && a.def.category !== 'plants' && a.def.category !== 'sky'; }
 
   /* ================= actors ================= */
   get actorList() { return [...this.actors.values()]; }
@@ -445,7 +449,8 @@ export class Engine implements LandHost {
     const def = getDef(assetId);
     if (!def) return null;
     if (record) this.pushUndo();
-    const p = at ?? this.findSpot(def);
+    const p = at ?? this.findSpot(def), on = this.getActor(opts.on);
+    if (on) this.placing.hold(on);
     const doc: ActorDoc = {
       id: uid('a'), asset: def.id, name: this.uniqueName(def.name), params: {},
       pos: [p.x, p.y, p.z], rotY: (Math.random() - 0.5) * (def.windswept ? 0.7 : 1.6), scale: 1,
@@ -510,6 +515,7 @@ export class Engine implements LandHost {
     a.doc.params = { ...a.doc.params, ...params };
     for (const [k, v] of Object.entries(params)) if (v === undefined) delete a.doc.params[k];
     await this.rebuildActor(a);
+    if (this.covers(a)) this.rebuildGroundcover();
     this.changed();
   }
 
@@ -541,6 +547,7 @@ export class Engine implements LandHost {
     a.doc.rotY = a.root.rotation.y;
     a.doc.scale = a.root.scale.x;
     a.setHome();
+    if (this.covers(a)) this.rebuildGroundcover();
     for (const b of this.placing.ridersOf(a)) this.commitTransform(b);
   }
 

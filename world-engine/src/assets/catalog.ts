@@ -290,11 +290,11 @@ add({ id: 'sky/fog-bank', name: 'Fog bank', emoji: '🌫️', category: 'sky', g
 // buildings, what stands between them, and the parts they are made of
 for (const [group, rows] of Object.entries(BUILDINGS)) for (const [id, name, emoji, params, fact] of rows) add({
   id: `building/${id}`, name, emoji, category: 'human', group, family: 'structure', path: P.structure('building'), params: { plan: id, ...params },
-  hidden: ['plan', 'detail', 'real'], loco: 'scenery', biomes: [], info: { fact }, heavy: true, ...(/pier$/.test(id) ? { spans: 0 } : {}),
+  hidden: ['plan', 'detail', 'real'], loco: 'scenery', biomes: [], info: { fact }, heavy: true, ...(/pier$/.test(id) ? { spans: 0, shore: true } : {}),
 });
 for (const [group, rows] of Object.entries(THINGS)) for (const [id, name, emoji, module, params, fact] of rows) add({
   id: `thing/${id}`, name, emoji, category: 'human', group, family: 'structure', path: P.structure(module), params, hidden: ['mergeForProduction', 'type'], loco: 'scenery', biomes: [], info: { fact },
-  ...(module === 'bridge-span' ? { spans: id === 'stepping-stones' ? 0 : id === 'jetty' ? 0.4 : 0.1 } : {}),
+  ...(module !== 'bridge-span' ? {} : id === 'jetty' ? { spans: 0.4, shore: true } : { spans: id === 'stepping-stones' ? 0 : 0.1 }),
 });
 for (const [id, name, emoji, params, fact] of PARTS) add({
   id: `part/${id}`, name, emoji, category: 'human', group: 'Building parts', family: 'structure', path: P.structure(id), params, hidden: ['mergeForProduction'], loco: 'scenery', biomes: [], info: { fact },
