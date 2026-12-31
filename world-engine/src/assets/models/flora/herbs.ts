@@ -11,7 +11,8 @@
  */
 import * as THREE from 'three';
 import type { ParamSpec } from '../../modules.ts';
-import { blob, bentPath, wobble, rot, spline, fbm3, noise3, type RGB } from '../proc/kit.ts';
+import type { Photo } from '../../../materials/dress.mjs';
+import { Geo, blob, bentPath, wobble, rot, spline, fbm3, noise3, type RGB } from '../proc/kit.ts';
 import { type Ctx, type Season, makeCtx, finish, defaults, pick, rnd, blossom, bromeliad, V, TAU, clamp, lerp, sstep, rgb, mixc, shade, jitter, sweep, leaf, LEAF, along, sideOf } from './common.ts';
 
 interface Herb { label: string; height: [number, number, number]; bloom?: string; build: (ctx: Ctx) => void }
@@ -40,7 +41,7 @@ export function createAsset(p: Record<string, unknown> = {}) {
   if (!/^#?[0-9a-f]{6}$/i.test(String(P.bloom))) P.bloom = sp.bloom ?? '#ffffff';
   const ctx = makeCtx(P);
   sp.build(ctx);
-  const g = finish(ctx, `herb-${P.species}`, { leafRough: 0.7 });
+  const g = finish(ctx, `herb-${P.species}`, { leafRough: 0.7, thin: true });
   g.userData.species = P.species;
   return g;
 }
@@ -97,6 +98,71 @@ function stemLeaves(ctx: Ctx, pts: THREE.Vector3[], n: number, len: number, widt
     }
   }
 }
+/**
+ * Cushions that have grown into one another: one skin over all of them, which goes into the ground round its edge.
+ * Returns how high it is over a point.
+ */
+function mat(ctx: Ctx, heaps: { x: number; z: number; r: number; h: number }[], colour: (p: THREE.Vector3, high: number) => RGB, o: { name: string; photo: Photo; cell: number; lumps: [size: number, height: number][] }) {
+  const top = Math.max(...heaps.map((c) => c.h)), k = top * 0.2, cell = o.cell / ctx.q, geo = new Geo(), low = -0.07;
+  const at = (x: number, z: number) => {
+    let s = 0;
+    for (const c of heaps) { const d = Math.hypot(x - c.x, z - c.z) / c.r; s += Math.exp(Math.max(-60, (d < 1 ? c.h * Math.sqrt(1 - d * d) : (1 - d) * c.h * 3) / k)); }
+    let y = k * Math.log(s);
+    for (const [size, height] of o.lumps) y += height * top * (noise3(x / size + 31, 7.3, z / size + 17, ctx.seed) - 0.6);
+    return y;
+  };
+  const x0 = Math.min(...heaps.map((c) => c.x - c.r)) - cell, x1 = Math.max(...heaps.map((c) => c.x + c.r)) + cell, z0 = Math.min(...heaps.map((c) => c.z - c.r)) - cell, z1 = Math.max(...heaps.map((c) => c.z + c.r)) + cell;
+  const nx = Math.ceil((x1 - x0) / cell), nz = Math.ceil((z1 - z0) / cell), ids = new Map<number, number>(), y: number[] = [], px: number[] = [], pz: number[] = [];
+  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
+    const x = x0 + (i + (noise3(i * 1.7, j * 1.3, 3, ctx.seed) - 0.5) * 0.8) * cell, z = z0 + (j + (noise3(i * 1.3, j * 1.7, 9, ctx.seed) - 0.5) * 0.8) * cell;
+    px.push(x); pz.push(z); y.push(at(x, z));
+  }
+  const n = V(), p = V(), e = cell * 0.4;
+  const corner = (k_: number) => {
+    let id = ids.get(k_);
+    if (id === undefined) {
+      const x = px[k_], z = pz[k_], h = Math.max(low, y[k_]);
+      n.set(at(x - e, z) - at(x + e, z), 2 * e, at(x, z - e) - at(x, z + e)).normalize();
+      ids.set(k_, (id = geo.v(p.set(x, h, z), n, colour(p, clamp(h / top, 0, 1)))));
+    }
+    return id;
+  };
+  const rim = new Map<string, [number, number]>();
+  const face = (...of: [number, number, number]) => {
+    const [a, b, c] = of.map(corner);
+    geo.tri(a, b, c);
+    for (const [s, t] of [[a, b], [b, c], [c, a]]) if (!rim.delete(`${t},${s}`)) rim.set(`${s},${t}`, [s, t]);
+  };
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1;
+    if (Math.max(y[a], y[b], y[c], y[d]) < -0.02) continue;
+    if (Math.abs(y[a] - y[d]) < Math.abs(y[b] - y[c])) { face(a, c, d); face(a, d, b); } else { face(a, c, b); face(b, c, d); }
+  }
+  // where the ground falls away under it, the edge hangs down over it
+  const foot = new Map<number, number>(), dark = shade(colour(p.set(0, 0, 0), 0), 0.7);
+  const under = (k_: number) => {
+    let id = foot.get(k_);
+    if (id === undefined) {
+      p.fromArray(geo.p, k_ * 3); n.fromArray(geo.n, k_ * 3).setY(0.05).normalize();
+      foot.set(k_, (id = geo.v(p.addScaledVector(n, -0.02).setY(-0.24), n, dark)));
+    }
+    return id;
+  };
+  for (const [s, t] of rim.values()) { geo.tri(s, under(s), under(t)); geo.tri(s, under(t), t); }
+  ctx.mats.push({ geo, name: o.name, photo: o.photo });
+  return at;
+}
+/** `n` little points that stand out from a mat and are part of its skin, so that its outline is as rough as its face */
+function shoots(ctx: Ctx, heaps: { x: number; z: number; r: number }[], at: (x: number, z: number) => number, n: number, len: number, width: number, colour: (k: number) => RGB) {
+  const R = ctx.R, { geo } = ctx.mats[ctx.mats.length - 1], e = 0.01;
+  for (let i = 0; i < n; i++) {
+    const c = heaps[Math.floor(R() * heaps.length)], a = R() * TAU, d = Math.sqrt(R()) * c.r, x = c.x + Math.cos(a) * d, z = c.z + Math.sin(a) * d, y = at(x, z), tint = colour(R());
+    if (y < 0) continue;
+    const up = V(at(x - e, z) - at(x + e, z), 2 * e, at(x, z - e) - at(x, z + e)).normalize(), dir = wobble(up, 0.6, R), s = sideOf(dir), t = V().crossVectors(dir, s), foot = V(x, y, z).addScaledVector(up, -len * 0.3);
+    const ring = [0, 1, 2].map((k) => geo.v(foot.clone().addScaledVector(s, Math.cos(k * 2.0944) * width).addScaledVector(t, Math.sin(k * 2.0944) * width), up, shade(tint, 0.8))), tip = geo.v(foot.clone().addScaledVector(dir, len * (0.9 + R() * 0.7)), up, tint);
+    for (let k = 0; k < 3; k++) geo.tri(ring[k], tip, ring[(k + 1) % 3]);
+  }
+}
 /** a composite flower head: disc + ring of rays */
 function composite(ctx: Ctx, at: THREE.Vector3, face: THREE.Vector3, o: { rays: number; rayLen: number; rayW: number; ray: RGB; disc: RGB; discR: number; droop?: number; cone?: number; rings?: number }) {
   const R = ctx.R;
@@ -138,14 +204,14 @@ S.lupine = {
       }
       if (!blooming(ctx, 'spring', 'summer')) continue;
       const col = R() < 0.55 ? base : palette[Math.floor(R() * palette.length)];
-      const pts = stem(ctx, b, H * rnd(R, 0.8, 1.1), 0.008, rgb('#4a7034'), { lean: 0.1 });
-      const nf = Math.round(lerp(18, 34, ctx.q));
-      for (let i = 0; i < nf; i++) {
-        const t = lerp(0.45, 0.98, i / nf), at = along(pts, t);
-        const a = i * 2.4, out = V(Math.cos(a), 0, Math.sin(a));
-        const s = 0.016 * (1 - t * 0.5);
-        const fc = mixc(col, rgb('#f6f0f8'), t > 0.9 ? 0.4 : 0);
-        blob(ctx.leaf, at.p.clone().addScaledVector(out, s * 1.2), s, s * 0.8, s, () => jitter(fc, R, 0.06), { w: 5, h: 3 });
+      const pts = stem(ctx, b, H * rnd(R, 0.8, 1.1), 0.005, rgb('#4a7034'), { lean: 0.1 });
+      // whorls of pea flowers, an upright petal over a keel, open below and in bud at the tip
+      const whorls = Math.round(lerp(9, 17, ctx.q)), each = ctx.q < 0.6 ? 4 : 6;
+      for (let i = 0; i < whorls; i++) for (let k = 0; k < each; k++) {
+        const t = lerp(0.46, 0.99, Math.pow(i / (whorls - 1), 0.85)), at = along(pts, t), a = ((k + (i % 2) * 0.5) / each) * TAU + (R() - 0.5) * 0.3, out = V(Math.cos(a), 0, Math.sin(a)), side = V(-Math.sin(a), 0, Math.cos(a));
+        const s = lerp(0.036, 0.013, Math.pow((t - 0.46) / 0.53, 1.3)) * lerp(1.25, 1, ctx.q), fc = jitter(t > 0.93 ? mixc(col, rgb('#8fa05a'), 0.45) : col, R, 0.08), foot = at.p.clone().addScaledVector(out, 0.002);
+        leaf(ctx.leaf, foot, out.clone().addScaledVector(at.d, 0.15).normalize(), side, s * 1.15, s * 0.8, { shape: LEAF.oval, segs: 1, flat: true, color: fc, curl: 0.4, bias: out, biasAmt: 0.6 });
+        leaf(ctx.leaf, foot, out.clone().addScaledVector(at.d, 1.1).normalize(), side, s, s * 1.1, { shape: LEAF.oval, segs: 1, flat: true, color: mixc(fc, rgb('#f6f0f8'), 0.25), curl: -0.3, bias: out, biasAmt: 0.6 });
       }
     }
   },
@@ -313,10 +379,13 @@ S['cotton-grass'] = {
       blades: 30, len: 0.55, width: 0.008, cols: greens(ctx, ['#6a8a4a', '#7a9a52'], ['#b8783a', '#a86a32']), heads: 10, headLen: 0.05, stemCol: rgb('#6a7a44'), clumps: 4,
       head: (c, pts) => {
         if (c.season === 'winter') return;
-        const top = pts[pts.length - 1];
-        // the "cotton" is a tuft of silky seed hairs
-        blob(c.leaf, top.clone().add(V(0, 0.022, 0)), 0.024, 0.03, 0.024, (n) => mixc(rgb('#fbfaf6'), rgb('#e6e2d6'), n.y < 0 ? 0.6 : 0), { w: 8, h: 6, bump: (n) => 0.25 * Math.max(0, noise3(n.x * 6, n.y * 6, n.z * 6, 2) - 0.4) });
-        void R;
+        // the "cotton" is a tuft of long silky hairs that hangs from the tip, to the side the wind blows it
+        const top = pts[pts.length - 1], n = c.q < 0.6 ? 0 : Math.round(lerp(8, 26, c.q)), silk = rgb('#fbfaf6'), grey = rgb('#d6d2c4'), heart = top.clone().add(V(0.004, -0.012, 0.002)), k = n ? 0.8 : 1;
+        blob(c.leaf, heart, 0.0185 * k, 0.026 * k, 0.0185 * k, (m) => mixc(silk, grey, m.y < -0.2 ? 0.55 : 0.1), { w: n ? 8 : 6, h: n ? 7 : 5, bump: (m) => 0.45 * (noise3(m.x * 3 + top.x * 90, m.y * 2, m.z * 3, 2) - 0.5) });
+        for (let i = 0; i < n; i++) {
+          const a = i * 2.39996, el = lerp(-0.1, -1.4, i / n), d = V(Math.cos(a) * Math.cos(el) + 0.12, Math.sin(el), Math.sin(a) * Math.cos(el) + 0.05).normalize();
+          leaf(c.leaf, heart.clone().addScaledVector(d, 0.008), d, sideOf(d), rnd(R, 0.018, 0.028), 0.005, { shape: LEAF.lance, segs: 1, flat: true, color: silk, tip: grey, curl: 0.5, bias: d, biasAmt: 0.6 });
+        }
       },
     });
   },
@@ -346,23 +415,30 @@ S.papyrus = {
 S.bracken = {
   label: 'Bracken fern', height: [0.4, 1, 1.8],
   build: (ctx) => {
-    const H = H_(ctx), R = ctx.R;
+    const H = H_(ctx), R = ctx.R, fine = ctx.q > 0.6;
     const col = ctx.season === 'autumn' ? ['#b8622a', '#c97a34', '#a85a2a'].map(rgb) : ctx.season === 'winter' ? ['#8a5a32', '#7a4a2a'].map(rgb) : ctx.season === 'spring' ? ['#7aa84a', '#8ab456'].map(rgb) : ['#3f7a32', '#4a8a3a', '#56963f'].map(rgb);
-    for (const b of spots(ctx, count(ctx, 6), 0.5 * SP(ctx))) {
-      const h = H * rnd(R, 0.7, 1.1);
-      const stipe = stem(ctx, b, h * 0.55, 0.006, rgb('#6a5a34'), { lean: 0.15 });
-      const top = stipe[stipe.length - 1];
-      // the blade bends over into a near-horizontal triangle of pinnae
-      const az = R() * TAU, dir = V(Math.cos(az), ctx.season === 'winter' ? -0.8 : 0.2, Math.sin(az)).normalize();
-      const rach = bentPath(top, dir, h * 0.6, 6, { pull: V(0, -0.5, 0), pullAmt: 1 });
-      sweep(ctx.bark, rach, (t) => 0.005 * (1 - t * 0.7), { sides: 3, color: () => rgb('#6a6a34'), smooth: false });
-      const np = Math.round(lerp(6, 11, ctx.q));
-      for (let j = 0; j < np; j++) {
-        const t = lerp(0.05, 0.95, j / (np - 1)), at = along(rach, t);
-        const side = V().crossVectors(at.d, V(0, 1, 0)).normalize();
+    for (const b of spots(ctx, count(ctx, 8), 0.5 * SP(ctx))) {
+      const h = H * rnd(R, 0.7, 1.1), stipe = stem(ctx, b, h * 0.55, 0.006, rgb('#6a5a34'), { lean: 0.15 }), top = stipe[stipe.length - 1];
+      // the blade bends over into a near-horizontal triangle: a midrib with pairs of side ribs, and leaflets along both sides of each
+      const az = R() * TAU, dir = V(Math.cos(az), ctx.season === 'winter' ? -0.8 : 0.35, Math.sin(az)).normalize(), rib = bentPath(top, dir, h * 0.72, 7, { pull: V(0, -0.5, 0), pullAmt: 1 });
+      sweep(ctx.bark, rib, (t) => 0.004 * (1 - t * 0.75), { sides: 3, color: () => rgb('#7c8a3c'), smooth: false });
+      const pairs = Math.round(lerp(7, 13, ctx.q)), tint = col[Math.floor(R() * col.length)];
+      for (let j = 0; j < pairs; j++) {
+        const t = 1 - Math.pow(1 - j / pairs, 1.15) * 0.97, at = along(rib, t), side = V().crossVectors(at.d, V(0, 1, 0)).normalize(), long = h * 0.4 * (1 - t * 0.93) * rnd(R, 0.92, 1.08);
         for (const sg of [-1, 1]) {
-          const pd = at.d.clone().multiplyScalar(0.35).addScaledVector(side, sg).normalize();
-          leaf(ctx.leaf, at.p, pd, at.d, h * 0.32 * (1 - t * 0.85), 0.32, { shape: (u) => (Math.round(u * 8) % 2 ? 1 : 0.35) * (1 - u * 0.75), segs: ctx.q < 0.6 ? 5 : 8, color: jitter(col[Math.floor(R() * col.length)], R, 0.08), curl: 0.3, fold: 0.15, bias: V(0, 1, 0), biasAmt: 0.5 });
+          const out = at.d.clone().multiplyScalar(0.42).addScaledVector(side, sg).normalize(), c = jitter(tint, R, 0.09);
+          if (!fine) { leaf(ctx.leaf, at.p, out, at.d, long, long * 0.34, { shape: (u) => (Math.round(u * 8) % 2 ? 1 : 0.5) * (1 - u * 0.85), segs: 5, flat: true, color: c, tip: shade(c, 1.15), curl: 0.35, bias: V(0, 1, 0), biasAmt: 0.6 }); continue; }
+          const ray = bentPath(at.p, out, long, 3, { pull: V(0, -0.45, 0), pullAmt: 1 }), rows = Math.max(2, Math.round(lerp(4, 10, ctx.q) * (1 - t * 0.7)));
+          leaf(ctx.leaf, at.p, out, at.d, long, 0.004, { shape: LEAF.strap, segs: 3, flat: true, color: shade(c, 0.8), curl: 0.35 });
+          for (let k = 0; k < rows; k++) {
+            const u = (k + 0.6) / (rows + 0.2), q = along(ray, u), len = long * 0.27 * (1 - u * 0.78);
+            for (const s2 of [-1, 1]) {
+              const d2 = q.d.clone().multiplyScalar(0.5).addScaledVector(at.d, s2).normalize();
+              leaf(ctx.leaf, q.p, d2, q.d, len, Math.min(len * 0.5, (long / rows) * 0.9), { shape: LEAF.lance, segs: 1, flat: true, color: shade(c, 0.92 + R() * 0.16), curl: 0.2, bias: V(0, 1, 0), biasAmt: 0.55 });
+            }
+          }
+          const end = along(ray, 0.97);
+          leaf(ctx.leaf, end.p, end.d, at.d, long * 0.09, long * 0.03, { shape: LEAF.lance, segs: 1, flat: true, color: c, curl: 0, bias: V(0, 1, 0), biasAmt: 0.55 });
         }
       }
     }
@@ -377,47 +453,47 @@ S.bracken = {
 S['reindeer-lichen'] = {
   label: 'Reindeer lichen', height: [0.03, 0.08, 0.15],
   build: (ctx) => {
-    const R = ctx.R, H = H_(ctx);
-    const pale = rgb('#d4d6c4'), green = rgb('#b8c4a4'), grey = rgb('#a8ac9a');
-    for (const b of spots(ctx, count(ctx, 28), 0.6 * SP(ctx))) {
-      const r = rnd(R, 0.04, 0.09) * (H / 0.08);
-      blob(ctx.leaf, b.clone().add(V(0, r * 0.35, 0)), r, r * 0.7, r, (n, p) => mixc(mixc(pale, green, noise3(p.x * 40, p.y * 40, p.z * 40, ctx.seed)), grey, n.y < -0.2 ? 0.5 : 0), {
-        w: ctx.q < 0.6 ? 10 : 14, h: ctx.q < 0.6 ? 7 : 9, bump: (n) => 0.55 * (noise3(n.x * 11 + b.x * 9, n.y * 11, n.z * 11 + b.z * 9, ctx.seed) - 0.45) + 0.18 * Math.max(0, Math.sin(n.x * 26) * Math.sin(n.z * 26)),
-      });
-    }
+    const R = ctx.R, H = H_(ctx), pale = rgb('#d6d8c2'), green = rgb('#b4bf96'), deep = rgb('#6f735c');
+    const heaps = spots(ctx, count(ctx, 24), 0.55 * SP(ctx)).map(({ x, z }) => ({ x, z, r: rnd(R, 0.07, 0.15) * (0.6 + (0.4 * H) / 0.08), h: H * rnd(R, 0.65, 1.15) }));
+    // (heads like small sponges, on heads like larger ones)
+    const at = mat(ctx, heaps, (p, high) => mixc(deep, mixc(pale, green, noise3(p.x * 14, 1, p.z * 14, ctx.seed)), sstep(0.05, 0.6, high + (noise3(p.x * 60, 5, p.z * 60, ctx.seed) - 0.5) * 0.5)), { name: 'lichen', photo: { id: 'moss', scale: 0.4, relief: 1.4 }, cell: 0.024, lumps: [[0.05, 0.45], [0.022, 0.5]] });
+    shoots(ctx, heaps, at, count(ctx, Math.round(300 * ctx.q)), 0.016 * (0.5 + H / 0.16), 0.005, (k) => mixc(green, pale, k));
   },
 };
 S.moss = {
   label: 'Moss cushions', height: [0.02, 0.06, 0.12],
   build: (ctx) => {
-    const R = ctx.R, H = H_(ctx);
-    const greensM = greens(ctx, ['#4f7a2a', '#5a8a32', '#6a9a3a', '#3f6a26'], ['#5a7a2a', '#6a7a32'], ['#4a6a2a', '#56722e']);
-    for (const b of spots(ctx, count(ctx, 14), 0.55 * SP(ctx))) {
-      const r = rnd(R, 0.08, 0.18), c = greensM[Math.floor(R() * greensM.length)];
-      blob(ctx.leaf, b.clone().add(V(0, -r * 0.2, 0)), r, H * rnd(R, 0.7, 1.2), r * rnd(R, 0.7, 1.1), (n, p) => shade(mixc(c, rgb('#9ab84a'), noise3(p.x * 60, p.y * 60, p.z * 60, ctx.seed) * 0.35), n.y < 0 ? 0.7 : 1), { w: 9, h: 5, bump: (n) => 0.1 * noise3(n.x * 10, n.y * 10, n.z * 10, ctx.seed) });
-      // sporophytes: thin stalks with brown capsules
-      if (ctx.season !== 'winter') for (let k = 0; k < Math.round(lerp(2, 6, ctx.q)); k++) {
-        const a = R() * TAU, d = R() * r * 0.6, p0 = b.clone().add(V(Math.cos(a) * d, H * 0.6, Math.sin(a) * d));
-        const top = p0.clone().add(V(0, 0.04, 0));
-        sweep(ctx.bark, [p0, top], () => 0.0012, { sides: 3, color: () => rgb('#8a5a2a'), smooth: false });
-        blob(ctx.bark, top, 0.0035, 0.006, 0.0035, () => rgb('#6a4a2a'), { w: 4, h: 3 });
+    const R = ctx.R, H = H_(ctx), cols = greens(ctx, ['#5c7a2c', '#6d8c34', '#7f9a3a', '#4e6c28'], ['#5f762c', '#6c7430'], ['#4a662a', '#56702e']), bright = rgb('#a3b84a'), deep = rgb('#2f3f18');
+    const heaps = spots(ctx, count(ctx, 14), 0.52 * SP(ctx)).map(({ x, z }) => ({ x, z, r: rnd(R, 0.1, 0.24), h: H * rnd(R, 0.6, 1.25) })), tone = heaps.map(() => cols[Math.floor(R() * cols.length)]);
+    const at = mat(ctx, heaps, (p, high) => {
+      let best = 0, near = Infinity;
+      heaps.forEach((c, i) => { const d = Math.hypot(p.x - c.x, p.z - c.z) / c.r; if (d < near) { near = d; best = i; } });
+      return mixc(deep, mixc(tone[best], bright, 0.5 * noise3(p.x * 22, 2, p.z * 22, ctx.seed) * high), sstep(-0.1, 0.55, high));
+    }, { name: 'moss', photo: { id: 'moss', scale: 0.5, relief: 1.3 }, cell: 0.03, lumps: [[0.09, 0.22], [0.035, 0.16]] });
+    shoots(ctx, heaps, at, count(ctx, Math.round(380 * ctx.q)), 0.014, 0.0045, (k) => mixc(tone[Math.floor(k * tone.length)], bright, 0.35));
+    // some cushions carry spore capsules on thin red stalks
+    if (ctx.season === 'winter' || ctx.q < 0.6) return;
+    heaps.forEach((c, i) => {
+      if (i % 3) return;
+      for (let k = 0; k < Math.round(lerp(4, 9, ctx.q)); k++) {
+        const a = R() * TAU, d = R() * c.r * 0.6, x = c.x + Math.cos(a) * d, z = c.z + Math.sin(a) * d, foot = V(x, at(x, z) - 0.005, z), lean = wobble(V(0, 1, 0), 0.25, R), long = rnd(R, 0.03, 0.05);
+        sweep(ctx.bark, [0, 0.82, 0.9, 1].map((t) => foot.clone().addScaledVector(lean, t * long)), (t) => (t < 0.7 ? 0.0009 : t < 0.95 ? 0.0032 : 0.0012), { sides: 3, color: (t) => (t < 0.7 ? rgb('#a0522a') : rgb('#7a4a24')), smooth: false });
       }
-    }
+    });
   },
 };
 S['purple-saxifrage'] = {
   label: 'Purple saxifrage', height: [0.02, 0.05, 0.1], bloom: '#a04ab8',
   build: (ctx) => {
-    const R = ctx.R, H = H_(ctx), purple = rgb(String(ctx.P.bloom));
-    for (const b of spots(ctx, count(ctx, 6), 0.35 * SP(ctx))) {
-      const r = rnd(R, 0.1, 0.18);
-      blob(ctx.leaf, b, r, H, r, (_n, p) => mixc(rgb('#3a5a2a'), rgb('#5a7a3a'), noise3(p.x * 50, p.y * 50, p.z * 50, ctx.seed)), { w: 10, h: 5, bump: (n) => 0.1 * noise3(n.x * 12, n.y * 12, n.z * 12, ctx.seed) });
-      if (!blooming(ctx, 'spring', 'summer')) continue;
-      for (let k = 0; k < Math.round(lerp(12, 26, ctx.q)); k++) {
-        const a = R() * TAU, d = Math.sqrt(R()) * r * 0.85;
-        const at = b.clone().add(V(Math.cos(a) * d, H * (0.75 + 0.25 * (1 - d / r)), Math.sin(a) * d));
-        blossom(ctx, at.add(V(0, 0.004, 0)), V(0, 1, 0), 0.022, jitter(purple, R, 0.06), rgb('#f2d8a0'));
-      }
+    const R = ctx.R, H = H_(ctx), purple = rgb(String(ctx.P.bloom)), leafy = rgb('#4c6a30'), lite = rgb('#7c9450'), deep = rgb('#2a3820');
+    const heaps = spots(ctx, count(ctx, 7), 0.26 * SP(ctx)).map(({ x, z }) => ({ x, z, r: rnd(R, 0.09, 0.17), h: H * rnd(R, 0.75, 1.1) }));
+    const at = mat(ctx, heaps, (p, high) => mixc(deep, mixc(leafy, lite, noise3(p.x * 40, 3, p.z * 40, ctx.seed)), sstep(-0.1, 0.5, high)), { name: 'cushion', photo: { id: 'moss', scale: 0.35, relief: 1.5 }, cell: 0.024, lumps: [[0.05, 0.25], [0.02, 0.2]] });
+    shoots(ctx, heaps, at, count(ctx, Math.round(180 * ctx.q)), 0.01, 0.005, (k) => mixc(leafy, lite, k));
+    if (!blooming(ctx, 'spring', 'summer')) return;
+    // it hides under its flowers
+    for (const c of heaps) for (let k = 0; k < Math.round(lerp(10, 26, ctx.q)); k++) {
+      const a = R() * TAU, d = Math.sqrt(R()) * c.r * 0.95, x = c.x + Math.cos(a) * d, z = c.z + Math.sin(a) * d, y = at(x, z);
+      if (y > 0) blossom(ctx, V(x, y + 0.008, z), wobble(V(0, 1, 0), 0.4, R), rnd(R, 0.014, 0.019), jitter(purple, R, 0.08), rgb('#f2d8a0'));
     }
   },
 };
@@ -426,13 +502,15 @@ S.heather = {
   build: (ctx) => {
     const R = ctx.R, H = H_(ctx), pink = rgb(String(ctx.P.bloom));
     const dark = greens(ctx, ['#3f5a2e', '#4a6634'], ['#5a5a32', '#6a5a36'], ['#4a4a2e', '#5a4e34']);
-    for (const b of spots(ctx, count(ctx, 6), 0.4 * SP(ctx))) {
-      for (let k = 0; k < Math.round(lerp(5, 9, ctx.q)); k++) {
-        const pts = stem(ctx, b, H * rnd(R, 0.7, 1.1), 0.004, rgb('#5a3a2a'), { lean: 0.45 });
-        // scale-like leaves make each shoot look like a fuzzy green cord
-        for (let i = 0; i < 5; i++) { const at = along(pts, 0.2 + i * 0.15); blob(ctx.leaf, at.p, 0.012, 0.03, 0.012, () => jitter(dark[i % dark.length], R, 0.1), { w: 5, h: 4, rot: new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), at.d) }); }
-        if (blooming(ctx, 'summer', 'autumn')) for (let i = 0; i < 6; i++) { const at = along(pts, 0.6 + i * 0.07); blob(ctx.leaf, at.p.clone().add(V((R() - 0.5) * 0.01, 0, (R() - 0.5) * 0.01)), 0.008, 0.008, 0.008, () => jitter(pink, R, 0.08), { w: 4, h: 3 }); }
-      }
+    const wood = rgb('#5a3e2c'), faded = rgb('#9a7a62'), flowering = blooming(ctx, 'summer', 'autumn'), rings = Math.round(lerp(6, 15, ctx.q));
+    // each clump is a sheaf of thin upright shoots, clothed in tiny scales below and in small bells above
+    for (const b of spots(ctx, count(ctx, 8), 0.36 * SP(ctx))) for (let k = 0; k < Math.round(lerp(10, 25, ctx.q)); k++) {
+      const a = R() * TAU, lean = Math.sqrt(R()), long = H * rnd(R, 0.72, 1.08) * (1 - lean * 0.22), foot = b.clone().add(V(Math.cos(a) * lean * 0.05, 0, Math.sin(a) * lean * 0.05));
+      const pts = bentPath(foot, V(Math.cos(a) * lean * 0.75, 1, Math.sin(a) * lean * 0.75).normalize(), long, rings, { pull: V(0, 0.5, 0), pullAmt: 1, gnarl: 0.05, R });
+      const green = jitter(dark[k % dark.length], R, 0.12), spike = rnd(R, 0.42, 0.6), petal = jitter(pink, R, 0.12), thick = 0.0062 * rnd(R, 0.75, 1.2) * Math.sqrt(H / 0.4) * lerp(1.35, 1, ctx.q);
+      sweep(ctx.leaf, pts, (t) => (t < 0.16 ? 0.0024 : thick * (t > spike && flowering ? 1.35 : 1) * (Math.round(t * rings) % 2 ? 1 : 0.62) * (1 - Math.pow(t, 6) * 0.75)), {
+        sides: 3, capEnd: true, color: (t) => (t < 0.14 ? wood : t < spike ? shade(green, Math.round(t * rings) % 2 ? 1.12 : 0.8) : flowering ? shade(petal, Math.round(t * rings) % 2 ? 1.12 : 0.74) : ctx.season === 'winter' ? faded : green),
+      });
     }
   },
 };

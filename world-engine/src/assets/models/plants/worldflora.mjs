@@ -163,6 +163,7 @@ export const params = {
   colorway:choice('Colorway','Botanical Conservatory',Object.keys(COLORWAYS),'Curated botanical palettes.','colors'),
   floatingPollinators:{type:'toggle',default:false,label:'Visiting insects',affects:'geometry',describe:'Tiny winged visitors and optional airborne pollen.'},
   potStyle:choice('Container','none',POT_STYLES,'Optional proportional procedural container; none preserves the original bare study.'),
+  soilBed:{type:'toggle',default:true,label:'Bed of soil',affects:'geometry',describe:'A shallow heap of soil under the plant; without it the plant is rooted in the ground it stands on.'},
   potScale:range('Container size',1,0.75,1.8,0.01,'Desired opening size relative to the specimen; never smaller than its root bed.'),
   potHeight:range('Container height',1,0.65,1.5,0.01,'Style-relative vessel height multiplier, rebuilt from its profile.'),
   potRimThickness:range('Rim thickness',0.065,0.025,0.14,0.005,'Rim section as a fraction of opening radius; thin metal styles temper this value.'),
@@ -190,6 +191,7 @@ const all=(...conditions)=>({all:conditions});
 const any=(...conditions)=>({any:conditions});
 const speciesIn=values=>isin('species',values);
 const potOn={not:eq('potStyle','none')};
+params.soilBed.visibleWhen=eq('potStyle','none');
 const floweringContext={reproductive:true};
 for(const [key,s] of Object.entries(params)) {
   if(!s.group) s.group=key.startsWith('pot')||key.startsWith('hanging')||key==='hangerSway'?'Container':'Botanical';
@@ -275,7 +277,7 @@ const relevanceKey=p=>JSON.stringify(Object.fromEntries(Object.keys(params).filt
   params[k].type!=='color'&&!['advancedColorOverrides','mergeForProduction','potRoughness','potMetalness'].includes(k)
 ).map(k=>[k,p[k]])));
 function eligibleZones(p){
-  const s=p.species,z=new Set(['soil','root']);
+  const s=p.species,z=new Set(p.soilBed||p.potStyle!=='none'?['soil','root']:['root']);
   const put=(...a)=>a.flat().forEach(k=>z.add(k));
   const reproductive=p.flowering>0&&p.maturity>(s==='Agave'?0.949:s==='Monstera'?0.76:0.64);
   if(p.moisture>0.55)put('moss');
@@ -608,6 +610,7 @@ export function createAsset(userParams={}){
   const isWoody=topiary||['Fiddle-leaf fig','Jade plant','Lavender shrub','Hydrangea shrub'].includes(p.species);
   const isTrailing=p.species.startsWith('String of'),isCactus=p.species.includes('cactus');
   const isRosette=['Echeveria','Agave','Aloe vera','Haworthia zebra','Venus flytrap','Sundew'].includes(p.species);
+  const bedded=p.soilBed||p.potStyle!=='none'||isTrailing;
   const memberCount=p.growthForm==='cluster'?Math.min(p.clusterDensity,isWoody?4:7):1;
   function createMember(index){
     const m=index?Math.max(0.15,p.maturity*rnd(0.32,isWoody?0.80:0.66)):p.maturity,k=p.scale*(0.25+0.75*m);
@@ -625,10 +628,11 @@ export function createAsset(userParams={}){
       const x=pos.getX(i),z=pos.getZ(i),rr=Math.hypot(x,z);
       if(rr>0.001){const aa=Math.atan2(z,x),f=1+0.035*Math.sin(aa*5+index)+0.022*Math.cos(aa*9);pos.setXYZ(i,x*f,pos.getY(i),z*f);}
     }
-    add(G.rootCrown,soil,'soil','irregular_root_bed');
+    if(bedded)add(G.rootCrown,soil,'soil','irregular_root_bed');
     for(let q=0;q<9;q++){
-      const aa=q*GOLD,r=foot*rnd(0.38,0.88),at=V(Math.cos(aa)*r,0.019*k,Math.sin(aa)*r);
-      bead(G.rootCrown,at,foot*rnd(0.018,0.036),q%3?'root':'soil','soil_crumb',[1.4,0.55,1],'solid',0);
+      const aa=q*GOLD,r=foot*rnd(0.38,0.88),at=V(Math.cos(aa)*r,0.019*k,Math.sin(aa)*r),crumb=foot*rnd(0.018,0.036);
+      if(!bedded)continue;
+      bead(G.rootCrown,at,crumb,q%3?'root':'soil','soil_crumb',[1.4,0.55,1],'solid',0);
       if(p.moisture>0.55&&q%2===0)bead(G.rootCrown,at.clone().add(V(0,0.002*k,0)),foot*0.085,'moss','restrained_moss_patch',[1,0.16,0.8],'solid',1);
     }
     if(index&&!isWoody&&!['Marigold','Geranium','String of turtles'].includes(p.species)){
@@ -1693,7 +1697,8 @@ export function createAsset(userParams={}){
     root.animations=tracks.length?[new THREE.AnimationClip('Worldflora_Species_Idle',8,tracks)]:[];
   }
   root.updateMatrixWorld(true);
-  const bounds=new THREE.Box3().setFromObject(root),groundOffset=Number.isFinite(bounds.min.y)?-bounds.min.y:0;
+  // (rooted in the ground it stands on, it has the top of its bed level with it, and its roots under it)
+  const bounds=new THREE.Box3().setFromObject(root),groundOffset=!bedded?-0.024*members[0].k:Number.isFinite(bounds.min.y)?-bounds.min.y:0;
   for(const child of root.children)child.position.y+=groundOffset;
   root.updateMatrixWorld(true);bounds.setFromObject(root);
   if(potSpecs.present){

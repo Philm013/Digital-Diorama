@@ -194,7 +194,7 @@ function formMaterial({ flatShading, side, map, userData: { sheet } }: THREE.Mes
 
 /** places a square before the eye and finds the three views nearest to it, and where each of them is to be read */
 const PLACE_PARS = /* glsl */ `
-attribute vec4 aAt; attribute vec4 aSize; attribute vec4 aKeep;
+attribute vec4 aAt; attribute vec4 aSize; attribute vec4 aKeep; attribute vec2 aLie;
 uniform float uGrid, uWindNow, uWindTime; uniform vec3 uEye, uSun; uniform vec4 uCrown[LAYERS]; uniform vec2 uSways[LAYERS];
 ${SURGE_GLSL}
 flat varying vec4 vCells; flat varying vec4 vThird; flat varying vec4 vKeep; flat varying vec4 vTurn; flat varying vec4 vCrown; flat varying vec4 vTo;
@@ -211,6 +211,8 @@ const PLACE = /* glsl */ `
 vec3 ipMid = aAt.xyz + vec3(0.0, aSize.y, 0.0);
 // (the eye in the frame of the plants, which a headset shows small and somewhere in the room)
 vec3 ipEye = (cameraPosition - modelMatrix[3].xyz) / length(modelMatrix[0].xyz);
+// (what lies along a slope is looked at as if it lay level, by an eye that is moved to match)
+ipEye.y -= dot(aLie, ipEye.xz - aAt.xz);
 #ifdef IP_SHADOW
 vec3 ipTo = vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]);
 bool ipFlat = true;
@@ -218,6 +220,7 @@ bool ipFlat = true;
 bool ipFlat = isOrthographic;
 vec3 ipTo = ipFlat ? vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]) : normalize(ipEye - ipMid);
 #endif
+if (ipFlat) { ipTo.y -= dot(aLie, ipTo.xz); ipTo = normalize(ipTo); }
 vec3 ipR = abs(ipTo.y) > 0.9995 ? vec3(1.0, 0.0, 0.0) : normalize(vec3(ipTo.z, 0.0, -ipTo.x)), ipU = cross(ipTo, ipR);
 float ipW = aSize.x * ${(ROOM * 1.02).toFixed(3)}, ipH = (abs(ipU.y) * aSize.z + length(ipU.xz) * aSize.x) * ${(ROOM * 1.02).toFixed(3)};
 vec3 transformed = ipMid + ipR * position.x * ipW + ipU * position.y * ipH;
@@ -230,7 +233,7 @@ vec3 transformed = ipMid + ipR * position.x * ipW + ipU * position.y * ipH;
   vCells = vec4(cell, second); vThird = vec4(min(1.0 - f.x, 1.0 - f.y), abs(f.x - f.y), min(f.x, f.y), aSize.w);
   vA = ipRead(cell, from, ray, aSize.xyz); vB = ipRead(second, from, ray, aSize.xyz); vC = ipRead(cell + 1.0, from, ray, aSize.xyz);
   int kind = int(aSize.w + 0.5); vec4 crown = uCrown[kind];
-  vKeep = aKeep; vTurn = vec4(c, s, abs(ipTo.y) * aSize.z + length(ipTo.xz) * aSize.x, uSways[kind].y > 0.5 ? 1.0 + aKeep.z : 0.0); vTo = vec4(ipTo, 0.0); vMid = transformed - ipMid;
+  vKeep = aKeep; vTurn = vec4(c, s, abs(ipTo.y) * aSize.z + length(ipTo.xz) * aSize.x, uSways[kind].y > 0.5 ? 1.0 + aKeep.z : 0.0); vTo = vec4(ipTo, dot(floor((aLie + 4.0) * 128.0), vec2(1024.0, 1.0))); vMid = transformed - ipMid;
   vCrown = vec4((crown.x * 2.0 - 1.0) * aSize.z, 1.0 / (crown.y * aSize.x), 1.0 / (crown.z * aSize.z), crown.w);
   // the wind bends it, the more the higher it reaches; on the bed of the sea the swell does
   float tall = max(0.3, aSize.y + aSize.z), up = clamp((transformed.y - aAt.y) / tall, 0.0, 1.0), sway = uSways[kind].x;
@@ -240,6 +243,7 @@ vec3 transformed = ipMid + ipR * position.x * ipW + ipU * position.y * ipH;
     transformed.x += sin(ph) * 0.8 * k; transformed.z += cos(ph * 0.8 + 1.3) * 0.5 * k;
   }
 }
+transformed.y += dot(aLie, transformed.xz - aAt.xz);
 #ifdef IP_SHADOW
 // small plants throw shadows only near the eye, and none where a model throws its own
 if (aKeep.w < 0.5 || (aSize.y + aSize.z) * 40.0 < distance(uEye, aAt.xyz)) transformed = vec3(0.0, -1e5, 0.0);
@@ -295,6 +299,8 @@ export function impostorMaterial(atlas: ImpostorAtlas, eye: { value: THREE.Vecto
       diffuseColor.rgb = ipColour.rgb / max(ipColour.a, 1e-3) * ipTone(vKeep.z) * crownLight(ipAt, uSun * vCrown.yzy / vCrown.y, vCrown.w);
       if (vTurn.w > 0.5 && uBleach > 0.0) diffuseColor.rgb = weBleached(diffuseColor.rgb, vTurn.w - 1.0);
       vec3 ipN = normalize(vec3(ipForm.x * vTurn.x + ipForm.z * vTurn.y, ipForm.y + 1e-3, -ipForm.x * vTurn.y + ipForm.z * vTurn.x));
+      ipN.xz -= (vec2(floor(vTo.w / 1024.0), mod(vTo.w, 1024.0)) / 128.0 - 4.0) * ipN.y;
+      ipN = normalize(ipN);
       float ipLeafy = min(1.0, vCrown.w * 2.0) * smoothstep(2.6, 1.2, dot(ipAt, ipAt));
       ipN = normalize(mix(ipN, normalize(ipAt * vCrown.yzy + 1e-4), 0.45 * ipLeafy));
       // the light that comes through the leaves on the far side from the sun

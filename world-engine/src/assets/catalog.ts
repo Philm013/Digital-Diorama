@@ -120,7 +120,7 @@ const PLANT_NAMES: Record<string, string> = { 'Columnar cactus': 'Young saguaro'
 for (const [species, emoji, sci, fam, biomes, fact, tags, group] of PLANTS) {
   add({
     id: `plant/${species.toLowerCase().replace(/[^a-z]+/g, '-')}`, name: PLANT_NAMES[species] ?? species, emoji, category: 'plants', group, family: 'plant', path: P.plant,
-    params: { species, potStyle: 'none', mergeForProduction: true }, hidden: ['species', 'mergeForProduction', 'advancedColorOverrides', 'hangingLength', 'hangingCordCount', 'hangerSway'],
+    params: { species, potStyle: 'none', soilBed: false, mergeForProduction: true }, hidden: ['species', 'mergeForProduction', 'advancedColorOverrides', 'hangingLength', 'hangingCordCount', 'hangerSway'],
     loco: 'sessile', biomes: biomes.split(' '), heavy: true,
     info: { scientific: sci, kingdom: 'Plantae', phylum: group === 'Ferns' ? 'Tracheophyta (ferns)' : 'Tracheophyta', class: group === 'Grasses' ? 'Liliopsida' : group === 'Ferns' ? 'Polypodiopsida' : 'Magnoliopsida', family: fam, diet: group === 'Carnivorous plants' ? 'carnivorous plant' : 'producer', fact, tags: tags.split(' '), eats: group === 'Carnivorous plants' ? ['insect'] : [] },
   });

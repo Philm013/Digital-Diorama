@@ -212,12 +212,12 @@ export function sweep(g: Geo, pts: THREE.Vector3[], radius: (t: number) => numbe
   }
   for (let k = 0; k < L - 1; k++) for (let s = 0; s < sides; s++) g.quad(ring[k][s], ring[k][s + 1], ring[k + 1][s + 1], ring[k + 1][s]);
   if (o.capEnd !== false) {
-    const tip = g.v(pts[L - 1], V(), o.color(1, 0, pts[L - 1]));
+    const tip = g.v(pts[L - 1], V().subVectors(pts[L - 1], pts[L - 2]).normalize(), o.color(1, 0, pts[L - 1]));
     g.lay(tip, across / 2, far / g.tile);
     for (let s = 0; s < sides; s++) g.tri(ring[L - 1][s], ring[L - 1][s + 1], tip);
   }
   if (o.capStart) {
-    const base = g.v(pts[0], V(), o.color(0, 0, pts[0]));
+    const base = g.v(pts[0], V().subVectors(pts[0], pts[1]).normalize(), o.color(0, 0, pts[0]));
     for (let s = 0; s < sides; s++) g.tri(ring[0][s + 1], ring[0][s], base);
   }
   if (o.smooth !== false) g.smooth(m.v, m.i);

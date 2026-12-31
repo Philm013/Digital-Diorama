@@ -60,6 +60,8 @@ interface Kind {
   /** where smoke comes out of it (see outlets.ts) */
   mouths: { at: THREE.Vector3; size: number }[];
   sheet: Squares; layer: number; /** in the wind, or, below 0, in the swell */ sway: number;
+  /** low and wide, as a cushion of moss, a patch of clover or a sea star is: it follows the slope it grows on, its stems upright */
+  lies: boolean;
 }
 
 /** what the bodies of rocks are made of (see stones): it is never seen */
@@ -74,7 +76,7 @@ const cardsIn = ({ geometry: g }: Part) => g.attributes.position.count / (g.user
 /** the squares of all plants whose pictures lie in one atlas */
 class Squares {
   mesh: THREE.Mesh;
-  at!: THREE.InstancedBufferAttribute; size!: THREE.InstancedBufferAttribute; keep!: THREE.InstancedBufferAttribute;
+  at!: THREE.InstancedBufferAttribute; size!: THREE.InstancedBufferAttribute; keep!: THREE.InstancedBufferAttribute; lie!: THREE.InstancedBufferAttribute;
   used = 0;
   private geo = new THREE.InstancedBufferGeometry();
   /** of each kind: the crown its leaves make (within its own extent), and how much it sways and whether it bleaches */
@@ -94,9 +96,9 @@ class Squares {
     this.resize(0);
   }
   resize(n: number) {
-    const make = (a: Float32Array | Uint8Array, norm = false) => { const b = new THREE.InstancedBufferAttribute(a, 4, norm); b.setUsage(THREE.DynamicDrawUsage); return b; };
-    this.at = make(new Float32Array(n * 4)); this.size = make(new Float32Array(n * 4)); this.keep = make(new Uint8Array(n * 4), true);
-    this.geo.setAttribute('aAt', this.at); this.geo.setAttribute('aSize', this.size); this.geo.setAttribute('aKeep', this.keep);
+    const make = (a: Float32Array | Uint8Array, norm = false, of = 4) => { const b = new THREE.InstancedBufferAttribute(a, of, norm); b.setUsage(THREE.DynamicDrawUsage); return b; };
+    this.at = make(new Float32Array(n * 4)); this.size = make(new Float32Array(n * 4)); this.keep = make(new Uint8Array(n * 4), true); this.lie = make(new Float32Array(n * 2), false, 2);
+    this.geo.setAttribute('aAt', this.at); this.geo.setAttribute('aSize', this.size); this.geo.setAttribute('aKeep', this.keep); this.geo.setAttribute('aLie', this.lie);
     this.geo.instanceCount = n;
     this.mesh.visible = n > 0;
   }
@@ -111,6 +113,14 @@ varying vec2 vCard;
 #ifdef IN_CROWN
 uniform vec4 uCrown; uniform vec3 uSunAt; flat varying vec2 vSpin; varying vec3 vCrownAt; varying float vCrownLight;
 ${CROWN}
+#endif`;
+/** the normals of what lies along a slope: three.js reckons them for models that are only turned and sized */
+const ALONG = /* glsl */ `#include <defaultnormal_vertex>
+#ifdef USE_INSTANCING
+{ mat3 im = mat3(instanceMatrix); transformedNormal = normalMatrix * (mat3(cross(im[1], im[2]), cross(im[2], im[0]), cross(im[0], im[1])) * objectNormal); }
+#ifdef FLIP_SIDED
+transformedNormal = -transformedNormal;
+#endif
 #endif`;
 const SWAY = /* glsl */ `#include <begin_vertex>
 vKeep = aKeep;
@@ -202,6 +212,8 @@ export class Planting {
   private shown: Int8Array<ArrayBuffer> = new Int8Array(0);
   private changing = new Map<number, { from: number; since: number }>();
   private heights: Float32Array<ArrayBuffer> = new Float32Array(0);
+  /** how much the land rises along x and z under each one that lies along it (0: it stands) */
+  private slopes: Float32Array<ArrayBuffer> = new Float32Array(0);
   /** the ones that are out of their element for now, a coral on dry land, a flower on the bed of a lake, or under something that was put there. They are kept, but not drawn. */
   private gone: Uint8Array<ArrayBuffer> = new Uint8Array(0);
   private ground: PlantGround | null = null;
@@ -345,7 +357,8 @@ export class Planting {
       sheet.sways.value.set([sway, def.bleaches ? 1 : 0], layer * 2);
       // simple models are drawn further off than intricate ones
       const level = (p: Part[], to: number, fair: number, casts: boolean): Level => { const t = trisOf(p); return { parts: p, tris: t, to: to * clamp(Math.sqrt(fair / Math.max(1, t)), 0.6, 1.8), casts, meshes: [], room: 0, n: 0, matrix: null, keep: null }; };
-      this.made[i] = { asset, params, def, extent, tall, mouths, levels: [...(light === near ? [] : [level(near, tier.near, 16e3, casts)]), level(light, tier.light, 1100, casts && light === near)], sheet, layer, sway };
+      this.made[i] = { asset, params, def, extent, tall, mouths, levels: [...(light === near ? [] : [level(near, tier.near, 16e3, casts)]), level(light, tier.light, 1100, casts && light === near)], sheet, layer, sway,
+        lies: extent.y1 < 0.9 * extent.r && !this.isTree(def) && def.group !== 'Rocks' && def.water !== 'surface' && def.water !== 'column' };
     } catch (e) { console.error('Could not plant', asset, e); }
   }
 
@@ -356,7 +369,7 @@ export class Planting {
     const n = { trees: 0, herbs: 0 };
     for (const k of this.made) if (k) for (const l of k.levels) for (const m of l.meshes) { m.count = 0; m.visible = false; }
     this.gone = new Uint8Array(plants.length);
-    this.slots = new Int32Array(plants.length); this.heights = new Float32Array(plants.length); this.shown = new Int8Array(plants.length).fill(-1); this.changing.clear();
+    this.slots = new Int32Array(plants.length); this.heights = new Float32Array(plants.length); this.slopes = new Float32Array(plants.length * 2); this.shown = new Int8Array(plants.length).fill(-1); this.changing.clear();
     plants.forEach((p, i) => { const k = this.made[p.kind]; this.heights[i] = this.footOf(p); this.gone[i] = this.lost(p, this.heights[i]) ? 1 : 0; this.slots[i] = !k || this.gone[i] ? -1 : k.sheet === sheets.trees ? n.trees++ : n.herbs++; });
     sheets.trees.resize(n.trees); sheets.herbs.resize(n.herbs);
     plants.forEach((p, i) => {
@@ -364,6 +377,7 @@ export class Planting {
       if (!k || s < 0) return;
       const { extent: e, sheet } = k;
       sheet.at.setXYZW(s, p.x, this.heights[i], p.z, p.turn);
+      this.lay(i);
       sheet.size.setXYZW(s, e.r * p.size, ((e.y0 + e.y1) / 2) * p.size, ((e.y1 - e.y0) / 2) * p.size, k.layer);
       const keep = sheet.keep.array as Uint8Array;
       keep[s * 4] = 0; keep[s * 4 + 1] = 255; keep[s * 4 + 2] = Math.round(p.tone * 255); keep[s * 4 + 3] = 255;
@@ -376,6 +390,15 @@ export class Planting {
   private footOf(p: Plant) {
     const g = this.ground!, y = g.heightAt(p.x, p.z);
     return getDef(this.kinds[p.kind].asset)?.water === 'surface' ? Math.max(y, g.levelAt(p.x, p.z) ?? y) : y;
+  }
+  /** lays a low, wide plant along the land under it */
+  private lay(i: number) {
+    const p = this.plants[i], k = this.made[p.kind]!, g = this.ground!;
+    if (!k.lies) return;
+    const d = clamp(k.extent.r * p.size * 0.6, 0.12, 1.2), x = (g.heightAt(p.x + d, p.z) - g.heightAt(p.x - d, p.z)) / (2 * d), z = (g.heightAt(p.x, p.z + d) - g.heightAt(p.x, p.z - d)) / (2 * d), least = Math.min(1, 2.5 / Math.max(1e-3, Math.hypot(x, z)));
+    this.slopes[i * 2] = x * least; this.slopes[i * 2 + 1] = z * least;
+    k.sheet.lie.setXY(this.slots[i], x * least, z * least);
+    k.sheet.lie.needsUpdate = true;
   }
   /** a plant that could not live where the land has it stand now: its foot too far out of the water, too much of it under the water, or something else in its place */
   private lost(p: Plant, y: number) {
@@ -417,6 +440,7 @@ export class Planting {
       const { sheet } = this.made[p.kind]!;
       sheet.at.setY(this.slots[i], y);
       sheet.at.needsUpdate = true;
+      this.lay(i);
     }
     if (other) this.layOut(); else this.stonesMoved();
     this.stale = true;
@@ -554,7 +578,7 @@ export class Planting {
             if (a >= b) return;
             if (l >= picture) { from = a; to = b; return; }
             const level = k.levels[l];
-            this.put(k, level, p, y, a, b); tris += level.tris;
+            this.put(k, level, i, a, b); tris += level.tris;
             if (level.casts && b - a > 127) own = true;
           };
           if (now_ < picture || cut < 255) from = to = 0;
@@ -577,10 +601,10 @@ export class Planting {
     else if (this.reach < 1 && tris < tier.budget * 0.7) { this.reach = Math.min(1, this.reach * 1.05); this.stale = true; }
   }
 
-  private put(k: Kind, l: Level, p: Plant, y: number, lo: number, hi: number) {
+  private put(k: Kind, l: Level, i: number, lo: number, hi: number) {
     if (l.n >= l.room) this.widen(k, l);
-    const a = l.matrix!.array as Float32Array, b = l.keep!.array as Uint8Array, o = l.n * 16, s = p.size, c = Math.cos(p.turn) * s, n = Math.sin(p.turn) * s;
-    a[o] = c; a[o + 1] = 0; a[o + 2] = -n; a[o + 3] = 0; a[o + 4] = 0; a[o + 5] = s; a[o + 6] = 0; a[o + 7] = 0; a[o + 8] = n; a[o + 9] = 0; a[o + 10] = c; a[o + 11] = 0; a[o + 12] = p.x; a[o + 13] = y; a[o + 14] = p.z; a[o + 15] = 1;
+    const p = this.plants[i], a = l.matrix!.array as Float32Array, b = l.keep!.array as Uint8Array, o = l.n * 16, s = p.size, c = Math.cos(p.turn) * s, n = Math.sin(p.turn) * s, gx = this.slopes[i * 2], gz = this.slopes[i * 2 + 1];
+    a[o] = c; a[o + 1] = gx * c - gz * n; a[o + 2] = -n; a[o + 3] = 0; a[o + 4] = 0; a[o + 5] = s; a[o + 6] = 0; a[o + 7] = 0; a[o + 8] = n; a[o + 9] = gx * n + gz * c; a[o + 10] = c; a[o + 11] = 0; a[o + 12] = p.x; a[o + 13] = this.heights[i]; a[o + 14] = p.z; a[o + 15] = 1;
     const q = l.n * 4;
     b[q] = lo; b[q + 1] = hi; b[q + 2] = Math.round(p.tone * 255); b[q + 3] = 0;
     l.n++;
@@ -610,7 +634,7 @@ export class Planting {
 
   /** a material of the model, made to sway, to fade between levels and to vary from plant to plant */
   private material({ material: of, crown: c, cards }: Part, k: Kind): THREE.Material {
-    const key = `${of.uuid}|${!!c}|${!!cards}|${k.extent.y1.toFixed(2)}|${k.sway}|${!!k.def.bleaches}`, had = this.materials.get(key);
+    const key = `${of.uuid}|${!!c}|${!!cards}|${k.extent.y1.toFixed(2)}|${k.sway}|${!!k.def.bleaches}|${k.lies}`, had = this.materials.get(key);
     if (had) return had;
     const m = cloneMaterial(of), own = patched(of) && !isWeathered(of) ? of.onBeforeCompile : null, ownKey = own ? of.customProgramCacheKey.call(of) : '', sway = { value: new THREE.Vector2(1 / Math.max(0.3, k.extent.y1), k.sway < 0 ? k.sway : k.sway * Math.min(1.2, k.extent.y1 * 0.06 + 0.15)) };
     const leaves = of.name === 'plant', crown = c && { value: new THREE.Vector4(c.y, c.r, c.h, c.dense) }, texels = cards ? cards.height : 1;
@@ -623,14 +647,14 @@ export class Planting {
       if (leaves || crown) sh.uniforms.uSunAt = AIR.weSunDir;
       if (cards) sh.uniforms.uCards = { value: cards.texture };
       const head = `${this.smooth ? '#define IP_SMOOTH\n' : ''}${leaves ? '#define HAS_LEAVES\n' : ''}${crown ? '#define IN_CROWN\n' : ''}${cards ? '#define ON_CARDS\n' : ''}`;
-      sh.vertexShader = head + sh.vertexShader.replace('#include <common>', `#include <common>\n${SWAY_PARS}`).replace('#include <begin_vertex>', SWAY)
+      sh.vertexShader = head + sh.vertexShader.replace('#include <common>', `#include <common>\n${SWAY_PARS}`).replace('#include <begin_vertex>', SWAY).replace('#include <defaultnormal_vertex>', k.lies ? ALONG : '#include <defaultnormal_vertex>')
         // (the light model lies where its plant's picture throws its shadow: it asks for the light in front of the crown)
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n#if defined(USE_SHADOWMAP) && defined(IN_CROWN)\nworldPosition.xyz += uSunAt * length(instanceMatrix[1].xyz) * max(uCrown.y, uCrown.z) * 1.25;\n#endif');
       sh.fragmentShader = head + sh.fragmentShader.replace('#include <common>', `#include <common>\n#define TEXELS ${texels.toFixed(1)}\n${CARD_PARS}`).replace('#include <map_fragment>', `#include <map_fragment>\n${CARD}`).replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>\n${CARD_NORMAL}`);
       if (k.def.bleaches) sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nif (uBleach > 0.0) diffuseColor.rgb = weBleached(diffuseColor.rgb, vKeep.z);');
       if (leaves) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', THIN_SHADE);
     };
-    m.customProgramCacheKey = () => `planted|${ownKey}|${leaves}|${!!crown}|${cards ? texels : 0}|${this.smooth}|${!!k.def.bleaches}`;
+    m.customProgramCacheKey = () => `planted|${ownKey}|${leaves}|${!!crown}|${cards ? texels : 0}|${this.smooth}|${!!k.def.bleaches}|${k.lies}`;
     weathered(m, 'solid');
     this.materials.set(key, m);
     return m;

@@ -149,6 +149,29 @@ function flatten(root: THREE.Object3D) {
   root.add(...flat.children);
 }
 
+/**
+ * Gives the points that a generator left without a direction (the tip of a tube, a closed seam) that of the faces round
+ * them: without one their light cannot be worked out, and they stand out as white specks.
+ */
+function mend(root: THREE.Object3D) {
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  root.traverse((o) => {
+    const g = (o as THREE.Mesh).isMesh ? (o as THREE.Mesh).geometry : null, n = g?.attributes.normal, p = g?.attributes.position;
+    if (!g || !n || !p) return;
+    const lost = new Map<number, THREE.Vector3>();
+    for (let i = 0; i < n.count; i++) if (!(Math.abs(n.getX(i)) + Math.abs(n.getY(i)) + Math.abs(n.getZ(i)) > 1e-6)) lost.set(i, new THREE.Vector3());
+    if (!lost.size) return;
+    const ix = g.index, count = ix ? ix.count : p.count, at = (k: number) => (ix ? ix.getX(k) : k);
+    for (let k = 0; k + 2 < count; k += 3) {
+      const of = [at(k), at(k + 1), at(k + 2)];
+      if (!of.some((i) => lost.has(i))) continue;
+      a.fromBufferAttribute(p, of[0]); b.fromBufferAttribute(p, of[1]).sub(a); c.fromBufferAttribute(p, of[2]).sub(a); b.cross(c);
+      for (const i of of) lost.get(i)?.add(b);
+    }
+    for (const [i, d] of lost) { if (d.lengthSq() < 1e-24) d.set(0, 1, 0); d.normalize(); n.setXYZ(i, d.x, d.y, d.z); }
+  });
+}
+
 /** the models whose joints are set in their settings (`joint:door`) and moved by scripts: machines, not animals */
 const jointed = (def: AssetDef, mod: AssetModule) => !!mod.setPose && !!mod.rig && (def.family === 'vehicle' || (def.family === 'added' && def.category !== 'animals'));
 const JOINT = 'joint:';
@@ -213,8 +236,9 @@ const alive = new Set<string>();
 
 async function buildRaw(def: AssetDef, params: Record<string, unknown>): Promise<Proto> {
   if (def.path.startsWith('builtin:')) {
-    const b = BUILTINS[def.path.slice(8)];
-    return { raw: b.createAsset(params), clips: [], schema: b.params, rigSpec: b.rig ?? {} };
+    const b = BUILTINS[def.path.slice(8)], raw = b.createAsset(params);
+    mend(raw);
+    return { raw, clips: [], schema: b.params, rigSpec: b.rig ?? {} };
   }
   const mod: AssetModule = await loadModule(def.path);
   const p = { ...params };
@@ -247,6 +271,7 @@ async function buildRaw(def: AssetDef, params: Record<string, unknown>): Promise
   let rigSpec = (mod.rig ?? {}) as Proto['rigSpec'];
   if (raw.userData.rig && !raw.userData.rigKey) rigSpec = raw.userData.rig as Proto['rigSpec'];
   if (def.family === 'wildform' || def.family === 'reptile') consolidate(raw);
+  mend(raw);
   return { raw, clips, schema, rigSpec, joints };
 }
 

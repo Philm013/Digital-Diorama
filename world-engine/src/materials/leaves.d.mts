@@ -5,6 +5,7 @@ export const LEAFY: Patch;
 export const SHOOT: Patch;
 export const SPRAYS: Patch[];
 export const THIN_SHADE: string;
+export function thin<M extends Material>(material: M): M;
 export function leavesReady(): Promise<boolean>;
 export function leavesOf(material: Material): { file: string; size: number; mean: [number, number, number] } | null;
 export function inPhoto(kind: 'bough' | 'twig', colour: [number, number, number]): [number, number, number];

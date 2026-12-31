@@ -52,6 +52,24 @@ export function leavesReady() {
 /** leaves let a third of the sun through to those in their shade */
 export const THIN_SHADE = THREE.ShaderChunk.lights_fragment_begin.replace(/directLight\.color \*= \( directLight\.visible && receiveShadow \) \? (getShadow\( directionalShadowMap[^;]*) : 1\.0;/g, 'directLight.color *= ( directLight.visible && receiveShadow ) ? mix( 0.32, 1.0, $1 ) : 1.0;');
 
+/**
+ * Has thin leaves, blades and petals let light through: seen from their dark side they glow in a deeper shade of their
+ * own colour. `material` is two-sided and has no patch of its own yet.
+ */
+export function thin(material) {
+  material.onBeforeCompile = (s) => {
+    s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', /* glsl */ `#include <normal_fragment_begin>
+#if NUM_DIR_LIGHTS > 0
+{
+  vec3 sun = directionalLights[0].direction, own = diffuseColor.rgb; float d = dot(normal, sun);
+  if (d < 0.0) { normal = normalize(normal - 1.7 * d * sun); nonPerturbedNormal = normal; diffuseColor.rgb = own * mix(vec3(0.92), own / max(max(own.r, own.g), max(own.b, 1e-3)), 0.5); }
+}
+#endif`);
+  };
+  material.customProgramCacheKey = () => 'thin';
+  return material;
+}
+
 // near by, a leaf has a sharp edge; from afar, where many share a pixel, the pixel is as see-through as the leaves leave it
 const speck = (size) => `float speck = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), fine = smoothstep(2.2, 0.8, max(length(dFdx(vMapUv)), length(dFdy(vMapUv))) * ${size}.0);`;
 // a card seen from its edge would show as a streak: it thins out
