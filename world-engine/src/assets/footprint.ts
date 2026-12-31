@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Standing } from '../land/seat.ts';
 import type { BuiltModel } from './builder.ts';
 
 /** the ground a model stands on (its floors, its paving, the feet of its walls) as cells of a grid, in the frame of what holds the model */
@@ -62,6 +63,18 @@ interface Lie { groundAt(x: number, z: number): number; waterAt(x: number, z: nu
 export function spanLevel(spans: number, half: number, x: number, z: number, yaw: number, land: Lie): number {
   const w = land.waterAt(x, z), low = Math.max(land.groundAt(x, z), w === null ? -Infinity : w + spans), dx = Math.sin(yaw) * half * 0.96, dz = Math.cos(yaw) * half * 0.96;
   return spans ? Math.min(Math.max(low, land.groundAt(x + dx, z + dz), land.groundAt(x - dx, z - dz)), low + 2.2) : low;
+}
+
+/**
+ * What something that leads over water asks of a new land laid round it (land/seat.ts): its ends on one level, and water or
+ * lower ground between them; a jetty has one end ashore. `b`: its box; `one`: a number for it, another one for each.
+ */
+export function endsOf({ shore }: { shore?: boolean }, b: readonly number[], { x, z, yaw }: { x: number; z: number; yaw: number }, one: number): Standing[] {
+  const near = b[5], far = b[2], r = (b[3] - b[0]) / 2, n = Math.max(2, Math.round((near - far) / (2 * r)));
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const v = far + ((near - far) * i) / n, end = i === n || (i === 0 && !shore);
+    return { x: x + Math.sin(yaw) * v, z: z + Math.cos(yaw) * v, r, one, ...(end ? {} : { over: true }) };
+  });
 }
 
 /**
