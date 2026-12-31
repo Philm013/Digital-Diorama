@@ -1,6 +1,6 @@
 /**
  * The photographed materials: every one is a real surface, photographed square on and made to repeat, with its relief,
- * roughness, shade and metal. All are CC0 (CREDITS.md says where each comes from).
+ * roughness, shade and metal. Nearly all are CC0 (CREDITS.md says where each comes from).
  *
  * One row for each: `id` (kept for good: documents store it), `name`, `group`, `size` (metres one picture covers),
  * `from` (where tools/materials.mjs fetches it: ph: Poly Haven, acg: ambientCG), `tags` (words to find it by) and what
@@ -9,8 +9,8 @@
  * `turn` a quarter turn, `crop` [left, top, right, bottom] of the picture with `blend` of it blended to repeat again,
  * `px` the width of the colour picture, `even` how much of its slow light and dark is taken out (0 to 1; most of it
  * unless told otherwise), `matt` the roughness it has on the whole, for grass and moss: their pictures hold that of a
- * single blade, which is glossy, but a field of blades that point every way is not. The tool measures `mean` (the average colour, linear), `rough`, `metal` and `deep` (how deep
- * the relief is, in metres).
+ * single blade, which is glossy, but a field of blades that point every way is not. The tool measures `mean` (the
+ * average colour, linear), `rough`, `metal` and `deep` (how deep the relief is, in metres).
  *
  * Add one with:  node tools/materials.mjs add ph:<name> --id <id> --name "<Name>" --group <group> --size <metres>
  */

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { AssetDef } from 'world-engine/assets/types';
-import { Places, type Spot as SpotOf } from 'world-engine/world/Places';
+import { Places, takeAlong, type Spot as SpotOf } from 'world-engine/world/Places';
 import type { Actor } from './Actor';
 import type { Engine } from './Engine';
 import type { ActorDoc } from './types';
@@ -40,14 +40,11 @@ export class Placing {
 
   /** takes along what stands on an object that has moved since the last time (what goes its own way stays behind) */
   carry(a: Actor) {
-    const { p, yaw, s } = a.stood, r = a.root, turn = r.rotation.y - yaw, k = r.scale.x / s;
-    if (!turn && k === 1 && p.equals(r.position)) return;
-    const cos = Math.cos(turn), sin = Math.sin(turn);
+    const { p, yaw, s } = a.stood, r = a.root;
+    if (r.rotation.y === yaw && r.scale.x === s && p.equals(r.position)) return;
     for (const b of this.ridersOf(a)) {
       if (b.scripted || b.ambient !== 'idle') continue;
-      const q = b.root.position, x = (q.x - p.x) * k, z = (q.z - p.z) * k;
-      q.set(r.position.x + x * cos + z * sin, r.position.y + (q.y - p.y) * k, r.position.z - x * sin + z * cos);
-      b.root.rotation.y += turn;
+      takeAlong(b.root, a.stood, r);
       this.carry(b);
     }
     a.stand();

@@ -7,7 +7,7 @@ import type { AssetDef } from './types.ts';
 import { loadModule, type AssetModule, type RigSpec } from './modules.ts';
 import { outletsOf } from './outlets.ts';
 import { BUILTINS } from './models/builtin/index.ts';
-import { LOOK } from '../materials/dress.mjs';
+import { LOOK, dressModel } from '../materials/dress.mjs';
 import { leavesReady } from '../materials/leaves.mjs';
 import type { Quality } from '../core/types.ts';
 
@@ -225,8 +225,8 @@ interface Proto {
   box?: THREE.Box3;
 }
 const protoCache = new Map<string, Promise<Proto>>();
-/** families built on the rig kit: skinned, with clips */
-const RIGGED = new Set(['mammal', 'bird', 'reptile', 'fish', 'bug', 'sea']);
+/** families whose modules may bring clips for their bones */
+const RIGGED = new Set(['mammal', 'bird', 'reptile', 'fish', 'bug', 'sea', 'added']);
 /** families whose settings depend on what is built: a species, or a building's plan */
 const BY_PARAMS = new Set(['flora', 'structure', 'furniture']);
 /** families whose objects carry their own update closures — never cloned */
@@ -271,6 +271,8 @@ async function buildRaw(def: AssetDef, params: Record<string, unknown>): Promise
   let rigSpec = (mod.rig ?? {}) as Proto['rigSpec'];
   if (raw.userData.rig && !raw.userData.rigKey) rigSpec = raw.userData.rig as Proto['rigSpec'];
   if (def.family === 'wildform' || def.family === 'reptile') consolidate(raw);
+  // (an added model names the photographs it wears on its materials, so that its module needs nothing of the engine)
+  if (def.family === 'added') dressModel(raw, { look: LOOK });
   mend(raw);
   return { raw, clips, schema, rigSpec, joints };
 }

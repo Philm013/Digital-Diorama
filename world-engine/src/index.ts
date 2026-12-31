@@ -11,7 +11,7 @@
 export { World, Thing, type WorldOptions } from './world/World.ts';
 export { Scenery, type Bounds, type SceneryOptions } from './world/Scenery.ts';
 export { expose, footingOf, furnish, liftOf, wantsLevel, wearsAnew, type Footing, type Placed, type Stand } from './world/placed.ts';
-export { Places, type Holder, type PlacesHost, type Pose, type Spot } from './world/Places.ts';
+export { Places, takeAlong, type Holder, type PlacesHost, type Pose, type Spot, type Stood } from './world/Places.ts';
 export { makeWorld, type WorldDoc, type WorldPlan } from './biomes/make.ts';
 export { BIOMES, BIOME_BY_ID } from './biomes/templates.ts';
 export type { BiomeGuide, BiomeTemplate, OtherLand, Placement } from './biomes/types.ts';
@@ -69,6 +69,7 @@ export { onPhotos, photosOf, setPhotoDetail } from './materials/photos.mjs';
 export * from './core/types.ts';
 export * from './core/util.ts';
 export * from './core/sizes.ts';
+export { Pace } from './core/pace.ts';
 export { WIND, applyWind } from './core/wind.ts';
 export { AIR, WEATHER_NOW, clearAir, withoutWeather } from './core/air.ts';
 export { isWeathered, weathered, weatherModel, type Surface } from './sky/surface.ts';

@@ -40,6 +40,14 @@ export interface PlacesHost<H extends Holder> {
 const ROUGH: readonly Category[] = ['plants', 'land', 'fungi'], LEVEL: readonly Category[] = ['human', 'vehicles', 'furniture'];
 const UP = new THREE.Vector3(0, 1, 0), DOWN = new THREE.Vector3(0, -1, 0), matrix = new THREE.Matrix4();
 const kindOf = (h: Holder): Category => h.def?.category ?? 'human';
+/** where something stood when what stands on it was last taken along: its place, its turn and its size */
+export interface Stood { p: THREE.Vector3; yaw: number; s: number }
+/** takes a thing along that stands or hangs on another, which stood at `was` and stands at `now` */
+export function takeAlong(rider: THREE.Object3D, { p, yaw, s }: Stood, now: THREE.Object3D) {
+  const q = rider.position, turn = now.rotation.y - yaw, k = now.scale.x / s, cos = Math.cos(turn), sin = Math.sin(turn), x = (q.x - p.x) * k, z = (q.z - p.z) * k;
+  q.set(now.position.x + x * cos + z * sin, now.position.y + (q.y - p.y) * k, now.position.z - x * sin + z * cos);
+  rider.rotation.y += turn;
+}
 /** which way something faces: the turn about the vertical, however its angles are written */
 const yawOf = ({ quaternion: { x, y, z, w } }: THREE.Object3D) => Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y));
 

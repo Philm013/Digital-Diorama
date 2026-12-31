@@ -15,6 +15,7 @@ import { GROUND_UNIFORMS } from 'world-engine/land/ground';
 import type { PlantHit } from 'world-engine/cover/Planting';
 import { isSeaFloor } from 'world-engine/land/landforms';
 import { inferGen, isSeaBed, resampleTerrain, type TerrainGen, type TerrainRecipe } from 'world-engine/land/terrainGen';
+import { Pace } from 'world-engine/core/pace';
 import { cellFor } from 'world-engine/core/sizes';
 import { Scenery } from 'world-engine/world/Scenery';
 import { expose, furnish, liftOf, wantsLevel, wearsAnew } from 'world-engine/world/placed';
@@ -93,7 +94,7 @@ export class Engine implements LandHost {
   private lastStep: Step | null = null;
   private dirtyTimer = 0;
   private pixelRatio = 1;
-  private frameTimes: number[] = [];
+  private readonly pace = new Pace();
   private maxPixelRatio = 2;
   onTick = new Set<(dt: number, t: number) => void>();
   /** set by the code runtime */
@@ -1109,19 +1110,9 @@ export class Engine implements LandHost {
     }
   }
 
-  private slow = 0;
   private adaptResolution(dt: number) {
-    this.frameTimes.push(dt);
-    if (this.frameTimes.length < 45) return;
-    const avg = this.frameTimes.reduce((a, b) => a + b, 0) / this.frameTimes.length;
-    this.frameTimes = [];
-    const max = Math.min(window.devicePixelRatio || 1, this.maxPixelRatio);
-    let pr = this.pixelRatio;
     // (where even the coarsest picture comes too slowly, the water is drawn more simply)
-    this.slow = avg > 1 / 32 && pr <= 0.75 && !this.loading ? this.slow + 1 : 0;
-    if (this.slow > 2) { this.slow = 0; if (this.scenery.easeOff()) pr = Math.min(max, 1); }
-    else if (avg > 1 / 32 && pr > 0.75) pr = Math.max(0.75, pr - 0.25);
-    else if (avg < 1 / 55 && pr < max) pr = Math.min(max, pr + 0.25);
+    const most = Math.min(window.devicePixelRatio || 1, this.maxPixelRatio), pr = this.pace.step(dt, this.pixelRatio, most, this.loading ? undefined : () => this.scenery.easeOff());
     if (pr !== this.pixelRatio) { this.pixelRatio = pr; this.renderer.setPixelRatio(pr); this.resize(); }
   }
 
