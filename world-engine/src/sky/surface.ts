@@ -7,7 +7,7 @@ import { UNFILM } from '../core/film.ts';
  *   solid   rock, wood, walls, leaves: snow settles on it, rain wets it
  *   ground  the land itself: puddles gather in it, snow lies on it
  *   blades  grass and flowers: a dusting of snow at most
- *   skin    animals, and the sides where a land is cut off: only the mist and the water around them
+ *   skin    animals: only the mist and the water around them
  *   glass   seen through: nothing settles on it
  */
 export type Surface = 'solid' | 'ground' | 'blades' | 'skin' | 'glass';

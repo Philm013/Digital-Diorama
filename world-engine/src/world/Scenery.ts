@@ -368,7 +368,7 @@ export class Scenery {
 
   /** where a ray meets the ground, or, beside a habitat tile's own, the level that the world lies at */
   groundUnder(ray: THREE.Raycaster): THREE.Vector3 | null {
-    const of = this.terrain?.surface ?? this.tile?.root, hit = of && ray.intersectObject(of, true).find((h) => (h.object as THREE.Mesh).isMesh && !isWater(h.object as THREE.Mesh));
+    const land = this.terrain?.surface, of = land ?? this.tile?.root, hit = of && ray.intersectObject(of, true).find((h) => land || ((h.object as THREE.Mesh).isMesh && !isWater(h.object as THREE.Mesh)));
     if (hit) return hit.point.clone();
     const p = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -(this.seaLevel ?? 0)), new THREE.Vector3()), b = this.bounds;
     return p && p.x > b.minX && p.x < b.maxX && p.z > b.minZ && p.z < b.maxZ ? p.setY(this.groundAt(p.x, p.z)) : null;
