@@ -432,8 +432,8 @@ export class LandEditor {
   }
   /**
    * Levels the ground under a building that stands (or is to stand) at a place: its box, drawn at size `k`. The ground
-   * comes to the middle of the heights it has there, or just over the water, with slopes round it; a stream beside it
-   * keeps its bed. Part of an edit of the host's own, which begins it with pushUndo. False, and nothing is changed,
+   * comes to the middle of the heights it has there, or just over the water, with slopes round it; a stream beside it or
+   * through under it keeps its bed. Part of an edit of the host's own, which begins it with pushUndo. False, and nothing is changed,
    * where it is level as it is, where its middle is under water, and on ground so steep that a hill would go.
    */
   levelUnder(b: Box, { x, z, yaw, k = 1 }: { x: number; z: number; yaw: number; k?: number }): boolean {
@@ -453,8 +453,13 @@ export class LandEditor {
       (sunk(i) ? wet : dry).push(heights[i]);
       if (sunk(i)) level = Math.max(level, t.levelOf(i)!);
     });
-    // (a corner that reaches into the water gets ground under it; more than that would dam a stream)
-    const fill = wet.length <= dry.length / 4, under = (fill ? [...dry, ...wet] : dry).sort((a, b) => a - b), y = Math.max(under[under.length >> 1], level + 0.25), most = Math.max(under[under.length - 1] - y, y - under[0]);
+    // how often one comes to water on the way round the outline
+    const rim = [b[0] - 0.4 / k, b[2] - 0.4 / k, b[3] + 0.4 / k, b[5] + 0.4 / k], around = Array.from({ length: 128 }, (_, n) => {
+      const f = (n % 32) / 32, [u, v] = [[lerp(rim[0], rim[2], f), rim[1]], [rim[2], lerp(rim[1], rim[3], f)], [lerp(rim[2], rim[0], f), rim[3]], [rim[0], lerp(rim[3], rim[1], f)]][n >> 5];
+      return t.isUnderwater(x + (c * u + s * v) * k, z + (c * v - s * u) * k);
+    }), met = around.filter((w, n) => w && !around[(n + 127) % 128]).length;
+    // (a corner that reaches into the water gets ground under it; a stream that is met twice, or more water, is not dammed)
+    const fill = met < 2 && wet.length <= dry.length / 4, under = (fill ? [...dry, ...wet] : dry).sort((a, b) => a - b), y = Math.max(under[under.length >> 1], level + 0.25), most = Math.max(under[under.length - 1] - y, y - under[0]);
     if (!under.length || t.isUnderwater(x, z) || most < 0.1 || most > 4) return false;
     const slope = clamp(1.6 * most, 1, 6), over = reach + slope + 0.5, rect = t.rectFor(x - over, z - over, x + over, z + over);
     each(rect, (i, far) => {
