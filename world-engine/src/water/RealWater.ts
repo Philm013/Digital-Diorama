@@ -24,6 +24,8 @@ export interface WaterFrame {
   wind: number; heading: number;
   rain: number; night: number;
   sun: THREE.DirectionalLight; hemi: THREE.HemisphereLight;
+  /** the sides of the box stand free in the air, with no walls round them */
+  free: boolean;
 }
 
 const G = 9.81;
@@ -334,6 +336,7 @@ export class RealWater {
       this.ocean.set({ ...w.sea, wind, dir: heading, gain: w.sea.gain * waves, choppy: w.sea.choppy * Math.min(1, 0.4 + waves * 0.6) });
     }
     W.uWind.value.set(Math.sin(f.heading), Math.cos(f.heading), f.wind);
+    if (W.uBoxOn.value) W.uBoxOn.value = f.free ? 2 : 1;
     W.uSun.value.copy(f.sun.color).multiplyScalar(f.sun.intensity);
     W.uAmbient.value.copy(f.hemi.color).multiplyScalar(f.hemi.intensity / Math.PI);
     // in the dark, warm salt water glows where it is stirred

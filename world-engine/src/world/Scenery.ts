@@ -710,7 +710,7 @@ export class Scenery {
     if (this.deepWater) {
       if (this.stonesSeen !== this.plants.stonesAt) { this.stonesSeen = this.plants.stonesAt; this.bedDue = t + 0.25; }
       if (this.bedDue && t > this.bedDue) { this.bedDue = 0; this.real!.recast(this.inWater()); }
-      this.real!.update({ dt, time: t, eye: this.eye, wind: now.wind, heading: now.heading, rain: AIR.weRain.value, night: this.skyState.night, sun: this.sun, hemi: this.hemi });
+      this.real!.update({ dt, time: t, eye: this.eye, wind: now.wind, heading: now.heading, rain: AIR.weRain.value, night: this.skyState.night, sun: this.sun, hemi: this.hemi, free: this.openSky });
       this.real!.air();
     }
     const used = this.deepWater ? this.real!.dimmed(this.eye) : 1;

@@ -7,7 +7,7 @@ import { UNFILM } from '../core/film.ts';
  *   solid   rock, wood, walls, leaves: snow settles on it, rain wets it
  *   ground  the land itself: puddles gather in it, snow lies on it
  *   blades  grass and flowers: a dusting of snow at most
- *   skin    animals: only the mist and the water around them
+ *   skin    animals, and the sides where a land is cut off: only the mist and the water around them
  *   glass   seen through: nothing settles on it
  */
 export type Surface = 'solid' | 'ground' | 'blades' | 'skin' | 'glass';
@@ -110,6 +110,9 @@ ${settles ? /* glsl */ `if (weWetHere > 0.0) {
 ${plain ? 'outgoingLight = weUnfilm(outgoingLight);\n' : ''}outgoingLight = weMisted(outgoingLight, vWe);
 #include <opaque_fragment>`;
 
+/** the land goes to the very edge of the box, which the water's own ends a little short of: its rim counts as in there (else a line of snow lies along it under water) */
+const RIM = '#define WE_RIM 0.3\n';
+
 type Patch = THREE.Material['onBeforeCompile'] & { weather?: true };
 /** whether the weather was let at a material (told by the patch itself: a copy made by three's clone has neither the patch nor the mark) */
 export const isWeathered = (material: THREE.Material) => !!(material.onBeforeCompile as Patch).weather;
@@ -131,7 +134,7 @@ export function weathered(material: THREE.Material, kind: Surface = 'solid') {
     if (!shader.vertexShader.includes('#include <project_vertex>') || !shader.fragmentShader.includes('#include <opaque_fragment>')) return;
     useAir(shader.uniforms);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWe;').replace('#include <project_vertex>', POSITION);
-    let fs = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWe;\n' + AIR_GLSL + (material.toneMapped ? '' : UNFILM));
+    let fs = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWe;\n' + (kind === 'ground' ? RIM : '') + AIR_GLSL + (material.toneMapped ? '' : UNFILM));
     const land = settles && fs.includes('#include <normal_fragment_maps>'), sunk = !!lit && fs.includes('#include <lights_fragment_end>');
     if (land) fs = fs.replace('#include <normal_fragment_maps>', settle(kind, !!m.isMeshStandardMaterial));
     if (sunk) fs = fs.replace('#include <lights_fragment_end>', (m.isMeshStandardMaterial && kind !== 'ground' && kind !== 'blades' ? mirror(land) : '') + SUNK);

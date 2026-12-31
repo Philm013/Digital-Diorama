@@ -67,12 +67,16 @@ uniform vec3 weMistCol, weMistSun, weSunDir, weSunCol, weHorizon, weTop, weOver,
 uniform vec4 weShelterBox, weWaterBox, weWaterFit, weRingBox;
 uniform sampler2D weNoise, weShelter, weWaterMap, weCaus, weRings;
 float weH21(vec2 p) { p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
+// (how far outside the water's box something still counts as in it)
+#ifndef WE_RIM
+#define WE_RIM 0.0
+#endif
 /** the water map at a point: level, depth, and the way it flows (m/s) */
 vec4 weWaterAt(vec2 p) {
-  vec2 u = p * weWaterFit.xy + weWaterFit.zw;
-  return min(u.x, u.y) < 0.0 || max(u.x, u.y) > 1.0 ? vec4(weWaterY < 1e3 ? weWaterY : -1e4, 0.0, 0.0, 0.0) : textureLod(weWaterMap, u, 0.0);
+  vec2 u = p * weWaterFit.xy + weWaterFit.zw, m = abs(weWaterFit.xy) * WE_RIM, o = max(-u, u - 1.0) - m;
+  return max(o.x, o.y) > 0.0 ? vec4(weWaterY < 1e3 ? weWaterY : -1e4, 0.0, 0.0, 0.0) : textureLod(weWaterMap, u, 0.0);
 }
-bool weInWaters(vec2 p) { return weWaterY > -1e3 && p.x >= weWaterBox.x && p.y >= weWaterBox.y && p.x <= weWaterBox.z && p.y <= weWaterBox.w; }
+bool weInWaters(vec2 p) { return weWaterY > -1e3 && p.x >= weWaterBox.x - WE_RIM && p.y >= weWaterBox.y - WE_RIM && p.x <= weWaterBox.z + WE_RIM && p.y <= weWaterBox.w + WE_RIM; }
 /** the level water stands at over a point (far below everything where there is none) */
 float weLevelAt(vec2 p) { return !weInWaters(p) ? -1e4 : weWaterY < 1e3 ? weWaterY : weWaterAt(p).r; }
 /** the sunlight at a point under water, as the waves over it gather and spread it: 1 where they leave it as it is */

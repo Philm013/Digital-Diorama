@@ -45,7 +45,7 @@ export const W = {
   /** light gathered on the bed, at three depths */
   uCaustic: AIR.weCaus, uCausticL: AIR.weCausL, uCausticGain: AIR.weCausGain,
   uRain: AIR.weRain, uWind: u(new THREE.Vector3(1, 0, 4)),
-  /** the box that holds the water, seen from the side (x0, z0, x1, z1), where there is one */
+  /** the box that holds the water, seen from the side (x0, z0, x1, z1), where there is one: 1 with walls round it, 2 when its sides stand free in the air */
   uBox: u(new THREE.Vector4(-1e5, -1e5, 1e5, 1e5)), uBoxOn: u(0),
   /** how strongly the water glows where it is stirred at night */
   uGlow: u(0),
@@ -134,12 +134,15 @@ uniform mat4 uProj; uniform vec4 uBox; uniform float uNear, uFar, uBoxOn;
 float lin(float d) { return uNear * uFar / (uFar - d * (uFar - uNear)); }
 /** the way (in the world) from the eye to a place in the picture, one metre deep */
 vec3 rayAt(vec2 uv, mat4 view) { return (vec4((uv * 2. - 1. + vec2(uProj[2][0], uProj[2][1])) / vec2(uProj[0][0], uProj[1][1]), -1., 0.) * view).xyz; }
-/** how far a ray goes from inside the box before it leaves through a side */
+/** how far a ray goes from inside the box before it leaves through a side; one that stands free in the air lets out only what meets it squarely, and mirrors the rest (see inBox) */
 float leaves(vec3 p, vec3 d) {
   if (uBoxOn < .5) return 1e4;
   vec2 v = abs(d.xz) + 1e-5, t = mix(p.xz - uBox.xy, uBox.zw - p.xz, step(0., d.xz)) / v;
+  if (uBoxOn > 1.5) t = mix(vec2(1e4), t, step(.661, v));
   return max(min(t.x, t.y), 0.);
 }
+/** where a mirrored ray is, given the place it would have come to outside the box (a little inside the edge, where the bed shows in the picture) */
+vec2 inBox(vec2 p) { vec2 w = uBox.zw - uBox.xy; return uBoxOn > 1.5 ? clamp(uBox.xy + w - abs(mod(p - uBox.xy, 2. * w) - w), uBox.xy + .1, uBox.zw - .1) : p; }
 `;
 
 /** what a stretch of water does to the light that crosses it, with the beams the waves gather in it */

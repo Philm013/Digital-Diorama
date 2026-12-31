@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { LOOK } from '../materials/dress.mjs';
 import { NUMBER } from '../materials/find.mjs';
 import { photosOf } from '../materials/photos.mjs';
+import { weathered } from '../sky/surface.ts';
 
 /** What the ground is made of where the sides of a land cut through it: the soil on top and under it, and the rock below in layers. */
 export interface StrataStyle {
@@ -107,5 +108,6 @@ export function strataMaterial(style: StrataStyle, seed: number) {
   };
   m.customProgramCacheKey = () => 'we-strata';
   m.onBeforeRender = (renderer) => { if (LOOK.value > 0) photosOf(renderer).want(grain); };
+  weathered(m, 'skin');
   return m;
 }
