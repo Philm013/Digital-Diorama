@@ -74,13 +74,14 @@ void main() {
   }
   if (still < 1.0) {
     // two copies of the pattern, each carried along and faded out before it stretches, take turns; the larger ripples
-    // lie at an angle to the small ones, and foam gathers in patches, so that no grid shows in a wide river
+    // lie at an angle to the small ones, and foam gathers in patches, so that no grid shows in a wide river (the patches
+    // stand still: a flow that differs from place to place would tear them into streaks as time goes on)
     float ph = t * 0.55, p0 = fract(ph), p1 = fract(ph + 0.5), turn = abs(p0 * 2.0 - 1.0);
     mat2 askew = mat2(0.8, 0.6, -0.6, 0.8);
     vec2 q = askew * p, along = askew * flow;
     vec4 a = mix(rip(p * 0.42 - flow * p0 * 0.7), rip(p * 0.42 + 0.47 - flow * p1 * 0.7), turn);
     vec4 b = mix(rip(q * 0.13 - along * p0 * 0.24 + 0.2), rip(q * 0.13 + 0.71 - along * p1 * 0.24), turn);
-    float rush = (1.0 - still) * (0.35 + 0.5 * clamp(speed, 0.0, 2.0)), patches = rip(q.yx * 0.031 - along.yx * t * 0.004).b;
+    float rush = (1.0 - still) * (0.35 + 0.5 * clamp(speed, 0.0, 2.0)), patches = rip(q.yx * 0.031).b;
     slope += (a.xy * 0.75 + b.xy * askew * 0.6) * rush; spread += 0.052 * rush * rush;
     froth += (mix(a.w, b.w, 0.4) + 0.5 * (patches - 0.56)) * (1.0 - still);
   }
