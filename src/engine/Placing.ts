@@ -22,6 +22,7 @@ export class Placing {
       ridersOf: (a) => this.ridersOf(a),
       groundAt: e.groundAt,
       groundUnder: (ray) => e.scenery.groundUnder(ray),
+      land: () => ({ bounds: e.bounds, waterAt: e.waterAt, trees: e.garden.trees() }),
     });
     e.on((ev) => { if (ev.type === 'actors') this.known = null; });
   }
@@ -61,10 +62,12 @@ export class Placing {
   /** where something new goes that is added near a point: on what is selected if that has room for it, or on the nearest wall, or on free ground */
   near(def: AssetDef, p: THREE.Vector3): Spot {
     const { e } = this, chosen = e.getActor(e.selectedId), holder = chosen && (e.getActor(chosen.doc.on) ?? chosen);
-    return this.places.near(def, p, holder?.model ? holder : null) ?? { point: e.findSpot(def, p) };
+    return this.places.near(def, p, holder?.model ? holder : null) ?? { point: this.freeNear(def, p) };
   }
-  /** whether nothing stands within a distance of a point of the ground */
-  free(x: number, z: number, r: number): boolean { return this.places.free(x, z, r); }
+  /** the nearest free ground that suits something, or water for what lives there; each time in another direction */
+  freeNear(def: AssetDef, p: { x: number; z: number }): THREE.Vector3 {
+    return this.places.freeNear(def, p, { turn: Math.random() * Math.PI * 2 }) ?? new THREE.Vector3(p.x, this.e.groundAt(p.x, p.z), p.z);
+  }
   /** beside something that stands or hangs on another: the place for its copy, if there is one */
   beside(a: Actor): Spot | null { return a.doc.grounded === false ? this.places.beside(a, this.e.getActor(a.doc.on)) : null; }
 

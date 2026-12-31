@@ -26,7 +26,7 @@ import type { BuiltModel } from 'world-engine/assets/builder';
 import { readSaved } from 'world-engine/assets/saved';
 import { seasonParams } from 'world-engine/assets/season';
 import type { AssetDef } from 'world-engine/assets/types';
-import { clamp, nextFrame, uid, disposeObject } from 'world-engine/core/util';
+import { clamp, lerp, nextFrame, uid, disposeObject } from 'world-engine/core/util';
 import { BACKDROPS } from 'world-engine/backdrop/backdrops';
 
 export type EngineEvent =
@@ -435,21 +435,10 @@ export class Engine implements LandHost {
     for (let i = 2; ; i++) if (!names.has(`${base} ${i}`)) return `${base} ${i}`;
   }
 
-  /** find a dry (or wet, for swimmers) free spot near a point */
+  /** free ground (or water, for swimmers) for something new: near a point, or anywhere */
   findSpot(def: AssetDef, near?: THREE.Vector3): THREE.Vector3 {
-    const b = this.bounds;
-    const wantWet = def.loco === 'swim' || !!def.water, size = boxOf(def.id), need = size ? Math.min(6, Math.max(size[3] - size[0], size[5] - size[2]) * 0.45) : 0.4;
-    let best: THREE.Vector3 | null = null, fits = false;
-    for (let k = 0; k < 60; k++) {
-      const r = near ? 1 + k * 0.4 : 0;
-      const x = near ? near.x + (Math.random() - 0.5) * r * 2 : b.minX + 2 + Math.random() * (b.maxX - b.minX - 4);
-      const z = near ? near.z + (Math.random() - 0.5) * r * 2 : b.minZ + 2 + Math.random() * (b.maxZ - b.minZ - 4) * 0.8 + (b.maxZ - b.minZ) * 0.1;
-      const cx = clamp(x, b.minX + 1, b.maxX - 1), cz = clamp(z, b.minZ + 1, b.maxZ - 1);
-      const wet = this.waterAt(cx, cz) !== null, right = wet === wantWet || (def.water === 'surface' && wet), free = right && this.placing.free(cx, cz, need);
-      if (!best || free || (right && !fits)) { best = new THREE.Vector3(cx, this.groundAt(cx, cz), cz); fits = right; }
-      if (free) break;
-    }
-    return best!;
+    const { minX, maxX, minZ, maxZ } = this.bounds;
+    return this.placing.freeNear(def, near ?? { x: lerp(minX + 2, maxX - 2, Math.random()), z: lerp(minZ + 2, maxZ - 2, 0.1 + Math.random() * 0.8) });
   }
 
   async addActor(assetId: string, at?: THREE.Vector3, opts: Partial<ActorDoc> = {}, record = true): Promise<Actor | null> {

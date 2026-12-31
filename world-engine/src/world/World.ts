@@ -133,6 +133,7 @@ export class World implements LandHost {
       ridersOf: (t) => this.ridersOf(t),
       groundAt: (x, z) => this.scenery.groundAt(x, z),
       groundUnder: (ray) => this.scenery.groundUnder(ray),
+      land: () => ({ bounds: this.scenery.bounds, waterAt: (x, z) => this.scenery.waterAt(x, z), trees: this.garden.trees() }),
     });
   }
   get terrain() { return this.scenery.terrain; }
@@ -249,6 +250,14 @@ export class World implements LandHost {
     spot.on?.settle();
     const { x, y, z, lift, on, rotY } = this.places.pose(def, spot, k);
     return { pos: [x, y, z], lift, grounded: !on, on: on?.id, ...(rotY === undefined ? {} : { rotY }) };
+  }
+  /**
+   * Where something new goes near a point when nobody says where: on `chosen` (a table, a shelf …) if that has room for it,
+   * on the nearest wall, or on free ground that suits it.
+   */
+  spotFor(asset: string, near: { x: number; z: number }, chosen?: Thing | null): Spot<Thing> | null {
+    const def = getDef(asset), point = new THREE.Vector3(near.x, this.scenery.groundAt(near.x, near.z), near.z);
+    return def ? this.places.near(def, point.clone().setY(point.y + 1.5), chosen) ?? { point: this.places.freeNear(def, near) ?? point } : null;
   }
   /**
    * Places something new: at a point of the ground, at the height that its kind has there (unless `own` says that it is

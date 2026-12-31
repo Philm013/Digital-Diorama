@@ -11,6 +11,7 @@ import {
   type AreaKind, type GroundStyle,
 } from '../land/landforms.ts';
 import { areaField, brushCover, clipRect, coverBounds, coverSdf, lassoCover, toCover, type AreaField, type AreaRect, type AreaShape } from '../land/areaShape.ts';
+import { GROUND_TYPES, groundOn } from '../land/groundTypes.ts';
 import { gardenFor } from '../biomes/gardens.ts';
 import { landOf, plantLand } from '../biomes/populate.ts';
 import type { BiomeTemplate, OtherLand } from '../biomes/types.ts';
@@ -93,6 +94,13 @@ export class LandEditor {
   }
   /** length ÷ width of the chosen stamp (stretched landforms can be pointed) */
   get aspect() { return STAMP_BY_ID[this.stamp.id]?.aspect ?? 1; }
+  /** turns to dry land, or to the bed of the sea: a ground or a plant that is not found there gives way to what suits the place */
+  turnTo(sea: boolean) {
+    const { brush, garden } = this.e, ground = GROUND_TYPES[brush.ground];
+    if (ground && !groundOn(ground, sea)) brush.ground = -1;
+    garden.turnTo(sea);
+    this.e.changed(false);
+  }
   chooseStamp(id: string) {
     const d = this.defaultsFor(id);
     this.stamp = { ...this.stamp, id, radius: d.radius, height: d.height };

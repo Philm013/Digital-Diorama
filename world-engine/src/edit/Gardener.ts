@@ -19,11 +19,12 @@ export interface PlantBrush {
 
 /** what keeps to one spot and can be planted by the hundred: plants, fungi, rocks, and the animals of the sea bed that never leave their place */
 export const plantable = (d: AssetDef) => d.loco === 'sessile' && !d.base && d.family !== 'structure' && d.group !== 'Groves' && (d.water !== 'surface' || d.category === 'plants') && ['plants', 'fungi', 'land', 'animals'].includes(d.category);
-/** the kinds to choose from for a biome, on land or on the bed of the sea (rocks for both) */
+/** whether it is found on this side: on land, or on the bed of the sea (rocks are found on both) */
+const plantOn = (d: AssetDef, sea: boolean) => plantable(d) && (d.category === 'land' ? sea || d.water !== 'bed' : (d.water === 'bed') === sea);
+/** the kinds to choose from for a biome, on land or on the bed of the sea: its own, or all of them where it has few that live there */
 export function plantKinds(biome: string, sea: boolean): AssetDef[] {
-  const wet = (d: AssetDef) => d.water === 'bed', list = CATALOG.filter((d) => plantable(d) && (d.category === 'land' ? sea || !wet(d) : wet(d) === sea));
-  const here = list.filter((d) => d.biomes.includes(biome));
-  return here.length > 5 ? here : list;
+  const list = CATALOG.filter((d) => plantOn(d, sea)), here = list.filter((d) => d.biomes.includes(biome));
+  return here.filter((d) => d.category !== 'land').length > 5 ? here : list;
 }
 
 /**
@@ -51,6 +52,11 @@ export class Gardener {
   gardens(sea: boolean): Garden[] {
     const { here } = this, own = { ...here, id: 'here', name: 'What lives here' }, inSea = !!GARDEN_BY_ID[here.id] && !here.land;
     return [...(!sea || inSea ? [own] : []), ...GARDENS.filter((g) => !g.land === sea && g.id !== here.id)];
+  }
+  /** turns to what grows on land, or on the bed of the sea: a choice that has no place there gives way to the first mix that has */
+  turnTo(sea: boolean) {
+    const { what } = this.brush, one = getDef(what), mixes = this.gardens(sea);
+    if (one ? !plantOn(one, sea) : !mixes.some((m) => m.id === what) && (sea || !this.mix(what)?.land)) this.choose({ what: mixes[0].id });
   }
   private beds(what = this.brush.what, k = this.brush.size): Bed[] {
     const beds = this.mix(what)?.beds ?? [bedOf(what)], by = (v?: [number, number]): [number, number] | undefined => v && [v[0] * k, v[1] * k];
@@ -102,6 +108,11 @@ export class Gardener {
     for (const q of plants) if (inside(q.x, q.z)) out.push({ x: q.x, z: q.z, ...roomOf(kinds[q.kind].asset, q.size) });
     for (const s of this.e.standing()) if (inside(s.x, s.z)) out.push(s);
     return out;
+  }
+  /** the trees and shrubs that one walks round: where each stands, and how far its stem or its low branches are in the way */
+  trees(): { x: number; z: number; r: number; foot: number; tall: number }[] {
+    const { plants, kinds } = this.plants;
+    return plants.map((q) => ({ x: q.x, z: q.z, ...roomOf(kinds[q.kind].asset, q.size) })).filter((p) => p.tall > 1.5);
   }
   /** why nothing grew where the brush was, in words for the user */
   why(p: { x: number; z: number }, what = this.brush.what): string {

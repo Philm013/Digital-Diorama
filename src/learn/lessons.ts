@@ -11,6 +11,7 @@ import type { Mode, Season, Weather } from '../engine/types';
 import { roleOf, type Role } from 'world-engine/assets/foodweb';
 import { BIOME_BY_ID } from 'world-engine/biomes/templates';
 import { GROUND_TYPES } from 'world-engine/land/groundTypes';
+import { isSeaFloor } from 'world-engine/land/landforms';
 import { isUnlocked, type FeatureId } from '../game/unlocks';
 import { getProfile, type Profile } from '../game/progress';
 
@@ -404,7 +405,7 @@ export const LESSONS: Lesson[] = [
     id: 'seafloor', unit: 'far', emoji: '🪸', title: 'Build under water', blurb: 'Shape a sea floor and plant a reef on it.', minutes: 3, xp: 40, needs: 'seafloor', requires: needsLand,
     steps: [
       { id: 'switch', title: 'Go under water', body: 'In the land tools, tap 🌊 Sea floor. The landforms, grounds and plants of the sea take the place of the land’s.', mode: 'build', enter: deselect, targets: [T('land-sea'), T('landtab-landforms', 'Tap 🏔️ Landforms'), ...toLand], done: (c) => c.shown('sea-on') },
-      { id: 'flood', title: 'Let the sea in', body: 'Tap 🌊 Flood it. The water rises over your land, and its ground turns to sand and coral rubble. Undo brings the dry land back.', mode: 'build', targets: [T('flood'), T('landtab-landforms', 'Tap 🏔️ Landforms'), ...toLand], done: (c) => c.shown('sea-on') && !c.shown('flood') },
+      { id: 'flood', title: 'Let the sea in', body: 'Tap 🌊 Flood it. The water rises over your land, and its ground turns to sand and coral rubble. Undo brings the dry land back.', mode: 'build', targets: [T('flood'), T('landtab-landforms', 'Tap 🏔️ Landforms'), ...toLand], done: (c) => isSeaFloor(c.engine.terrain!) },
       { id: 'stamp', title: 'Raise a bommie', body: (c) => `Pick 🪸 Bommie, then ${c.touch ? 'tap' : 'click'} the sea floor. A bommie is a steep head of old coral that stands on its own.`, mode: 'build', targets: [T('viewport', undefined, (x) => x.engine.brush.tool === 'stamp' && x.engine.land.stamp.id === 'bommie'), T('stamp-bommie'), T('landtab-landforms', 'Tap 🏔️ Landforms'), ...toLand], gesture: 'tap', dim: false, done: (c) => c.seen.has('land:stamp:bommie') },
       { id: 'plant', title: 'Plant a reef', body: (c) => `Tap 🌱 Plant, then ${c.touch ? 'drag your finger' : 'drag'} over your bommie. Every coral settles where it would live: on hard ground, at the depth it likes.`, mode: 'build', targets: [T('viewport', undefined, (x) => x.engine.brush.tool === 'plant'), T('landtab-plant', 'Tap 🌱 Plant'), ...toLand], gesture: 'drag', dim: false, done: (c) => c.seen.has('land:plant') },
     ],

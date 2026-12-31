@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { boxOf } from '../assets/sizes.ts';
 import type { AssetDef, Category } from '../assets/types.ts';
-import { liftOf } from './placed.ts';
+import { liftOf, wantsLevel } from './placed.ts';
 
 /** Something that stands in a world and that others can be put on or hung on: a piece of the library, or (without a `def`) something the app made itself. */
 export interface Holder {
@@ -34,6 +34,14 @@ export interface PlacesHost<H extends Holder> {
   groundAt(x: number, z: number): number;
   /** the point of the ground that a ray meets */
   groundUnder(ray: THREE.Raycaster): THREE.Vector3 | null;
+  /** the land of the world, where it has one: a place that is looked for is to suit what goes there */
+  land?(): Land | null;
+}
+/** a land: how far it goes, where its water stands, and its trees, each with how far it is in the way */
+export interface Land {
+  bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+  waterAt(x: number, z: number): number | null;
+  trees: readonly { x: number; z: number; foot: number }[];
 }
 
 /** animals sit anywhere on plants and rocks; people's things carry them, and carry furniture, where they are level */
@@ -57,6 +65,37 @@ function facing(h: THREE.Intersection, along: THREE.Vector3): THREE.Vector3 {
   if (many.isInstancedMesh && h.instanceId !== undefined) { many.getMatrixAt(h.instanceId, matrix); n.transformDirection(matrix); }
   n.transformDirection(h.object.matrixWorld);
   return n.dot(along) > 0 ? n.negate() : n;
+}
+
+/** the room something of a size takes round its middle when a place is found for it (m); the crowns of trees may meet */
+function reachOf(def: AssetDef, b?: readonly number[]): number {
+  if (!b) return 0.4;
+  const w = b[3] - b[0], d = b[5] - b[2], most = Math.max(w, d);
+  return def.category === 'plants' ? most * 0.36 : Math.hypot(w, d) * 0.4 + Math.min(1, most * 0.15);
+}
+/** points spread evenly over a circle of radius 1 */
+const SPREAD = Array.from({ length: 24 }, (_, i) => [Math.sqrt((i + 0.5) / 24) * Math.cos(i * 2.4), Math.sqrt((i + 0.5) / 24) * Math.sin(i * 2.4)]);
+/**
+ * How well a place on a land suits something that takes this much room: null where it cannot be, which is in the water or,
+ * for what lives there, out of it; else how far one would go for a better place (m): nowhere from open, fairly level ground,
+ * or from water that is deep enough. Under a building the ground is levelled and trees make room, so it minds both less.
+ */
+function suits(def: AssetDef, size: readonly number[] | undefined, x: number, z: number, reach: number, groundAt: (x: number, z: number) => number, { bounds: b, waterAt, trees }: Land): number | null {
+  const wet = def.loco === 'swim' || !!def.water, across = def.spans !== undefined, builds = wantsLevel(def), water = waterAt(x, z), ground = groundAt(x, z);
+  const over = Math.max(b.minX - x, x - b.maxX, b.minZ - z, z - b.maxZ);
+  if (over > 0 || (!across && (water !== null) !== wet)) return null;
+  let far = Math.max(0, over + reach + 0.5) * 4, low = ground, high = ground;
+  for (const [i, j] of SPREAD) {
+    const u = x + i * reach, v = z + j * reach, h = groundAt(u, v);
+    low = Math.min(low, h); high = Math.max(high, h);
+    if (!across && (waterAt(u, v) !== null) !== wet) far += 5;
+  }
+  if (wet) {
+    const need = 0.2 + (!size ? 0 : def.water === 'surface' ? -size[1] : size[4] * 1.2);
+    far += Math.max(0, need - (water! - ground)) * 12;
+  } else if (!across) far += Math.max(0, high - low - 0.3 - reach * 0.5) * (builds ? 2 : 6);
+  for (const t of trees) if (Math.hypot(t.x - x, t.z - z) < reach + t.foot) far += builds ? 1.5 : 8;
+  return far;
 }
 
 /**
@@ -181,15 +220,38 @@ export class Places<H extends Holder> {
     return w.isEmpty() ? null : { b: [...w.min.toArray(), ...w.max.toArray()], k: 1, yaw: 0, at: new THREE.Vector3() };
   }
   /** whether nothing stands within a distance of a point of the ground (a rug is not in the way, nor what is far overhead) */
-  free(x: number, z: number, r: number): boolean {
-    return this.host.holders().every((a) => {
-      const e = this.extentOf(a);
-      if (!e) return true;
-      const { b, k, yaw, at } = e;
-      if ((b[4] - b[1]) * k < 0.06 || at.y + b[1] * k > this.host.groundAt(x, z) + 2) return true;
+  free(x: number, z: number, r: number): boolean { return this.clearOf(this.extents(), x, z, r); }
+  private extents() { return this.host.holders().flatMap((o) => this.extentOf(o) ?? []); }
+  private clearOf(taken: ReturnType<Places<H>['extents']>, x: number, z: number, r: number): boolean {
+    const ground = this.host.groundAt(x, z);
+    return taken.every(({ b, k, yaw, at }) => {
+      if ((b[4] - b[1]) * k < 0.06 || at.y + b[1] * k > ground + 2) return true;
       const dx = x - at.x, dz = z - at.z, c = Math.cos(yaw), s = Math.sin(yaw), lx = dx * c - dz * s, lz = dx * s + dz * c;
       return Math.hypot(Math.max(b[0] * k - lx, 0, lx - b[3] * k), Math.max(b[2] * k - lz, 0, lz - b[5] * k)) > r;
     });
+  }
+  /**
+   * The ground nearest to a point where something new goes: free of other things, and as good for it as the land has any.
+   * `size`: its box, where that is not the library's; `turn`: which way from the point it is looked for first; `wish`: how
+   * much further one would go rather than have it at a place (m).
+   */
+  freeNear(def: AssetDef, at: { x: number; z: number }, { size = boxOf(def.id), turn = 0, wish }: { size?: readonly number[]; turn?: number; wish?: (x: number, z: number) => number } = {}): THREE.Vector3 | null {
+    const { host } = this, land = host.land?.(), taken = this.extents(), reach = reachOf(def, size), step = Math.max(0.1, reach * 0.5), groundAt = (x: number, z: number) => host.groundAt(x, z);
+    let best: THREE.Vector3 | null = null, least = Infinity;
+    // (rings round the point, further apart the further away they are)
+    for (let ring = 0; ring < 100; ring++) {
+      const r = ring * step * (1 + ring / 40), many = Math.max(1, Math.ceil(ring * 6.3));
+      if (r >= least) break;
+      for (let i = 0; i < many; i++) {
+        const a = turn + ((i % 2 ? -1 : 1) * Math.ceil(i / 2) * Math.PI * 2) / many, x = at.x + Math.cos(a) * r, z = at.z - Math.sin(a) * r;
+        if (!this.clearOf(taken, x, z, reach)) continue;
+        const bad = land ? suits(def, size, x, z, reach, groundAt, land) : 0;
+        if (bad === null || r + bad >= least) continue;
+        const far = r + bad + (wish?.(x, z) ?? 0);
+        if (far < least) { least = far; best = new THREE.Vector3(x, groundAt(x, z), z); }
+      }
+    }
+    return best;
   }
   /** a free place on top of a table, a shelf or a bed, or on the `floor` of a building clear of its walls, as near its middle as can be */
   private roomOn(o: H, def: AssetDef, floor?: (x: number, z: number) => THREE.Intersection | undefined): Spot<H> | null {

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { clsx } from 'clsx';
 import { Mountain, ArrowDown, Waves, Eraser, Sparkles, Map as MapIcon, Box, Dices, X, Wand2, Ruler, Paintbrush } from 'lucide-react';
-import { GROUND_TYPES } from 'world-engine/land/ground';
+import { GROUND_TYPES, groundOn } from 'world-engine/land/groundTypes';
 import { AREA_KINDS, GROUND_STYLES, STAMPS, STAMP_BY_ID, isSeaFloor, styleForBiome } from 'world-engine/land/landforms';
 import type { LandTool } from 'world-engine/edit/host';
 import type { AreaSelect } from 'world-engine/edit/LandEditor';
@@ -78,6 +78,9 @@ export function LandTools() {
   const open = (k: Tab) => { const n = TABS.find((x) => x.id === k)?.needs; return !n || isUnlocked(n, profile); };
   const [tab, setTabState] = useState<Tab>(() => { const k = tabOf(brush.tool) ?? lastTab; return open(k) ? k : 'landforms'; });
   useEffect(() => { const k = tabOf(brush.tool); if (k && k !== tab) setTabState(k); }, [brush.tool]); // eslint-disable-line react-hooks/exhaustive-deps
+  // (the ground or the plant that was chosen on the other side, or for another land, may not be found here)
+  const [sea] = useSea();
+  useEffect(() => engine.land.turnTo(sea), [engine, t, sea]);
   const setTab = (k: Tab) => {
     const needs = TABS.find((x) => x.id === k)?.needs;
     if (needs && !isUnlocked(needs)) { showLocked(needs); return; }
@@ -267,12 +270,11 @@ function PlantTools() {
   const [q, setQ] = useState('');
   const planted = engine.planted.sort((x, y) => y.n - x.n), total = planted.reduce((n, p) => n + p.n, 0);
   const set = (patch: Partial<typeof b>) => { garden.choose(patch); if (!armed) engine.setLandTool('plant'); };
-  // (the other side's mixes are out of sight: begin with the first of this side's)
-  useEffect(() => { if (!b.what.includes('/') && !mixes.some((m) => m.id === b.what)) garden.choose({ what: mixes[0].id }); }, [sea]); // eslint-disable-line react-hooks/exhaustive-deps
   const find = q.trim().toLowerCase(), offered = (b.erase ? planted.map((p) => p.def) : kinds).filter((d) => !find || `${d.name} ${d.group}`.toLowerCase().includes(find));
   const one = b.what.includes('/') ? getDef(b.what) : null;
   return (
     <div className="space-y-3" data-tour="plant-tools">
+      {sea && <NeedsSea />}
       <Segmented size="sm" value={b.erase ? 'out' : 'in'} onChange={(v) => { set({ erase: v === 'out', what: v === 'out' ? mixes[0].id : b.what }); uiSound('tick'); }}
         options={[{ value: 'in', label: '🌱 Plant', title: 'Drag on the land to plant' }, { value: 'out', label: '✂️ Take out', title: 'Drag over plants to take them out' }]} />
       <div className="grid grid-cols-3 gap-1.5" data-tour="plant-mixes">
@@ -506,8 +508,6 @@ function AreaTools() {
   );
 }
 
-/** grounds of dry land that the sea floor has too */
-const SEA_TOO = ['sand', 'gravel', 'rock', 'cliff', 'mud', 'ash'];
 function PaintTools() {
   const engine = useEngine();
   useEngineVersion();
@@ -523,7 +523,7 @@ function PaintTools() {
           <span className="grid h-6 w-6 place-items-center rounded-lg bg-gradient-to-br from-emerald-400 via-amber-300 to-slate-400 text-[13px]">✨</span>
           <span className="truncate">Auto</span>
         </button>
-        {GROUND_TYPES.map((g, i) => (sea ? !g.sea && !SEA_TOO.includes(g.id) : g.sea) ? null : (
+        {GROUND_TYPES.map((g, i) => !groundOn(g, sea) ? null : (
           <button key={g.id} onClick={() => choose(i)} title={g.name}
             className={clsx('flex flex-col items-center gap-0.5 rounded-xl p-1.5 text-[10.5px] font-bold ring-1', brush.ground === i ? 'bg-amber-100 ring-amber-400' : 'bg-white ring-black/10')}>
             <span className="h-6 w-6 rounded-lg" style={{ background: `linear-gradient(135deg, ${g.color}, ${g.color2})` }} />
