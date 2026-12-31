@@ -26,6 +26,8 @@ export interface TerrainRecipe {
   shape?: SeaBed | 'headland' | WaterLand;
   /** left and right of the shape change places */
   mirror?: boolean;
+  /** the point of the land that lies in the middle of the box (m; 0, 0 as it is laid out) */
+  at?: [number, number];
   /** strips of another ground laid over it: paths that animals have worn, flower beds, a gravel walk */
   trails?: Trail[];
 }
@@ -59,8 +61,8 @@ function smoothPath(pts: [number, number][], steps = 10): [number, number][] {
   return out;
 }
 
-/** what a terrain was generated from, so new land can carry on in the same character */
-export interface TerrainGen { recipe: TerrainRecipe; norm: number }
+/** what a terrain was generated from, so new land can carry on in the same character; `lift`: how far all of it was raised after that */
+export interface TerrainGen { recipe: TerrainRecipe; norm: number; lift?: number }
 
 /** biome recipes are laid out for a 40 × 28 m box */
 const REF_W = 40, REF_D = 28;
@@ -231,7 +233,12 @@ export function makeField(r: TerrainRecipe, extend = 0) {
     if (r.ponds) for (const p of r.ponds) d = Math.min(d, Math.hypot(x - p.x, z - p.z) - p.r);
     return d;
   };
-  return { raw, finish, wet, bed, waterLevel, riverDist, pondDist, riverWidth: rw, riverDepth: r.river?.depth ?? 0 };
+  // (what the box holds may be another part of the land)
+  const [ax, az] = r.at ?? [0, 0], from = <A>(f: (x: number, z: number) => A) => (ax || az ? (x: number, z: number) => f(x + ax, z + az) : f);
+  return {
+    raw: from(raw), finish: ax || az ? (h: number, x: number, z: number) => finish(h, x + ax, z + az) : finish, wet: from(wet), bed: bed && from(bed), waterLevel,
+    riverDist: from(riverDist), pondDist: from(pondDist), riverWidth: rw, riverDepth: r.river?.depth ?? 0,
+  };
 }
 
 /** the level a recipe is shifted by: the median of the front half of its box (a land with a shape of its own keeps its heights) */
@@ -254,7 +261,7 @@ export function inferGen(recipe: TerrainRecipe, width?: number, depth?: number):
 /** height of a generator's land at any point, inside its box or far beyond it */
 export function fieldHeight(gen: TerrainGen, extend = 0) {
   const f = makeField(gen.recipe, extend);
-  return { ...f, height: (x: number, z: number) => f.finish(f.raw(x, z) - gen.norm, x, z) };
+  return { ...f, height: (x: number, z: number) => f.finish(f.raw(x, z) - gen.norm, x, z) + (gen.lift ?? 0) };
 }
 
 export function generateTerrain(r: TerrainRecipe): Terrain {
@@ -296,7 +303,7 @@ export function applyPaint(t: Terrain, preset: PaintPreset, seed = 1) {
   paintAll(t, preset, seed);
   const N = new Noise2D(seed * 17 + 5), level = t.levelAt.bind(t);
   for (const { ground, points, width, ragged = 0.3 } of t.gen?.recipe.trails ?? []) {
-    const path = smoothPath(points), g = GROUND_INDEX[ground], r = width / 2, m = r * (1 + ragged) + t.dx, xs = path.map((p) => p[0]), zs = path.map((p) => p[1]), c = t.rectFor(Math.min(...xs) - m, Math.min(...zs) - m, Math.max(...xs) + m, Math.max(...zs) + m);
+    const [ax, az] = t.gen?.recipe.at ?? [0, 0], path = smoothPath(points).map(([x, z]): [number, number] => [x - ax, z - az]), g = GROUND_INDEX[ground], r = width / 2, m = r * (1 + ragged) + t.dx, xs = path.map((p) => p[0]), zs = path.map((p) => p[1]), c = t.rectFor(Math.min(...xs) - m, Math.min(...zs) - m, Math.max(...xs) + m, Math.max(...zs) + m);
     for (let j = c.j0; j <= c.j1; j++) for (let i = c.i0; i <= c.i1; i++) {
       const x = t.xOf(i), z = t.zOf(j), k = j * t.nx + i, wl = level(x, z);
       if (wl !== null && t.heights[k] < wl + 0.04) continue;
@@ -318,7 +325,7 @@ function paintAll(t: Terrain, preset: PaintPreset, seed: number) {
   const N = new Noise2D(seed * 13 + 1);
   const R = rng(seed);
   const G = GROUND_INDEX;
-  const wl = t.waterLevel;
+  const wl = t.waterLevel, lift = t.gen?.lift ?? 0;
   const dist = t.waterDistance();
   for (let j = 0; j < t.nz; j++) {
     for (let i = 0; i < t.nx; i++) {
@@ -338,7 +345,7 @@ function paintAll(t: Terrain, preset: PaintPreset, seed: number) {
           break;
         case 'taiga':
           g = n1 > 0.0 ? G.forest : n1 > -0.3 ? G.moss : G.grass;
-          if (h > 3.2 + n2) g = G.snow;
+          if (h - lift > 3.2 + n2) g = G.snow;
           if (nearWater < 0.25) g = nearWater < -0.15 ? G.gravel : G.soil;
           if (slope > 0.8) g = G.rock;
           break;
@@ -374,7 +381,7 @@ function paintAll(t: Terrain, preset: PaintPreset, seed: number) {
           if (nearWater < -0.1) g = G.mud;
           break;
         case 'mountain':
-          g = h > 4.5 + n2 * 0.8 ? G.snow : h > 2.6 + n2 ? G.rock : n1 > 0.15 ? G.forest : G.meadow;
+          g = h - lift > 4.5 + n2 * 0.8 ? G.snow : h - lift > 2.6 + n2 ? G.rock : n1 > 0.15 ? G.forest : G.meadow;
           if (slope > 0.75 && g !== G.snow) g = G.rock;
           if (nearWater < 0.2) g = nearWater < -0.1 ? G.gravel : G.soil;
           break;

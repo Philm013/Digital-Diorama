@@ -6,17 +6,24 @@ export interface Footprint { x0: number; z0: number; nx: number; nz: number; on:
 const CELL = 0.3;
 const known = new WeakMap<THREE.BufferGeometry, Footprint>();
 
+const meshesOf = (root: THREE.Object3D) => { const list: THREE.Mesh[] = []; root.traverseVisible((o) => { if ((o as THREE.Mesh).isMesh) list.push(o as THREE.Mesh); }); return list; };
+
 /** works out, once for all copies of a model, which ground it covers */
 export function footprintOf(m: BuiltModel): Footprint {
-  const meshes: THREE.Mesh[] = [];
   m.object.updateWorldMatrix(true, true);
-  m.object.traverse((o) => { if ((o as THREE.Mesh).isMesh && o.visible) meshes.push(o as THREE.Mesh); });
-  const key = meshes[0]?.geometry, had = key && known.get(key);
+  const key = meshesOf(m.object)[0]?.geometry, had = key && known.get(key);
   if (had) return had;
-  const back = m.object.parent ? m.object.parent.matrixWorld.clone().invert() : new THREE.Matrix4(), at = new THREE.Matrix4(), v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], p = new THREE.Vector3();
+  const f = footprintIn(m.object, m.object.parent ? m.object.parent.matrixWorld.clone().invert() : new THREE.Matrix4());
+  if (key) known.set(key, f);
+  return f;
+}
+
+/** which ground anything covers, in the frame that `back` brings the world into: one with the ground at y = 0 */
+export function footprintIn(root: THREE.Object3D, back: THREE.Matrix4): Footprint {
+  const at = new THREE.Matrix4(), v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], p = new THREE.Vector3();
   const spots = new Set<number>();
   let i0 = Infinity, i1 = -Infinity, j0 = Infinity, j1 = -Infinity;
-  for (const { geometry: g, matrixWorld } of meshes) {
+  for (const { geometry: g, matrixWorld } of meshesOf(root)) {
     at.multiplyMatrices(back, matrixWorld);
     const { position } = g.attributes, idx = g.index, n = idx ? idx.count : position.count;
     for (let t = 0; t < n; t += 3) {
@@ -35,9 +42,7 @@ export function footprintOf(m: BuiltModel): Footprint {
   }
   const nx = spots.size ? i1 - i0 + 1 : 0, nz = spots.size ? j1 - j0 + 1 : 0, on = new Uint8Array(nx * nz);
   for (const s of spots) on[((s % 4096) - 2048 - j0) * nx + Math.floor(s / 4096) - 2048 - i0] = 1;
-  const f = { x0: i0 * CELL, z0: j0 * CELL, nx, nz, on };
-  if (key) known.set(key, f);
-  return f;
+  return { x0: i0 * CELL, z0: j0 * CELL, nx, nz, on };
 }
 
 /** whether a point of that frame lies on ground the model covers */
@@ -51,7 +56,7 @@ export function isCovered(f: Footprint, x: number, z: number): boolean {
  * its middle, or of the higher bank where one of its ends, `half` its length away, lies on that. Its legs reach 2.4 m
  * down, so it climbs no further than they can follow.
  */
-export function spanLevel(spans: number, half: number, x: number, z: number, yaw: number, groundAt: (x: number, z: number) => number, waterAt: (x: number, z: number) => number | null): number {
-  const w = waterAt(x, z), low = Math.max(groundAt(x, z), w === null ? -Infinity : w + spans), dx = Math.sin(yaw) * half * 0.96, dz = Math.cos(yaw) * half * 0.96;
-  return spans ? Math.min(Math.max(low, groundAt(x + dx, z + dz), groundAt(x - dx, z - dz)), low + 2.2) : low;
+export function spanLevel(spans: number, half: number, x: number, z: number, yaw: number, land: { groundAt(x: number, z: number): number; waterAt(x: number, z: number): number | null }): number {
+  const w = land.waterAt(x, z), low = Math.max(land.groundAt(x, z), w === null ? -Infinity : w + spans), dx = Math.sin(yaw) * half * 0.96, dz = Math.cos(yaw) * half * 0.96;
+  return spans ? Math.min(Math.max(low, land.groundAt(x + dx, z + dz), land.groundAt(x - dx, z - dz)), low + 2.2) : low;
 }

@@ -1,4 +1,5 @@
 import { DEFAULT_ENV, type BaseDoc, type EnvDoc, type ItemDoc, type Quality } from '../core/types.ts';
+import type { Standing } from '../land/seat.ts';
 import { landOf, plantLand, populate } from './populate.ts';
 import type { BiomeTemplate, Placement } from './types.ts';
 
@@ -17,14 +18,16 @@ export interface WorldPlan {
   start?: 'bare' | 'grown' | 'example';
   /** for a slow device an example has fewer things in it, and is drawn in plain colours */
   quality?: Quality;
+  /** what the app has standing round the middle already: the land is laid so that it stands on dry, level ground, in a box that has room for it, and what lives there keeps clear of it; with an empty list the middle of the land itself comes to lie at 0 (land/seat.ts) */
+  around?: Standing[];
 }
 
 /** a new world of a habitat, and for each thing in it the placement it came from: its label, its notes and what it does, for apps that have such things */
-export function makeWorld(biome: BiomeTemplate, { land: id, size, seed, start = 'grown', quality = 'medium' }: WorldPlan = {}): { world: WorldDoc; placements: Map<string, Placement> } {
+export function makeWorld(biome: BiomeTemplate, { land: id, size, seed, start = 'grown', quality = 'medium', around }: WorldPlan = {}): { world: WorldDoc; placements: Map<string, Placement> } {
   const example = start === 'example' ? biome.example : undefined, other = biome.lands?.find((l) => l.id === (id ?? example?.land)), recipe = other?.terrain ?? biome.terrain;
-  const land = landOf(biome, size ?? example?.size, recipe && seed !== undefined ? { ...recipe, seed } : recipe), things = start === 'example' ? populate(biome, land, quality) : [], items = things.map(({ item }) => item);
+  const land = landOf(biome, size ?? example?.size, recipe && seed !== undefined ? { ...recipe, seed } : recipe, around, start === 'example'), things = start === 'example' ? populate(biome, land, quality, around) : [], items = things.map(({ item }) => item);
   const thick = start === 'example' ? biome.garden ?? 0 : start === 'grown' ? 1 : 0;
-  if (thick) plantLand(biome, land, items, thick, seed);
+  if (thick) plantLand(biome, land, items, thick, seed, around);
   return {
     world: {
       biome: biome.id, base: land.base, items,

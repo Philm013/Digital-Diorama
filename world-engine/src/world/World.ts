@@ -8,10 +8,11 @@ import type { WorldDoc } from '../biomes/make.ts';
 import { DEFAULT_ENV, type BaseDoc, type EnvDoc, type ItemDoc, type Quality } from '../core/types.ts';
 import { clamp, uid } from '../core/util.ts';
 import { Gardener } from '../edit/Gardener.ts';
-import type { BrushState, FreePlant, LandEvent, LandHost, LandTool, Standing } from '../edit/host.ts';
+import type { BrushState, FreePlant, LandEvent, LandHost, LandTool } from '../edit/host.ts';
 import { LandEditor } from '../edit/LandEditor.ts';
 import { Strokes } from '../edit/Strokes.ts';
 import type { AreaRect } from '../land/areaShape.ts';
+import type { Standing } from '../land/seat.ts';
 import type { Terrain } from '../land/Terrain.ts';
 import { Life } from '../motion/life.ts';
 import { expose, footingOf, furnish, liftOf, wearsAnew, type Placed } from './placed.ts';
@@ -83,7 +84,7 @@ export class World implements LandHost {
   readonly land: LandEditor;
   readonly garden: Gardener;
   readonly strokes: Strokes;
-  readonly brush: BrushState = { tool: null, radius: 2.5, strength: 0.5, ground: -1 };
+  readonly brush: BrushState = { tool: null, radius: 2.5, strength: 0.06, ground: -1 };
   readonly things = new Map<string, Thing>();
   /** the world's document; `base` and the places of things are brought up to date by toDoc() */
   doc!: WorldDoc;

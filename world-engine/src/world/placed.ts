@@ -37,7 +37,7 @@ export function footingOf(def: AssetDef, at: Stand, land: { groundAt(x: number, 
   const { x, z, lift, tall } = at, ground = land.groundAt(x, z), water = land.waterAt(x, z), as = (how: Footing['how'], y: number): Footing => ({ y, how, ground, water });
   if (def.water === 'surface') return as('floats', water ?? ground);
   if (def.water === 'bed') return as('stands', ground);
-  if (def.loco === 'scenery' || def.loco === 'sessile') return as('stands', (def.spans === undefined ? ground : spanLevel(def.spans, at.long / 2, x, z, at.yaw, land.groundAt, land.waterAt)) + lift);
+  if (def.loco === 'scenery' || def.loco === 'sessile') return as('stands', (def.spans === undefined ? ground : spanLevel(def.spans, at.long / 2, x, z, at.yaw, land)) + lift);
   if (def.loco === 'swim' || def.water === 'column') {
     if (water === null || water <= ground + 0.2) return as('stands', ground);
     const bottom = ground + 0.12;
@@ -51,30 +51,33 @@ export function footingOf(def: AssetDef, at: Stand, land: { groundAt(x: number, 
 
 const radiusOf = (p: Placed) => (p.model?.radius ?? 0.5) * p.root.scale.x;
 
-/** tells the scenery about the things placed in its world: what keeps rain and snow off, what the water parts round, where no grass grows, and where smoke rises */
+/** tells the scenery about the things placed in its world: what keeps rain and snow off, what the water parts round, where nothing grows, and where smoke rises */
 export function furnish(scenery: Scenery, placed: () => Iterable<Placed>) {
   const still = () => [...placed()].filter(({ def }) => def.category !== 'animals' && def.category !== 'sky');
   // (snow and rain fall through plants and past small things)
   scenery.solids = () => still().filter((p) => p.def.category !== 'plants' && !(p.def.category === 'furniture' && radiusOf(p) < 0.4)).map((p) => p.root);
   scenery.standing = () => still().filter((p) => p.def.water !== 'surface').map((p) => p.root);
   scenery.covers = () => coveredBy(placed());
+  scenery.taken = () => coveredBy(placed(), true);
   scenery.outlets = () => [...placed()].flatMap((p) => (!p.root.visible || !p.model ? [] : p.model.outlets.map((o) => {
     const { x, y, z } = o.getWorldPosition(new THREE.Vector3());
     return { x, y, z, size: ((o.userData.size as number) ?? 1) * p.root.scale.x, sunk: p.def.water === 'bed' };
   })));
 }
 
-/** which spots lie under a rock, a tree stump, a water feature or a floor */
-function coveredBy(placed: Iterable<Placed>): (x: number, z: number) => boolean {
+/** which spots lie under a rock, a tree stump, a water feature or a floor, and with `parked` also under vehicles, which leave the grass as it is */
+function coveredBy(placed: Iterable<Placed>, parked = false): (x: number, z: number) => boolean {
   const SIDE = 8, by = new Map<number, ((x: number, z: number) => boolean)[]>(), at = (x: number, z: number) => Math.floor(x / SIDE) * 65536 + Math.floor(z / SIDE);
   for (const p of placed) {
-    const { category, family } = p.def, m = p.model, { x: ax, z: az } = p.root.position;
+    const { category, family } = p.def, m = p.model;
     let r = radiusOf(p) * 0.8, on: (x: number, z: number) => boolean;
     if (!m || category === 'animals') continue;
-    if (family === 'structure' || family === 'furniture') {
+    p.root.updateWorldMatrix(true, false);
+    const e = p.root.matrixWorld.elements, ax = e[12], az = e[14];
+    if (family === 'structure' || family === 'furniture' || (parked && family === 'vehicle')) {
       // (bridges and jetties stand clear of the ground)
       if (p.raised) continue;
-      const f = footprintOf(m), c = Math.cos(p.root.rotation.y), s = Math.sin(p.root.rotation.y), k = 1 / (p.root.scale.x || 1);
+      const f = footprintOf(m), wide = Math.hypot(e[0], e[2]) || 1, c = e[0] / wide, s = -e[2] / wide, k = 1 / wide;
       r = radiusOf(p) * 1.45;
       on = (x, z) => { const dx = (x - ax) * k, dz = (z - az) * k; return isCovered(f, dx * c - dz * s, dx * s + dz * c); };
     } else if (family === 'water' || family === 'rock' || family === 'builtin') { const rr = r * r; on = (x, z) => (x - ax) ** 2 + (z - az) ** 2 < rr; } else continue;

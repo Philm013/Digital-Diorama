@@ -34,9 +34,11 @@ export class XRMode {
     return { ar, vr };
   }
 
-  private get parts(): THREE.Object3D[] {
-    const e = this.engine;
-    return [e.world, e.frame.group, e.groundcover.group, e.weather.group, e.sun, e.sun.target, e.fill];
+  /** the world goes into the holder, shrunk, or back into the scene; the sky and its light stay all round the viewer */
+  private hold(on: boolean) {
+    const { scene, scenery: { root, sky, hemi } } = this.engine;
+    (on ? this.holder : scene).add(root);
+    (on ? scene : root).add(sky.mesh, hemi);
   }
 
   async start(kind: 'ar' | 'vr', overlay?: HTMLElement | null) {
@@ -54,7 +56,7 @@ export class XRMode {
     e.renderer.xr.setReferenceSpaceType('local');
     await e.renderer.xr.setSession(session);
     // shrink the whole diorama to table-top size
-    for (const p of this.parts) this.holder.add(p);
+    this.hold(true);
     e.scene.add(this.holder);
     const b = e.bounds;
     const size = Math.max(b.maxX - b.minX, b.maxZ - b.minZ, 1);
@@ -123,7 +125,7 @@ export class XRMode {
     this.hitSource?.cancel();
     this.hitSource = null;
     this.session = null;
-    for (const p of this.parts) e.scene.add(p);
+    this.hold(false);
     e.scene.remove(this.holder, this.reticle);
     this.holder.scale.setScalar(1);
     this.holder.position.set(0, 0, 0);

@@ -19,7 +19,8 @@ export { DEFAULT_SIZE, landOf, plantLand, populate, type BiomeLand } from './bio
 export { GARDENS, GARDEN_BY_ID, gardenOf, gardenOn, growGarden, roomOf, type Bed, type Garden, type Planted, type Sowing } from './biomes/gardens.ts';
 
 /* ---------------- tools that shape a world ---------------- */
-export type { BrushState, FreePlant, LandEvent, LandHost, LandTool, Standing } from './edit/host.ts';
+export type { BrushState, FreePlant, LandEvent, LandHost, LandTool } from './edit/host.ts';
+export type { Standing } from './land/seat.ts';
 export { LandEditor, type AreaSelect, type AreaSettings, type StampSettings } from './edit/LandEditor.ts';
 export { Gardener, plantable, plantKinds, type PlantBrush } from './edit/Gardener.ts';
 export { Strokes } from './edit/Strokes.ts';
@@ -49,7 +50,9 @@ export { buildModel, clearModelCache, exhibitScale, getSchema, inPhotographs, ty
 export { findAssets } from './assets/find.ts';
 export { getSettings, inWords, JOINTS, COLOURS, type Setting } from './assets/settings.ts';
 export { thumbOf } from './assets/thumbs.ts';
+export { habitatPicture } from './biomes/pictures.ts';
 export { boxOf, type Box } from './assets/sizes.ts';
+export { footprintIn, footprintOf, isCovered, type Footprint } from './assets/footprint.ts';
 export { seasonParams } from './assets/season.ts';
 export { Life } from './motion/life.ts';
 export { buildFoodWeb, eats, roleOf, ROLE_META, type FoodWeb, type Role } from './assets/foodweb.ts';
@@ -66,3 +69,5 @@ export * from './core/types.ts';
 export * from './core/util.ts';
 export * from './core/sizes.ts';
 export { WIND, applyWind } from './core/wind.ts';
+export { AIR, WEATHER_NOW, clearAir, withoutWeather } from './core/air.ts';
+export { isWeathered, weathered, weatherModel, type Surface } from './sky/surface.ts';

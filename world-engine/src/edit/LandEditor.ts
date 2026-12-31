@@ -71,7 +71,7 @@ export class LandEditor {
     this.ghost.renderOrder = 15;
     this.ghost.visible = false;
     this.ghost.name = 'stamp-preview';
-    this.ghostWire = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.35, depthWrite: false }));
+    this.ghostWire = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.35, depthWrite: false }));
     this.ghostWire.renderOrder = 16;
     this.ghostWire.visible = false;
     // the line the lasso leaves behind while it is drawn
@@ -80,7 +80,7 @@ export class LandEditor {
     this.lasso.visible = false;
     this.lasso.frustumCulled = false;
     this.lasso.name = 'lasso';
-    e.scenery.scene.add(this.ghost, this.ghostWire, this.lasso);
+    e.scenery.root.add(this.ghost, this.ghostWire, this.lasso);
   }
 
   /** a default size for a stamp, scaled to the world */
@@ -292,7 +292,7 @@ export class LandEditor {
     const same = (g.attributes.position as THREE.BufferAttribute | undefined)?.count === n * n;
     const pos = same ? (g.attributes.position.array as Float32Array) : new Float32Array(n * n * 3);
     const col = same ? (g.attributes.color.array as Float32Array) : new Float32Array(n * n * 4);
-    const wp = same ? (wg.attributes.position.array as Float32Array) : new Float32Array(n * n * 3);
+    const wp = same ? (wg.attributes.position.array as Float32Array) : new Float32Array(n * n * 3), wc = same ? (wg.attributes.color.array as Float32Array) : new Float32Array(n * n * 4).fill(1);
     for (let k = 0; k < n * n; k++) {
       pos[k * 3] = pv.pos[k * 3]; pos[k * 3 + 1] = pv.pos[k * 3 + 1] + 0.05; pos[k * 3 + 2] = pv.pos[k * 3 + 2];
       const dlt = pv.delta[k];
@@ -310,12 +310,13 @@ export class LandEditor {
       for (let i = 0; i < n; i += 3) for (let j = 0; j < n - 1; j++) wi.push(j * n + i, (j + 1) * n + i);
       this.ghostWire.geometry.setIndex(wi);
     }
-    for (let k = 0; k < n * n; k++) { wp[k * 3] = pos[k * 3]; wp[k * 3 + 1] = pv.delta[k] === 0 ? -1e4 : pos[k * 3 + 1] + 0.01; wp[k * 3 + 2] = pos[k * 3 + 2]; }
-    if (same) { g.attributes.position.needsUpdate = true; g.attributes.color.needsUpdate = true; wg.attributes.position.needsUpdate = true; }
+    for (let k = 0; k < n * n; k++) { wp[k * 3] = pos[k * 3]; wp[k * 3 + 1] = pos[k * 3 + 1] + 0.01; wp[k * 3 + 2] = pos[k * 3 + 2]; wc[k * 4 + 3] = pv.delta[k] === 0 ? 0 : 1; }
+    if (same) for (const a of [g.attributes.position, g.attributes.color, wg.attributes.position, wg.attributes.color]) a.needsUpdate = true;
     else {
       g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
       g.setAttribute('color', new THREE.BufferAttribute(col, 4));
       wg.setAttribute('position', new THREE.BufferAttribute(wp, 3));
+      wg.setAttribute('color', new THREE.BufferAttribute(wc, 4));
     }
     g.computeBoundingSphere();
     wg.computeBoundingSphere();
@@ -466,7 +467,7 @@ export class LandEditor {
   }
 
   dispose() {
-    this.e.scenery.scene.remove(this.ghost, this.ghostWire, this.lasso);
+    this.e.scenery.root.remove(this.ghost, this.ghostWire, this.lasso);
     this.lasso.geometry.dispose(); this.lasso.material.dispose();
     if (GROUND_UNIFORMS.uSelTex.value === this.sdfTex) GROUND_UNIFORMS.uSelTex.value = EMPTY_SELECTION;
     this.sdfTex?.dispose();

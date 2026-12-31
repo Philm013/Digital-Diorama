@@ -294,6 +294,8 @@ function patch(material, own, defines, wants, key) {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', VERTEX_HEAD).replace('#include <begin_vertex>', VERTEX);
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', FRAGMENT_HEAD).replace('#include <normal_fragment_begin>', FRAGMENT).replace('#include <aomap_fragment>', SHADE);
   };
+  // (the weather that was let at it goes on working: sky/surface.ts)
+  if (before.weather) material.onBeforeCompile.weather = true;
   material.customProgramCacheKey = () => `${base ?? keyBefore.call(material)}|${key}`;
   material.onBeforeRender = (renderer, scene, camera, geometry, object) => { if (own.phReal.value > 0) { const w = wants(geometry, object); if (w) photosOf(renderer).want(w); } };
   material.needsUpdate = true;

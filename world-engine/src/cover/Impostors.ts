@@ -209,12 +209,14 @@ vec4 ipRead(vec2 cell, vec3 from, vec3 ray, vec3 size) {
 }`;
 const PLACE = /* glsl */ `
 vec3 ipMid = aAt.xyz + vec3(0.0, aSize.y, 0.0);
+// (the eye in the frame of the plants, which a headset shows small and somewhere in the room)
+vec3 ipEye = (cameraPosition - modelMatrix[3].xyz) / length(modelMatrix[0].xyz);
 #ifdef IP_SHADOW
 vec3 ipTo = vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]);
 bool ipFlat = true;
 #else
 bool ipFlat = isOrthographic;
-vec3 ipTo = ipFlat ? vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]) : normalize(cameraPosition - ipMid);
+vec3 ipTo = ipFlat ? vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]) : normalize(ipEye - ipMid);
 #endif
 vec3 ipR = abs(ipTo.y) > 0.9995 ? vec3(1.0, 0.0, 0.0) : normalize(vec3(ipTo.z, 0.0, -ipTo.x)), ipU = cross(ipTo, ipR);
 float ipW = aSize.x * ${(ROOM * 1.02).toFixed(3)}, ipH = (abs(ipU.y) * aSize.z + length(ipU.xz) * aSize.x) * ${(ROOM * 1.02).toFixed(3)};
@@ -222,7 +224,7 @@ vec3 transformed = ipMid + ipR * position.x * ipW + ipU * position.y * ipH;
 {
   float c = cos(aAt.w), s = sin(aAt.w);
   vec3 to = ipTurned(ipTo, c, s), p = ipTurned(transformed - ipMid, c, s);
-  vec3 from = ipFlat ? p + to * 100.0 : ipTurned(cameraPosition - ipMid, c, s), ray = ipFlat ? -to : p - from;
+  vec3 from = ipFlat ? p + to * 100.0 : ipTurned(ipEye - ipMid, c, s), ray = ipFlat ? -to : p - from;
   vec2 g = (ipSpot(to) * 0.5 + 0.5) * (uGrid - 1.0), cell = min(floor(g), vec2(uGrid - 2.0)), f = g - cell;
   vec2 second = cell + (f.x > f.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0));
   vCells = vec4(cell, second); vThird = vec4(min(1.0 - f.x, 1.0 - f.y), abs(f.x - f.y), min(f.x, f.y), aSize.w);

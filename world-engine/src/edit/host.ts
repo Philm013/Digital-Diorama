@@ -1,4 +1,5 @@
 import type { AreaRect } from '../land/areaShape.ts';
+import type { Standing } from '../land/seat.ts';
 import type { SculptTool, Terrain } from '../land/Terrain.ts';
 import type { BaseDoc, EnvDoc, ItemDoc } from '../core/types.ts';
 import type { Scenery } from '../world/Scenery.ts';
@@ -11,9 +12,6 @@ export interface BrushState { tool: LandTool | null; radius: number; strength: n
 
 /** the land was edited: a brush stroke (its tool), a landform stamp (`detail`: which), an area, a repaint, planting or the water */
 export interface LandEvent { type: 'land'; tool: string; detail?: string }
-
-/** something that stands on the ground: its middle, and how much room it takes (m) */
-export interface Standing { x: number; z: number; r: number }
 
 /** a planted thing that is to become an object of its own */
 export interface FreePlant { asset: string; params: Record<string, unknown>; x: number; y: number; z: number; turn: number; size: number }

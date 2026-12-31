@@ -5,6 +5,7 @@ import { getDef } from '../assets/catalog.ts';
 import { outletsOf } from '../assets/outlets.ts';
 import { seasonParams } from '../assets/season.ts';
 import type { AssetDef } from '../assets/types.ts';
+import { roomOf } from '../biomes/gardens.ts';
 import { b64ToBytes, type Quality, type Season } from '../core/types.ts';
 import { clamp, cloneMaterial, nextFrame, smoothstep } from '../core/util.ts';
 import { AIR } from '../core/air.ts';
@@ -129,7 +130,7 @@ vCard = uv;
   vec2 by = uPlantSway.y < 0.0 ? weSurge(at.xz, min(hh, 1.0), s2 / uPlantSway.x, uWindTime) * -uPlantSway.y / s2 : vec2(sin(ph) * 0.8 + sin(ph * 2.3 + transformed.y) * 0.2, cos(ph * 0.8 + 1.3) * 0.5) * k;
   transformed.x += (by.x * instanceMatrix[0].x + by.y * instanceMatrix[0].z) / s2; transformed.z += (by.x * instanceMatrix[2].x + by.y * instanceMatrix[2].z) / s2;
 }`;
-const CARD_PARS = /* glsl */ `flat varying vec4 vKeep; uniform vec2 uPlantSway;
+const CARD_PARS = /* glsl */ `flat varying vec4 vKeep; uniform vec2 uPlantSway; uniform float uMelt;
 ${BLEACH_GLSL}
 ${DITHER}
 ${TONE}
@@ -144,7 +145,7 @@ uniform sampler2D uCards;
 #endif`;
 const CARD = /* glsl */ `if (vKeep.x > 0.0 || vKeep.y < 1.0) { float d = ipDither(0.0); if (d < vKeep.x || d >= vKeep.y) discard; }
 { // what is right in front of the eye melts away
-  float close = clamp(0.35 / uPlantSway.x, 0.15, 1.3);
+  float close = clamp(0.35 / uPlantSway.x, 0.15, 1.3) * uMelt;
   if (vViewPosition.z < close && ipDither(0.37) > smoothstep(close * 0.3, close, vViewPosition.z)) discard;
 }
 diffuseColor.rgb *= ipTone(vKeep.z);
@@ -201,9 +202,10 @@ export class Planting {
   private shown: Int8Array<ArrayBuffer> = new Int8Array(0);
   private changing = new Map<number, { from: number; since: number }>();
   private heights: Float32Array<ArrayBuffer> = new Float32Array(0);
-  /** the ones that are out of their element for now: a coral on dry land, a flower on the bed of a lake. They are kept, but not drawn. */
+  /** the ones that are out of their element for now, a coral on dry land, a flower on the bed of a lake, or under something that was put there. They are kept, but not drawn. */
   private gone: Uint8Array<ArrayBuffer> = new Uint8Array(0);
   private ground: PlantGround | null = null;
+  private taken: ((x: number, z: number) => boolean) | null = null;
   private season: Season = 'summer';
   /** whether they are drawn in photographs */
   private look = 0;
@@ -213,6 +215,7 @@ export class Planting {
   private stale = true;
   private eye = { value: new THREE.Vector3(0, 1e5, 0) };
   private seen = new THREE.Matrix4();
+  private lens = 1;
   private frustum = new THREE.Frustum();
   /** the rocks among them (see stones), and a number that changes when they do */
   private bodies: THREE.InstancedMesh[] | null = null;
@@ -225,6 +228,8 @@ export class Planting {
   constructor(private renderer: THREE.WebGLRenderer, readonly quality: Quality) { this.tier = TIERS[quality]; this.smooth = !!renderer.getContextAttributes()?.antialias; this.group.name = 'planting'; }
 
   get count() { return this.plants.length; }
+  /** how much of the space before the eye is kept clear of leaves: 1 for somebody who moves about among them, less for the still eye of a film camera */
+  readonly melt = { value: 1 };
 
   /** the land they stand on from now on (null: none), and the season they are dressed for */
   on(ground: PlantGround | null, season: Season) { this.ground = ground; this.season = season; }
@@ -372,13 +377,30 @@ export class Planting {
     const g = this.ground!, y = g.heightAt(p.x, p.z);
     return getDef(this.kinds[p.kind].asset)?.water === 'surface' ? Math.max(y, g.levelAt(p.x, p.z) ?? y) : y;
   }
-  /** a plant that could not live where the land has it stand now: its foot too far out of the water, or too much of it under the water */
+  /** a plant that could not live where the land has it stand now: its foot too far out of the water, too much of it under the water, or something else in its place */
   private lost(p: Plant, y: number) {
+    if (this.inTheWay(p)) return true;
     const def = getDef(this.kinds[p.kind].asset), wl = this.ground!.levelAt(p.x, p.z);
     if (def?.water === 'surface') return wl === null || y > wl + 0.02;
     if (!def || (def.category !== 'plants' && def.category !== 'fungi' && !(def.category === 'animals' && def.water))) return false;
     if (def.water === 'bed') return wl === null || y > wl + 0.8;
     return wl !== null && !def.water && wl - y > Math.max(0.35, 0.25 * p.size * (this.made[p.kind]?.tall ?? 1));
+  }
+
+  /** what stands on the land takes up these spots: what is planted there makes room for it, until it is gone again */
+  makeRoom(taken: ((x: number, z: number) => boolean) | null) {
+    this.taken = taken;
+    if (this.ground && this.sheets && this.plants.some((p, i) => +this.lost(p, this.heights[i]) !== this.gone[i])) this.layOut();
+  }
+  /** a plant with its stem, or a tree with its trunk and a little around it, on a spot that is taken */
+  private inTheWay(p: Plant) {
+    const { taken } = this;
+    if (!taken) return false;
+    if (taken(p.x, p.z)) return true;
+    const { foot, tall } = roomOf(this.kinds[p.kind].asset, p.size);
+    if (tall < 1.2) return false;
+    for (let a = 0; a < 6.2; a += Math.PI / 3) if (taken(p.x + foot * Math.cos(a), p.z + foot * Math.sin(a))) return true;
+    return false;
   }
 
   /** the land under part of it changed, or (with nothing given) the water rose or fell */
@@ -488,33 +510,41 @@ export class Planting {
     return { index, plant, asset: k.asset, params: k.params, distance: 0, y: this.heights[index], r: e.r * plant.size, tall: e.y1 * plant.size };
   }
 
+  /** the eye jumps: everything is drawn as it is seen from there at once, without a change from what was seen before */
+  settle() { this.shown.fill(-1); this.changing.clear(); this.stale = true; }
   /** chooses, for the eye of a camera, how each plant is drawn */
   update(camera: THREE.Camera, now = performance.now()) {
     const { plants, sheets, tier, shown, changing } = this;
     if (!sheets || !plants.length) return;
     const e = camera.matrixWorld.elements, was = this.seen.elements;
-    let moved = this.stale || changing.size > 0;
+    // (a long lens brings everything nearer; a view without perspective sees all of it from as far as it is high)
+    const lens = (camera as THREE.PerspectiveCamera).isPerspectiveCamera ? Math.max(1, 0.384 / Math.tan((camera as THREE.PerspectiveCamera).getEffectiveFOV() * (Math.PI / 360))) : 1;
+    const { top, bottom, zoom } = camera as THREE.OrthographicCamera, off = (camera as THREE.OrthographicCamera).isOrthographicCamera ? (1.3 * (top - bottom)) / zoom : 0;
+    let moved = this.stale || changing.size > 0 || Math.abs(lens / this.lens - 1) > 0.02;
     if (!moved) for (let k = 0; k < 16; k++) { const d = Math.abs(e[k] - was[k]); if (d > (k > 11 ? 0.12 : 0.012)) { moved = true; break; } }
     if (!moved) return;
     this.stale = false;
+    this.lens = lens;
     this.seen.copy(camera.matrixWorld);
-    const eye = this.eye.value.setFromMatrixPosition(camera.matrixWorld);
-    this.frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    const planes = this.frustum.planes.slice(0, 5).map((p) => [p.normal.x, p.normal.y, p.normal.z, p.constant]), last = tier.light * 1.8 * this.reach * (1 + LINGER);
+    // (seen in the frame of the plants, which a headset shows small and somewhere in the room)
+    this.group.updateWorldMatrix(true, false);
+    const eye = this.group.worldToLocal(this.eye.value.setFromMatrixPosition(camera.matrixWorld));
+    this.frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(this.group.matrixWorld));
+    const planes = this.frustum.planes.slice(0, 5).map((p) => [p.normal.x, p.normal.y, p.normal.z, p.constant]), reach = this.reach * lens, last = tier.light * 1.8 * reach * (1 + LINGER);
     for (const k of this.made) if (k) for (const l of k.levels) l.n = 0;
     const lo = { trees: Infinity, herbs: Infinity }, hi = { trees: -1, herbs: -1 };
     let tris = 0;
     for (let i = 0; i < plants.length; i++) {
       const p = plants[i], k = this.made[p.kind], s = this.slots[i];
       if (!k || s < 0) continue;
-      const y = this.heights[i], v = k.tall * p.size, dx = p.x - eye.x, dy = y + v * 0.4 - eye.y, dz = p.z - eye.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz), q = d / v, picture = k.levels.length, had = shown[i];
+      const y = this.heights[i], v = k.tall * p.size, dx = p.x - eye.x, dy = y + v * 0.4 - eye.y, dz = p.z - eye.z, d = off || Math.sqrt(dx * dx + dy * dy + dz * dz), q = d / v, picture = k.levels.length, had = shown[i];
       let from = 0, to = 255, own = false, now_ = picture;
       if (q < last || had >= 0) {
         const r = v * 0.62, my = y + v * 0.5;
         let inside = true;
         for (const [a, b, c, w] of planes) if (a * p.x + b * my + c * p.z + w < -r) { inside = false; break; }
         if (inside) {
-          for (now_ = 0; now_ < picture; now_++) if (q < k.levels[now_].to * this.reach * (had >= 0 && had <= now_ ? 1 + LINGER : 1 - LINGER)) break;
+          for (now_ = 0; now_ < picture; now_++) if (q < k.levels[now_].to * reach * (had >= 0 && had <= now_ ? 1 + LINGER : 1 - LINGER)) break;
           // (one that has just come into view is drawn right at once)
           if (had >= 0 && had !== now_) changing.set(i, { from: had, since: now });
           shown[i] = now_;
@@ -588,7 +618,7 @@ export class Planting {
     if (cards) m.alphaToCoverage = this.smooth;
     m.onBeforeCompile = (sh, r) => {
       own?.call(of, sh, r);
-      sh.uniforms.uWindTime = WIND.uTime; sh.uniforms.uWind = WIND.uWind; sh.uniforms.uSurge = SEA.uSurge; sh.uniforms.uBleach = SEA.uBleach; sh.uniforms.uPlantSway = sway;
+      sh.uniforms.uWindTime = WIND.uTime; sh.uniforms.uWind = WIND.uWind; sh.uniforms.uSurge = SEA.uSurge; sh.uniforms.uBleach = SEA.uBleach; sh.uniforms.uPlantSway = sway; sh.uniforms.uMelt = this.melt;
       if (crown) sh.uniforms.uCrown = crown;
       if (leaves || crown) sh.uniforms.uSunAt = AIR.weSunDir;
       if (cards) sh.uniforms.uCards = { value: cards.texture };
