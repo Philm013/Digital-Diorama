@@ -169,16 +169,27 @@ void main() {
     #endif
 
     // ---- seen through: bend the eye's ray, let it land on the bed, and look that point up in the picture
-    vec3 T = refract(-V, N, .7504); float ty = max(-T.y, .18), dv = bed, out_ = leaves(vW, T); vec2 ruv = suv;
+    vec3 T = refract(-V, N, .7504); float ty = max(-T.y, .18), dv = bed, out_ = leaves(vW, T); vec2 ruv = suv; bool seen = false, open_ = uBoxOn > 1.5 && sceneZ > uFar * .9; // (straight on there is only sky)
     if (uBoxOn > 1.5) { dv = max(vW.y - bedAt(vP), 0.); for (int i = 0; i < 2; i++) dv = max(vW.y - bedAt(inBox((vW + T * min(dv / ty, min(40., out_))).xz)), 0.); dv = min(dv, bed); }
     for (int i = 0; i < 2; i++) {
       vec3 at = vW + T * min(dv / ty, min(40., out_)); at.xz = inBox(at.xz); vec3 c = toScreen(at); vec2 cu = clamp(c.xy, .001, .999); float z2 = lin(textureLod(uSceneZ, cu, 0.).r); vec3 w2 = unproject(cu, z2);
       if (z2 < vZ - .02 || w2.y > vW.y + .02 || (uBoxOn > 1.5 && z2 > uFar * .9)) break;
-      vec2 ed = min(cu, 1. - cu); ruv = mix(suv, cu, smoothstep(0., .04, min(ed.x, ed.y))); dv = max(vW.y - w2.y, 0.);
+      vec2 ed = min(cu, 1. - cu); ruv = open_ ? cu : mix(suv, cu, smoothstep(0., .04, min(ed.x, ed.y))); dv = max(vW.y - w2.y, 0.); seen = true;
+    }
+    vec3 floor_ = texture(uScene, ruv).rgb;
+    if (!seen && open_) {
+      // (it ends behind a berg or a frond, or past the edge of the land: the bed beside that point, or a plain one)
+      floor_ = vec3(.24, .25, .21) * (uSun * sh * max(uSunDir.y, 0.) / 3.14159 + uAmbient) * exp(-Kd * dv);
+      vec3 at = vW + T * min(dv / ty, min(40., out_)); vec2 to = normalize(V.xz + 1e-5);
+      for (int i = 0; i < 10; i++) {
+        float off = float((i + 1) / 2) * dist * .05; vec3 q = at; q.xz = inBox(at.xz + vec2(-to.y, to.x) * (i % 2 == 0 ? off : -off)) + to * (.5 + dist * .01); q.y = bedAt(q.xz);
+        vec3 c = toScreen(q); if (c.z <= 0. || min(min(c.x, c.y), min(1. - c.x, 1. - c.y)) < .002) continue;
+        float z2 = lin(textureLod(uSceneZ, c.xy, 0.).r); if (z2 > vZ - .02 && z2 < uFar * .9 && unproject(c.xy, z2).y < vW.y + .02) { floor_ = textureLod(uScene, c.xy, 0.).rgb; break; }
+      }
     }
     float path = min(dv / ty, out_); vec3 trans = exp(-ext * path), g = ext + Kd * ty;
     float ph = .05 + .30 * hg(dot(ls, -T), .7); vec3 src = scat * (uSun * mix(sh, 1., .12) * ph * smoothstep(0., .25, uSunDir.y + .05) + uAmbient * .5);
-    vec3 refr = texture(uScene, ruv).rgb * trans + src * (1. - exp(-g * path)) / g;
+    vec3 refr = floor_ * trans + src * (1. - exp(-g * path)) / g;
 
     // ---- light through the crest when the sun stands behind it
     float hgt = max(vW.y - baseLevel(vP), 0.); vec3 tint = exp(-uAbsorb * 3.2) * uScatter / (uScatter + uAbsorb * .12 + .004);

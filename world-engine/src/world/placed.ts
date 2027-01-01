@@ -40,9 +40,12 @@ export interface Footing {
   ground: number;
   water: number | null;
 }
-/** how deep a boat of this height lies in the water: how far it reaches below its waterline (y = 0) */
+/**
+ * How deep a boat or a buoy of this height lies in the water: how far it reaches below its waterline (y = 0). Nothing for
+ * the keel of an iceberg, the stems of water lilies and the arms of a jelly, which are in the bed where the water is shallow.
+ */
 export function draftOf(def: AssetDef, tall: number): number {
-  const b = def.water === 'surface' ? boxOf(def.id) : null;
+  const b = def.water === 'surface' && (def.category === 'vehicles' || def.category === 'human') ? boxOf(def.id) : null;
   return b && b[4] > 0 ? Math.max(0, -b[1]) * (tall / b[4]) : 0;
 }
 /** how high something comes to be at its place, by its kind: boats on the water, fish in it, birds over it, bridges on their banks, everything else on the ground */
