@@ -277,14 +277,14 @@ void ipTake(vec2 cell, vec4 v, float w, inout vec4 colour, inout vec4 form) {
 
 /** a material for the squares of an atlas; `lit` for the plants, or only their outline for the shadows they throw */
 export function impostorMaterial(atlas: ImpostorAtlas, eye: { value: THREE.Vector3 }, crowns: { value: Float32Array }, sways: { value: Float32Array }, how: 'shadow' | 'simple' | 'full', smooth: boolean): THREE.Material {
-  const layers = sways.value.length, uniforms = { uCrown: crowns, uSways: sways, uAtlas: { value: atlas.target.texture }, uGrid: { value: atlas.size.grid }, uEye: eye, uSun: AIR.weSunDir, uWindNow: WIND.uWind, uWindTime: WIND.uTime, uSurge: SEA.uSurge, uBleach: SEA.uBleach }, shadow = how === 'shadow';
+  const layers = sways.value.length, uniforms = { uCrown: crowns, uSways: sways, uAtlas: { value: atlas.target.texture }, uGrid: { value: atlas.size.grid }, uEye: eye, uSun: AIR.weSunDir, uWindNow: WIND.uWind, uWindTime: WIND.uTime, uSurge: SEA.uSurge, uBleach: SEA.uBleach }, shadow = how === 'shadow', wide = (9 / atlas.size.view / atlas.size.grid).toFixed(5);
   const m: THREE.Material = shadow ? new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }) : how === 'simple' ? new THREE.MeshLambertMaterial() : new THREE.MeshStandardMaterial({ roughness: 0.84 });
   m.name = 'impostor';
   // (a square that turns to the sun shows it its face)
   if (!shadow) { m.alphaToCoverage = true; m.shadowSide = THREE.DoubleSide; }
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
-    const head = `#define LAYERS ${layers}\n${shadow ? '#define IP_SHADOW\n' : ''}${smooth ? '#define IP_SMOOTH\n' : ''}${how === 'simple' ? '#define IP_FEW\n' : ''}`;
+    const head = `#define LAYERS ${layers}\n${shadow ? '#define IP_SHADOW\n' : '#define WE_FACE ipFace\n#define WE_HOLD ipHold\n'}${smooth ? '#define IP_SMOOTH\n' : ''}${how === 'simple' ? '#define IP_FEW\n' : ''}`;
     sh.vertexShader = head + sh.vertexShader.replace('#include <common>', '#include <common>\n' + PLACE_PARS).replace('#include <begin_vertex>', PLACE)
       // (a flat square through the middle of a crown would lie half in its own shadow: ask for the light in front of it)
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n#ifdef USE_SHADOWMAP\nworldPosition.xyz += uSun * (aSize.x + aSize.z) * 0.6;\n#endif');
@@ -307,6 +307,17 @@ export function impostorMaterial(atlas: ImpostorAtlas, eye: { value: THREE.Vecto
       vec3 ipN = normalize(vec3(ipForm.x * vTurn.x + ipForm.z * vTurn.y, ipForm.y + 1e-3, -ipForm.x * vTurn.y + ipForm.z * vTurn.x));
       ipN.xz -= (vec2(floor(vTo.w / 1024.0), mod(vTo.w, 1024.0)) / 128.0 - 4.0) * ipN.y;
       ipN = normalize(ipN);
+      // (no snow lies in the gaps between its boughs: they are darker than what is round them in the picture, which is read
+      // a little sharper here, so that the gaps show from farther away)
+      vec3 ipFace = ipN; float ipHold = 1.0;
+      if (weSnow > 0.0) {
+        bool first = vThird.x >= max(vThird.y, vThird.z), last = !first && vThird.z > vThird.y;
+        vec2 cell = first ? vCells.xy : last ? vCells.xy + 1.0 : vCells.zw, at = first ? vA.xy : last ? vC.xy : vB.xy;
+        vec3 from = vec3(ipIn(cell, at), vThird.w * 2.0);
+        vec4 own = textureGrad(uAtlas, from, dFdx(at) * 0.25 / uGrid, dFdy(at) * 0.25 / uGrid), wide = textureGrad(uAtlas, from, vec2(${wide}, 0.0), vec2(0.0, ${wide}));
+        const vec3 grey = vec3(0.3, 0.6, 0.1);
+        ipHold = smoothstep(0.7, 1.15, dot(own.rgb * own.rgb, grey) / max(dot(wide.rgb * wide.rgb, grey), 1e-4));
+      }
       float ipLeafy = min(1.0, vCrown.w * 2.0) * smoothstep(2.6, 1.2, dot(ipAt, ipAt));
       ipN = normalize(mix(ipN, normalize(ipAt * vCrown.yzy + 1e-4), 0.45 * ipLeafy));
       // one point of a picture holds many leaves, which face every way: where the crown turns from the sun they grow dimmer

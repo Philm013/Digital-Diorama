@@ -38,7 +38,13 @@ ${kind === 'blades' ? '' : /* glsl */ `if (weInWaters(vWe.xz)) {
   }
 }`}
 if (weSnow > 0.0 || weWet > 0.0 || weShade > 0.0) {
+  #ifdef WE_FACE
+  // (the way it really faces, where its normal is bent for the light, and how much of the snow stays on it)
+  vec3 weN = WE_FACE;
+  #else
   vec3 weN = inverseTransformDirection(normal, viewMatrix);
+  #define WE_HOLD 1.0
+  #endif
   vec4 weA = texture2D(weNoise, vWe.xz * 0.11 + 0.31), weB = texture2D(weNoise, vWe.xz * 0.021);
   // whatever lies under something else stays dry, and clear of snow
   float weOpen = smoothstep(-0.6, -0.22, vWe.y - weTopAt(vWe.xz + weN.xz * (1.0 - max(weN.y, 0.0)) * 0.6)) * smoothstep(-0.02, 0.04, vWe.y - weLevelAt(vWe.xz));
@@ -50,7 +56,7 @@ if (weSnow > 0.0 || weWet > 0.0 || weShade > 0.0) {
   diffuseColor.rgb *= mix(1.0, 0.72, wePuddle);
   ${rough ? 'roughnessFactor = mix(mix(roughnessFactor, min(roughnessFactor, 0.55), weWetHere), 0.12, wePuddle);' : ''}
   ${/* glsl */ `float weLie = weSnow * weOpen${kind === 'blades' ? ' * 0.42' : ''};
-  float weCover = smoothstep(1.12 - weLie * 0.82, 1.3 - weLie * 0.82, weN.y * 0.86 + weGrain * 0.32) * step(0.02, weLie);
+  float weCover = smoothstep(1.12 - weLie * 0.82, 1.3 - weLie * 0.82, weN.y * 0.86 + weGrain * 0.32) * step(0.02, weLie) * WE_HOLD;
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.92, 0.97), weCover);
   wePuddle *= 1.0 - weCover; weWetHere *= 1.0 - weCover;
   ${rough ? 'roughnessFactor = mix(roughnessFactor, 0.85, weCover);' : ''}`}

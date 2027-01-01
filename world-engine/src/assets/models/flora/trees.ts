@@ -512,8 +512,9 @@ S.apple = {
     broadleaf(ctx, {
       trunkH: H * 0.3, r0: H * 0.035, arch: APPLE_ARCH, lean: 0.06, leader: 0.62,
       bark: { base: '#6a5444', dark: '#433428', furrow: 0.55, moss: 0.3 },
-      leaf: { shape: 'oval', len: 0.21, width: 0.62, per: 7, clusters: 4, droop: 0.4, colors: [] },
-      pal: { summer: ['#3f7a34', '#4c8a3a', '#5a9640'], spring: ctx.cards ? ['#7aae4a', '#f1e2e4', '#f6eef0', '#eccdd6'] : ['#7aae4a', '#8cbc56'], autumn: ['#8aa83a', '#b8a83a', '#c9962e'] },
+      // (it flowers among its first leaves)
+      leaf: season === 'spring' && !ctx.cards ? { shape: 'ellipse', len: 0.14, width: 0.66, per: 6, clusters: 4, droop: 0.2, colors: [] } : { shape: 'oval', len: 0.21, width: 0.62, per: 7, clusters: 4, droop: 0.4, colors: [] },
+      pal: { summer: ['#3f7a34', '#4c8a3a', '#5a9640'], spring: ['#7aae4a', '#f1e2e4', '#f6eef0', '#eccdd6'], autumn: ['#8aa83a', '#b8a83a', '#c9962e'] },
       scaff: { from: 0.44, to: 0.96, n: 7, angle: 0.88, len: (u) => H * 0.58 * (1 - u * 0.2) },
       flowers: (pts) => {
         const R = ctx.R;
