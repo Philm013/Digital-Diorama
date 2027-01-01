@@ -47,6 +47,7 @@ export const BIOMES: BiomeTemplate[] = [
       { asset: 'bird/cardinal', at: [-17, 4.6], lift: 2.5 },
       { asset: 'bird/kingfisher', at: [-0.6, 7.4], lift: 1.8 },
       { asset: 'water/fish-school', at: [3.2, 6], lift: 0.5, params: { species: 'trout', count: 12, radius: 1.8, depth: 0.5 }, name: 'Brown trout' },
+      { asset: 'wild/dragonfly', count: 2, area: [1.6, 7, 1.8], lift: 0.9 },
       { asset: 'reptile/fire-salamander', at: [-9, 11.3] },
       { asset: 'wild/eastern-box-turtle', at: [4.6, 14.4] },
       { asset: 'wild/earthworm', at: [-13.6, 15] },

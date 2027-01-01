@@ -7,19 +7,17 @@
 // the phone's Back button always closes the top-most layer and never leaves a dead history
 // entry. Saves screenshots.
 //   node tools/home-check.mjs --out shots/home-check
-import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
+import { devServer } from './dev-server.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium, devices } = require('playwright');
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) => { if (a.startsWith('--')) acc.push([a.slice(2), all[i + 1]?.startsWith('--') ? true : all[i + 1] ?? true]); return acc; }, []));
-const PORT = Number(args.port ?? 5196);
 const OUT = String(args.out ?? 'shots/home-check');
 fs.mkdirSync(OUT, { recursive: true });
-const vite = spawn('npx', ['vite', '--port', String(PORT), '--strictPort', '--clearScreen', 'false'], { stdio: ['ignore', 'pipe', 'pipe'] });
-async function up() { for (let k = 0; k < 120; k++) { try { if ((await fetch(`http://localhost:${PORT}/`)).ok) return; } catch { /* wait */ } await new Promise((r) => setTimeout(r, 700)); } throw new Error('vite did not start'); }
+const BASE = await devServer(args.port);
 // (one species already discovered, so the journal has a card to open)
 const init = `try {
   localStorage.setItem('dd-settings', JSON.stringify({ quality: 'low', author: '', sound: false, ambience: false, tips: false }));
@@ -83,7 +81,7 @@ async function run() {
   };
 
   await pg.goto('about:blank');
-  await pg.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
+  await pg.goto(`${BASE}/`, { waitUntil: 'load' });
   // (a dev server that has just started takes a while to hand over the app)
   await pg.waitForSelector('nav button', { timeout: 60000 });
   await wait(2000);
@@ -234,12 +232,7 @@ async function run() {
   return errors;
 }
 
-try {
-  await up();
-  const errors = await run();
-  console.log(errors.length ? 'PAGE ERRORS:\n' + errors.join('\n') : 'no page errors');
-  console.log(failed.length ? `${failed.length} check(s) failed` : 'all checks passed');
-} finally {
-  vite.kill('SIGKILL');
-}
+const errors = await run();
+console.log(errors.length ? 'PAGE ERRORS:\n' + errors.join('\n') : 'no page errors');
+console.log(failed.length ? `${failed.length} check(s) failed` : 'all checks passed');
 process.exit(failed.length ? 1 : 0);

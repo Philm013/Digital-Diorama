@@ -110,7 +110,8 @@ export function reviewRegion(region: Region): Review {
   if (plan.rail) { const line = region.ways.some((w) => w.kind === 'rail'); mark('cohesion', 1, line ? 1 : 0, line ? 'A railway joins it to the country around' : null, { text: 'The railway found no way through this land', fix: { label: 'Gentler land', plan: { height: Math.round(plan.height * 0.7), rugged: clamp(plan.rugged - 0.2, 0, 1) } } }); }
   let wetFeet = 0, uneven = 0, wetOne: RegionItem | undefined, unevenOne: RegionItem | undefined;
   for (const i of built) {
-    if (i.asset.startsWith('thing/')) continue;
+    // (the railway's own buildings stand on its bank; the size that is known of them takes in a piece of track they are built without)
+    if (i.asset.startsWith('thing/') || i.params?.track === false) continue;
     const b = boxOf(i.asset) ?? [-2, 0, -2, 2, 3, 2], c = Math.cos(i.rotY), s = Math.sin(i.rotY), y = i.y ?? g.at(h, i.x, i.z);
     let worst = 0, wet = 0;
     for (const u of [b[0] * 0.8, (b[0] + b[3]) / 2, b[3] * 0.8]) for (const v of [b[2] * 0.8, (b[2] + b[5]) / 2, b[5] * 0.8]) { const x = i.x + u * c + v * s, z = i.z - u * s + v * c; worst = Math.max(worst, Math.abs(g.at(h, x, z) - y)); if (deepAt(x, z) > 0.1) wet++; }

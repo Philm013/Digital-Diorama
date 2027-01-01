@@ -98,6 +98,8 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
   for (const v of ch) { low = Math.min(low, v); high = Math.max(high, v); }
   const altOf = (x: number, z: number) => (g.at(h, x, z) - Math.max(low, waters.toSea ? 0 : -99)) / Math.max(1, high - Math.max(low, waters.toSea ? 0 : -99));
   const wetAt = (x: number, z: number) => deep[g.near(x, z)];
+  /** what becomes of a piece of ground that is to lie `y` high: beside water its bank is left standing */
+  const banked = (k: number, y: number) => { const level = waters.levels ? waters.levels[k] : waters.level ?? DRY; return level > DRY / 2 ? Math.max(y, Math.min(h[k], level + 0.14)) : y; };
   const network: number[] = [];
   // islets: no road leads over the sea, so they are left to the birds
   const islet = new Uint8Array(c.n), salt = new Uint8Array(c.n);
@@ -119,7 +121,7 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
   const winding = Float32Array.from({ length: c.n }, (_, k) => 0.3 * N.noise((k % c.nx) * 0.21, ((k / c.nx) | 0) * 0.21));
   /** where a way that was tried turned out too steep: what it costs, a metre, to go there again */
   const shun = new Float32Array(c.n);
-  let steep: [number, number] | null = null;
+  let steep: [x: number, z: number, by: number] | null = null;
   /** the railway: how far each vertex is from its middle, and which point of it is the nearest; and where ways cross it (a point of it, how wide) */
   let rail = null as (RailLine & { d: Float32Array; at: Int32Array }) | null;
   const crossings: { i: number; wide: number; kind: WayKind }[] = [];
@@ -155,9 +157,9 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
 
   /**
    * Makes a way along a line: bridges its waters, evens out its climb, and cuts or banks up the ground under it. One that
-   * would climb more than `limit` somewhere is not made (`steep` is where).
+   * would climb more than `limit` somewhere is not made (`steep` is where); one that is only `tried` changes nothing.
    */
-  const lay = (kind: WayKind, raw: [number, number][], joins: { start?: number; end?: number } = {}, limit = Infinity): Road | null => {
+  const lay = (kind: WayKind, raw: [number, number][], joins: { start?: number; end?: number } = {}, limit = Infinity, tried = false): Road | null => {
     let line = raw;
     for (let t = 0; t < (kind === 'path' ? 4 : 7); t++) line = line.map((p, i): [number, number] => (i === 0 || i === line.length - 1 ? p : [(line[i - 1][0] + 2 * p[0] + line[i + 1][0]) / 4, (line[i - 1][1] + 2 * p[1] + line[i + 1][1]) / 4]));
     line = rounded(line, TIGHTEST[kind]);
@@ -174,8 +176,8 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
     // the water under each bridge: its level, and its bed (measured along the way itself, which is where the water was met)
     const under = spans.map(([a, b]) => { let level = -Infinity, bed = Infinity; for (let i = a; i <= b; i++) { const k = g.near(...line[i]); if (deep[k] > -0.03) { level = Math.max(level, h[k] + deep[k]); bed = Math.min(bed, h[k]); } } return { level, bed }; });
     // in a gorge a way does not climb down to the water: it crosses higher up, where the banks come nearer to its own height
-    const ground = line.map(([x, z]) => g.at(h, x, z)), decks = under.map(({ level }) => level + (kind === 'path' ? 0.75 : 1.25)), raised = new Uint8Array(spans.length);
-    const climb = (i: number, by: 1 | -1, from: number) => { let run = 0, most = 0; for (let j = i; j + by >= 0 && j + by < line.length && run < 60; j += by) { run += Math.hypot(line[j + by][0] - line[j][0], line[j + by][1] - line[j][1]); if (run > 14) most = Math.max(most, Math.abs(ground[j + by] - from) / run); } return most; };
+    const ground = line.map(([x, z]) => g.at(h, x, z)), decks = under.map(({ level }) => level + (kind === 'path' ? 0.75 : 1.25)), raised = new Uint8Array(spans.length), ends = line.length - 1;
+    const climb = (i: number, by: 1 | -1, from: number) => { let run = 0, most = 0; for (let j = i + by; j >= 0 && j <= ends && run < 60; j += by) { run += Math.hypot(line[j][0] - line[j - by][0], line[j][1] - line[j - by][1]); if (run > 14 || j === 0 || j === ends) most = Math.max(most, Math.abs(((j ? j === ends ? joins.end : undefined : joins.start) ?? ground[j]) - from) / run); } return most; };
     spans.forEach(([a, b], q) => {
       const { bed } = under[q], first = decks[q], was = Math.max(climb(a, -1, first), climb(b, 1, first)), from = q ? spans[q - 1][1] + 6 : 4, to = q + 1 < spans.length ? spans[q + 1][0] - 6 : line.length - 5;
       if (was < STEEPEST[kind] || !Number.isFinite(first)) return;
@@ -202,7 +204,7 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
       // (a chain of stones or a moon bridge is for a narrow stream; anything wider needs a deck)
       const plain = (type === 'stones' && span > 9) || (type === 'moon' && span > 13) || (type === 'logs' && span > 11);
       road.bridges.push({ x: (ax + bx) / 2, z: (az + bz) / 2, y: deck, turn: Math.atan2(bx - ax, bz - az), span, drop: clamp(deck - bed + 0.4, 0.6, 9) });
-      decking.push({ asset: 'part/bridge-span', name: 'Bridge', role: 'bridge', x: (ax + bx) / 2, z: (az + bz) / 2, y: deck, rotY: Math.atan2(bx - ax, bz - az), params: { ...how, ...(plain ? { type: 'timber' } : {}), length: Math.round(clamp(span + 1, 3, 60) * 10) / 10, width: w + (kind === 'path' ? 0.2 : 0.8), drop: Math.round(clamp(deck - bed + 0.4, 0.6, 9) * 10) / 10, seed: 1 + Math.floor(R() * 40) } });
+      decking.push({ asset: 'part/bridge-span', name: 'Bridge', role: 'bridge', x: (ax + bx) / 2, z: (az + bz) / 2, y: deck, rotY: Math.atan2(bx - ax, bz - az), params: { ...how, ...(plain ? { type: 'timber' } : {}), length: Math.round(clamp(span + 1, 3, 60) * 10) / 10, width: w + (kind === 'path' ? 0.2 : 0.8), drop: Math.round(clamp(deck - bed + 0.4, 0.6, 9) * 10) / 10, seed: tried ? 1 : 1 + Math.floor(R() * 40) } });
     }
     // where it crosses the railway it is as high as the rails are
     if (rail) line.forEach(([x, z], i) => { const k = g.near(x, z); if (rail!.d[k] < 2.7 && !fixed[i]) { y[i] = rail!.path[rail!.at[k]][2] + 0.33; fixed[i] = 1; } });
@@ -229,9 +231,10 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
       for (let i = 1; i < n; i++) s.push(s[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
       let most = limit;
       steep = null;
-      for (let i = 0, j = 0; j < n; j++) { while (s[j] - s[i + 1] >= 10) i++; if (s[j] - s[i] < Math.min(8, s[n - 1] * 0.9)) continue; const v = Math.abs(y[j] - y[i]) / (s[j] - s[i]); if (v > most) { most = v; steep = line[(i + j) >> 1]; } }
+      for (let i = 0, j = 0; j < n; j++) { while (s[j] - s[i + 1] >= 10) i++; if (s[j] - s[i] < Math.min(8, s[n - 1] * 0.9)) continue; const v = Math.abs(y[j] - y[i]) / (s[j] - s[i]); if (v > most) { most = v; steep = [...line[(i + j) >> 1], v]; } }
       if (steep) return null;
     }
+    if (tried) return road;
     decking.forEach(bridge);
     if (rail) for (let i = 1, from = -1; i < n - 1; i++) {
       const k = g.near(...line[i]), on = rail.d[k] < 1.7;
@@ -250,33 +253,37 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
     for (const [k, [d, i]] of near) {
       if (deep[k] > -0.02 || (use[k] === YARD) || (use[k] === ROAD && d > half * 0.7) || (use[k] === RAIL && (rail!.d[k] < 1.95 || d > half))) continue;
       const q = d - half, gap = Math.abs(h[k] - y[i]), verge = clamp(gap * (kind === 'path' ? 1 : 1.7), 0.7, 6.5);
-      if (q < 0) { h[k] = lerp(h[k], y[i] - 0.05, kind === 'path' ? 0.85 : 1); use[k] = ROAD; }
-      else if (q < verge) h[k] = lerp(h[k], y[i], smoothstep(verge, 0, q));
+      if (q < 0) { h[k] = banked(k, lerp(h[k], y[i] - 0.05, kind === 'path' ? 0.85 : 1)); use[k] = ROAD; }
+      else if (q < verge) h[k] = banked(k, lerp(h[k], y[i], smoothstep(verge, 0, q)));
     }
     line.forEach(([x, z], i) => { road.path.push([x, z, y[i]]); const k = c.near(x, z); if (!taken[k]) { taken[k] = ROAD; network.push(k); } });
     out.roads.push(road);
     return road;
   };
   const heightOfWay = (k: number) => { const x = c.x(k), z = c.z(k); let best = Infinity, y = g.at(h, x, z); for (const r of out.roads) for (const p of r.path) { const d = Math.hypot(p[0] - x, p[1] - z); if (d < best) { best = d; y = p[2]; } } return best < 4 ? y : g.at(h, x, z); };
-  /** joins a place to the nearest way there is, without a climb too steep for it; where there is no such way, by the nearest (if it `must` have one) */
-  const connect = (x: number, z: number, kind: WayKind, worth: number, must = true): Road | null => {
+  /**
+   * Joins a place to the nearest way there is, without a climb too steep for it: where the first line is too steep, others
+   * that go round that spot. Where none will do, by the least steep of them if it `must` have one. If it is only `tried`,
+   * nothing is made.
+   */
+  const connect = (x: number, z: number, kind: WayKind, worth: number, must = true, tried = false): Road | null => {
     if (!network.length) return null;
     const k = c.near(x, z), shunned: number[] = [];
-    let way: Road | null = null, first: [number, number][] | null = null, end = 0;
-    for (let t = 0; t < 4 && !way; t++) {
+    let way: Road | null = null, least: { pts: [number, number][]; end: number; by: number } | null = null;
+    for (let t = 0; t < (tried ? 4 : 9) && !way; t++) {
       const { cost, back } = flood(network, kind, k);
       if (!(cost[k] < worth)) break;
       const line = trail(back, k);
       if (line.length < 3) break;
       const pts = line.map((q): [number, number] => [c.x(q), c.z(q)]), to = heightOfWay(line[line.length - 1]);
       pts[0] = [x, z];
-      if (!first) { first = pts; end = to; }
-      way = lay(kind, pts, { start: g.at(h, x, z), end: to }, STEEPEST[kind] * 1.45);
+      way = lay(kind, pts, { start: g.at(h, x, z), end: to }, STEEPEST[kind] * 1.45, tried);
       if (way || !steep) break;
-      c.each(steep[0], steep[1], 9, (m) => { shun[m] += 12; shunned.push(m); });
+      if (!least || steep[2] < least.by) least = { pts, end: to, by: steep[2] };
+      c.each(steep[0], steep[1], t < 4 ? 9 : 15, (m) => { shun[m] += 12; shunned.push(m); });
     }
     for (const m of shunned) shun[m] = 0;
-    return way ?? (must && first ? lay(kind, first, { start: g.at(h, x, z), end }) : null);
+    return way ?? (must && least ? lay(kind, least.pts, { start: g.at(h, x, z), end: least.end }) : null);
   };
 
   // ---- building plots
@@ -318,8 +325,8 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
     g.each(p.x, p.z, Math.hypot(p.w, p.d) + reach + 1, (k, _d, x, z) => {
       if (deep[k] > -0.02) return;
       const q = toPlot(p, x, z);
-      if (q <= 0) { if (use[k] !== ROAD) { h[k] = y; if (mark) use[k] = YARD; } }
-      else if (q < reach && use[k] === FREE) h[k] = lerp(h[k], y, smoothstep(reach, 0, q));
+      if (q <= 0) { if (use[k] !== ROAD) { h[k] = banked(k, y); if (mark) use[k] = YARD; } }
+      else if (q < reach && use[k] === FREE) h[k] = banked(k, lerp(h[k], y, smoothstep(reach, 0, q)));
     });
     if (mark) for (const [x, z] of [[p.x, p.z], ...corners(p as Plot)]) if (g.inside(x, z)) taken[c.near(x, z)] = Math.max(taken[c.near(x, z)], YARD);
     if (mark) c.each(p.x, p.z, Math.hypot(p.w, p.d), (k, _d, x, z) => { if (toPlot(p, x, z) < 0 && taken[k] !== ROAD) taken[k] = YARD; });
@@ -428,14 +435,11 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
 
   // ---- places of work and of leisure: they need the ground they need, so they choose first, and the roads go round them
   /** lays out the places of work at the roadside, or all the others: the ways that should lead to them */
-  const fares = new Map<WayKind, Float32Array>();
+  const fares = new Map<WayKind, ReturnType<typeof flood>>(), fare = (kind: WayKind) => { let f = fares.get(kind); if (!f) fares.set(kind, (f = flood([c.near(...heart!)], kind))); return f; };
   const ground: Ground = {
-    plan, place, g, h, waters, use, floor: out.floor, heart, green: green || plan.people * 16, roads: out.roads, plots: out.plots, items: out.items, R, toPlot, plotOf, free, level, land: (x, z) => c.at(ch, x, z), alt: altOf,
-    hard: (x, z, kind) => {
-      let cost = fares.get(kind);
-      if (!cost) fares.set(kind, (cost = flood([c.near(...heart!)], kind).cost));
-      return cost[c.near(x, z)] / Math.max(40, Math.hypot(x - heart![0], z - heart![1]));
-    },
+    plan, place, g, h, waters, use, floor: out.floor, heart, green: green || plan.people * 16, roads: out.roads, plots: out.plots, items: out.items, R, toPlot, plotOf, free, level, banked, land: (x, z) => c.at(ch, x, z), alt: altOf,
+    hard: (x, z, kind) => fare(kind).cost[c.near(x, z)] / Math.max(40, Math.hypot(x - heart![0], z - heart![1])),
+    within: (x, z, y, kind) => { const line = trail(fare(kind).back, c.near(x, z)); return line.length < 4 || !!lay(kind, line.map((k): [number, number] => [c.x(k), c.z(k)]), { start: y }, STEEPEST[kind] * 1.45, true); },
     claim: (p, reach) => {
       fares.clear();
       out.plots.push(p);
@@ -454,10 +458,10 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
   keep(ground.claim);
   const halt = plan.rail || drawnRail ? layRailway() : null, gates = works(false);
   if (halt) gates.push(halt);
-  const fare = kept.length ? flood([c.near(...heart)], 'lane').cost : null;
+  const near = kept.length ? flood([c.near(...heart)], 'lane').cost : null;
   for (const { x, z, r } of kept) {
     // (the way to a plot comes to the side that is easiest to reach from the village)
-    const sides = [[0, 1], [1, 0], [0, -1], [-1, 0]].map(([a, b]): [number, number, number] => { const o = r * 0.8 + 3.4, px = x + a * o, pz = z + b * o; return [px, pz, g.inside(px, pz, 4) && wetAt(px, pz) < -0.3 ? fare![c.near(px, pz)] : Infinity]; });
+    const sides = [[0, 1], [1, 0], [0, -1], [-1, 0]].map(([a, b]): [number, number, number] => { const o = r * 0.8 + 3.4, px = x + a * o, pz = z + b * o; return [px, pz, g.inside(px, pz, 4) && wetAt(px, pz) < -0.3 ? near![c.near(px, pz)] : Infinity]; });
     const [px, pz] = sides.reduce((a, b) => (b[2] < a[2] ? b : a));
     gates.push([px, pz, 'lane']);
   }
@@ -621,7 +625,7 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
     const x = k % g.nx;
     if (x < 1 || x > g.nx - 2 || k < g.nx || k >= g.n - g.nx || deep[k] > -0.05) continue;
     const l = h[k - 1], r = h[k + 1], u = h[k - g.nx], d = h[k + g.nx], least = Math.min(l, r, u, d), most = Math.max(l, r, u, d);
-    if (h[k] - least > lies || most - h[k] > lies) h[k] = lerp(h[k], (l + r + u + d) / 4, 0.6);
+    if (h[k] - least > lies || most - h[k] > lies) h[k] = banked(k, lerp(h[k], (l + r + u + d) / 4, 0.6));
   }
 
   // ---- who drives through on the road that crosses the land: along the ground as it lies now, over bridges and rails, each on
@@ -664,7 +668,7 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
       const over = bridged[at[k]], wet = deep[k] > -0.02, was = h[k], y = path[at[k]][2] - (over ? 0.35 : 0.06), q = d[k] - BED, bank = wet ? 1.8 : clamp(Math.abs(was - y) * 1.7, 0.8, 10.8);
       if (q >= bank || (over && (wet || was < y))) continue;
       const v = lerp(was, y, smoothstep(bank, 0, q));
-      h[k] = wet ? Math.max(was, v) : v;
+      h[k] = wet ? Math.max(was, v) : banked(k, v);
       if (deep[k] > -49) deep[k] += was - h[k];
       if (q < 0 && !over) use[k] = RAIL;
     }
@@ -821,17 +825,22 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
       return Math.atan2(to[0] - x, to[1] - z) + askew;
     };
     spots.sort((a, b) => b.v - a.v);
-    // of the best spots it has room on, the one where all of it finds the evenest footing
-    let best = -Infinity, chosen: (typeof spots)[0] | null = null, judged = 0;
+    const kind: WayKind = spot === 'summit' || spot === 'wood' || spot === 'marsh' || spot === 'height' || spot === 'snow' ? 'path' : 'lane';
+    /** where the way to it ends: at its door, or behind it where its front is to the water */
+    const gate = (x: number, z: number, face: [number, number] | null, turn: number): [number, number] => { const s = face ? box[2] - 2 : box[5] + 2.2; return [x + Math.sin(turn) * s, z + Math.cos(turn) * s]; };
+    // of the best spots it has room on, the one where all of it finds the evenest footing, and to which one can walk
+    let judged: { v: number; s: (typeof spots)[0] }[] = [];
     for (const s of spots) {
-      if (floats || deck) { chosen = s; break; }
+      if (floats || deck) { judged = [{ v: 0, s }]; break; }
       const p = plotOf(asset, s.x, s.z, turned(s.x, s.z, s.face), role);
       if (!free(p, 2)) continue;
       const f = footing(p, dry(s.face));
       if (!f || (!at && f.rough > (spot === 'summit' || spot === 'height' ? Math.min(15, 5 + r * 0.8) : Math.min(9, 2.4 + r * 0.42)))) continue;
-      if (s.v - f.rough * 0.12 > best) { best = s.v - f.rough * 0.12; chosen = s; }
-      if (++judged === 30) break;
+      judged.push({ v: s.v - f.rough * 0.12, s });
+      if (judged.length === 30) break;
     }
+    judged.sort((a, b) => b.v - a.v);
+    const chosen = (at || floats || deck || !network.length ? judged[0] : judged.slice(0, 8).find(({ s }) => connect(...gate(s.x, s.z, s.face, turned(s.x, s.z, s.face)), 'path', WORTH * 1.25, false, true)))?.s;
     if (!chosen) return false;
     const { x, z, face } = chosen, turn = turned(x, z, face);
     if (floats) { const w = waters.rivers[0], p = w?.path.reduce((b, q) => (Math.hypot(q[0] - x, q[1] - z) < Math.hypot(b[0] - x, b[1] - z) ? q : b), w.path[0]); out.items.push({ asset, x, z, y: h[g.near(x, z)] + wetAt(x, z), rotY: p ? Math.atan2(p[0] - x, p[1] - z) + Math.PI / 2 : 0, role, ...own }); return true; }
@@ -841,8 +850,7 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
     const lvl = face ? shoreLevel(x, z, face) : -Infinity, y = face && lvl > -900 ? clamp(g.at(h, x, z), lvl + 0.35, lvl + (id === 'quay' ? 1.25 : id === 'watermill' ? 0.9 : 1.6)) : footing(p, dry(face))!.y;
     if (id === 'quay') quay(x, z, turn, lvl);
     build([asset, 1, params], x, z, turn, role, p, y);
-    const door = box[5] + 2.2, front = face ? -1 : 1, kind: WayKind = spot === 'summit' || spot === 'wood' || spot === 'marsh' || spot === 'height' || spot === 'snow' ? 'path' : 'lane', back = face ? -box[2] + 2 : door;
-    const to = [x + Math.sin(turn) * back * front, z + Math.cos(turn) * back * front] as const;
+    const to = gate(x, z, face, turn);
     // (where no cart can go, people walk)
     if (!connect(...to, kind, WORTH * 1.25, kind === 'path') && kind !== 'path') connect(...to, 'path', WORTH * 1.25);
     return true;
@@ -896,16 +904,16 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
       const list = place.fields.filter((f) => f.id !== last), kind = pickOne(list.length ? list : place.fields, R, (f) => f.share), y = s / ok, id = out.fields.length + 1, wet = kind.id === 'paddy' && (waters.levels !== null) && most - least < 2.6;
       last = kind.id;
       out.fields.push({ ...p, kind, y });
-      const keep = { ...p, w: p.w + 0.4, d: p.d + 0.4 };
-      g.each(p.x, p.z, Math.hypot(p.w, p.d) + 1, (k, _d, x, z) => {
-        if (use[k] !== FREE || deep[k] > -0.3) return;
-        const q = toPlot(keep, x, z);
-        if (q > 0) return;
+      const keep = { ...p, w: p.w + 0.4, d: p.d + 0.4 }, own = new Map<number, number>();
+      g.each(p.x, p.z, Math.hypot(p.w, p.d) + 1, (k, _d, x, z) => { const q = toPlot(keep, x, z); if (q <= 0 && use[k] === FREE && deep[k] <= -0.3) own.set(k, q); });
+      // (the bund follows a brook or a road that takes a corner off it)
+      if (wet) for (const [k, q] of own) g.each(g.x(k), g.z(k), 1.5, (m, far) => { if (!own.has(m)) own.set(k, Math.max(own.get(k)!, q, -far)); });
+      for (const [k, q] of own) {
         use[k] = FIELD; out.field[k] = id;
         // a paddy lies level behind its bund and holds a hand of water; other fields are only smoother than the wild
         if (wet) { const t = smoothstep(-0.7, -1.5, q); h[k] = lerp(y + 0.2, y - 0.13, t); if (t > 0.2) { waters.levels![k] = y; deep[k] = y - h[k]; } else if (q < -0.2) waters.levels![k] = Math.max(waters.levels![k], y); }
-        else h[k] = lerp(h[k], c.at(ch, x, z), 0.7);
-      });
+        else h[k] = banked(k, lerp(h[k], c.at(ch, g.x(k), g.z(k)), 0.7));
+      }
       done += 4 * p.w * p.d * (ok / n);
       if (kind.id === 'paddy') continue;
       // its fence: the sides it does not share with one already fenced, with a gate towards the farm

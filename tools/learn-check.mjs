@@ -8,19 +8,17 @@
 // started from the hub and done for real — stamping, painting, sculpting, walking, coding, touring,
 // roaming…). Runs on a phone and a desktop, saves screenshots, exits non-zero on failure.
 //   node tools/learn-check.mjs --out shots/learn-check [--only phone|desktop] [--suite first,tips,more]
-import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
+import { devServer } from './dev-server.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium, devices } = require('playwright');
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) => { if (a.startsWith('--')) acc.push([a.slice(2), all[i + 1]?.startsWith('--') ? true : all[i + 1] ?? true]); return acc; }, []));
-const PORT = Number(args.port ?? 5198);
 const OUT = String(args.out ?? 'shots/learn-check');
 fs.mkdirSync(OUT, { recursive: true });
-const vite = spawn('npx', ['vite', '--port', String(PORT), '--strictPort', '--clearScreen', 'false'], { stdio: ['ignore', 'pipe', 'pipe'] });
-async function up() { for (let k = 0; k < 120; k++) { try { if ((await fetch(`http://localhost:${PORT}/`)).ok) return; } catch { /* wait */ } await new Promise((r) => setTimeout(r, 700)); } throw new Error('vite did not start'); }
+const BASE = await devServer(args.port);
 const SUITES = String(args.suite ?? 'first,tips').split(',');
 // a brand-new device: nothing saved, tips on (the default); `more` starts as a teacher who has seen the welcome
 const initFor = (extra = '') => `try { if (!sessionStorage.getItem('dd-fresh')) { localStorage.clear(); sessionStorage.setItem('dd-fresh', '1'); localStorage.setItem('dd-settings', JSON.stringify({ quality: 'low', author: '', sound: false, ambience: false, tips: true })); ${extra} } } catch {}`;
@@ -130,12 +128,12 @@ async function run(layout, ctxOpts, phone, suite) {
     return ok;
   };
   const home = async () => {
-    await pg.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
+    await pg.goto(`${BASE}/`, { waitUntil: 'load' });
     // (a dev server that has just started takes a while to hand over the app)
     await pg.waitForSelector('nav button', { timeout: 60000 });
   };
   const studio = async (hash) => {
-    await pg.goto(`http://localhost:${PORT}/${hash}`, { waitUntil: 'load' });
+    await pg.goto(`${BASE}/${hash}`, { waitUntil: 'load' });
     await pg.waitForFunction('window.__loaded === true', null, { timeout: 240000 });
     await wait(1500);
   };
@@ -511,14 +509,9 @@ async function run(layout, ctxOpts, phone, suite) {
   await browser.close();
 }
 
-try {
-  await up();
-  for (const suite of SUITES) {
-    if (args.only !== 'desktop') await run('phone', { ...devices['iPhone 13'], deviceScaleFactor: 1 }, true, suite);
-    if (args.only !== 'phone') await run('desktop', { viewport: { width: 1440, height: 900 } }, false, suite);
-  }
-  console.log(failed.length ? `${failed.length} check(s) failed:\n  ${failed.join('\n  ')}` : 'all checks passed');
-} finally {
-  vite.kill('SIGKILL');
+for (const suite of SUITES) {
+  if (args.only !== 'desktop') await run('phone', { ...devices['iPhone 13'], deviceScaleFactor: 1 }, true, suite);
+  if (args.only !== 'phone') await run('desktop', { viewport: { width: 1440, height: 900 } }, false, suite);
 }
+console.log(failed.length ? `${failed.length} check(s) failed:\n  ${failed.join('\n  ')}` : 'all checks passed');
 process.exit(failed.length ? 1 : 0);

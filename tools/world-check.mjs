@@ -8,20 +8,17 @@
 //            in its way, one taken away and brought back
 // The 3D view is not drawn but for the screenshots. Exits non-zero when something fails.
 //   node tools/world-check.mjs --out shots/world-check [--only phone|desktop] [--suite builder,map,ways]
-import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
+import { devServer } from './dev-server.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium, devices } = require('playwright');
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) => { if (a.startsWith('--')) acc.push([a.slice(2), all[i + 1]?.startsWith('--') ? true : all[i + 1] ?? true]); return acc; }, []));
-const PORT = Number(args.port ?? 5194);
 const OUT = String(args.out ?? 'shots/world-check');
 fs.mkdirSync(OUT, { recursive: true });
-const vite = spawn('npx', ['vite', '--port', String(PORT), '--strictPort', '--clearScreen', 'false'], { stdio: ['ignore', 'pipe', 'pipe'] });
-vite.stdout.on('data', (d) => { if (/reload/.test(String(d))) console.log('[vite]', String(d).trim().slice(0, 300)); });
-async function up() { for (let k = 0; k < 120; k++) { try { if ((await fetch(`http://localhost:${PORT}/`)).ok) return; } catch { /* wait */ } await new Promise((r) => setTimeout(r, 700)); } throw new Error('vite did not start'); }
+const BASE = await devServer(args.port, (text) => { if (/reload/.test(text)) console.log('[vite]', text.trim().slice(0, 300)); });
 const PLAN = { place: 'vale', seed: 7, width: 256, depth: 256, land: 'valley', height: 34, rugged: 0.4, river: 2, lakes: 0.4, woods: 0.45, flowers: 0.5, rocks: 0.3, wildlife: 0.6, people: 3, farming: 0.6, rail: true, works: ['camp'], marks: [] };
 const failed = [];
 
@@ -51,7 +48,7 @@ async function open(layout, suite) {
   const ready = async (what) => { await pg.waitForTimeout(450); await pg.waitForSelector(`[data-world-${what}][data-ready]`, { timeout: 90000 }); };
   const studio = () => pg.waitForFunction(() => window.__loaded && !!window.__engine?.doc && !window.__engine.loading, null, { timeout: 120000 });
   const finish = async () => { check('no page errors', !errors.length, errors.slice(0, 4).join('\n')); await browser.close(); };
-  return { pg, phone, check, shot, ready, studio, finish, wait: (ms) => pg.waitForTimeout(ms), url: (hash) => pg.goto(`http://localhost:${PORT}/${hash}`) };
+  return { pg, phone, check, shot, ready, studio, finish, wait: (ms) => pg.waitForTimeout(ms), url: (hash) => pg.goto(`${BASE}/${hash}`) };
 }
 
 const SUITES = {
@@ -134,7 +131,7 @@ const SUITES = {
 
   async ways(layout) {
     const { pg, check, finish } = await open(layout, 'ways');
-    await pg.goto(`http://localhost:${PORT}/?harness=1&still=1&labels=0&q=low&region=vale&seed=2&size=256`); await pg.waitForFunction('window.__loaded === true', null, { timeout: 120000 });
+    await pg.goto(`${BASE}/?harness=1&still=1&labels=0&q=low&region=vale&seed=2&size=256`); await pg.waitForFunction('window.__loaded === true', null, { timeout: 120000 });
     const seen = await pg.evaluate(async () => {
       const e = window.__engine, out = [], ok = (v, what, ...more) => out.push([what, !!v, JSON.stringify(more)]), rest = (ms) => new Promise((f) => setTimeout(f, ms));
       const riders = () => [...e.actors.values()].filter((a) => a.doc.ambient && a.def.family === 'vehicle'), off = (a) => Math.hypot(a.root.position.x - a.doc.pos[0], a.root.position.z - a.doc.pos[2]);
@@ -168,11 +165,6 @@ const SUITES = {
 };
 
 const layouts = ['desktop', 'phone'].filter((l) => !args.only || args.only === l), suites = String(args.suite ?? 'builder,map,ways').split(',');
-try {
-  await up();
-  for (const layout of layouts) await Promise.all(suites.filter((s) => s !== 'ways' || layout === layouts[0]).map((s) => SUITES[s](layout).catch((e) => { console.log('FAIL', `${layout} ${s}:`, String(e.message).slice(0, 600)); failed.push(`${layout} ${s}: ${String(e.message).split('\n')[0]}`); })));
-  console.log(failed.length ? `${failed.length} check(s) failed` : 'all checks passed');
-} finally {
-  vite.kill('SIGKILL');
-}
+for (const layout of layouts) await Promise.all(suites.filter((s) => s !== 'ways' || layout === layouts[0]).map((s) => SUITES[s](layout).catch((e) => { console.log('FAIL', `${layout} ${s}:`, String(e.message).slice(0, 600)); failed.push(`${layout} ${s}: ${String(e.message).split('\n')[0]}`); })));
+console.log(failed.length ? `${failed.length} check(s) failed` : 'all checks passed');
 process.exit(failed.length ? 1 : 0);

@@ -219,8 +219,9 @@ function lay(plan: RegionPlan, g: Grid): Layout {
   const stacks: Layout['stacks'] = [];
   // (its way is laid out even where it is not wanted, so that the mountains stay where they are when it goes)
   if (land !== 'island' && land !== 'coast') {
-    // from the high ground at the back to the front, in one long S through the middle of the scene
-    const x0 = side * W * (land === 'mountains' ? 0.02 + R() * 0.12 : 0.1 + R() * 0.2), x1 = -side * W * (0.04 + R() * 0.24), z0 = land === 'mountains' ? -D * 0.2 : -D / 2, bend = W * (0.05 + R() * 0.08);
+    // from the high ground at the back to the front, in one long S through the middle of the scene (a mountain brook springs up
+    // in the land; what is larger comes from beyond it, down the valley between two massifs)
+    const x0 = side * W * (land === 'mountains' ? 0.02 + R() * 0.12 : 0.1 + R() * 0.2), x1 = -side * W * (0.04 + R() * 0.24), z0 = land === 'mountains' && plan.river < 2 ? -D * 0.2 : -D / 2, bend = W * (0.05 + R() * 0.08);
     const pts: [number, number][] = [];
     for (let i = 0; i <= 5; i++) {
       const t = i / 5, ends = Math.sin(t * Math.PI);

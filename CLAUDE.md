@@ -177,8 +177,8 @@ assets and materials and draw the library's and the habitats' pictures. Run its 
 
 ## Verification
 
-Run the checks that match the change; every browser-based tool starts its own Vite server and uses the Playwright
-Chromium installed on the machine.
+Run the checks that match the change; every browser-based tool starts its own Vite server (`tools/dev-server.mjs`: on a
+free port, stopped with the tool) and uses the Playwright Chromium installed on the machine.
 
 | Change | Run |
 |---|---|

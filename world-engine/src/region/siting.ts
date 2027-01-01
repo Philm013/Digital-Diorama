@@ -33,8 +33,12 @@ export interface Ground {
   free: (p: Plot, m: number) => boolean;
   /** how much harder than a walk over level ground a way from the settlement to there is (1: no harder) */
   hard: (x: number, z: number, kind: WayKind) => number;
+  /** whether such a way can get up (or down) to that height there without being too steep anywhere */
+  within: (x: number, z: number, y: number, kind: WayKind) => boolean;
   /** levels the ground under a plot and slopes it back to the land around it */
   level: (p: Plot, y: number, mark?: boolean, reach?: number) => void;
+  /** what becomes of a piece of ground that is to lie `y` high: beside water its bank is left standing */
+  banked: (k: number, y: number) => number;
   /** takes the ground of a plot, which has been shaped as far as `reach` metres round it: nothing else is built there */
   claim: (p: Plot, reach: number) => void;
 }
@@ -55,6 +59,10 @@ export function terrace(w: Works, u: number, v: number): number {
 /** the rock faces of a quarry: seven metres up, a ledge, seven metres up … */
 const BENCH = 7, LEDGE = 6.5;
 const benches = (q: number) => { const n = Math.floor(q / LEDGE); return n * BENCH + BENCH * smoothstep(0.1, 2, q - n * LEDGE); };
+/** how far round a yard the land is shaped (m) */
+const shaped = (w: Works) => (w.on === 'hillside' ? 42 : 24);
+/** how high the land may stand so far outside the edge of a yard (`v`: how far to the front of it): in steps where rock is cut, sloped elsewhere */
+const cutBack = (w: Works, v: number, out: number) => (w.on === 'hillside' && v < w.d * 0.7 ? benches(out) : 0.15 + 0.5 * out);
 
 /** where the way to a place of work ends, in its own frame: just outside its gate */
 const gateOf = (w: Works): [number, number] => { const [u, v] = w.gate ?? [0, w.basin ? -w.d : w.d]; return Math.abs(v) >= w.d ? [u, v + Math.sign(v) * 1.6] : [u + Math.sign(u) * 1.6, v]; };
@@ -151,21 +159,31 @@ export function layWorks(q: Ground, roadside: boolean): { sites: SiteArea[]; mis
   function find(w: Works, mark?: PlaceMark): Spot | null {
     let best: Spot | null = null, spare: Spot | null = null;
     const own = !w.floor && !w.basin, feet = own ? w.things.filter((t) => boxOf(t[0])).map(([a, u, v, turn = 0]) => q.plotOf(a, u, v, (turn * Math.PI) / 180, 'work', 0.4)) : [];
-    /** whether no brook runs through it (or, where the land keeps its ground, through what stands there): looked at closely, for a brook is narrow */
-    const clear = (s: Spot) => {
-      const co = Math.cos(s.turn), si = Math.sin(s.turn), wet = (u: number, v: number) => { const k = g.near(s.x + u * co + v * si, s.z - u * si + v * co); return deep[k] > -0.02 && (!w.basin || Math.abs(h[k] + deep[k] - s.level) > 0.1); };
-      if (own) return !feet.some((p) => { const r = Math.hypot(p.w, p.d); for (let u = -r; u <= r; u += 0.9) for (let v = -r; v <= r; v += 0.9) if (q.toPlot(p, p.x + u, p.z + v) < 0.6 && wet(p.x + u, p.z + v)) return true; return false; });
-      for (let u = -w.w - 1; u <= w.w + 1; u += 1.1) for (let v = -w.d - 1; v <= w.d - (w.basin ? 1 : -1); v += 1.1) if (wet(u, v)) return false;
-      return true;
+    /**
+     * The water that runs through it (or, where the land keeps its ground, through what stands there), looked at closely, for a
+     * brook is narrow: how high above its yard it flows at most (below it: less than 0); nothing if there is none. Water above
+     * its banks, which would be cut into the bed of it, counts as too high for any yard.
+     */
+    const brook = (s: Spot): number | null => {
+      const co = Math.cos(s.turn), si = Math.sin(s.turn), above = (u: number, v: number) => { const k = g.near(s.x + u * co + v * si, s.z - u * si + v * co); return deep[k] > -0.02 && (!w.basin || Math.abs(h[k] + deep[k] - s.level) > 0.1) ? h[k] + deep[k] - s.y : -Infinity; };
+      let most = -Infinity;
+      if (own) for (const p of feet) { const r = Math.hypot(p.w, p.d); for (let u = -r; u <= r; u += 0.9) for (let v = -r; v <= r; v += 0.9) if (q.toPlot(p, p.x + u, p.z + v) < 0.6) most = Math.max(most, above(p.x + u, p.z + v)); }
+      else {
+        for (let u = -w.w - 1; u <= w.w + 1; u += 1.1) for (let v = -w.d - 1; v <= w.d - (w.basin ? 1 : -1); v += 1.1) most = Math.max(most, above(u, v));
+        const far = shaped(w);
+        for (let u = -w.w - far; u <= w.w + far; u += 1.5) for (let v = -w.d - far; v <= w.d + (w.basin ? 0 : far); v += 1.5) { const out = Math.hypot(Math.max(0, Math.abs(u) - w.w), Math.max(0, Math.abs(v) - w.d)); if (out > 1 && above(u, v) > cutBack(w, v, out)) return Infinity; }
+      }
+      return most > -Infinity ? most : null;
     };
     const gate = gateOf(w), W = plan.width / 2, D = plan.depth / 2;
     const consider = (s: Spot | null) => {
       if (!s || (best && s.score <= best.score)) return;
       // a cart has to get there
-      const co = Math.cos(s.turn), si = Math.sin(s.turn);
-      s.score -= clamp(q.hard(s.x + gate[0] * co + gate[1] * si, s.z - gate[0] * si + gate[1] * co, w.way) - 1.6, 0, 8) * 0.7;
+      const co = Math.cos(s.turn), si = Math.sin(s.turn), gx = s.x + gate[0] * co + gate[1] * si, gz = s.z - gate[0] * si + gate[1] * co;
+      s.score -= clamp(q.hard(gx, gz, w.way) - 1.6, 0, 8) * 0.7;
       if (best && s.score <= best.score) return;
-      if (clear(s)) best = s; else if (w.floor && (!spare || s.score > spare.score)) spare = s;
+      const water = brook(s);
+      if (water === null && q.within(gx, gz, s.y, w.way)) best = s; else if ((water === null || (w.floor && water < 0.9)) && (!spare || s.score > spare.score)) spare = { ...s, y: s.y + Math.max(0, (water ?? -1) + 0.15) };
     };
     /** near the spot someone chose on the map, or anywhere */
     const point = (t: number): [number, number] => { if (!mark) return [(R() * 2 - 1) * (W - Math.min(w.w, w.d)), (R() * 2 - 1) * (D - Math.min(w.w, w.d))]; const a = R() * 7, r = Math.sqrt(R()) * Math.min(S * 0.2, 4 + t * 0.12); return [mark.x + Math.cos(a) * r, mark.z + Math.sin(a) * r]; };
@@ -211,18 +229,18 @@ export function layWorks(q: Ground, roadside: boolean): { sites: SiteArea[]; mis
       if (roadside) for (let back = 0; back < 120 && !best && !spare; back += 15) for (let i = 6; i < main.path.length - 6; i += 2) { beside(i, 1, back); beside(i, -1, back); }
       else for (let z = m - D; z <= D - m; z += 6) for (let x = m - W; x <= W - m; x += 6) for (const off of [0, 0.4, -0.4]) facing(x, z, off);
     }
-    // (where brooks are everywhere, one of them runs under the yard)
+    // (where brooks are everywhere, one of them runs under the yard, which lies higher for it; where all is steep, so is the way there)
     return best ?? spare;
   }
 
   /** shapes the ground of a place of work, and sets up all that stands there */
   function raise(w: Works, { x, z, turn, y, level }: Spot) {
     const co = Math.cos(turn), si = Math.sin(turn), at = (u: number, v: number): [number, number] => [x + u * co + v * si, z - u * si + v * co], cliff = w.on === 'hillside', G = GROUND_INDEX, pad: Plot = { x, z, w: w.w, d: w.d, turn, y, role: 'work' };
-    // (a brook that ran there goes under the yard)
-    const pipe = (k: number) => { if (deep[k] > -0.02 && (!w.basin || Math.abs(h[k] + deep[k] - level) > 0.1)) { deep[k] = -50; if (waters.levels) waters.levels[k] = DRY; } };
+    // (a brook that ran there goes under the yard; its level is known on its banks as well)
+    const pipe = (k: number) => { if (deep[k] > -0.02 ? !w.basin || Math.abs(h[k] + deep[k] - level) > 0.1 : waters.levels && waters.levels[k] > DRY / 2 && (!w.basin || Math.abs(waters.levels[k] - level) > 0.1)) { deep[k] = -50; if (waters.levels) waters.levels[k] = DRY; } };
     const heapAt = (u: number, v: number) => { let up = 0, of = 0; for (const [hx, hz, r, kind] of w.heaps ?? []) { const d = Math.hypot(u - hx, v - hz) + 0.5 * N.noise(u / 2.3, v / 2.3), top = 0.66 * r; if (d > r) continue; const t = Math.min(0.66 * (r - d), top - 0.5 + 0.5 * Math.cos(Math.min(1, d / 2.4) * Math.PI * 0.5)); if (t > up) { up = t; of = (G[kind] ?? G.gravel) + 1; } } return [up, of]; };
     if (w.floor) {
-      const main = (G[w.floor] ?? G.gravel) + 1, rock = (G[place.rock] ?? G.rock) + 1, loose = G.rubble + 1, reach = cliff ? 42 : 24, bank = 4;
+      const main = (G[w.floor] ?? G.gravel) + 1, rock = (G[place.rock] ?? G.rock) + 1, loose = G.rubble + 1, reach = shaped(w), bank = 4;
       g.each(x, z, Math.hypot(w.w, w.d) + Math.max(reach, w.basin ? w.basin.out + 12 : 0), (k, _d, vx, vz) => {
         const dx = vx - x, dz = vz - z, u = dx * co - dz * si, v = dx * si + dz * co, out = Math.hypot(Math.max(0, Math.abs(u) - w.w), Math.max(0, Math.abs(v) - w.d));
         if (w.basin && v > w.d - bank) {
@@ -255,8 +273,8 @@ export function layWorks(q: Ground, roadside: boolean): { sites: SiteArea[]; mis
         }
         if (deep[k] > -0.02 && (!w.basin || Math.abs(h[k] + deep[k] - level) > 0.1)) return;
         // beyond its edge the land comes back: cut in steps where there is rock, sloped where there is soil
-        const t = Math.max(0, out + (cliff ? 2.6 : 0.8) * N.fbm(vx / 9, vz / 9, 2) * smoothstep(0, 3, out)), own = y + terrace(w, clamp(u, -w.w, w.w), clamp(v, -w.d, w.d)), face = cliff && v < w.d * 0.7, top = own + (face ? benches(t) : 0.15 + 0.5 * t), foot = own - 0.1 - 0.56 * t, was = h[k];
-        h[k] = clamp(was, foot, top);
+        const t = Math.max(0, out + (cliff ? 2.6 : 0.8) * N.fbm(vx / 9, vz / 9, 2) * smoothstep(0, 3, out)), own = y + terrace(w, clamp(u, -w.w, w.w), clamp(v, -w.d, w.d)), face = cliff && v < w.d * 0.7, top = own + cutBack(w, v, t), foot = own - 0.1 - 0.56 * t, was = h[k];
+        h[k] = w.basin ? clamp(was, foot, top) : q.banked(k, clamp(was, foot, top));
         if (w.basin) { deep[k] = level - h[k]; if (h[k] > was + 0.3 && deep[k] > -1) { floor[k] = loose; use[k] = PIT; } return; }
         if (face && was - h[k] > 0.4) { use[k] = PIT; floor[k] = (t % LEDGE) < 2.6 ? rock : loose; }
       });
@@ -276,7 +294,7 @@ export function layWorks(q: Ground, roadside: boolean): { sites: SiteArea[]; mis
       const [px, pz] = at(u, v), t = turn + (deg * Math.PI) / 180, kind = asset.split('/')[0], role = more.role ?? (kind === 'vehicle' || kind === 'human' ? 'vehicle' : kind === 'thing' ? 'yard' : 'work');
       let stands = more.floats ? level : y + terrace(w, u, v);
       // (a boat has water under its keel)
-      if (more.floats && kind !== 'thing') { const p = q.plotOf(asset, px, pz, t, role, 0.5); g.each(px, pz, Math.hypot(p.w, p.d) + 4, (k, _d, vx, vz) => { const e = Math.max(0, q.toPlot(p, vx, vz)); if (e < 4 && use[k] !== YARD && level - h[k] < 1 && level - h[k] > -0.4) { h[k] = Math.min(h[k], lerp(level - 1, h[k], smoothstep(0, 4, e))); deep[k] = level - h[k]; } }); }
+      if (more.floats && kind !== 'thing') { const p = q.plotOf(asset, px, pz, t, role, 0.5); g.each(px, pz, Math.hypot(p.w, p.d) + 4, (k, _d, vx, vz) => { const e = Math.max(0, q.toPlot(p, vx, vz)); if (e < 4 && use[k] !== YARD && level - h[k] < 1 && level - h[k] > -0.4) { h[k] = Math.min(h[k], lerp(level - 1, h[k], smoothstep(0, 4, e))); deep[k] = level - h[k]; if (waters.levels) waters.levels[k] = level; } }); }
       if (!w.floor && !more.floats) {
         const p = q.plotOf(asset, px, pz, t, role, 0.4), box = boxOf(asset);
         stands = w.basin ? Math.max(y, q.land(px, pz)) : q.land(px, pz);

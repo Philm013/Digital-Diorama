@@ -20,12 +20,12 @@
 // automatic choice is a poor likeness. Uses the Playwright Chromium already on the machine to
 // read the catalog (through a Vite dev server) and to resize images. Behind a proxy, run it
 // with NODE_USE_ENV_PROXY=1 so Node's fetch uses it.
-import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { devServer } from './dev-server.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -34,7 +34,6 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'public/species');
 const DATA = path.join(OUT, 'media.json');
 const CACHE = path.join(ROOT, '.cache/species-media');
-const PORT = Number(args.port ?? 5197);
 const REFRESH = !!args.refresh;
 // Wikimedia asks scripts to say who they are: add a way to reach you here if you run this often.
 const UA = String(args.ua ?? 'species-card-builder/1.0 (educational species cards; occasional batch)');
@@ -450,14 +449,12 @@ function writeCredits(media) {
 /* ------------------------------------------------------------------ main */
 const prevMedia = readJson(DATA) ?? {};
 if (args.credits) { writeCredits(prevMedia); process.exit(0); }
-const vite = spawn('npx', ['vite', '--port', String(PORT), '--strictPort', '--clearScreen', 'false'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
-async function up() { for (let k = 0; k < 120; k++) { try { if ((await fetch(`http://localhost:${PORT}/`)).ok) return; } catch { /* wait */ } await sleep(700); } throw new Error('vite did not start'); }
+const BASE = await devServer(args.port);
 let browser;
 try {
-  await up();
   browser = await chromium.launch();
   page = await browser.newPage();
-  await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'load' });
+  await page.goto(`${BASE}/`, { waitUntil: 'load' });
   const catalog = await page.evaluate(async () => {
     const m = await import('/world-engine/src/assets/catalog.ts');
     return m.CATALOG.filter((d) => d.living !== false && d.category !== 'habitats').map((d) => ({ id: d.id, name: d.name, info: { scientific: d.info.scientific } }));
@@ -490,6 +487,5 @@ try {
   console.log(`\n${all.length} species: ${all.filter((e) => e.photo).length} photos (${all.filter((e) => e.photo?.from === 'iNaturalist').length} from iNaturalist), ${all.filter((e) => e.map).length} range maps, ${all.filter((e) => e.about).length} descriptions`);
 } finally {
   await browser?.close();
-  vite.kill('SIGKILL');
 }
 process.exit(0);
