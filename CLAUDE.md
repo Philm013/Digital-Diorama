@@ -201,7 +201,7 @@ free port, stopped with the tool) and uses the Playwright Chromium installed on 
 | UI, panels, navigation | `node tools/ui-check.mjs --out shots/ui-check`, `node tools/home-check.mjs --out shots/home-check` |
 | lessons, coach, anything a lesson drives | `node tools/learn-check.mjs --out shots/learn-check --suite first,tips,more` |
 
-The fingerprint check builds all 1,283 catalog assets at three tiers in about three minutes (`--only` and `--tiers`
+The fingerprint check builds all 1,284 catalog assets at three tiers in about three minutes (`--only` and `--tiers`
 narrow it) and hashes geometry, materials, textures, skeletons, clips, rig pivots, schema and userData (Math.random is
 seeded per build). `userData.params` echoes the input params, so dropping a no-op key from a `specOverride` changes
 `ud` there but nothing else; check which parts differ before deciding a difference matters. Screenshots go to `shots/`

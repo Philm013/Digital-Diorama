@@ -22,16 +22,16 @@ ${WATER_FIELD}
 uniform float uCell, uBoxOn; uniform vec4 uBox;
 varying vec3 vW; varying vec2 vP, vOut; varying float vZ, vShoal;
 #ifdef AROUND
-uniform float uM, uTop;
+uniform float uM, uTop, uRim;
 #endif
 void main() {
   #ifdef AROUND
   // rings of cells round the eye, each twice as coarse as the one inside it; near its rim a ring takes on the shape of the next
   float lv = position.y, s = uCell * exp2(lv); vec2 g = position.xz, c = floor(cameraPosition.xz / (2. * s)) * 2. * s;
   float mx = max(abs(g.x), abs(g.y)) / uM, m = smoothstep(.66, .92, mx); vec2 p = c + (g - mod(g, 2.) * m) * s; float ls = log2(s) + m;
-  if (lv > uTop - .5 && mx > .999) p = c + g * s * 14.;
+  if (lv > uTop - .5 && mx > .999) p = c + g * s * uRim;
   #else
-  vec2 p = position.xz; float ls = log2(uCell);
+  vec2 p = position.xz; float ls = position.y;
   #endif
   // (at the sides of a box the water moves up and down only, so that it stays inside them)
   vec2 free = vec2(1.);
@@ -67,7 +67,7 @@ ${LOOK}
 varying vec3 vW; varying vec2 vP, vOut; varying float vZ, vShoal;
 uniform sampler2DArray uDeriv; uniform sampler2D uReflect, uFoamTex, uNoise;
 uniform mat4 uReflMat;
-uniform float uMss, uReflOn, uReflY, uReflDist, uRain, uFoamBias, uFoamGain, uShore, uCrest, uTurbulence;
+uniform float uMss, uReflOn, uReflY, uReflDist, uRain, uFoamBias, uFoamGain, uShore, uCrest, uTurbulence, uDry, uRings;
 float hg(float c, float g) { return (1. - g * g) / (12.566 * pow(1. + g * g - 2. * g * c, 1.5)); }
 
 vec4 waves(vec2 p) { return texture(uDeriv, vec3(p / uLen.x, 0.)) * uCascade.x + texture(uDeriv, vec3(p / uLen.y, 1.)) * uCascade.y + texture(uDeriv, vec3(p / uLen.z, 2.)) * uCascade.z; }
@@ -110,9 +110,15 @@ void main() {
   // (a cell wholly beyond one side of the box is pressed flat against it, and would stand there as a strip of wall)
   if (max(abs(vOut.x), abs(vOut.y)) > .999) discard;
   #endif
+  #ifdef BEYOND
+  // (the rings round the eye have the water near it)
+  if (max(abs(vP.x - cameraPosition.x), abs(vP.y - cameraPosition.z)) < uRings) discard;
+  #endif
   vec2 suv = gl_FragCoord.xy / uRes; float rawZ = texture(uSceneZ, suv).r, sceneZ = lin(rawZ);
   vec3 toEye = cameraPosition - vW; float dist = length(toEye); vec3 V = toEye / dist; bool below = !gl_FrontFacing;
   float sw = surfWeight(vP); vec4 sA = texture(uSurfA, surfUv(vP)), sB = texture(uSurfB, surfUv(vP)); vec2 vel = sB.xy * sw; float speed = length(vel);
+  // (a cell may cut through a hillside between its corners: where the land is dry there is no water)
+  if (uDry > .5 && sA.y < .002 && all(greaterThan(vP, uSurfRect.xy)) && all(lessThan(vP, uSurfRect.xy + uSurfRect.zw))) discard;
 
   // ---- how the surface tilts: the wind's waves, carried by the current, and the slopes of the current and the rings
   vec4 wv; vec2 foamP = vP, foamQ = vP; float flowMix = 0.;
@@ -266,6 +272,9 @@ export class Sheet {
   /** called as the first part of the surface, and as the sides, are about to be drawn */
   before: (what: 'surface' | 'sides') => void = () => {};
   private outer: THREE.Mesh[] = [];
+  /** the water beyond the rings round the eye, on the land's own points, and how far the rings reach (m) */
+  private beyond: THREE.Mesh | null = null;
+  private reach = 0;
   private around = false;
   private seek: number;
 
@@ -279,7 +288,7 @@ export class Sheet {
     this.surface = new THREE.ShaderMaterial({
       name: 'water', vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, forceSinglePass: true, transparent: true, blending: THREE.NoBlending, fog: true, defines: seek ? { SEEK: seek } : {},
       uniforms: {
-        ...shared, ...pick('uDeriv', 'uMss', 'uRain', 'uNoise'), uCell: { value: 0.2 }, uM: { value: 48 }, uTop: { value: 9 },
+        ...shared, ...pick('uDeriv', 'uMss', 'uRain', 'uNoise'), uCell: { value: 0.2 }, uM: { value: 48 }, uTop: { value: 9 }, uRim: { value: 14 }, uDry: { value: 0 }, uRings: { value: 0 },
         uReflect: { value: blank.black }, uReflMat: { value: new THREE.Matrix4() }, uReflOn: { value: 0 }, uReflY: { value: 0 }, uFoamTex: { value: foam },
         uReflDist: { value: 30 }, uFoamBias: { value: 0.2 }, uFoamGain: { value: 1 }, uShore: { value: 0 }, uCrest: { value: 0.05 }, uTurbulence: { value: 0 },
       },
@@ -306,10 +315,10 @@ export class Sheet {
   /** the water of a box: a cell (`cell` metres wide) wherever `wet` says that there may be water */
   fill(box: Box, cell: number, wet: (x: number, z: number) => boolean) {
     this.shape(false);
-    const w = box.maxX - box.minX, d = box.maxZ - box.minZ, nx = Math.max(2, Math.round(w / cell)), nz = Math.max(2, Math.round(d / cell)), at = new Int32Array((nx + 1) * (nz + 1)).fill(-1), pos: number[] = [], idx: number[] = [];
+    const w = box.maxX - box.minX, d = box.maxZ - box.minZ, nx = Math.max(2, Math.round(w / cell)), nz = Math.max(2, Math.round(d / cell)), at = new Int32Array((nx + 1) * (nz + 1)).fill(-1), fine = Math.log2(w / nx), pos: number[] = [], idx: number[] = [];
     const vertex = (i: number, j: number) => {
       const k = j * (nx + 1) + i;
-      if (at[k] < 0) { at[k] = pos.length / 3; pos.push(box.minX + (i / nx) * w, 0, box.minZ + (j / nz) * d); }
+      if (at[k] < 0) { at[k] = pos.length / 3; pos.push(box.minX + (i / nx) * w, fine, box.minZ + (j / nz) * d); }
       return at[k];
     };
     const here = new Uint8Array((nx + 1) * (nz + 1));
@@ -324,7 +333,6 @@ export class Sheet {
     g.dispose();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setIndex(idx);
-    this.surface.uniforms.uCell.value = w / nx;
     this.within(box);
     this.top.visible = idx.length > 0;
   }
@@ -346,8 +354,8 @@ export class Sheet {
     this.sides.visible = idx.length > 0;
   }
 
-  /** water that runs on around the eye: rings of cells, each twice as coarse as the one inside it, cut into wedges so that those out of view are left out; `box` ends it, where it has an end */
-  spread(cell: number, levels: number, box: Box | null, M = 48) {
+  /** water that runs on around the eye: rings of cells, each twice as coarse as the one inside it, cut into wedges so that those out of view are left out; `box` ends it, where it has an end; `ends`: the last ring is the end of them (see beyondRings) */
+  spread(cell: number, levels: number, box: Box | null, M = 48, ends = false) {
     this.shape(true);
     this.within(box);
     const N = 10, pos: number[] = [], core: number[] = [], wedge: number[][] = Array.from({ length: N }, () => []);
@@ -373,28 +381,59 @@ export class Sheet {
       return m;
     });
     const u = this.surface.uniforms;
-    u.uCell.value = cell; u.uM.value = M; u.uTop.value = levels - 1;
+    u.uCell.value = cell; u.uM.value = M; u.uTop.value = levels - 1; u.uRim.value = ends ? 1 : 14;
+    // (the rings move with the eye in steps of two of their cells, so that much less is sure to be covered)
+    this.reach = ends ? (M - 2) * cell * 2 ** (levels - 1) : 0;
     this.top.visible = true;
+  }
+
+  /** the water beyond the last ring: the cells of a land whose water stands at many levels (see cells.ts) */
+  beyondRings({ points, index }: { points: Float32Array; index: Uint32Array }) {
+    if (!this.beyond) {
+      const { surface: m } = this;
+      this.beyond = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
+        name: 'water-beyond', vertexShader: VERT, fragmentShader: FRAG, side: m.side, forceSinglePass: true, transparent: true, blending: m.blending, fog: true, defines: { ...(this.seek ? { SEEK: this.seek } : {}), BEYOND: 1 },
+        uniforms: { ...m.uniforms, uRings: { value: 0 } },
+      }));
+      this.adopt(this.beyond, 'water');
+    }
+    const g = this.beyond.geometry;
+    g.dispose();
+    g.setAttribute('position', new THREE.BufferAttribute(points, 3));
+    g.setIndex(new THREE.BufferAttribute(index, 1));
+    this.beyond.visible = index.length > 0;
+  }
+  private dropBeyond() {
+    const m = this.beyond;
+    if (!m) return;
+    this.group.remove(m); m.geometry.dispose(); (m.material as THREE.Material).dispose();
+    this.beyond = null;
   }
   private within(box: Box | null) {
     W.uBoxOn.value = box ? 1 : 0;
     if (box) W.uBox.value.set(box.minX, box.minZ, box.maxX, box.maxZ);
   }
 
-  /** leaves out the wedges of open water this camera does not look at */
+  /** leaves out the wedges of open water this camera does not look at, and the rings where it is far from the land */
   aim(camera: THREE.PerspectiveCamera) {
     if (!this.outer.length) return;
+    if (this.beyond) {
+      const { x, z } = camera.position, box = W.uBox.value, near = Math.max(box.x - x, x - box.z, box.y - z, z - box.w) < this.reach;
+      ((this.beyond.material as THREE.ShaderMaterial).uniforms.uRings as { value: number }).value = near ? this.reach * 0.92 : 0;
+      this.top.visible = near;
+      if (!near) { for (const m of this.outer) m.visible = false; return; }
+    }
     const f = camera.getWorldDirection(new THREE.Vector3()), l = Math.hypot(f.x, f.z), wide = Math.atan(Math.tan((camera.fov * Math.PI) / 360) * Math.max(1, camera.aspect) * 1.2);
     const limit = l < 0.35 ? Math.PI : Math.min(Math.PI, (wide + Math.PI / this.outer.length + 0.3) / l), cos = Math.cos(limit);
     for (const m of this.outer) { const [x, z] = m.userData.dir as [number, number]; m.visible = limit > 3 || (x * f.x + z * f.z) / l > cos; }
   }
 
   /** everything that is drawn as water */
-  get meshes(): THREE.Mesh[] { return [this.top, ...this.outer, this.sides]; }
+  get meshes(): THREE.Mesh[] { return [this.top, ...this.outer, ...(this.beyond ? [this.beyond] : []), this.sides]; }
 
   private shape(around: boolean) {
     for (const m of this.outer) { this.group.remove(m); m.geometry.dispose(); }
-    this.outer = [];
+    this.outer = []; this.dropBeyond();
     if (around === this.around) return;
     this.around = around;
     this.surface.defines = { ...(this.seek ? { SEEK: this.seek } : {}), ...(around ? { AROUND: 1 } : {}) };
@@ -402,6 +441,7 @@ export class Sheet {
   }
 
   dispose() {
+    this.dropBeyond();
     for (const m of this.meshes) m.geometry.dispose();
     this.surface.dispose(); this.pane.dispose();
   }

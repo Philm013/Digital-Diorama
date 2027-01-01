@@ -75,7 +75,7 @@ const speck = (size) => `float speck = fract(52.9829189 * fract(dot(gl_FragCoord
 // a card seen from its edge would show as a streak: it thins out
 const EDGE = (from, to) => `{ vec3 flat_ = cross(dFdx(vViewPosition), dFdy(vViewPosition)); diffuseColor.a *= smoothstep(${from}, ${to}, abs(dot(normalize(flat_ + 1e-12), isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition)))); }`;
 const cover = (size) => `{ ${speck(size)} diffuseColor.a = mix(clamp(diffuseColor.a * 1.3 + (speck - 0.5) * 0.3, 0.0, 1.0), clamp((diffuseColor.a - 0.38) / max(fwidth(diffuseColor.a), 0.02) + 0.5, 0.0, 1.0), fine); if (diffuseColor.a < 0.06) discard; }`;
-const cut = (size) => `{ ${speck(size)} if (diffuseColor.a < mix(speck * 0.75 + 0.04, 0.38, fine)) discard; diffuseColor.a = 1.0; }`;
+const cut = (size) => `{ ${speck(size)} if (diffuseColor.a < mix(0.26 + speck * 0.2, 0.38, fine)) discard; diffuseColor.a = 1.0; }`;
 
 const vec = (v) => `vec3(${v.map((x) => x.toFixed(4)).join(', ')})`, LIGHT = 'vec3(0.2126, 0.7152, 0.0722)';
 /** A material for cards with a picture on them ('bough' or 'twig'): uv is where a corner lies on it (0, 0 its upper left). */

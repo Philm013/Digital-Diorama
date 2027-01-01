@@ -185,7 +185,8 @@ function coniferFoliage(ctx: Ctx, c: Conifer, pts: THREE.Vector3[], len: number,
   // flat sprays (fir, spruce, redwood, cedar, cypress)
   const gap = (c.foliage === 'cedar' ? 0.16 : 0.2) / (dens * lerp(0.6, 1, ctx.q));
   const count = Math.max(2, Math.ceil(len / gap));
-  const shapeFn = c.foliage === 'cypress' || c.foliage === 'redwood' ? feather : comb;
+  // (in three pieces a feather has its full width; four would meet it at its notches alone)
+  const shapeFn = c.foliage === 'cypress' || c.foliage === 'redwood' ? feather : comb, segs = ctx.q > 0.6 ? 6 : shapeFn === feather ? 3 : 4;
   for (let i = 0; i < count; i++) {
     const t = lerp(0.1, 1, i / (count - 1));
     const at = along(pts, t);
@@ -199,7 +200,7 @@ function coniferFoliage(ctx: Ctx, c: Conifer, pts: THREE.Vector3[], len: number,
       const col = jitter(colors[Math.floor(R() * colors.length)], R, 0.08);
       const up = c.foliage === 'cedar' ? V(0, 1, 0) : V(0, 1, 0).addScaledVector(perp, sgn * 0.3).normalize();
       const sideV = V().crossVectors(up, sd).normalize();
-      leaf(ctx.leaf, at.p, sd, sideV, L, Wd, { shape: shapeFn, segs: ctx.q < 0.6 ? 4 : 6, color: col, tip, curl: c.foliage === 'spruce' ? 0.25 : 0.12, fold: 0.18, bias: up, biasAmt: 0.5, flat: ctx.q < 0.9 });
+      leaf(ctx.leaf, at.p, sd, sideV, L, Wd, { shape: shapeFn, segs, color: col, tip, curl: c.foliage === 'spruce' ? 0.25 : 0.12, fold: 0.18, bias: up, biasAmt: 0.5, flat: ctx.q < 0.9 });
       if (c.foliage === 'spruce' && ctx.q > 0.8) {
         // spruce shoots are bottle-brushes: a second, crossed ribbon gives them volume
         leaf(ctx.leaf, at.p, sd, up, L * 0.85, Wd * 0.75, { shape: comb, segs: 4, color: shade(col, 0.9), tip, curl: 0.15, fold: 0.1, bias: V(0, 1, 0), biasAmt: 0.5, flat: true });
@@ -291,6 +292,14 @@ S['coast-redwood'] = {
     refH: 18, r0: Number(ctx.P.height) * 0.05, crownBase: 0.3, width: 6.4, shape: (u) => Math.pow(1 - u, 0.7) * (0.75 + 0.25 * sstep(0, 0.2, u)) + 0.04, whorl: 0.3, perWhorl: [5, 7], tilt: -0.12, tiltTop: 0.35, droop: 0.45, tipUp: 0.22,
     foliage: 'redwood', colors: { summer: ['#2f5a2e', '#3a6834', '#466f36'], spring: ['#3a6834', '#557d3c'], winter: ['#2c552c', '#355f30'], autumn: ['#2f5a2e', '#3a6834'] },
     bark: { base: '#8a4a2e', dark: '#5a2e1c', furrow: 0.9, moss: 0.25 }, cones: { color: '#6a4a30', len: 0.06, mode: 'hang', count: 8 }, sprayLen: 0.85, sprayW: 0.36, flareAmt: 0.5, lobes: 7,
+  }),
+};
+S['japanese-cedar'] = {
+  label: 'Japanese cedar', height: [4, 14, 24], photo: ['bark-cedar', 1],
+  build: (ctx) => conifer(ctx, {
+    refH: 14, r0: Number(ctx.P.height) * 0.028, crownBase: 0.22, width: 4.8, shape: (u) => Math.pow(1 - u, 0.62) * sstep(-0.06, 0.14, u) + 0.04, whorl: 0.3, perWhorl: [5, 7], tilt: 0.02, tiltTop: 0.6, droop: 0.34, tipUp: 0.36,
+    foliage: 'redwood', colors: { summer: ['#24502f', '#2d5d37', '#37693c'], spring: ['#2d5d37', '#4d7a42'], winter: ['#4a5636', '#595a39'], autumn: ['#2f5232', '#415c36'] },
+    bark: { base: '#7d4b36', dark: '#4e2e22', furrow: 0.8, moss: 0.25 }, cones: { color: '#7c5a38', len: 0.05, mode: 'side', count: 10 }, sprayLen: 0.62, sprayW: 0.32, flareAmt: 0.3, lobes: 6,
   }),
 };
 S['bald-cypress'] = {
@@ -470,7 +479,7 @@ S['paper-birch'] = {
   },
 };
 const CHERRY_ARCH: Arch = { levels: 3, kids: [[0, 0], [3, 4], [3, 4]], angle: [0, 0.6, 0.7], ratio: [0, 0.6, 0.55], start: 0.25, up: 0.35, sag: 0.5, gnarl: 0.12, rRatio: 0.6, segs: 5 };
-// (in photographs a tree in bloom has sprays in the colour of its blossom, which hide the green)
+// (it flowers before its leaves come: its sprays are in the colour of the blossom)
 S.cherry = {
   label: 'Japanese cherry', height: [3, 7, 12], seasonal: true, photo: ['bark-ash', 0.6],
   build: (ctx) => {
@@ -479,12 +488,12 @@ S.cherry = {
     broadleaf(ctx, {
       trunkH: H * 0.28, r0: H * 0.03, arch: CHERRY_ARCH, leader: 0.5,
       bark: { base: '#5a3a30', dark: '#3a2620', furrow: 0.15, bands: '#9a7a66', twig: '#5a3a30' },
-      leaf: { shape: 'ellipse', len: 0.22, width: 0.5, per: spring ? 2 : 7, clusters: spring ? 2 : 4, droop: 0.4, colors: [] },
-      pal: { summer: ['#3f7a34', '#4a8a3a', '#55963e'], spring: ctx.cards ? ['#eeb0c8', '#f3c6d7', '#e59ab8', '#f6d5e0'] : ['#8aa84a', '#9ab85a'], autumn: ['#c9502a', '#d9732e', '#b84028', '#e09a3a'] },
+      leaf: !spring ? { shape: 'ellipse', len: 0.22, width: 0.5, per: 7, clusters: 4, droop: 0.4, colors: [] } : ctx.cards ? { shape: 'ellipse', len: 0.22, width: 0.5, per: 2, clusters: 2, droop: 0.4, colors: [] } : { shape: 'ellipse', len: 0.15, width: 0.66, per: 6, clusters: 4, droop: 0.2, colors: [] },
+      pal: { summer: ['#3f7a34', '#4a8a3a', '#55963e'], spring: ['#eeb0c8', '#f3c6d7', '#e59ab8', '#f6d5e0'], autumn: ['#c9502a', '#d9732e', '#b84028', '#e09a3a'] },
       scaff: { from: 0.56, to: 0.96, n: 6, angle: 0.72, len: (u) => H * 0.55 * (1 - u * 0.1) },
       flowers: (pts) => {
         if (!spring) return;
-        const n = Math.round(lerp(6, 13, ctx.q));
+        const n = Math.round(lerp(3, 11, ctx.q));
         for (let k = 0; k < n; k++) {
           const at = along(pts, 0.25 + ctx.R() * 0.75);
           const nd = V((ctx.R() - 0.5) * 1.2, 0.8, (ctx.R() - 0.5) * 1.2).normalize();
@@ -944,7 +953,7 @@ S['tree-fern'] = {
         for (const sg of [-1, 1]) {
           const pd = at.d.clone().multiplyScalar(0.4).addScaledVector(side, sg).normalize();
           const len = L * 0.26 * Math.sin(Math.PI * (0.1 + 0.88 * t));
-          leaf(ctx.leaf, at.p, pd, at.d, len, 0.28, { shape: (u) => (Math.round(u * 8) % 2 ? 1 : 0.35) * (1 - u * 0.7), segs: ctx.q < 0.6 ? 5 : 8, color: jitter(R() < 0.5 ? fg : fg2, R, 0.08), curl: 0.3, fold: 0.1, bias: V(0, 1, 0), biasAmt: 0.5 });
+          leaf(ctx.leaf, at.p, pd, at.d, len, 5 / np, { shape: (u) => (Math.round(u * 8) % 2 ? 1 : 0.35) * (1 - u * 0.7), segs: ctx.q < 0.6 ? 5 : 8, color: jitter(R() < 0.5 ? fg : fg2, R, 0.08), curl: 0.3, fold: 0.1, bias: V(0, 1, 0), biasAmt: 0.5 });
         }
       }
     }
@@ -974,7 +983,7 @@ S.bamboo = {
       const nodeGap = 0.32;
       sweep(ctx.bark, pts, (t) => r * lerp(1, 0.55, t), { sides: 6, capStart: true, color: (t, _a, p) => ((p.y / nodeGap) % 1) < 0.06 ? node : mixc(culm, culm2, t) });
       // leafy branchlets from the upper nodes
-      const k = Math.round(lerp(8, 16, ctx.q));
+      const k = Math.round(lerp(8, 16, ctx.q)), big = Math.sqrt(16 / k);
       for (let j = 0; j < k; j++) {
         const at = along(pts, rnd(R, 0.45, 1));
         const sd = wobble(V(Math.cos(a + (R() - 0.5) * 2), 0.3, Math.sin(a + (R() - 0.5) * 2)).normalize(), 0.4, R);
@@ -982,7 +991,7 @@ S.bamboo = {
         sweep(ctx.bark, [at.p, end], () => 0.008, { sides: 3, color: () => culm2, smooth: false });
         for (let m = 0; m < 7; m++) {
           const ld = wobble(V(sd.x, -0.4, sd.z).normalize(), 0.9, R);
-          leaf(ctx.leaf, end, ld, sideOf(ld), rnd(R, 0.24, 0.34), 0.2, { shape: LEAF.lance, segs: 2, color: jitter(lv[Math.floor(R() * 3)], R, 0.08), curl: 0.3, fold: 0.2, bias: V(0, 1, 0), biasAmt: 0.5, flat: ctx.q < 0.6 });
+          leaf(ctx.leaf, end, ld, sideOf(ld), rnd(R, 0.24, 0.34) * big, 0.2 * big, { shape: LEAF.lance, segs: 2, color: jitter(lv[Math.floor(R() * 3)], R, 0.08), curl: 0.3, fold: 0.2, bias: V(0, 1, 0), biasAmt: 0.5, flat: ctx.q < 0.6 });
         }
       }
     }

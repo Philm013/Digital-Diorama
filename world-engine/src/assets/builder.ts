@@ -208,7 +208,8 @@ function qualityParams(def: AssetDef, q: Quality): Record<string, unknown> {
     // (small animals are shown magnified, so they keep their standard detail on the medium tier)
     case 'fish': case 'bug': case 'sea': return { detail: q === 'low' ? 'draft' : 'standard' };
     case 'wildform': return { detailLevel: q === 'high' ? 'Studio' : 'Draft', mergeForProduction: false };
-    case 'deciduous': return { leafDetailLevel: 'low', foliageDensity: q === 'low' ? 0.3 : undefined };
+    // (in a crown thinner than 0.46 each limb forks in two in place of three: a dense one that is thinned to that gets larger leaves)
+    case 'deciduous': return { leafDetailLevel: 'low', ...(q === 'low' && { foliageDensity: 0.3, leafSizeScale: Number(def.params?.foliageDensity) > 0.46 ? 2 : 1 }) };
     case 'flora': case 'rock': return { detail: q };
     case 'water': return q === 'low' ? { resolution: 'low' } : {};
     case 'structure': return { detail: q };

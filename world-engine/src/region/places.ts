@@ -698,7 +698,7 @@ export const PLACES: Place[] = [
     rain: 1.2, rock: 'rock', scree: 'forest', bank: 'gravel', bed: 'gravel', road: 'track', beach: 'sand', strata: 'loam', env: { water: 'clear', backdrop: 'mountains', season: 'spring', time: 9.5 },
     communities: [
       zone('riverside', 'Cherry riverside', '#d8a3b4', { wet: DAMP }, [['grass', 4], ['meadow', 2]], [['tree/cherry', 1.1, { s: T, clump: 0.4 }], ['tree/willow', 0.2, { s: T }], ['tree/shrub', 0.8, { clump: 0.6 }], ['plant/hydrangea-shrub', 0.8, { clump: 0.7 }]]),
-      zone('cedar', 'Cedar forest', '#3a6146', { wood: IN, wet: DRY }, [['forest', 4], ['moss', 2]], [['tree/cedar', 1.6, { s: [0.7, 1.1] }], ['tree/pine', 0.3, { s: T }], ['tree/maple', 0.4, { s: T }], ['plant/bracken', 3, { clump: 0.6 }], ['plant/moss', 3, { clump: 0.5 }], ['plant/hydrangea-shrub', 0.6, { clump: 0.7 }], ['feature/log', 0.08]]),
+      zone('cedar', 'Cedar forest', '#3a6146', { wood: IN, wet: DRY }, [['forest', 4], ['moss', 2]], [['tree/japanese-cedar', 1.6, { s: [0.7, 1.1] }], ['tree/pine', 0.3, { s: T }], ['tree/maple', 0.4, { s: T }], ['plant/bracken', 3, { clump: 0.6 }], ['plant/moss', 3, { clump: 0.5 }], ['plant/hydrangea-shrub', 0.6, { clump: 0.7 }], ['feature/log', 0.08]]),
       zone('maple', 'Maple wood', '#a2894a', { wood: [0.36, 0.5, 0.7, 0.86] }, [['forest', 3], ['moss', 1.6], ['grass', 1]], [['tree/maple', 1.4, { s: T }], ['tree/cherry', 0.4, { s: T }], ['tree/bamboo', 0.4, { s: [0.6, 0.9], clump: 0.85 }], ['tree/shrub', 1], ['plant/moss', 2.4, { clump: 0.6 }]]),
       zone('meadow', 'Meadow', '#9cba62', { wood: OUT, wet: DRY }, [['grass', 4], ['meadow', 2.4]], [['tree/cherry', 0.14, { s: T }], ['plant/daisies', 1.6, { clump: 0.6 }], ['plant/dandelions', 1.4, { clump: 0.6 }], ['tree/shrub', 0.3, { clump: 0.6 }], ['plant/pampas-grass', 0.4, { clump: 0.7 }]]),
       zone('ridge', 'Pine ridge', '#6f8866', { alt: [0.7, 0.84, 1, 1.2] }, [['rock', 1.4], ['moss', 2], ['forest', 1.4]], [['tree/small-pine', 0.9, { s: [0.6, 1.1] }], ['tree/pine', 0.3, { s: T }], ['plant/moss', 1.6, { clump: 0.6 }]]),
@@ -721,7 +721,7 @@ export const PLACES: Place[] = [
     through: [VAN, LORRY, MOTORHOME, BUS], left: true,
     boats: [['weather/fishing-boat', 1.4], ['thing/dinghy', 1]],
     finds: ['geology/andesite', 'geology/obsidian', 'geology/sulfur', 'geology/scoria', 'geology/chalcedony', 'geology/volcanic-tuff', 'geology/serpentinite'],
-    sights: [old('tree/cherry', 'Old cherry tree'), ['thing/stone-lantern', 'way'], ['thing/torii', 'way'], VIEW, ['rock/cluster', 'bank', 'Stream boulders'], old('tree/cedar', 'Old cedar', 'wood', 1.3)],
+    sights: [old('tree/cherry', 'Old cherry tree'), ['thing/stone-lantern', 'way'], ['thing/torii', 'way'], VIEW, ['rock/cluster', 'bank', 'Stream boulders'], old('tree/japanese-cedar', 'Old cedar', 'wood', 1.3)],
     fields: [{ id: 'paddy', ground: 'marsh', share: 4 }, { id: 'orchard', ground: 'meadow', share: 1, plants: [['tree/cherry', 2.4, { s: [0.6, 0.8] }]] }, { id: 'rows', ground: 'soil', share: 1.4, plants: [['thing/vegetable-rows', 2.4]] }],
   },
   {

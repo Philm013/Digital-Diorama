@@ -583,9 +583,10 @@ export class Scenery {
     a.weCaustic.value = under || low ? 0 : (1 - now.overcast) * s.sunUp * 0.9;
     // (where no daylight comes down, the light is that of lamps at hand)
     a.weFilter.value = 1 - 0.95 * smoothstep(0, 0.7, BACKDROPS[env.backdrop]?.gloom ?? 0);
-    const plain = plainly(this.look, t?.deepest ?? 0, env.clarity, this.see);
+    const plain = plainly(this.look, t?.deepest ?? 0, this.span, env.clarity, this.see);
     if (!this.deepWater) { a.weAbsorb.value.set(...plain.absorb); a.weScatter.value.set(plain.colour); }
     t?.tintWater(plain);
+    if (this.water) this.water.material.uniforms.uLap.value = this.look.lap ?? 1;
     if (this.deepWater) this.real!.air();
     else if (t && t.hasWater && this.water?.mesh.visible) {
       a.weWaterY.value = t.levels ? MANY_LEVELS : t.waterLevel!;

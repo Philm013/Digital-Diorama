@@ -197,15 +197,15 @@ export function leafTwig(ctx: Ctx, pts: THREE.Vector3[], look: LeafLook, center:
   if (ctx.cards) { sprigs(ctx, ctx.cards.twig, pts, look, center, density); return; }
   const R = ctx.R;
   const shape = typeof look.shape === 'function' ? look.shape : LEAF[look.shape];
-  const k = Math.max(1, Math.round(look.clusters * density * lerp(0.55, 1, ctx.q)));
-  const scale = 1 / Math.sqrt(lerp(0.6, 1, ctx.q));
+  const k = Math.max(1, Math.round(look.clusters * density * lerp(0.55, 1, ctx.q))), per = Math.max(2, Math.round(look.per * lerp(0.7, 1, ctx.q)));
+  // (fewer leaves on fewer twigs are larger, so that a crown is as full at every level of detail)
+  const scale = Math.sqrt((look.clusters * look.per * density) / (k * per * lerp(0.6, 1, ctx.q)));
   for (let c = 0; c < k; c++) {
     const t = k === 1 ? 1 : lerp(0.3, 1, c / (k - 1));
     const at = along(pts, t);
     const out = V().subVectors(at.p, center);
     out.y *= 0.6;
     out.normalize().add(V(0, 0.35, 0)).normalize();
-    const per = Math.max(2, Math.round(look.per * lerp(0.7, 1, ctx.q)));
     const ph = R() * TAU;
     for (let i = 0; i < per; i++) {
       const az = ph + (i / per) * TAU + (R() - 0.5) * 0.5;

@@ -33,7 +33,8 @@ export const DITHER = /* glsl */ `float ipDither(float o) { return fract(52.9829
 /** cover for a multisampled pixel: crisp where a picture is enlarged, and as see-through as it is where it is not */
 float ipCover(float a, float texels) { return mix(clamp(a * 1.25 + (ipDither(37.4) - 0.5) * 0.26, 0.0, 1.0), clamp((a - 0.45) / max(fwidth(a), 0.02) + 0.5, 0.0, 1.0), smoothstep(0.9, 0.35, texels)); }
 #else
-float ipCover(float a, float texels) { return step(mix(ipDither(37.4) * 0.8, 0.45, smoothstep(0.9, 0.35, texels)), a); }
+/** without it a clean edge, just a little rough, and what is thin is taken for somewhat more than it is, so that it does not break up */
+float ipCover(float a, float texels) { float near = smoothstep(0.9, 0.35, texels); return step(mix(0.3 + ipDither(37.4) * 0.25, 0.45, near), a * mix(1.3, 1.0, near)); }
 #endif`;
 /** light inside a crown of leaves: \`p\` and the way to the sun \`s\`, both in units of its half axes; the longer the light's way through the leaves, the less is left */
 export const CROWN = /* glsl */ `float crownLight(vec3 p, vec3 s, float dense) {
