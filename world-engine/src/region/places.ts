@@ -58,8 +58,8 @@ export type Beast = [asset: string, share: number, herd: [number, number], where
 
 /** something people built: how likely, and settings of its own */
 export type Built = [asset: string, share: number, params?: Record<string, unknown>];
-/** a building that stands by itself, and what kind of spot it needs */
-export type Outpost = [asset: string, spot: 'stream' | 'height' | 'summit' | 'lake' | 'headland' | 'shore' | 'marsh' | 'open' | 'wood' | 'river', share: number, params?: Record<string, unknown>];
+/** a building that stands by itself, and what kind of spot it needs (`share` above 1: what the country is known by, which chooses first; of those with the same number, one) */
+export type Outpost = [asset: string, spot: 'stream' | 'height' | 'summit' | 'lake' | 'headland' | 'shore' | 'marsh' | 'open' | 'wood' | 'river' | 'village', share: number, params?: Record<string, unknown>];
 
 /** something to come upon far from any house: what it is, where it stands (`bank`: by fresh water; `sea`: afloat on it), and its own name, size and settings */
 export type Sight = [asset: string, where: 'way' | 'height' | 'wood' | 'open' | 'shore' | 'bank' | 'sea', name?: string, scale?: number, params?: Record<string, unknown>];
@@ -249,7 +249,7 @@ export const PLACES: Place[] = [
     homes: [['building/cottage', 3, { colorway: 'limestone' }], ['building/farmhouse', 1.4, { walls: 'rubble' }]],
     heart: [['building/chapel', 1], ['building/pub', 0.8], ['building/shop', 0.6]],
     farm: [['building/farmhouse', 1, { walls: 'rubble' }], ['building/sheepfold', 1], ['building/shed', 0.6], ['building/hay-barn', 0.5]],
-    outposts: [['building/keep', 'headland', 1], ['building/castle', 'lake', 1], ['building/ruined-tower', 'height', 0.7], ['building/stone-circle', 'height', 0.6], ['building/boathouse', 'lake', 0.9], ['building/mountain-hut', 'summit', 0.6], ['building/sheepfold', 'height', 0.6], ['building/light-station', 'headland', 0.8]],
+    outposts: [['building/castle', 'lake', 2], ['building/castle', 'height', 2], ['building/keep', 'lake', 2], ['building/keep', 'height', 2], ['building/keep', 'headland', 1], ['building/ruined-tower', 'height', 0.7], ['building/stone-circle', 'height', 0.6], ['building/boathouse', 'lake', 0.9], ['building/mountain-hut', 'summit', 0.6], ['building/sheepfold', 'height', 0.6], ['building/light-station', 'headland', 0.8]],
     yard: [['thing/log-pile', 1.6], ['thing/stone-well', 0.7], ['thing/raised-bed', 0.8], ['thing/bench', 0.8]],
     street: [['thing/signpost', 1.4], ['thing/phone-box', 0.8], ['thing/post-box', 0.8], ['thing/bench', 1]],
     farmyard: [['thing/trough', 1.4], ['thing/haystack', 1.2], ['thing/log-pile', 1], ['thing/sacks', 0.6]],
@@ -280,7 +280,7 @@ export const PLACES: Place[] = [
     homes: [['building/chalet', 4], ['building/farmhouse', 1, { walls: 'stucco' }], ['building/log-cabin', 0.8]],
     heart: [['building/church', 1], ['building/hotel', 0.7], ['building/shop', 0.7], ['building/fountain-plaza', 0.5]],
     farm: [['building/chalet', 1], ['building/hay-barn', 1], ['building/stable', 0.7], ['building/shed', 0.6]],
-    outposts: [['building/mountain-hut', 'summit', 1], ['building/castle', 'height', 0.6], ['building/chapel', 'height', 0.7], ['building/boathouse', 'lake', 0.8], ['building/observatory', 'summit', 0.5], ['building/sawmill', 'river', 0.5], ['building/log-cabin', 'wood', 0.6]],
+    outposts: [['building/mountain-hut', 'summit', 2], ['building/castle', 'height', 0.6], ['building/chapel', 'height', 0.7], ['building/boathouse', 'lake', 0.8], ['building/observatory', 'summit', 0.5], ['building/sawmill', 'river', 0.5], ['building/log-cabin', 'wood', 0.6]],
     yard: [['thing/log-pile', 2], ['thing/flower-bed', 1], ['thing/plant-pots', 1.2], ['thing/bench', 1], ['thing/trough', 0.6]],
     street: [['thing/lamp-post', 1.6], ['thing/bench', 1.6], ['thing/signpost', 1.4], ['thing/fountain', 0.4]],
     farmyard: [['thing/hay-bales', 1.4], ['thing/trough', 1.2], ['thing/farm-cart', 0.8], ['thing/log-pile', 1.4]],
@@ -401,7 +401,7 @@ export const PLACES: Place[] = [
     homes: [['building/farmhouse', 3, { walls: 'clapboard' }], ['building/house', 1.4], ['building/bungalow', 1.4]],
     heart: [['building/chapel', 1], ['building/railway-station', 0.8], ['building/shop', 0.8], ['building/school', 0.6], ['building/steel-water-tower', 0.8]],
     farm: [['building/farmhouse', 1, { walls: 'clapboard' }], ['building/barn', 1], ['building/silos', 1], ['building/wind-pump', 1], ['building/hen-house', 0.6], ['building/stable', 0.5]],
-    outposts: [['building/tipi-camp', 'river', 1], ['building/wind-pump', 'open', 0.8], ['building/hillside-house', 'height', 0.6], ['building/bird-hide', 'lake', 0.5]],
+    outposts: [['building/wind-pump', 'open', 2], ['building/tipi-camp', 'river', 1], ['building/hillside-house', 'height', 0.6], ['building/bird-hide', 'lake', 0.5]],
     yard: [['thing/raised-bed', 1], ['thing/swings', 0.7], ['thing/flower-bed', 0.8], ['thing/log-pile', 1]],
     street: [['thing/lamp-post', 1.6], ['thing/signpost', 1.2], ['thing/bench', 1]],
     farmyard: [['thing/hay-bales', 2], ['thing/trough', 1.2], ['thing/farm-cart', 1], ['thing/grain-bin', 0.8], ['thing/scarecrow', 0.6]],
@@ -699,7 +699,7 @@ export const PLACES: Place[] = [
     homes: [['building/cottage', 3, { colorway: 'coastal' }], ['building/terrace', 2, { colorway: 'coastal' }], ['building/house', 1.4, { colorway: 'coastal' }]],
     heart: [['building/harbour-office', 1], ['building/pub', 1], ['building/chapel', 0.8], ['building/net-loft', 0.8], ['building/shop', 0.8, { colorway: 'coastal' }], ['building/hotel', 0.5, { colorway: 'coastal' }]],
     farm: [['building/farmhouse', 1, { walls: 'rubble' }], ['building/barn', 0.8], ['building/sheepfold', 0.8], ['building/shed', 0.5]],
-    outposts: [['building/light-station', 'headland', 1], ['building/quay', 'shore', 1], ['building/beach-huts', 'shore', 0.8], ['building/pier', 'shore', 0.6], ['building/ruined-tower', 'height', 0.6], ['building/keep', 'headland', 0.5], ['building/lifeguard-tower', 'shore', 0.5]],
+    outposts: [['building/light-station', 'headland', 2], ['building/quay', 'shore', 3], ['building/beach-huts', 'shore', 0.8], ['building/pier', 'shore', 0.6], ['building/ruined-tower', 'height', 0.6], ['building/keep', 'headland', 0.5], ['building/lifeguard-tower', 'shore', 0.5]],
     yard: [['thing/lobster-pots', 1.6], ['thing/planter', 1], ['thing/flower-bed', 1], ['thing/bench', 1]],
     street: [['thing/lobster-pots', 1.6], ['thing/dinghy', 1.4], ['thing/anchor', 0.7], ['thing/lamp-post', 1.6], ['thing/bench', 1.4], ['thing/post-box', 0.6], ['thing/phone-box', 0.5]],
     farmyard: [['thing/hay-bales', 1.2], ['thing/trough', 1.2], ['thing/log-pile', 0.8]],

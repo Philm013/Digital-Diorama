@@ -45,6 +45,11 @@ const WORTH = 900, WADES = /mill|quay|boat|hide|stilt|dock/;
 const COMMON = /bird-hide|boathouse|sheepfold|log-cabin|camp$|picnic|mountain-hut|wind-pump|treehouse|beach-huts|fishing-pier|pavilion|shrine|stupa|hillside/;
 /** how many homes and public buildings a settlement of each size has */
 const SIZE = [{ homes: 0, heart: 0, farms: 0, posts: 0 }, { homes: 0, heart: 0, farms: 1, posts: 2 }, { homes: 5, heart: 2, farms: 1, posts: 3 }, { homes: 11, heart: 4, farms: 1, posts: 4 }, { homes: 22, heart: 7, farms: 2, posts: 5 }];
+/** the settlement a plan asks for: on a small land, a smaller one */
+export function settlement(plan: RegionPlan) {
+  const s = SIZE[clamp(Math.round(plan.people), 0, 4)], k = clamp(Math.min(plan.width, plan.depth) / 224, 0.5, 1);
+  return { ...s, homes: Math.round(s.homes * k), heart: Math.ceil(s.heart * k) };
+}
 /** the way from one coarse vertex to the next: the eight neighbours, and the knight's moves between them */
 const STEPS: [number, number, number][] = [];
 for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) if ((a || b) && (Math.max(Math.abs(a), Math.abs(b)) === 1 || Math.abs(a) + Math.abs(b) === 3)) STEPS.push([a, b, Math.hypot(a, b)]);
@@ -65,13 +70,17 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
 
   // ---- the lie of the land, on a grid as coarse as a road is wide
   const c = Grid.over(plan.width, plan.depth, clamp(Math.round(S / 2.2), 96, 190)), ch = new Float32Array(c.n), cw = new Uint8Array(c.n), cs = new Float32Array(c.n), taken = new Uint8Array(c.n);
-  const soft = blur(h, g.nx, g.nz, Math.max(1, Math.round(1.6 / g.cell)), 2);
+  let soft = h;
+  const look = () => {
+    soft = blur(h, g.nx, g.nz, Math.max(1, Math.round(1.6 / g.cell)), 2);
+    for (let k = 0; k < c.n; k++) ch[k] = g.at(soft, c.x(k), c.z(k));
+    for (let k = 0; k < c.n; k++) cs[k] = c.slope(ch, c.x(k), c.z(k), c.cell);
+  };
+  look();
   for (let k = 0; k < c.n; k++) {
     const x = c.x(k), z = c.z(k), e = c.cell * 0.36;
-    ch[k] = g.at(soft, x, z);
     for (const [a, b] of [[0, 0], [e, e], [-e, e], [e, -e], [-e, -e]]) { const v = deep[g.near(x + a, z + b)]; if (v > 0.02) cw[k] = 2; else if (v > -0.45 && !cw[k]) cw[k] = 1; }
   }
-  for (let k = 0; k < c.n; k++) cs[k] = c.slope(ch, c.x(k), c.z(k), c.cell);
   const around = (f: Float32Array, m: number) => blur(f, c.nx, c.nz, Math.max(1, Math.round(m / c.cell)), 2), wetness = Float32Array.from(cw, (v) => (v === 2 ? 1 : 0));
   let low = Infinity, high = -Infinity;
   for (const v of ch) { low = Math.min(low, v); high = Math.max(high, v); }
@@ -270,8 +279,9 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
     return dry >= 0 && soaked(p, 2) ? null : { y: s / n, rough: most - least };
   };
   const free = (p: Plot, m: number) => out.plots.every((o) => Math.hypot(o.x - p.x, o.z - p.z) > o.w + o.d + p.w + p.d + m || !clash(p, o, m));
-  /** levels the ground under a plot and slopes it back to the land around it */
-  const level = (p: { x: number; z: number; w: number; d: number; turn: number }, y: number, mark = true, reach = 4.2) => {
+  /** levels the ground under a plot and slopes it back to the land around it: the deeper the cut, the wider its banks */
+  const level = (p: { x: number; z: number; w: number; d: number; turn: number }, y: number, mark = true, least = 4.2) => {
+    const reach = Math.max(least, 1.3 * Math.max(...corners(p as Plot).map(([x, z]) => Math.abs(g.at(h, x, z) - y))));
     g.each(p.x, p.z, Math.hypot(p.w, p.d) + reach + 1, (k, _d, x, z) => {
       if (deep[k] > -0.02) return;
       const q = toPlot(p, x, z);
@@ -318,14 +328,31 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
   };
 
   // ---- the settlement
-  const size = SIZE[clamp(Math.round(plan.people), 0, 4)], slope30 = around(cs, S * 0.1), water30 = around(wetness, S * 0.1), slope14 = around(cs, 12), water14 = around(wetness, 12);
-  // (the land's height evened out over 30 m tells a rise from a hollow)
-  const high30 = around(ch, 30);
-  const village = marked.find((m) => m.kind === 'village');
-  const good = (x: number, z: number, wide: boolean) => {
-    const k = c.near(x, z), s = wide ? slope30 : slope14, w = wide ? water30 : water14, fresh = waters.toFresh[g.near(x, z)], sea = waters.toSea ? waters.toSea[g.near(x, z)] : 1e5, near = Math.min(fresh, place.outposts.some((o) => o[1] === 'shore') ? sea : 1e5);
+  const village = marked.find((m) => m.kind === 'village'), size = settlement(plan), town = plan.people > 1 ? size : village ? settlement({ ...plan, people: 2 }) : null, green = town ? Math.min(24 + 2 * (town.homes + town.heart), S * 0.22) : 0;
+  const slope14 = new Float32Array(c.n), water14 = around(wetness, 12), high30 = new Float32Array(c.n);
+  /** how a village as wide as `r` would sit there: how much of it is water, and the gentle plane (its height, and how it falls) that takes the least digging */
+  const seat = (x: number, z: number, r: number) => {
+    const at: [number, number, number][] = [];
+    let wet = 0, mean = 0, a = 0, b = 0, sq = 0, raise = 0, earth = 0;
+    for (let q = 0; q < 33; q++) {
+      const ring = Math.ceil(q / 8), o = (r * ring) / 4, t = q * 0.7854 + ring * 0.3, u = Math.cos(t) * o, v = Math.sin(t) * o;
+      if (!c.inside(x + u, z + v)) { wet++; continue; }
+      const k = g.near(x + u, z + v), y = deep[k] > 0 ? h[k] + deep[k] : ch[c.near(x + u, z + v)];
+      if (deep[k] > 0) wet++;
+      at.push([u, v, y]);
+      mean += y; a += y * u; b += y * v; sq += u * u;
+    }
+    mean /= Math.max(1, at.length); a /= Math.max(1, sq); b /= Math.max(1, sq);
+    const gentle = Math.min(1, 0.07 / Math.max(1e-6, Math.hypot(a, b)));
+    a *= gentle; b *= gentle;
+    for (const [u, v, y] of at) { const k = g.near(x + u, z + v), off = y - mean - a * u - b * v; earth += Math.abs(off) / at.length; if (deep[k] > 0) raise = Math.max(raise, off + 0.9); }
+    return { wet: wet / 33, earth: earth + raise * 0.5, y: mean + raise, a, b };
+  };
+  const good = (x: number, z: number, wide: number) => {
+    const k = c.near(x, z), fresh = waters.toFresh[g.near(x, z)], sea = waters.toSea ? waters.toSea[g.near(x, z)] : 1e5, near = Math.min(fresh, place.outposts.some((o) => o[1] === 'shore') ? sea : 1e5);
     if (cw[k] === 2 || islet[k] || wetAt(x, z) > -0.7) return -Infinity;
-    return -s[k] * 7 - w[k] * 5 - altOf(x, z) * 1.6 + smoothstep(12, 26, near) * smoothstep(110, 50, near) * 0.9 - (Math.hypot(x / W, (z - D * 0.08) / D) ** 2) * 1.1 + 0.2 * N.noise(x / 40, z / 40);
+    const s = wide ? seat(x, z, wide) : null;
+    return (s ? -s.wet * 9 - s.earth * 0.6 : -slope14[k] * 7 - water14[k] * 5) - altOf(x, z) * 1.6 + smoothstep(12, 26, near) * smoothstep(110, 50, near) * 0.9 - (Math.hypot(x / W, (z - D * 0.08) / D) ** 2) * 1.1 + 0.2 * N.noise(x / 40, z / 40);
   };
   const search = (score: (x: number, z: number) => number, margin: number, tries = 700): [number, number] | null => {
     let best = -Infinity, at: [number, number] | null = null;
@@ -333,16 +360,31 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
     return best > -50 ? at : null;
   };
   let heart: [number, number] | null = village ? [village.x, village.z] : null;
-  if (!heart && drawn.length) { const p = drawn[0].path, m = curveThrough(p, 6); heart = m.reduce((b, q) => (good(q[0], q[1], true) > good(b[0], b[1], true) ? q : b), m[Math.floor(m.length / 2)]); }
-  heart ??= search((x, z) => good(x, z, plan.people > 1), S * 0.17);
+  if (!heart && drawn.length) { const p = drawn[0].path, m = curveThrough(p, 6); heart = m.reduce((b, q) => (good(q[0], q[1], green) > good(b[0], b[1], green) ? q : b), m[Math.floor(m.length / 2)]); }
+  slope14.set(around(cs, 12));
+  heart ??= search((x, z) => good(x, z, green), S * 0.17);
   if (!heart) return out;
   out.heart = heart;
+  // a village stands on gentle ground: where the land has none to offer, on a terrace between the slope above and the one below
+  if (town) {
+    const [hx, hz] = heart, { y, a, b } = seat(hx, hz, green), shore = g.cell * 4 + 1;
+    g.each(hx, hz, green * 2, (k, d, x, z) => {
+      const t = smoothstep(green * 1.6, green * 0.85, d * (1 + 0.24 * N.fbm(x / 30, z / 30, 2))) * smoothstep(shore, shore + 8, waters.toFresh[k]) * (waters.toSea ? smoothstep(shore + 1, shore + 14, waters.toSea[k]) : 1);
+      if (t <= 0) return;
+      const flat = y + a * (x - hx) + b * (z - hz);
+      h[k] = lerp(h[k], flat + Math.tanh(h[k] - flat), t);
+    });
+    look();
+    slope14.set(around(cs, 12));
+  }
+  // (the land's height evened out over 30 m tells a rise from a hollow)
+  high30.set(around(ch, 30));
 
   // ---- places of work and of leisure: they need the ground they need, so they choose first, and the roads go round them
   /** lays out the places of work at the roadside, or all the others: the ways that should lead to them */
   const fares = new Map<RoadKind, Float32Array>();
   const ground: Ground = {
-    plan, place, g, h, waters, use, floor: out.floor, heart, roads: out.roads, plots: out.plots, items: out.items, R, toPlot, plotOf, free, level, land: (x, z) => c.at(ch, x, z), alt: altOf,
+    plan, place, g, h, waters, use, floor: out.floor, heart, green: green || plan.people * 16, roads: out.roads, plots: out.plots, items: out.items, R, toPlot, plotOf, free, level, land: (x, z) => c.at(ch, x, z), alt: altOf,
     hard: (x, z, kind) => {
       let cost = fares.get(kind);
       if (!cost) fares.set(kind, (cost = flood([c.near(...heart!)], kind).cost));
@@ -389,25 +431,34 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
   const nearestOn = (r: Road, x: number, z: number) => { let b = 0, d = Infinity; r.path.forEach((p, i) => { const q = Math.hypot(p[0] - x, p[1] - z); if (q < d) { d = q; b = i; } }); return b; };
   const main = out.roads[0], mid = nearestOn(main, ...heart);
   const line = (road: Road, from: number, list: [Built, RegionItem['role']][], reach: number) => {
-    // four fronts: along both sides of the way, both ways from the middle
+    // four fronts: along both sides of the way, both ways from the middle; each spot goes to the first in the list that fits there
     const front = [[1, 1, 0], [-1, 1, 0], [1, -1, 0], [-1, -1, 0]].map(([dir, side, s]) => ({ dir, side: side as 1 | -1, s }));
     let turn = Math.floor(R() * 4), idle = 0;
     while (list.length && idle < 60) {
-      const f = front[turn++ % 4], [b, role] = list[0], box = boxOf(b[0]) ?? [-4, 0, -4, 4, 4, 4], w = box[3] - box[0], at = from + f.dir * (f.s + w / 2 + 0.8);
-      if (f.s > reach || at < 6 || at > road.path.length - 6) { idle++; continue; }
-      const verge = role === 'landmark' ? 2.4 : 1.6 + R() * 2.2, p = beside(road, at, f.side, b, role, verge);
-      if (p) { list.shift(); f.s += w + 1.8 + R() * (plan.people > 3 ? 2 : 5); idle = 0; } else { f.s += 3; idle += 0.4; }
+      const f = front[turn++ % 4], tried = new Set<string>();
+      if (f.s > reach) { idle++; continue; }
+      const took = list.findIndex(([b, role]) => {
+        if (tried.has(b[0])) return false;
+        tried.add(b[0]);
+        const box = boxOf(b[0]) ?? [-4, 0, -4, 4, 4, 4], w = box[3] - box[0], at = from + f.dir * (f.s + w / 2 + 0.8);
+        if (at < 6 || at > road.path.length - 6 || !beside(road, at, f.side, b, role, role === 'landmark' ? 2.4 : 1.6 + R() * 2.2)) return false;
+        f.s += w + 1.8 + R() * (plan.people > 3 ? 2 : 5);
+        return true;
+      });
+      if (took >= 0) { list.splice(took, 1); idle = 0; } else { f.s += 3; idle += 0.4; }
     }
   };
-  if (plan.people > 1 || village) {
-    const want = village && plan.people < 2 ? SIZE[2] : size, homes: Built[] = Array.from({ length: want.homes }, () => pickOne(place.homes, R)), public_ = place.heart.filter((b) => R() < b[1] + (b === place.heart[0] ? 1 : 0)).slice(0, want.heart);
+  if (town) {
+    const want = town, homes: Built[] = Array.from({ length: want.homes }, () => pickOne(place.homes, R)), public_ = place.heart.filter((b) => R() < b[1] + (b === place.heart[0] ? 1 : 0)).slice(0, want.heart);
     // the church and the inn at the middle, houses from there outward on both sides
     const queue: [Built, RegionItem['role']][] = [];
     while (public_.length || homes.length) { if (public_.length) queue.push([public_.shift()!, 'landmark']); if (homes.length) queue.push([homes.shift()!, 'home']); if (homes.length && queue.length > 3) queue.push([homes.shift()!, 'home']); }
-    const reach = 24 + want.homes * 5;
+    const reach = 24 + want.homes * 5, church = queue[0];
+    // (a church that finds no room in the middle of the street stands a little way off it)
+    if (church[1] === 'landmark') { const first = [queue.shift()!]; line(main, mid, first, reach * 0.4); if (first.length) single([church[0][0], 'village', 1, church[0][2]]); }
     line(main, mid, queue, reach * 0.62);
     // (on rough ground the village stretches further along its road)
-    if (queue.length) line(main, mid, queue, reach * 1.25);
+    for (const far of [1.25, 2]) if (queue.length) line(main, mid, queue, reach * far);
     // more houses than the street has room for stand along side lanes
     for (let t = 0; t < 3 && queue.length; t++) {
       const [hx, hz] = heart, ends = search((x, z) => { const d = Math.hypot(x - hx, z - hz), k = c.near(x, z); return d < 34 || d > 78 || cw[k] === 2 ? -Infinity : -slope14[k] * 8 - water14[k] * 6 - (taken[k] ? 9 : 0) - Math.abs(d - 56) * 0.02 + Math.min(...main.path.map((p) => Math.hypot(p[0] - x, p[1] - z))) * 0.05 + R() * 0.4; }, 14, 260);
@@ -439,7 +490,7 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
   // ---- on a large land people live in more than one place: hamlets, a few houses along a lane of their own
   const hubs: [number, number][] = [heart], hamlets = plan.people > 1 ? Math.round((S / 256 - 1) * (plan.people - 1)) : 0;
   for (let q = 0; q < hamlets; q++) {
-    const at = search((x, z) => (hubs.some((p) => Math.hypot(p[0] - x, p[1] - z) < 125) || out.plots.some((p) => toPlot(p, x, z) < 40) ? -Infinity : good(x, z, true) + R() * 0.2), 30);
+    const at = search((x, z) => (hubs.some((p) => Math.hypot(p[0] - x, p[1] - z) < 125) || out.plots.some((p) => toPlot(p, x, z) < 40) ? -Infinity : good(x, z, 30) + R() * 0.2), 30);
     if (!at) break;
     const before = keepsake(), lane = connect(...at, 'lane', 2600), common = pickOne(place.heart, R), homes: [Built, RegionItem['role']][] = Array.from({ length: 3 + Math.round(R() * 1.6) + (plan.people > 3 ? 2 : 0) }, () => [pickOne(place.homes, R), 'home']), many = homes.length;
     if (!lane) continue;
@@ -482,13 +533,20 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
   if (plan.farming > 0.02 && place.fields.length) layFields();
 
   // ---- buildings that stand by themselves
-  const posts: Outpost[] = [], pool = place.outposts.slice();
+  const posts: Outpost[] = [], known = place.outposts.filter((o) => o[2] > 1), pool = place.outposts.filter((o) => !known.includes(o));
   for (const m of marked) if (m.kind === 'landmark') single([m.asset ?? place.heart[0][0], 'open', 1], [m.x, m.z]);
   const room = Math.round(size.posts * (S > 256 ? (S / 256) ** 1.25 : clamp(Math.sqrt(S / 256), 0.7, 1)));
+  // what a country is known by is there if it can be: it chooses first
+  for (const o of known) if (room && !posts.some((p) => p[2] === o[2]) && single(o)) posts.push(o);
   // (of what is small and common a large land may have two)
   for (let round = 0; round < (S > 300 ? 2 : 1); round++) {
     if (round) pool.push(...posts.filter((o) => COMMON.test(o[0])));
     while (posts.length < room && pool.length) { const p = pickOne(pool, R, (o) => o[2]); pool.splice(pool.indexOf(p), 1); if (single(p)) posts.push(p); }
+  }
+  // where hardly anyone lives, homes stand alone: most of them by the water, which gives them drink, fish and a way to get about
+  if (plan.people === 1 && !village) for (let q = Math.round(2.4 * (S / 256) ** 1.25); q > 0; q--) {
+    const [asset, , params] = pickOne(place.homes, R), spots: Outpost[1][] = WADES.test(asset) ? ['river', 'marsh', 'lake'] : ['lake', 'stream', 'open'];
+    for (const spot of spots.splice(Math.floor(R() * 3)).concat(spots)) if (single([asset, spot, 1, params], undefined, 'home')) break;
   }
 
   // boats wait at a jetty where there is water to row on
@@ -529,7 +587,7 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
   }
 
   /** finds the spot a lone building needs, builds it there and leads a way to it */
-  function single(o: Outpost, at?: [number, number]): boolean {
+  function single(o: Outpost, at?: [number, number], role: RegionItem['role'] = 'landmark'): boolean {
     const [asset, spot, , params] = o, box = boxOf(asset) ?? [-4, 0, -4, 4, 4, 4], r = Math.hypot(box[3] - box[0], box[5] - box[2]) / 2, id = asset.split('/')[1], floats = id === 'houseboat', deck = id === 'pier' || id === 'fishing-pier';
     const fresh = (x: number, z: number) => waters.toFresh[g.near(x, z)], sea = (x: number, z: number) => (waters.toSea ? waters.toSea[g.near(x, z)] : 1e5);
     /** the way to the nearest water, felt out all round a point */
@@ -537,64 +595,75 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
       for (let s = 2; s <= far; s += 1.5) { let sx = 0, sz = 0, n = 0; for (let q = 0; q < 20; q++) { const a = (q / 20) * Math.PI * 2, dx = Math.cos(a), dz = Math.sin(a); if (g.inside(x + dx * s, z + dz * s) && wetAt(x + dx * s, z + dz * s) > 0.1) { sx += dx; sz += dz; n++; } } const l = Math.hypot(sx, sz); if (n && l > 0.2) return [sx / l, sz / l, s]; }
       return null;
     };
-    const clear = (x: number, z: number, m: number) => out.plots.every((p) => toPlot(p, x, z) > r + m);
-    let turn = 0, spotAt: [number, number] | null = at ?? null, face: [number, number] | null = null;
-    const dist = (x: number, z: number) => (heart ? Math.hypot(x - heart[0], z - heart[1]) : 0);
-    if (!spotAt) {
-      if (spot === 'stream' || spot === 'river' || spot === 'lake' || spot === 'shore' || spot === 'marsh') {
-        const want = spot === 'shore' ? waters.toSea : waters.toFresh;
-        if (!want || (spot === 'stream' && !waters.rivers.length) || (spot === 'river' && !waters.rivers.length) || (spot === 'lake' && !waters.lakes.length)) return false;
-        // how far back from the water its middle stands
-        const back = deck ? 1.5 : floats ? -3.2 : id === 'watermill' ? 6.2 : id === 'boathouse' ? 8.6 : id === 'quay' ? 6.6 : id === 'bird-hide' ? 3.4 : spot === 'river' ? r + 5 : spot === 'shore' ? box[5] + 5 : box[5] + 3;
-        let best = -Infinity;
-        for (let q = 0; q < 900; q++) {
-          let x = (R() * 2 - 1) * (W - r - 5), z = (R() * 2 - 1) * (D - r - 5);
-          if (spot === 'lake') { const l = waters.lakes[Math.floor(R() * waters.lakes.length)], a = R() * 7, s = l.r * (0.8 + R()); x = l.x + Math.cos(a) * s; z = l.z + Math.sin(a) * s; }
-          else if (spot === 'river' || spot === 'stream') { const v = waters.rivers[spot === 'stream' ? Math.floor(R() * waters.rivers.length) : 0]; if (v.dry) continue; const p = v.path[Math.floor(R() * v.path.length)], a = R() * 7, s = p[2] + back; x = p[0] + Math.cos(a) * s; z = p[1] + Math.sin(a) * s; }
-          if (!g.inside(x, z, r + 4)) continue;
-          const d = want[g.near(x, z)];
-          if (floats ? wetAt(x, z) < 0.6 : Math.abs(d - Math.max(0, back)) > 1.6 || wetAt(x, z) > -0.15) continue;
-          if (!clear(x, z, 6) || islet[c.near(x, z)]) continue;
-          const w = floats ? [0, 1, 0] as [number, number, number] : toWater(x, z, back + 14);
-          if (!w) continue;
-          const k = c.near(x, z), reach = deck ? -box[2] : 0, open = deck ? (wetAt(x + w[0] * reach * 0.5, z + w[1] * reach * 0.5) > 0.3 && wetAt(x + w[0] * reach, z + w[1] * reach) > 0.3 ? 0 : 60) : 0;
-          if (deck && !g.inside(x + w[0] * (reach + 4), z + w[1] * (reach + 4))) continue;
-          // (there is land behind it for the way that leads there)
-          if (!floats && !deck && [2, 8].some((m) => { const b = m - box[2]; return !g.inside(x - w[0] * b, z - w[1] * b, 2) || wetAt(x - w[0] * b, z - w[1] * b) > -0.1; })) continue;
-          // (one that does not stand in the water by nature keeps out of it)
-          if (!deck && !floats && !WADES.test(id) && soaked(plotOf(asset, x, z, Math.atan2(w[0], w[1]), 'landmark'), 0.5, -0.1)) continue;
-          const v = -slope14[k] * 6 - open - Math.abs(dist(x, z) - 60) * 0.008 + R() * 0.5 - (taken[k] ? 8 : 0);
-          if (v > best) { best = v; spotAt = [x, z]; face = [w[0], w[1]]; }
-        }
-        if (!spotAt || best < -20) return false;
-      } else {
-        const reached = network.length ? flood(network, 'path').cost : null;
-        spotAt = search((x, z) => {
-          const k = c.near(x, z), a = altOf(x, z), s = slope14[k], top = ch[k] - c.at(high30, x, z);
-          if (cw[k] === 2 || wetAt(x, z) > -0.8 || !clear(x, z, 12) || taken[k] >= YARD || (reached && reached[k] > WORTH)) return -Infinity;
-          const flat = -Math.max(0, s - 0.1) * 7, far = dist(x, z);
-          if (spot === 'summit') return a < 0.5 ? -Infinity : flat * 0.6 + a * 2 + clamp(top, -2, 6) * 0.35;
-          if (spot === 'height') return a < 0.25 ? -Infinity : flat + clamp(top, -2, 3) * 0.4 - Math.abs(a - 0.55) - Math.abs(far - S * 0.32) * 0.006;
-          if (spot === 'headland') { const e = Math.min(sea(x, z), plan.land === 'canyon' ? 30 : 1e4); return e > 40 || a < 0.05 ? -Infinity : flat + clamp(top, -2, 4) * 0.3 + oceanRound(x, z) * 2.4 - Math.abs(e - 16) * 0.03; }
-          if (spot === 'wood') return flat - Math.abs(far - S * 0.3) * 0.01 + N.fbm(x / 50, z / 50, 2);
-          return flat * 1.4 - Math.abs(far - S * 0.28) * 0.012 - Math.abs(fresh(x, z) - 40) * 0.004;
-        }, r + 6, 420);
-        if (!spotAt) return false;
+    const clear = (x: number, z: number, m: number) => out.plots.every((p) => toPlot(p, x, z) > r + m), dist = (x: number, z: number) => (heart ? Math.hypot(x - heart[0], z - heart[1]) : 0);
+    const spots: { v: number; x: number; z: number; face: [number, number] | null }[] = at ? [{ v: 0, x: at[0], z: at[1], face: null }] : [];
+    if (!at && (spot === 'stream' || spot === 'river' || spot === 'lake' || spot === 'shore' || spot === 'marsh')) {
+      const want = spot === 'shore' ? waters.toSea : waters.toFresh;
+      if (!want || ((spot === 'stream' || spot === 'river') && !waters.rivers.length) || (spot === 'lake' && !waters.lakes.length)) return false;
+      // how far back from the water its middle stands
+      const back = deck ? 1.5 : floats ? -3.2 : id === 'watermill' ? 6.2 : id === 'boathouse' ? 8.6 : id === 'quay' ? 6.6 : id === 'bird-hide' ? 3.4 : spot === 'river' ? r + 5 : spot === 'shore' ? box[5] + 5 : id === 'stilt-house' ? box[5] - 0.5 : box[5] + 3;
+      for (let q = 0; q < 900; q++) {
+        let x = (R() * 2 - 1) * (W - r - 5), z = (R() * 2 - 1) * (D - r - 5);
+        if (spot === 'lake') { const l = waters.lakes[Math.floor(R() * waters.lakes.length)], a = R() * 7, s = l.r * (0.8 + R()); x = l.x + Math.cos(a) * s; z = l.z + Math.sin(a) * s; }
+        else if (spot === 'river' || spot === 'stream') { const v = waters.rivers[spot === 'stream' ? Math.floor(R() * waters.rivers.length) : 0]; if (v.dry) continue; const p = v.path[Math.floor(R() * v.path.length)], a = R() * 7, s = p[2] + back; x = p[0] + Math.cos(a) * s; z = p[1] + Math.sin(a) * s; }
+        if (!g.inside(x, z, r + 4)) continue;
+        const d = want[g.near(x, z)];
+        if (floats ? wetAt(x, z) < 0.6 : Math.abs(d - Math.max(0, back)) > 1.6 || wetAt(x, z) > -0.15) continue;
+        if (!clear(x, z, 6) || islet[c.near(x, z)]) continue;
+        const w = floats ? [0, 1, 0] as [number, number, number] : toWater(x, z, back + 14);
+        if (!w) continue;
+        const k = c.near(x, z), reach = deck ? -box[2] : 0, open = deck ? (wetAt(x + w[0] * reach * 0.5, z + w[1] * reach * 0.5) > 0.3 && wetAt(x + w[0] * reach, z + w[1] * reach) > 0.3 ? 0 : 60) : 0;
+        if (deck && !g.inside(x + w[0] * (reach + 4), z + w[1] * (reach + 4))) continue;
+        // (there is land behind it for the way that leads there)
+        if (!floats && !deck && [2, 8].some((m) => { const b = m - box[2]; return !g.inside(x - w[0] * b, z - w[1] * b, 2) || wetAt(x - w[0] * b, z - w[1] * b) > -0.1; })) continue;
+        // (one that does not stand in the water by nature keeps out of it)
+        if (!deck && !floats && !WADES.test(id) && soaked(plotOf(asset, x, z, Math.atan2(w[0], w[1]), 'landmark'), 0.5, -0.1)) continue;
+        const v = -slope14[k] * 6 - open - Math.abs(dist(x, z) - 60) * 0.008 + R() * 0.5 - (taken[k] ? 8 : 0);
+        if (v > -20) spots.push({ v, x, z, face: [w[0], w[1]] });
+      }
+    } else if (!at) {
+      const reached = network.length ? flood(network, 'path').cost : null;
+      for (let q = 0; q < 420; q++) {
+        const x = (R() * 2 - 1) * (W - r - 6), z = (R() * 2 - 1) * (D - r - 6), k = c.near(x, z), a = altOf(x, z), s = slope14[k], top = ch[k] - c.at(high30, x, z);
+        if (cw[k] === 2 || wetAt(x, z) > -0.8 || !clear(x, z, 12) || taken[k] >= YARD || (reached && reached[k] > WORTH)) continue;
+        const flat = -Math.max(0, s - 0.1) * 7, far = dist(x, z);
+        let v = flat * 1.4 - Math.abs(far - S * 0.28) * 0.012 - Math.abs(fresh(x, z) - 40) * 0.004;
+        if (spot === 'summit') v = a < 0.5 ? -Infinity : flat * 0.6 + a * 2 + clamp(top, -2, 6) * 0.35;
+        else if (spot === 'height') v = a < 0.25 ? -Infinity : flat + clamp(top, -2, 3) * 0.4 - Math.abs(a - 0.55) - Math.abs(far - S * 0.32) * 0.006;
+        else if (spot === 'headland') { const e = Math.min(sea(x, z), plan.land === 'canyon' ? 30 : 1e4); v = e > 40 || a < 0.05 ? -Infinity : flat + clamp(top, -2, 4) * 0.3 + oceanRound(x, z) * 2.4 - Math.abs(e - 16) * 0.03; }
+        else if (spot === 'wood') v = flat - Math.abs(far - S * 0.3) * 0.01 + N.fbm(x / 50, z / 50, 2);
+        else if (spot === 'village') v = far > 90 ? -Infinity : flat - Math.abs(far - 38) * 0.03 + clamp(top, -2, 3) * 0.2;
+        if (v > -50) spots.push({ v, x, z, face: null });
       }
     }
-    const [x, z] = spotAt!;
-    // front to the water, except the piers (which lead out from it) and the mill (its wheel is on its right side)
-    if (face) turn = deck ? Math.atan2(-face[0], -face[1]) : id === 'watermill' ? Math.atan2(-face[1], face[0]) : Math.atan2(face[0], face[1]);
-    else { const e = spot === 'headland' ? toWater(x, z, 50) : null, to = e && id !== 'light-station' ? [x + e[0], z + e[1]] : heart ?? [x, z + 1]; turn = Math.atan2(to[0] - x, to[1] - z) + (R() - 0.5) * 0.3; }
-    const role: RegionItem['role'] = 'landmark', built: Built = [asset, 1, params];
-    if (floats) { const w = waters.rivers[0], p = w?.path.reduce((b, q) => (Math.hypot(q[0] - x, q[1] - z) < Math.hypot(b[0] - x, b[1] - z) ? q : b), w.path[0]); out.items.push({ asset, x, z, y: h[g.near(x, z)] + wetAt(x, z), rotY: p ? Math.atan2(p[0] - x, p[1] - z) + Math.PI / 2 : 0, role, ...(params ? { params } : {}) }); return true; }
-    if (deck) { out.items.push({ asset, x, z, y: g.at(h, x, z), rotY: turn, role, ...(params ? { params } : {}) }); out.plots.push({ ...plotOf(asset, x, z, turn, role), y: g.at(h, x, z) }); connect(x - face![0] * 5, z - face![1] * 5, 'path', 500); return true; }
-    const p = plotOf(asset, x, z, turn, role), dry = face ? -9 : 0.3, f = footing(p, dry);
-    if (!f || !free(p, 2) || (!at && f.rough > Math.min(9, 2.4 + r * 0.42))) return false;
+    const own = params ? { params } : {}, askew = (R() - 0.5) * 0.3, dry = (face: unknown) => (face ? -9 : 0.3);
+    // front to the water, except the piers (which lead out from it) and the mill (its wheel is on its right side); the others face the village
+    const turned = (x: number, z: number, face: [number, number] | null) => {
+      if (face) return deck ? Math.atan2(-face[0], -face[1]) : id === 'watermill' ? Math.atan2(-face[1], face[0]) : Math.atan2(face[0], face[1]);
+      const e = spot === 'headland' && id !== 'light-station' ? toWater(x, z, 50) : null, to = e ? [x + e[0], z + e[1]] : heart ?? [x, z + 1];
+      return Math.atan2(to[0] - x, to[1] - z) + askew;
+    };
+    spots.sort((a, b) => b.v - a.v);
+    // of the best spots it has room on, the one where all of it finds the evenest footing
+    let best = -Infinity, chosen: (typeof spots)[0] | null = null, judged = 0;
+    for (const s of spots) {
+      if (floats || deck) { chosen = s; break; }
+      const p = plotOf(asset, s.x, s.z, turned(s.x, s.z, s.face), role);
+      if (!free(p, 2)) continue;
+      const f = footing(p, dry(s.face));
+      if (!f || (!at && f.rough > (spot === 'summit' || spot === 'height' ? Math.min(15, 5 + r * 0.8) : Math.min(9, 2.4 + r * 0.42)))) continue;
+      if (s.v - f.rough * 0.12 > best) { best = s.v - f.rough * 0.12; chosen = s; }
+      if (++judged === 30) break;
+    }
+    if (!chosen) return false;
+    const { x, z, face } = chosen, turn = turned(x, z, face);
+    if (floats) { const w = waters.rivers[0], p = w?.path.reduce((b, q) => (Math.hypot(q[0] - x, q[1] - z) < Math.hypot(b[0] - x, b[1] - z) ? q : b), w.path[0]); out.items.push({ asset, x, z, y: h[g.near(x, z)] + wetAt(x, z), rotY: p ? Math.atan2(p[0] - x, p[1] - z) + Math.PI / 2 : 0, role, ...own }); return true; }
+    if (deck) { out.items.push({ asset, x, z, y: g.at(h, x, z), rotY: turn, role, ...own }); out.plots.push({ ...plotOf(asset, x, z, turn, role), y: g.at(h, x, z) }); connect(x - face![0] * 5, z - face![1] * 5, 'path', 500); return true; }
+    const p = plotOf(asset, x, z, turn, role);
     // beside water, a building stands at the height of its bank
-    const lvl = face ? shoreLevel(x, z, face) : -Infinity, y = face && lvl > -900 ? clamp(g.at(h, x, z), lvl + 0.35, lvl + (id === 'quay' ? 1.25 : id === 'watermill' ? 0.9 : 1.6)) : f.y;
+    const lvl = face ? shoreLevel(x, z, face) : -Infinity, y = face && lvl > -900 ? clamp(g.at(h, x, z), lvl + 0.35, lvl + (id === 'quay' ? 1.25 : id === 'watermill' ? 0.9 : 1.6)) : footing(p, dry(face))!.y;
     if (id === 'quay') quay(x, z, turn, lvl);
-    build(built, x, z, turn, role, p, y);
+    build([asset, 1, params], x, z, turn, role, p, y);
     const door = box[5] + 2.2, front = face ? -1 : 1, kind: RoadKind = spot === 'summit' || spot === 'wood' || spot === 'marsh' || spot === 'height' ? 'path' : 'lane', back = face ? -box[2] + 2 : door;
     const to = [x + Math.sin(turn) * back * front, z + Math.cos(turn) * back * front] as const;
     // (where no cart can go, people walk)

@@ -1,4 +1,4 @@
-import { clamp } from '../core/math.ts';
+import { clamp, lerp } from '../core/math.ts';
 import { b64ToBytes } from '../core/types.ts';
 import { CATALOG } from '../assets/catalog.ts';
 import { feedsOn } from '../assets/foodweb.ts';
@@ -10,6 +10,7 @@ import { openLand } from './map.ts';
 import { livesIn } from './natives.ts';
 import { placeById, type Place } from './places.ts';
 import { unpackPlants } from './plants.ts';
+import { settlement } from './settle.ts';
 import { levelOf } from './wildlife.ts';
 import type { Region, RegionItem, RegionPlan } from './types.ts';
 import { hinders, worksById } from './works.ts';
@@ -167,13 +168,19 @@ export function reviewRegion(region: Region): Review {
   for (let k = 0; k < zone.length; k++) {
     if (seen[k] || zone[k] === 255) continue;
     const list = [k], v = zone[k];
+    let islet = true;
     seen[k] = 1;
-    for (let q = 0; q < list.length; q++) { const m = list[q], x = m % zones.nx; for (const o of [x > 0 ? m - 1 : -1, x < zones.nx - 1 ? m + 1 : -1, m - zones.nx, m + zones.nx]) if (o >= 0 && o < zone.length && !seen[o] && zone[o] === v) { seen[o] = 1; list.push(o); } }
+    for (let q = 0; q < list.length; q++) { const m = list[q], x = m % zones.nx; for (const o of [x > 0 ? m - 1 : -1, x < zones.nx - 1 ? m + 1 : -1, m - zones.nx, m + zones.nx]) if (o >= 0 && o < zone.length && zone[o] !== 255) { if (zone[o] !== v) islet = false; else if (!seen[o]) { seen[o] = 1; list.push(o); } } }
     land += list.length;
-    if (list.length < least) speck += list.length; else patches++;
+    if (list.length < least && !islet) speck += list.length; else patches++;
   }
   if (land) mark('cohesion', 2, 1 - (speck / land) * 2.4, 'Plant communities lie in natural patches that follow the land', { text: 'The ground is a patchwork of scraps', fix: { label: 'Calmer land', plan: { rugged: clamp(plan.rugged - 0.15, 0, 1) } } });
   if (homes.length > 2 && plan.people >= 2) { const heart = homes.filter((i) => i.role === 'home').map((i) => homes.reduce((d, o) => (o === i ? d : Math.min(d, Math.hypot(o.x - i.x, o.z - i.z))), Infinity)).sort((a, b) => a - b), mid = heart[heart.length >> 1] ?? 0; mark('cohesion', 1, 1 - Math.max(0, mid - 45) / 90, 'The houses stand together as a settlement', { text: 'The houses are scattered: nothing holds them together', fix: { label: 'A real village', plan: { people: Math.min(4, plan.people + 1) } } }); }
+  const planned = settlement(plan).homes, lived = items.filter((i) => i.role === 'home').length;
+  if (planned) mark('balance', 2, lived / planned / 0.6, null, {
+    text: lived ? `The ground has room for only ${lived} of about ${planned} houses` : 'The ground has no room for the houses',
+    fix: plan.marks.some((m) => m.kind === 'village') ? { label: 'Let the village find its own place', plan: { marks: plan.marks.filter((m) => m.kind !== 'village') } } : !['plains', 'dunes', 'wetland'].includes(plan.land) ? { label: 'Soften the slopes', plan: { rugged: clamp(plan.rugged - 0.2, 0, 1), height: plan.height * 0.8 } } : { label: 'A smaller place', plan: { people: plan.people - 1 } },
+  });
   const nearWater = built.length && share.water > 0.02 ? built.some((i) => { for (let a = 0; a < 12; a++) if (deepAt(i.x + 45 * Math.cos(a / 2), i.z + 45 * Math.sin(a / 2)) > 0.1) return true; return false; }) : true;
   if (built.length && share.water > 0.02) mark('cohesion', 1, nearWater ? 1 : 0.3, 'People live within reach of water', { text: 'Nobody lives near the water, where settlements begin' });
 
@@ -181,7 +188,7 @@ export function reviewRegion(region: Region): Review {
   const parts: [keyof typeof share, string][] = [['woods', 'woods'], ['open', 'open ground'], ['water', 'water'], ['farmed', 'fields'], ['rock', 'rock']], bare = place.biome === 'desert' || place.biome === 'tundra' || plan.land === 'dunes', treeless = !place.communities.some((c) => c.plants.some((p) => p[0].startsWith('tree/') && p[0] !== 'tree/shrub' && p[1] >= 1));
   const most = parts.reduce((a, b) => (share[b[0]] > share[a[0]] ? b : a)), even = -parts.reduce((s, [k]) => s + (share[k] > 0.004 ? share[k] * Math.log(share[k]) : 0), 0) / Math.log(4);
   const less: Partial<Record<keyof typeof share, Finding['fix']>> = { woods: { label: 'Open clearings', plan: { woods: clamp(plan.woods - 0.2, 0, 1) } }, open: treeless ? { label: 'More rocks', plan: { rocks: clamp(plan.rocks + 0.25, 0, 1) } } : { label: 'Plant more woods', plan: { woods: clamp(plan.woods + 0.2, 0, 1) } }, water: { label: 'Fewer lakes', plan: { lakes: clamp(plan.lakes - 0.25, 0, 1) } }, farmed: { label: 'Leave some land wild', plan: { farming: clamp(plan.farming - 0.25, 0, 1) } }, rock: { label: 'Gentler land', plan: { rugged: clamp(plan.rugged - 0.2, 0, 1) } } };
-  const limit = most[0] === 'open' && (bare || treeless) ? 0.97 : most[0] === 'water' && ['island', 'coast', 'wetland'].includes(plan.land) ? 0.7 : most[0] === 'woods' && plan.woods > 0.75 ? 0.92 : 0.72;
+  const limit = most[0] === 'open' ? (bare || treeless ? 0.97 : lerp(0.9, 0.72, clamp(plan.woods / 0.6, 0, 1))) : most[0] === 'water' && ['island', 'coast', 'wetland'].includes(plan.land) ? 0.7 : most[0] === 'woods' && plan.woods > 0.75 ? 0.92 : 0.72;
   mark('balance', 2, 1 - Math.max(0, share[most[0]] - limit) / 0.2, `Woods, open ground${share.water > 0.02 ? ', water' : ''}${share.farmed > 0.02 ? ' and fields' : ''} share the land`, { text: `${most[1][0].toUpperCase()}${most[1].slice(1)} covers ${Math.round(share[most[0]] * 100)}% of the land`, fix: less[most[0]] });
   mark('balance', 1, bare || treeless ? 0.75 + even : even * 1.7, null, null);
   if (!bare && !treeless && share.woods < 0.05 && plan.woods < (place.plan.woods ?? 0.4) - 0.08) mark('balance', 1, 0.3, null, { text: 'There is hardly a tree in sight', fix: less.open });
@@ -198,7 +205,8 @@ export function reviewRegion(region: Region): Review {
 
   // ---- variety: is there enough to discover?
   const count = { plants: grown, plantKinds: new Set(kinds.filter((d) => d?.living).map((d) => d!.id)).size, animals: animals.length, animalKinds: new Set(animals.map((a) => a.d.id)).size, buildings: built.filter((i) => i.asset.startsWith('building/')).length, buildingKinds: new Set(built.map((i) => i.asset)).size, communities: new Set(zone).size - (zone.includes(255) ? 1 : 0) };
-  const rich = bare ? 0.6 : 1;
+  // (on a small land fewer of a country's communities find room)
+  const rich = (bare ? 0.6 : 1) * clamp(Math.sqrt(t.width * t.depth) / 200, 0.7, 1);
   mark('variety', 2, count.plantKinds / (14 * rich), `${count.plantKinds} kinds of plants in ${several(count.communities, 'community', 'communities')}`, { text: `Only ${several(count.plantKinds, 'kind of plant grows', 'kinds of plants grow')} here`, fix: { label: 'More flowers', plan: { flowers: clamp(plan.flowers + 0.3, 0, 1) } } });
   mark('variety', 2, count.animalKinds / (8 * rich), `${count.animalKinds} species of animals`, { text: `Only ${several(count.animalKinds, 'species of animal lives', 'species of animals live')} here`, fix: { label: 'More wildlife', plan: { wildlife: clamp(plan.wildlife + 0.25, 0, 1) } } });
   mark('variety', 1, (high - low) / (plan.land === 'wetland' ? 0.8 : Math.max(4, Math.min(S * 0.06, plan.land === 'plains' || plan.land === 'dunes' ? 5 : 14))), null, { text: 'The land is almost flat', fix: { label: 'Raise the hills', plan: { height: Math.round(plan.height * 1.35 + 2) } } });

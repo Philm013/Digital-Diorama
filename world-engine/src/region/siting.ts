@@ -19,6 +19,8 @@ export interface Ground {
   use: Uint8Array;
   floor: Uint8Array;
   heart: [number, number];
+  /** how far the village reaches from there (m) */
+  green: number;
   roads: Road[];
   plots: Plot[];
   items: RegionItem[];
@@ -86,7 +88,10 @@ export function layWorks(q: Ground, roadside: boolean): { sites: SiteArea[]; mis
     const pad: Plot = { x, z, w: w.w, d: w.d, turn, y: 0, role: 'work' };
     for (const [u, v] of [[-w.w, -w.d], [w.w, -w.d], [w.w, w.d], [-w.w, w.d]]) if (!g.inside(...at(u, v), 5)) return null;
     if (!q.free(pad, 7) || q.roads.some((r) => r.path.some(([px, pz]) => Math.abs(px - x) + Math.abs(pz - z) < 1.5 * (w.w + w.d) && q.toPlot(pad, px, pz) < (w.on === 'roadside' ? 1 : 5)))) return null;
-    const far = Math.hypot(x - heart[0], z - heart[1]), need = Math.min(w.from, S * 0.36), lonely = -Math.max(0, need - far) * 0.06 - Math.max(0, far - need - 50) * 0.008;
+    const far = Math.hypot(x - heart[0], z - heart[1]), need = Math.min(w.from, S * 0.36), hx = heart[0] - x, hz = heart[1] - z;
+    // (the village has to have room to stand: how near to its middle the edge of the yard comes)
+    const near = Math.hypot(Math.max(0, Math.abs(hx * co - hz * si) - w.w), Math.max(0, Math.abs(hx * si + hz * co) - w.d));
+    const lonely = -Math.max(0, need - far) * 0.06 - Math.max(0, far - need - 50) * 0.008 - Math.max(0, Math.min(q.green, w.from * 0.5) - near) * 0.25;
     if (w.basin) return ashore(w, x, z, turn, by, lonely);
     const land: number[] = [], where: [number, number][] = [];
     for (let a = -4; a <= 4; a++) for (let b = -4; b <= 4; b++) {
