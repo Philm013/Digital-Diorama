@@ -990,7 +990,9 @@ export class Actor {
     const off = wrapAngle(Math.atan2(to.x - p.x, to.z - p.z) - this.root.rotation.y), most = dt * clamp(3 / Math.max(long, 0.1), 0.7, 4);
     this.root.rotation.y += clamp(off, -most, most);
     const go = dt * spd * (0.35 + 0.65 * Math.max(0, Math.cos(off))), x = p.x + Math.sin(this.root.rotation.y) * go, z = p.z + Math.cos(this.root.rotation.y) * go;
-    if (free(x, z)) { p.x = clamp(x, b.minX + side, Math.max(b.minX + side, b.maxX - side)); p.z = clamp(z, b.minZ + side, Math.max(b.minZ + side, b.maxZ - side)); } else { this.circlePhase += 0.7 * this.circleWay; }
+    if (free(x, z)) { p.x = clamp(x, b.minX + side, Math.max(b.minX + side, b.maxX - side)); p.z = clamp(z, b.minZ + side, Math.max(b.minZ + side, b.maxZ - side)); }
+    // (no way ahead: it turns where it is, and when it looks the way it wanted to go and there is none, it goes elsewhere)
+    else if (Math.abs(off) < 0.3) this.circlePhase += 0.7 * this.circleWay;
   }
 
   /** climbs or sinks gently toward a height, staying this far over the ground here and just ahead, and under `top` */
@@ -1026,6 +1028,14 @@ export class Actor {
       const placed = this.doc.lift ?? 0, at = placed > 0.05 ? world.groundAt(this.home.x, this.home.z) + placed : g + (w - g) * 0.45;
       this.rise(world, dt, at + Math.min(0.25, (w - g) * 0.08) * Math.sin(world.time * 0.4 + this.circlePhase), this.height * 0.6 + 0.15, w - this.height);
       this.ambient = 'swim';
+      return;
+    }
+    if (loco === 'drive' && this.def.water === 'surface') {
+      // a boat goes round on its water, where there is room for the whole of its hull; in the shallows and on land it lies still
+      const r = this.radius * 0.8, deep = Math.min(0.8, this.height * 0.4);
+      const free = (x: number, z: number) => [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].every(([u, v]) => { const w = world.waterAt(x + u, z + v); return w !== null && w - world.groundAt(x + u, z + v) > deep; });
+      this.ambient = free(p.x, p.z) ? 'swim' : 'idle';
+      if (this.ambient === 'swim') this.roundHome(world, dt, 2 + 3 * long, (this.def.speed ?? 3) * 0.5, free);
       return;
     }
     // walkers / crawlers / hoppers

@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import { ON_TWO, TAU, V3, addCylinder, addExtrusion, addEye, addGear, addHardpoint, addHazard, addHose, addPiston,
-  addRam, addStrut, addWire, box, decal, ik2, mat, mix, put, sides, stencil, walks, robot } from './kit.mjs';
+  addRam, addStrut, addWire, box, decal, ik2, mat, mix, put, stencil, walks, robot } from './kit.mjs';
 
 /** a plate of armour with four sides that lies along a limb, `wide` and `deep` times as thick as it is round */
 function addBlade(list, p1, p2, r1, r2, hex, wide, deep) {

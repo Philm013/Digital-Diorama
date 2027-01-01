@@ -59,6 +59,8 @@ export const hexOf = v =>
       ? parseInt(v.replace('#', ''), 16)
       : null;
 
+/** a colour part of the way (`k`) from one to another */
+const between = (a, b, k) => [65536, 256, 1].reduce((o, m) => o + Math.round((Math.floor(a / m) & 255) * (1 - k) + (Math.floor(b / m) & 255) * k) * m, 0);
 /** a tone lighter or darker, of the same material */
 export const shade = (tone, f) => [16, 8, 0].reduce((a, s) => a + Math.min(255, Math.round((((tone & 0xffffff) >> s) & 255) * f)) * 2 ** s, 0) + Math.floor(tone / 0x1000000) * 0x1000000;
 
@@ -110,6 +112,8 @@ export function zonesFor(name, o = {}) {
   // the dressed stones round an opening: the trim's colour where that is a stone's, else the stone itself
   const t = out.trim & 0xffffff;
   out.quoin = timber(t) === 'wood-painted' ? as(t, dressed(t)) : out.stone;
+  // (joints are thinner than a pixel where the coarse levels are seen: pale ones between dark bricks would sparkle)
+  if (NOW.detail === 'low' || NOW.detail === 'far') out.mortar = as(between(out.mortar & 0xffffff, out.clad & 0xffffff, 0.65), ZONE.mortar());
   return out;
 }
 const TONED = new Set(['clad', 'lining', 'roof', 'floor', 'stone', 'leaf']);
@@ -153,7 +157,9 @@ export function meshOf(w, material, name) {
 }
 /** Makes a part's layers ([name, pieces, material]) into meshes: one for each material, or one for each layer. */
 export function assemble(root, layers, merge) {
-  layers = layers.map(([name, list, m]) => [name, worth(list), m]).filter((l) => l[1].length);
+  const seen = layers.map(([name, list, m]) => [name, worth(list), m]).filter((l) => l[1].length);
+  // (what is all thin bars, such as a railing that stands by itself, is drawn with every one of them)
+  layers = seen.length || NOW.collect ? seen : layers.filter((l) => l[1].length);
   if (NOW.collect) { (root.userData.layers ??= []).push(...layers); return root; }
   const [fine, cut] = FINE[NOW.detail] ?? FINE.high, all = layers.filter((l) => solid(l[2]));
   const groups = merge ? [['solid', all]] : all.map((l) => [l[0], [l]]), welds = groups.filter((g) => g[1].length).map(([name, g]) => [name, weld(g.map((l) => [l[1], l[2] === METAL]), least())]);
@@ -1008,8 +1014,8 @@ export function skin(list, style, side, z, outlines, holes, tone, u = 1, seed = 
 /** tones with their material: the first three are shades of one thing, so they share it, and boards painted together are nearly one colour */
 function dressedIn(find, tone) {
   if (!find) return tone.map((c) => c & 0xffffff);
-  const same = find(tone[0]), ids = tone.map((c, i) => (i < 3 ? same : find(c))), mix = (a, b, k) => [65536, 256, 1].reduce((o, m) => o + Math.round((Math.floor(a / m) & 255) * (1 - k) + (Math.floor(b / m) & 255) * k) * m, 0), painted = NOW.real && ids[0].includes('painted');
-  return tone.map((c, i) => as(painted && i < 3 ? mix(c & 0xffffff, tone[0] & 0xffffff, 0.7) : c, ids[i]));
+  const same = find(tone[0]), ids = tone.map((c, i) => (i < 3 ? same : find(c))), painted = NOW.real && ids[0].includes('painted');
+  return tone.map((c, i) => as(painted && i < 3 ? between(c & 0xffffff, tone[0] & 0xffffff, 0.7) : c, ids[i]));
 }
 /** a covering seen as one picture: a single slab, or bands of another colour */
 function slabsFor({ t = 0.03, bands }, x0, x1, y0, y1, tone) {
@@ -1072,8 +1078,11 @@ export function facet(cover, deck, soffit, pts, style, tone, { t = 0.12, deckC, 
     a = cover.length,
     b = deck.length;
   skin(cover, style, 1, 0, [poly], holes, tone, u, seed);
+  // (between slates laid one by one it is dark: only the edges of the deck have the colour of its boards)
+  const open = COVER[style] && !COVER[style].plain && !(NOW.real && COVER[style].laid);
+  if (open) for (const piece of cut(poly, holes)) { prism(deck, piece, 0, -t, deckC, 1, { whole: true }); top(cover, piece, 0, shade(tone[0], 0.5), seed); }
+  else core(deck, [poly], holes, -t, 0, deckC);
   moved(cover, m, a);
-  core(deck, [poly], holes, -t, 0, deckC);
   moved(deck, m, b);
   if (soffitC != null) {
     const d = soffit.length;

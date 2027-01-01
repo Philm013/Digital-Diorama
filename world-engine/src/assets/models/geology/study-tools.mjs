@@ -138,6 +138,11 @@ function gridRows(count) {
   );
 }
 
+/** the bars and gaps of Code 39, wide or narrow */
+const CODE39 = {
+  0: 'nnnwwnwnn', 1: 'wnnwnnnnw', 2: 'nnwwnnnnw', 3: 'wnwwnnnnn', 4: 'nnnwwnnnw', 5: 'wnnwwnnnn', 6: 'nnwwwnnnn', 7: 'nnnwnnwnw',
+  8: 'wnnwnnwnn', 9: 'nnwwnnwnn', '*': 'nwnnwnwnn',
+};
 function barcodeGeometry(id, width, height) {
   const code = `*${String(id).replace(/\D/g, '').padStart(3, '0')}*`;
   let units = 12;

@@ -11,7 +11,7 @@ import { GEAR, addBar, addBlob, addBox, addCylinder, addExtrusion, addFender, ad
 
 function build(p, C) {
   const g = pivot(null, 'root');
-  const K = kit(), KD = kit(), KB = kit(), KT = kit(), KX = kit(), KM = kit();
+  const K = kit(), KD = kit(), KT = kit(), KX = kit(), KM = kit();
   const BW = 2.0, BL = 1.42, ROOF = 2.02, zFa = 2.05, zRa = -1.95, r = 0.4, tw = 0.26, zCabF = 1.45, zCabR = -0.95, DECK = 1.12;
   // chassis
   for (const s of [-1, 1]) addBox(K.s, 0.09, 0.22, 7.0, s * 0.45, 0.58, -0.45, C.black);

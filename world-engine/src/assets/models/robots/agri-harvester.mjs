@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import { CROSSWISE, SERVICE, TAU, V3, addCylinder, addExtrusion, addGlazing, addHazard, addHose, addRail, addRam,
-  addStrut, addWire, box, ik2, lettering, mat, mix, put, sides, stencil, walks, robot } from './kit.mjs';
+  addStrut, addWire, box, ik2, lettering, mat, mix, put, stencil, walks, robot } from './kit.mjs';
 
 const decal = lettering(0.04);
 

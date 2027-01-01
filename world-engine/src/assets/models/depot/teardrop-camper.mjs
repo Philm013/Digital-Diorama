@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import { GEAR, PRICE_TAG, addBar, addBox, addCoupler, addCylinder, addExtrusion, addFender, addJack, addMarker,
-  addPlate, addQuad, addTailLight, addTelescope, addTire, addTube, addWire, box, emit, helixPts, kit, mtx,
+  addPlate, addQuad, addTailLight, addTelescope, addTire, addTube, addWire, emit, helixPts, kit, mtx,
   numberPlate, pivot, roundRect, shade, shiftKit, stepsOf, wheelsOf, depot } from './kit.mjs';
 
 /** the outline that every part of the shell shares ([z, y]; its nose at +z) */

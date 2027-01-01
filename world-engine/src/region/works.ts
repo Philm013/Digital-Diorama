@@ -140,13 +140,13 @@ export const WORKS: Works[] = [
   },
   {
     id: 'depot', name: 'Trailer depot', emoji: '🚚', about: 'A fenced yard at the roadside that sells, hires out and mends trailers.',
-    on: 'roadside', w: 29, d: 27, from: 110, least: 192, way: 'lane', gate: [11, 27], floor: 'gravel',
+    on: 'roadside', w: 29, d: 23, from: 110, least: 192, way: 'lane', gate: [1, 23], floor: 'gravel',
     things: [
-      ['works/yard-ground', 0, 0], fence(0, -20, 0, 40), fence(-20, -3.5, 90, 33, { endPost: false }), fence(20, -3.5, -90, 33, { startPost: false }), fence(-11, 13, 180, 18, { startPost: false }), fence(9, 13, 180, 22, { gate: true, startPost: false, warningSign2: '' }),
-      ['works/pylon-sign', 16, 17, -20], ['works/propane-station', 17, 8.5, -90], ['works/floodlight-pole', -18, 11.6, 0, { anchorPosts: false }], ['works/sales-office', -15, 1.5, 90], ['works/hitch-rack', -9.2, 4, 90], ['works/tyre-rack', -14.5, 9.3],
-      ['vehicle/teardrop-camper', -10, 10, 45, { priceTag: true }], ['vehicle/flatbed-trailer', -4, 5.5, 200, { priceTag: true }], ['vehicle/tow-dolly', 5, 8, -30], ['vehicle/cargo-trailer', 10.5, 4.5, -30, { priceTag: true }], ['vehicle/boat-trailer', 11, -2.5, -30],
-      ['works/repair-shop', -14, -15], ['vehicle/yard-truck', -10.2, -6, -90], ['vehicle/gooseneck-trailer', -1.5, -15.2, 90], ['vehicle/car-hauler', -1.5, -8.5, 90, { rampsOut: 0.5 }], ['vehicle/dump-trailer', 11, -15.2, 90], ['vehicle/livestock-trailer', 11, -8.5, 90],
-      ['works/bollards', -14, -9.7, 0, { elements: 'Bollards', count: 3, spacing: 5.2 }], ['works/yard-stock', -3.8, -11.6], car('pickup', 4, 20, 90),
+      ['works/yard-ground', 0, 2.25, 0, { highwayStrip: false, depth: 44 }], fence(0, -17.75, 0, 40), fence(-20, -1.25, 90, 33, { endPost: false }), fence(20, -1.25, -90, 33, { startPost: false }), fence(-11, 15.25, 180, 18, { startPost: false }), fence(9, 15.25, 180, 22, { gate: true, startPost: false, warningSign2: '' }),
+      ['works/pylon-sign', 16, 19.25, -20], ['works/propane-station', 17, 10.75, -90], ['works/floodlight-pole', -18, 13.85, 0, { anchorPosts: false }], ['works/sales-office', -15, 3.75, 90], ['works/hitch-rack', -9.2, 6.25, 90], ['works/tyre-rack', -14.5, 11.55],
+      ['vehicle/teardrop-camper', -10, 12.25, 45, { priceTag: true }], ['vehicle/flatbed-trailer', -4, 7.75, 200, { priceTag: true }], ['vehicle/tow-dolly', 5, 10.25, -30], ['vehicle/cargo-trailer', 10.5, 6.75, -30, { priceTag: true }], ['vehicle/boat-trailer', 11, -0.25, -30],
+      ['works/repair-shop', -14, -12.75], ['vehicle/yard-truck', -10.2, -3.75, -90], ['vehicle/gooseneck-trailer', -1.5, -12.95, 90], ['vehicle/car-hauler', -1.5, -6.25, 90, { rampsOut: 0.5 }], ['vehicle/dump-trailer', 11, -12.95, 90], ['vehicle/livestock-trailer', 11, -6.25, 90],
+      ['works/bollards', -14, -7.45, 0, { elements: 'Bollards', count: 3, spacing: 5.2 }], ['works/yard-stock', -3.8, -9.35], car('pickup', -9, 19, 90),
     ],
   },
   {
@@ -208,23 +208,27 @@ export const WORKS: Works[] = [
 export const worksById = (id: string) => WORKS.find((w) => w.id === id);
 
 type Land = Pick<RegionPlan, 'place' | 'width' | 'depth' | 'land' | 'lakes' | 'river'>;
-/** what a place of work needs of any land, and this one has not: size, water, rock (null when it has all of it) */
-export function needs(w: Works, plan: Land): string | null {
-  // (in the mountains level ground is rare, so it takes more land to find enough)
-  const coast = plan.land === 'coast' || plan.land === 'island', least = w.least >= 192 && plan.land === 'mountains' ? Math.round((w.least * 1.4) / 32) * 32 : w.least;
-  if (Math.min(plan.width, plan.depth) < least) return `needs a land of ${least} m or more`;
+const shorter = (plan: Land) => Math.min(plan.width, plan.depth);
+/** the least land (m, its shorter side) it has room in at all: in the mountains level ground is rare, so it takes more of them to find enough */
+const least = (w: Works, plan: Land) => (w.least >= 192 && plan.land === 'mountains' ? Math.round((w.least * 1.4) / 32) * 32 : w.least);
+/** what the form of this land lacks for a place of work: water, rock, dry ground (null when it has all of it) */
+function lacks(w: Works, plan: Land): string | null {
+  const coast = plan.land === 'coast' || plan.land === 'island';
   if (w.on === 'shore' && !coast) return 'needs a coast';
   if (w.on === 'lake' && !coast && plan.land !== 'wetland' && plan.lakes < 0.3 && !(w.basin!.out < 10 && plan.river > 1)) return 'needs a lake or a coast';
   if (w.on === 'hillside' && (plan.land === 'wetland' || plan.land === 'dunes')) return 'needs rocky ground';
-  if (plan.land === 'wetland' && !w.basin) return 'needs dry ground';
-  return null;
+  return plan.land === 'wetland' && !w.basin ? 'needs dry ground' : null;
 }
-/** how much land it takes in this country until there is room for it, as it was measured (left out: nobody knows) */
+/** whether it can be looked for on this land at all */
+export const possible = (w: Works, plan: Land) => shorter(plan) >= least(w, plan) && !lacks(w, plan);
+/** how large a land has to be in this country until there is room for it, as it was measured: at least every other time, and every time (left out: nobody knows) */
 const room = (w: Works, plan: Land) => (ROOM[plan.place]?.land === plan.land ? ROOM[plan.place].room[w.id] : undefined);
-/** what keeps a place of work out of a land: its size or its form, or that there is no room for it there (null when nothing does) */
+/** what keeps a place of work out of a land: its form or its size, or that there is no room for it in this country (null when nothing does) */
 export function hinders(w: Works, plan: Land): string | null {
-  const why = needs(w, plan), least = room(w, plan)?.[0];
-  return why ?? (least === undefined || (least && Math.min(plan.width, plan.depth) >= least) ? null : least ? `needs a land of ${least} m or more` : 'finds no room in this country');
+  const why = lacks(w, plan), most = room(w, plan)?.[0], size = Math.max(least(w, plan), most ?? 0);
+  return why ?? (most === 0 ? 'finds no room in this country' : shorter(plan) < size ? `needs a land of ${size} m or more` : null);
 }
+/** the size of land (m) in which it is sure to find room, or as good as sure (0: none is) */
+export function roomy(w: Works, plan: Land): number { const [most, sure] = room(w, plan) ?? [1, 1]; return most ? Math.max(least(w, plan), sure || most) : 0; }
 /** whether every land of this size and form has room for it */
-export function fits(w: Works, plan: Land): boolean { const sure = room(w, plan)?.[1]; return !hinders(w, plan) && (sure === undefined || (sure > 0 && Math.min(plan.width, plan.depth) >= sure)); }
+export const fits = (w: Works, plan: Land) => !hinders(w, plan) && room(w, plan)?.[1] !== 0 && shorter(plan) >= roomy(w, plan);

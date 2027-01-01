@@ -6,8 +6,7 @@
  */
 import * as THREE from 'three';
 import { addAxleX, addBeam, addBlob, addBox, addCab, addCylinder, addExhaust, addGrating, addHazard, addHose, addLamp,
-  addLouvers, addPile, addProfileX, addRail, addRam, addStair, addSweep, addText, addWheel, addWire, box,
-  clamp, lerp, lerpHex, makeNode, mulberry32, openDeck, textWidth, unitNumber, xf, industrial } from './kit.mjs';
+  addLouvers, addPile, addProfileX, addRail, addRam, addStair, addSweep, addText, addWheel, addWire,   clamp, lerp, lerpHex, makeNode, mulberry32, openDeck, textWidth, unitNumber, xf, industrial } from './kit.mjs';
 
 function build(p, C) {
   const ang = p.dumpBedAngle, th = ang * Math.PI / 180, load = p.rockLoad;

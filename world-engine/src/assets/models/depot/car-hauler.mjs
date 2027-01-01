@@ -6,12 +6,12 @@
  */
 import * as THREE from 'three';
 import { GEAR, PRICE_TAG, addAxle, addBar, addBox, addCoupler, addCylinder, addExtrusion, addFender, addJack,
-  addMarker, addPlate, addTailLight, addTape, addTube, box, emit, helixPts, kit, mtx, numberPlate, pivot,
+  addMarker, addPlate, addTailLight, addTape, addTube, emit, helixPts, kit, mtx, numberPlate, pivot,
   shade, shiftKit, wheelsOf, depot } from './kit.mjs';
 
 function build(p, C) {
   const g = pivot(null, 'root');
-  const K = kit(), KR = kit(), KF = kit(), KW = kit(), KDr = kit(), KB = kit();
+  const K = kit(), KR = kit(), KF = kit(), KW = kit(), KB = kit();
   const L = 5.49, DT = 0.61, W = 2.08, DY = 0.56, r = 0.34, tw = 0.2, half = W / 2 + 0.17;
   const zF = L / 2, zD = -L / 2 + DT, zR = -L / 2, tailY = 0.42;
   // channel frame with dovetail kink

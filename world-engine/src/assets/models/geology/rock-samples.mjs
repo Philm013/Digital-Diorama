@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import { mesh, pieces, plain } from '../furniture/kit.mjs';
-import { clamp, crystal, Facets, gem, inlay, lay, mix, plate, post, randomFor, range, recoloured, rock, solid, stroke, TAU, toggle, UP, V, write } from './kit.mjs';
+import { clamp, crystal, Facets, gem, inlay, lay, mix, plate, post, randomFor, range, recoloured, rock, solid, TAU, toggle, UP, V, write } from './kit.mjs';
 
 const { sin, cos, abs, min, max, PI } = Math;
 /* ------------------------------------------------------------------ the rocks */

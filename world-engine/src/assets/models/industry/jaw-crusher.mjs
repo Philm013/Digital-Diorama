@@ -6,8 +6,8 @@
  */
 import * as THREE from 'three';
 import { addAxleX, addBeam, addBlob, addBox, addCone, addCrawlerTrack, addCylinder, addExhaust, addGrating, addHazard,
-  addLamp, addLathe, addPanel, addPrism, addProfileX, addRail, addRam, addText, addWire, arcPts, box, clamp,
-  fine, flush, flushG, lerp, lerpHex, makeNode, mulberry32, rad, rrect, unitNumber, xf, industrial } from './kit.mjs';
+  addLamp, addLathe, addPanel, addPrism, addProfileX, addRail, addRam, addText, addWire, arcPts, clamp,
+  flush, flushG, lerp, lerpHex, makeNode, mulberry32, rad, rrect, unitNumber, xf, industrial } from './kit.mjs';
 
 function build(p, C) {
   // main dimensions (metres)

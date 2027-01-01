@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import { addAxleX, addBeam, addBlob, addBox, addCab, addCrawlerTrack, addCylinder, addExhaust, addHazard, addHose,
-  addLamp, addLathe, addLouvers, addRail, addRam, addStair, addSweep, addText, addWire, box, clamp, lerp,
+  addLamp, addLathe, addLouvers, addRail, addRam, addStair, addSweep, addText, addWire, lerp,
   lerpHex, makeNode, openDeck, unitNumber, xf, industrial } from './kit.mjs';
 
 function build(p, C) {
@@ -23,7 +23,6 @@ function build(p, C) {
   const ang = transport ? -Math.PI / 2 : 0;
   const rotM = (pt) => { const dy = pt[1] - yHinge, dz = pt[2] - zH; return [pt[0], yHinge + dy * Math.cos(ang) - dz * Math.sin(ang), zH + dy * Math.sin(ang) + dz * Math.cos(ang)]; };
 
-  const tmpPush = (arr, node, T) => { for (const q of arr) { if (T) q.g.applyMatrix4(T); node.solid.push(q); } };
   const deck = openDeck(C, 0.45);
 
   // articulation nodes

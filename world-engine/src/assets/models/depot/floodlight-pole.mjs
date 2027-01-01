@@ -52,6 +52,7 @@ function build(p, C) {
       const t0 = (i - 0.18) / count, t1 = (i + 0.18) / count, A = at(t0), B = at(t1), M = A.clone().lerp(B, 0.5);
       const tip = M.clone().add(new THREE.Vector3(0, -0.36, 0)).addScaledVector(new THREE.Vector3(-dir.z, 0, dir.x), ((i % 3) - 1) * 0.03);
       addQuad(k.s, A.toArray(), B.toArray(), tip.toArray(), tip.toArray(), pal[i % pal.length], 0.004);
+      k.s[k.s.length - 1].size = 1; // (a row of them is seen from as far as its string is long)
     }
     addCylinder(K.m, 0.035, 0.035, 0.08, 8, S.x, S.y, S.z, 0, 0, 0, C.galv);
     if (p.anchorPosts && E.y > 0.6) { addCylinder(K.m, 0.05, 0.05, E.y + 0.12, 8, E.x, (E.y + 0.12) / 2, E.z, 0, 0, 0, C.galv); addCylinder(K.s, 0.14, 0.16, 0.12, 10, E.x, 0.06, E.z, 0, 0, 0, C.concrete); addCylinder(K.m, 0.07, 0.07, 0.05, 8, E.x, E.y + 0.1, E.z, 0, 0, 0, C.galv); }

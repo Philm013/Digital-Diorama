@@ -6,8 +6,7 @@
  */
 import * as THREE from 'three';
 import { addAxleX, addBeam, addBox, addCab, addCone, addCrawlerTrack, addCylinder, addExhaust, addGrating, addHazard,
-  addHose, addLamp, addPrism, addProfileX, addProfileY, addRail, addRingPrism, addText, addWire, arcPts, box,
-  flush, flushG, lerp, lerpHex, makeNode, rad, rrect, unitNumber, xf, industrial } from './kit.mjs';
+  addHose, addLamp, addPrism, addProfileX, addProfileY, addRail, addRingPrism, addText, addWire, arcPts,   flush, flushG, lerp, lerpHex, makeNode, rad, rrect, unitNumber, xf, industrial } from './kit.mjs';
 
 function build(p, C) {
   // main dimensions (metres)
@@ -16,7 +15,7 @@ function build(p, C) {
   const nB = Math.round(p.bucketCount);
   const th = rad(p.armIncline);
   const cwm = p.counterweightMass;
-  const H = [0, 5.4, 1.8], Lb = 11.4, Rw = 2.8, Uw = Lb + 0.9;                // boom heel pin, truss length, wheel radius, wheel axle station
+  const H = [0, 5.4, 1.8], Lb = 11.4, Uw = Lb + 0.9;                // boom heel pin, truss length, wheel axle station
   const Tboom = xf(H[0], H[1], H[2], 0, -th);                                // boom-local (x, v up, u along) -> asset
   const bw = (x, v, u) => { const q = new THREE.Vector3(x, v, u).applyMatrix4(Tboom); return [q.x, q.y, q.z]; };
   const Wc = bw(0, 0, Uw);

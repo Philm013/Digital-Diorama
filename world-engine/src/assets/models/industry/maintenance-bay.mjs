@@ -155,7 +155,7 @@ function build(p, C) {
   // facades (front +z and rear -z): tall door-pocket pilasters, headers with chevrons, cladding, lettering band, door guides, motors, beacons
   const D_PH = 11.5;                                                                                 // door panel height
   const mkDoor = (node, xcn, zc, sz) => {
-    const S = node.solid, GL = node.glass, ry = sz > 0 ? 0 : Math.PI, dzp = zc + sz * 0.35, yc = SL + D_PH / 2;
+    const S = node.solid, GL = node.glass, dzp = zc + sz * 0.35, yc = SL + D_PH / 2;
     addBox(S, PWd, D_PH, 0.06, xcn, yc, dzp, C.body);                                               // fabric panel
     for (let y = 1.5; y < D_PH - 0.5; y += 1.45) addBox(S, PWd - 0.5, 0.16, 0.14, xcn, SL + y, dzp + sz * 0.07, C.steel);   // wind bars
     for (let x = -PWd / 2 + 0.9; x < PWd / 2 - 0.5; x += 1.9) addBox(S, 0.12, D_PH - 0.8, 0.02, xcn + x, yc - 0.1, dzp + sz * 0.045, C.dark);   // lifting straps

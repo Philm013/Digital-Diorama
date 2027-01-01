@@ -14,7 +14,6 @@ function addPlan(parts, pts, t, y, hex) {
   geo.translate(0, 0, -t / 2); geo.rotateX(Math.PI / 2); geo.translate(0, y, 0);
   parts.push({ g: geo, c: hex });
 }
-const GEAR_H = 3.4;
 
 function build(p, C, Ly) {
   const body = Ly.get('body');

@@ -101,7 +101,6 @@ function build(p, C) {
       addBox(S, WS - 0.05, 0.05, 0.5, 0, y - 0.01, LS / 2 - 0.1, C.wear);                                   // discharge lip
     }
     // feed box (top rear): wear-lined hopper
-    const fb = [[-1.4, hd + 0.06, -3.75], [1.4, hd + 0.06, -3.75], [1.4, hd + 1.2, -4.0], [-1.4, hd + 1.2, -4.0]];
     for (const sx of [-1, 1]) addPanel(S, [sx * 1.4, hd + 0.06, -3.75], [sx * 1.4, hd + 0.06, -2.35], [sx * 1.4, hd + 1.15, -2.2], [sx * 1.4, hd + 1.2, -4.0], C.accent, 0.08, [0, hd, -3], false);
     addPanel(S, [-1.4, hd + 1.2, -4.0], [1.4, hd + 1.2, -4.0], [1.4, hd + 0.06, -3.75], [-1.4, hd + 0.06, -3.75], C.accent, 0.08, [0, hd, -3], false);
     addBox(S, 2.7, 0.06, 1.4, 0, hd + 0.14, -3.05, C.wear);
@@ -209,7 +208,7 @@ function build(p, C) {
       addBox(CH, 0.3, 0.1, 0.3, pc.x, pc.y - 0.12, pc.z, C.frame);
       addLamp(CH, chutesN.glass, P1.x + 1.2, P1.y + 0.95, P1.z - 0.2, 0.26, 0.18, 0.18, 0, C.frame, C.light, 0.5);
       // diversion gate (own node): hinged on the left cheek, swings about the vertical
-      const gn = gates[i], tg = 1.15, aG = P0.clone().lerp(P1, 0.28), bG = P0.clone().lerp(P1, 0.28 + 1.3 / P0.distanceTo(P1));
+      const gn = gates[i], aG = P0.clone().lerp(P1, 0.28), bG = P0.clone().lerp(P1, 0.28 + 1.3 / P0.distanceTo(P1));
       const xh = -1.04;
       gn.pivot.set(xh, aG.y + 0.04, aG.z);
       addBeam(gn.solid, [xh, aG.y + 0.04, aG.z], [xh, bG.y + 0.04, bG.z], 0.06, 0.62, C.hazard, [0, 1, 0]);

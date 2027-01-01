@@ -57,48 +57,6 @@ function zonesFor(name, o = {}) {
   }
   return out;
 }
-function prep(geo, hex) {
-  if (geo.index) geo = geo.toNonIndexed();
-  geo.deleteAttribute('uv');
-  geo.deleteAttribute('normal');
-  const c = new THREE.Color(hex);
-  const n = geo.attributes.position.count;
-  const col = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) {
-    col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
-  }
-  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  return geo;
-}
-const MAT = new THREE.MeshStandardMaterial({
-  vertexColors: true, flatShading: true, roughness: 0.85, metalness: 0.0, side: THREE.DoubleSide
-});
-const GLASS_MAT = new THREE.MeshStandardMaterial({
-  vertexColors: true, flatShading: true, roughness: 0.1, metalness: 0.8, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false
-});
-// merge = true: one mesh, one draw call. merge = false: a group of individually selectable meshes.
-function finish(list, material = MAT, name = 'solid', merge = true) {
-  if (list.length === 0) return null;
-  if (merge) {
-    const merged = mergeGeometries(list.map((p) => prep(p.g, p.c)));
-    if (!merged) return null;
-    merged.computeVertexNormals();
-    const m = new THREE.Mesh(merged, material);
-    m.name = name; m.castShadow = true; m.receiveShadow = true;
-    return m;
-  }
-  const g = new THREE.Group();
-  g.name = name;
-  list.forEach((p, i) => {
-    const geo = prep(p.g, p.c);
-    geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, material);
-    m.name = `${name}_part_${i + 1}`;
-    m.castShadow = true; m.receiveShadow = true;
-    g.add(m);
-  });
-  return g;
-}
 function resolveParams(userParams) {
   const p = {};
   for (const k of Object.keys(params)) p[k] = params[k].default;
@@ -109,79 +67,6 @@ function resolveParams(userParams) {
   for (const k of ZONE_KEYS) if (user[k] !== undefined) overrides[k] = user[k];
   return { p, C: zonesFor(p.colorway, overrides) };
 }
-// A named, pivoted sub-assembly: used for every rig bone and detachable part.
-function bone(name, x, y, z, solidParts, merge, glassParts = []) {
-  const b = new THREE.Group();
-  b.name = name;
-  b.position.set(x, y, z);
-  const s = finish(solidParts, MAT, `${name}_solid`, merge);
-  if (s) b.add(s);
-  const gl = finish(glassParts, GLASS_MAT, `${name}_glass`, merge);
-  if (gl) b.add(gl);
-  return b;
-}
-function box(w, h, d, x = 0, y = 0, z = 0) {
-  return new THREE.BoxGeometry(w, h, d).translate(x, y, z);
-}
-function addCylinder(parts, rTop, rBot, h, segs, x, y, z, rx = 0, ry = 0, rz = 0, hex = '#888888') {
-  const geo = new THREE.CylinderGeometry(rTop, rBot, h, segs);
-  if (rx) geo.rotateX(rx);
-  if (ry) geo.rotateY(ry);
-  if (rz) geo.rotateZ(rz);
-  geo.translate(x, y, z);
-  parts.push({ g: geo, c: hex });
-}
-function addWire(parts, p1, p2, hex, r = 0.01, radialSegments = 5) {
-  const v1 = new THREE.Vector3(...p1);
-  const v2 = new THREE.Vector3(...p2);
-  const dist = v1.distanceTo(v2);
-  if (dist < 1e-5) return;
-  const geo = new THREE.CylinderGeometry(r, r, dist, radialSegments, 1, r < 0.03);
-  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), v2.clone().sub(v1).normalize());
-  geo.applyMatrix4(new THREE.Matrix4().compose(v1.clone().lerp(v2, 0.5), q, new THREE.Vector3(1, 1, 1)));
-  parts.push({ g: geo, c: hex });
-}
-// Exact-corner panel. Neighbouring panels handed the same corners meet without gaps.
-function addQuad(parts, a, b, c, d, hex, t = 0) {
-  const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b);
-  const Cc = new THREE.Vector3(...c), D = new THREE.Vector3(...d);
-  const v = [];
-  const tri = (p, q, r) => v.push(p.x, p.y, p.z, q.x, q.y, q.z, r.x, r.y, r.z);
-  if (t <= 0) {
-    tri(A, B, Cc); tri(A, Cc, D);
-  } else {
-    const n = new THREE.Vector3().subVectors(B, A).cross(new THREE.Vector3().subVectors(D, A)).normalize().multiplyScalar(t);
-    const A2 = A.clone().add(n), B2 = B.clone().add(n), C2 = Cc.clone().add(n), D2 = D.clone().add(n);
-    tri(A, B, Cc); tri(A, Cc, D);
-    tri(D2, C2, B2); tri(D2, B2, A2);
-    tri(A, A2, B2); tri(A, B2, B);
-    tri(B, B2, C2); tri(B, C2, Cc);
-    tri(Cc, C2, D2); tri(Cc, D2, D);
-    tri(D, D2, A2); tri(D, A2, A);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(v), 3));
-  parts.push({ g, c: hex });
-}
-function addExtrusion(parts, shape, depth, hex, mtx = null, bevel = 0) {
-  const geo = new THREE.ExtrudeGeometry(shape, {
-    depth, steps: 1, curveSegments: 10, bevelEnabled: bevel > 0, bevelSegments: 2, bevelSize: bevel, bevelThickness: bevel
-  });
-  if (mtx) geo.applyMatrix4(mtx);
-  parts.push({ g: geo, c: hex });
-}
-// Profile is [[radius, y], ...] from bottom to top.
-function addLathe(parts, profile, segs, x, y, z, hex) {
-  const geo = new THREE.LatheGeometry(profile.map(([r, h]) => new THREE.Vector2(r, h)), segs);
-  geo.translate(x, y, z);
-  parts.push({ g: geo, c: hex });
-}
-function addBlob(parts, r, detail, x, y, z, hex, sx = 1, sy = 1, sz = 1) {
-  const geo = new THREE.IcosahedronGeometry(r, detail);
-  geo.scale(sx, sy, sz);
-  geo.translate(x, y, z);
-  parts.push({ g: geo, c: hex });
-}
 // Deterministic random stream so a seed always rebuilds the same asset.
 function rng(seed) {
   let s = (seed * 2654435761) >>> 0 || 1;
@@ -191,7 +76,7 @@ function tint(zone, label) {
   return { type: 'color', default: BASE[zone], label, affects: 'colors', describe: `Albedo of the ${zone} zone.` };
 }
 
-// Smooth variant of finish(): keeps the analytic billow normals instead of faceting them.
+// The billows keep their own normals: they are round, not faceted.
 const CLOUD_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
 function colourSmooth(geo, hex) {
   const c = new THREE.Color(hex), n = geo.attributes.position.count, col = new Float32Array(n * 3);

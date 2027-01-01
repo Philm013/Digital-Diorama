@@ -6,8 +6,7 @@
  */
 import * as THREE from 'three';
 import { addBeam, addBox, addCylinder, addDustCannon, addGouges, addHazard, addHose, addLamp, addLathe, addLoft,
-  addPile, addProfileX, addProfileZ, addRail, addRam, addRibbed, addStair, addSweep, addText, addWire, fine,
-  lerpHex, makeNode, openDeck, unitNumber, xf, industrial } from './kit.mjs';
+  addPile, addProfileX, addProfileZ, addRail, addRam, addRibbed, addStair, addSweep, addText, addWire,   lerpHex, makeNode, openDeck, unitNumber, xf, industrial } from './kit.mjs';
 
 function build(p, C) {
   const quad = p.siloArrangement !== 'Three in a row', steel = p.materialType === 'Steel', rotary = p.dischargeMechanism !== 'Slides';
@@ -312,7 +311,7 @@ function build(p, C) {
     const yh = yG - 0.15;
     addBox(GS, house, 0.3, house, xT, yG - 0.3, zT, C.frame);
     for (const [dx, dz, w, d] of [[0, 1, house, 0.12], [0, -1, house, 0.12], [1, 0, 0.12, house], [-1, 0, 0.12, house]]) {
-      const px = xT + dx * house / 2, pz = zT + dz * house / 2, along = dx ? 'z' : 'x';
+      const px = xT + dx * house / 2, pz = zT + dz * house / 2;
       addBox(GS, w, 1.0, d, px, yh + 0.5, pz, lerpHex(C.siding, C.white, 0.1)); addBox(GS, w, 1.0, d, px, yh + cH + 0.9, pz, lerpHex(C.siding, C.white, 0.1));
       for (const yy of [0.3, 0.62]) addBox(GS, dx ? 0.04 : w, 0.04, dx ? d + 0.0 : 0.04, px, yh + yy, pz, C.dark);
       if (dz === 1 && false) continue;

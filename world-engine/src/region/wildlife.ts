@@ -86,18 +86,21 @@ export function populateRegion(plan: RegionPlan, place: Place, g: Grid, h: Float
   // (whoever lost its last prey on the way goes with it)
   for (let t = 0; t < 3; t++) for (let i = groups.length - 1; i >= 0; i--) if (!fed(groups[i].d, groups.map((q) => q.b))) groups.splice(i, 1);
 
+  /** half of how long it is */
+  const reach = (id: string) => { const b = boxOf(id); return b ? Math.max(b[3] - b[0], b[5] - b[2]) / 2 : 0.5; };
   const place1 = (id: string, x: number, z: number, more: Partial<RegionItem> = {}) => {
-    const b = boxOf(id), r = b ? Math.max(b[3] - b[0], b[5] - b[2]) / 2 : 0.5;
-    taken.push({ x, z, r });
+    taken.push({ x, z, r: reach(id) });
     out.push({ asset: id, x, z, rotY: R() * Math.PI * 2, role: 'animal', ...more });
   };
   const free = (x: number, z: number, r: number) => taken.every((t) => Math.hypot(t.x - x, t.z - z) > t.r + r + 0.3) && people.plots.every((p) => (p.role === 'work' ? edgeOf(p, x, z) > r + 1 : Math.hypot(p.x - x, p.z - z) > Math.hypot(p.w, p.d) + r));
+  /** whether it would stand on a road or a railway, or so close that what goes along them brushes past it */
+  const byWay = (x: number, z: number, r: number) => { let near = false; g.each(x, z, 0.5 + r * 0.7, (k) => { if (use[k] === ROAD || use[k] === RAIL) near = true; }); return near; };
   const heart = people.heart ?? [0, 0];
   // every part of the land gets something to come upon
   const parts = new Parts(plan);
   for (const i of people.items) parts.add(i.x, i.z, i.role === 'yard' ? 0.3 : 1);
   for (const { b, d, n } of groups.sort((a, c) => (boxOf(c.d.id)?.[4] ?? 0) - (boxOf(a.d.id)?.[4] ?? 0))) {
-    const [id, , , where, how = {}] = b, more: Partial<RegionItem> = { ...(how.name ? { name: how.name } : {}), ...(how.params ? { params: how.params } : {}), ...(how.scale ? { scale: how.scale } : {}) }, box = boxOf(id), r = box ? Math.max(box[3] - box[0], box[5] - box[2]) / 2 : 0.5;
+    const [id, , , where, how = {}] = b, more: Partial<RegionItem> = { ...(how.name ? { name: how.name } : {}), ...(how.params ? { params: how.params } : {}), ...(how.scale ? { scale: how.scale } : {}) }, r = reach(id);
     let list = land(where);
     for (const o of other[where] ?? []) if (list.length < 8) list = land(o);
     if (!list.length) continue;
@@ -116,7 +119,7 @@ export function populateRegion(plan: RegionPlan, place: Place, g: Grid, h: Float
       const a = R() * 7, m = q === 0 && t === 0 ? 0 : spread * Math.sqrt(n) * Math.sqrt(R()) * (1 + t * 0.06), x = cx + Math.cos(a) * m, z = cz + Math.sin(a) * m;
       if (!g.inside(x, z, 2 + r) || !free(x, z, r * 0.8)) continue;
       const k = g.near(x, z), wet = deep[k], salt = where === 'sea' || where === 'reef', swims = where === 'water' || where === 'deep' || salt;
-      if (swims ? wet < 0.3 + (salt ? 0.7 : 0) : wet > -0.1 || g.slope(h, x, z, 1) > (where === 'rock' || where === 'high' ? 0.95 : 0.6) || (use[k] !== FREE && where !== 'farm')) continue;
+      if (swims ? wet < 0.3 + (salt ? 0.7 : 0) : wet > -0.1 || g.slope(h, x, z, 1) > (where === 'rock' || where === 'high' ? 0.95 : 0.6) || (use[k] !== FREE && where !== 'farm') || byWay(x, z, r)) continue;
       // a herd grazes its own way, more or less together; swimmers and birds in trees keep to their height
       place1(q && how.kin ? how.kin[(q - 1) % how.kin.length] : id, x, z, { ...more, rotY: turn + (R() - 0.5) * 1.8, ...(where === 'tree' && d.loco === 'fly' ? { lift: 3.4 + R() * 3 } : {}), ...(d.loco === 'fly' && where === 'flower' ? { lift: 0.6 + R() * 0.8 } : {}) });
       break;
@@ -128,7 +131,7 @@ export function populateRegion(plan: RegionPlan, place: Place, g: Grid, h: Float
     const [id, , herd, name] = pickOne(place.stock, R), pen = pens[q], n = herd[0] + Math.floor(R() * (herd[1] - herd[0] + 1)), farm = people.plots.find((p) => p.role === 'farm') ?? people.plots[0], small = (boxOf(id)?.[4] ?? 1) < 0.9 || !pen, [x0, z0, w, d] = small && farm ? [farm.x, farm.z, farm.w + 5, farm.d + 5] : pen ? [pen.x, pen.z, pen.w - 2, pen.d - 2] : [0, 0, 1, 1], t = small && farm ? farm.turn : pen?.turn ?? 0, co = Math.cos(t), si = Math.sin(t);
     for (let i = 0; i < n; i++) for (let tr = 0; tr < 20; tr++) {
       const u = (R() * 2 - 1) * w, v = (R() * 2 - 1) * d, x = x0 + u * co + v * si, z = z0 - u * si + v * co, k = g.near(x, z);
-      if (!g.inside(x, z, 2) || deep[k] > -0.1 || use[k] === ROAD || use[k] === RAIL || !taken.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + 0.9)) continue;
+      if (!g.inside(x, z, 2) || deep[k] > -0.1 || byWay(x, z, reach(id)) || !taken.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + 0.9)) continue;
       if (small ? people.plots.some((p) => Math.abs((x - p.x) * Math.cos(p.turn) - (z - p.z) * Math.sin(p.turn)) < p.w && Math.abs((x - p.x) * Math.sin(p.turn) + (z - p.z) * Math.cos(p.turn)) < p.d) : use[k] !== FIELD) continue;
       place1(id, x, z, name ? { name } : {});
       break;

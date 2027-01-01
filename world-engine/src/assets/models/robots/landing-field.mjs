@@ -5,7 +5,7 @@
  * CC0 – free for any use, no attribution required.
  */
 import * as THREE from 'three';
-import { TAU, addCylinder, addHazard, addStrut, addWire, box, decal, lettering, mat, put, rng, stencil, robot } from './kit.mjs';
+import { TAU, addCylinder, addHazard, addStrut, addWire, box, decal, mat, put, rng, stencil, robot } from './kit.mjs';
 
 function build(p, C, Ly) {
   const body = Ly.get('body');

@@ -6,7 +6,7 @@ import type { Grid } from './grid.ts';
 import type { Place } from './places.ts';
 import { FREE, PIT, YARD, type Plot } from './settle.ts';
 import type { AreaMark, PlaceMark, RegionItem, RegionPlan, Road, WayKind, SiteArea } from './types.ts';
-import { needs, worksById, type Works } from './works.ts';
+import { possible, worksById, type Works } from './works.ts';
 
 /** the land as it is so far, and what the people who settle it (settle.ts) have to work it with */
 export interface Ground {
@@ -69,7 +69,7 @@ export function layWorks(q: Ground, roadside: boolean): { sites: SiteArea[]; mis
   wanted.sort((a, b) => Number(!!b.at) - Number(!!a.at) || b.w.w * b.w.d - a.w.w * a.w.d);
   for (const { w, at } of wanted) {
     if ((w.on === 'roadside') !== roadside) continue;
-    const spot = at || !needs(w, plan) ? find(w, at) : null;
+    const spot = at || possible(w, plan) ? find(w, at) : null;
     if (spot) raise(w, spot); else missing.push(w.id);
   }
   return { sites, missing, woods, gates };
@@ -188,9 +188,9 @@ export function layWorks(q: Ground, roadside: boolean): { sites: SiteArea[]; mis
       return best ?? spare;
     }
     const main = q.roads[0], roadside = w.on === 'roadside' && main && !mark;
-    /** a yard at the main road, at the i-th point of it */
-    const beside = (i: number, side: number) => {
-      const [px, pz] = main.path[i], a = main.path[Math.max(0, i - 5)], b = main.path[Math.min(main.path.length - 1, i + 5)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = (-(b[1] - a[1]) / l) * side, nz = ((b[0] - a[0]) / l) * side, away = main.width / 2 + 3 + w.d;
+    /** a yard at the main road, at the i-th point of it (or so many metres farther back) */
+    const beside = (i: number, side: number, back = 0) => {
+      const [px, pz] = main.path[i], a = main.path[Math.max(0, i - 5)], b = main.path[Math.min(main.path.length - 1, i + 5)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = (-(b[1] - a[1]) / l) * side, nz = ((b[0] - a[0]) / l) * side, away = main.width / 2 + 3 + w.d + back;
       consider(trial(w, px + nx * away, pz + nz * away, Math.atan2(-nx, -nz), 0));
     };
     /** one that looks down the slope; on the flat, towards the nearest way */
@@ -207,7 +207,8 @@ export function layWorks(q: Ground, roadside: boolean): { sites: SiteArea[]; mis
     // (where chance finds no room, the land is gone over step by step)
     if (!best && !spare && !mark) {
       const m = Math.min(w.w, w.d) + 5;
-      if (roadside) for (let i = 6; i < main.path.length - 6; i += 2) { beside(i, 1); beside(i, -1); }
+      // (a road with a river on one side and a railway on the other has room for a yard only some way off, at the end of a lane)
+      if (roadside) for (let back = 0; back < 120 && !best && !spare; back += 15) for (let i = 6; i < main.path.length - 6; i += 2) { beside(i, 1, back); beside(i, -1, back); }
       else for (let z = m - D; z <= D - m; z += 6) for (let x = m - W; x <= W - m; x += 6) for (const off of [0, 0.4, -0.4]) facing(x, z, off);
     }
     // (where brooks are everywhere, one of them runs under the yard)

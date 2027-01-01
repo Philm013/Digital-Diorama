@@ -10,8 +10,8 @@ import { addBar, addBlob, addBox, addLathe, addText, emit, fine, kit, mix, mtx, 
 function build(p, C) {
   const g = pivot(null, 'root'), yard = pivot(g, 'yard', 0, 0.035, 0);   // (just above the land it is laid on)
   const K = kit(), KW = kit(), KM = kit(), KP = kit(), KH = kit();
-  const W = p.width, D = p.depth, zc = 2, wx = p.potholeWeathering, rnd = rng(4242);
-  const x0 = -W / 2, z0 = zc - D / 2, roadZ = 19.5, road = p.highwayStrip && z0 + D > roadZ + 5;
+  const W = p.width, D = p.depth, roadZ = 19.5, zc = p.highwayStrip ? 2 : -2.25, wx = p.potholeWeathering, rnd = rng(4242);   // (without the road it lies evenly round the yard)
+  const x0 = -W / 2, z0 = zc - D / 2, road = p.highwayStrip && z0 + D > roadZ + 5;
   // (from farther off what lies on the ground needs more room above it, or the two flicker through each other)
   const up = fine('high') ? 1 : fine('medium') ? 1.5 : fine('low') ? 3 : 6, low = 0.004 * up, high = 0.008 * up;
   const hash = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };

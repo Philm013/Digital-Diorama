@@ -11,7 +11,7 @@ const decal = lettering(0.06);
 
 function build(p, C, Ly) {
   const body = Ly.get('body');
-  const Wd = 20, Dd = 8 + 3 * Math.round(p.depotSize), WH = 4.6, wx = Wd / 2 - 1.0, wz = Dd / 2 - 1.0, Wg = 8, ix = wx - 0.9, iz = wz - 0.9;
+  const Wd = 20, Dd = 8 + 3 * Math.round(p.depotSize), WH = 4.6, wx = Wd / 2 - 1.0, wz = Dd / 2 - 1.0, Wg = 8, ix = wx - 0.9;
 
   /* floor + painted aisle */
   put(body, box(Wd - 0.4, 0.1, Dd - 0.4, 0, 0.05, 0), C.concrete2);

@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import { addAxleX, addBeam, addBox, addCrawlerTrack, addCylinder, addExhaust, addGrating, addHazard, addHose, addLamp,
-  addProfileX, addProfileY, addRail, addRam, addText, addWire, box, clamp, flush, lerp, makeNode, rad, rrect,
+  addProfileX, addProfileY, addRail, addRam, addText, addWire, box, clamp, lerp, makeNode, rad, rrect,
   unitNumber, xf, industrial } from './kit.mjs';
 
 // ---- asset-local 2D helpers --------------------------------------------------------------------

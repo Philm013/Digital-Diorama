@@ -5,7 +5,7 @@
  * MIT – procedural geometry, free for commercial use.
  */
 import { GEAR, PRICE_TAG, addAxle, addBar, addBox, addCoupler, addCylinder, addFender, addJack, addMarker, addPlate,
-  addTailLight, addTape, addTelescope, addTube, addWire, bentBox, box, emit, helixPts, kit, numberPlate, pivot,
+  addTailLight, addTape, addTelescope, addTube, addWire, bentBox, emit, helixPts, kit, numberPlate, pivot,
   shade, wheelsOf, depot } from './kit.mjs';
 
 function build(p, C) {

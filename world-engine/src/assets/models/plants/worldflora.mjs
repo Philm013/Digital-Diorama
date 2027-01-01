@@ -68,7 +68,7 @@ const BASE = {
   hydrangeaBlue:'#799ed8',hydrangeaLilac:'#b098ce',
   marigoldGold:'#edb234',marigoldOrange:'#e47a29',spent:'#988064',
   grass:'#879668',plume:'#dfcfb0',moss:'#677b46',
-  potBody:'#b97654',potRim:'#d0946d',potDetail:'#80664c',potCord:'#c8b18b'
+  potBody:'#b97654',potRim:'#d0946d',potTrim:'#80664c',potCord:'#c8b18b'
 };
 export const COLORWAYS = {
   'Botanical Conservatory':{...BASE},
@@ -331,7 +331,7 @@ function eligibleZones(p){
   }
   if(p.floatingPollinators){put('insect','dew');if(p.flowering>0&&s!=='Maidenhair fern')put('glow');}
   if(p.potStyle!=='none'){
-    put('potBody','potRim','potDetail','soil');
+    put('potBody','potRim','potTrim','soil');
     if(p.potStyle==='hanging basket')put('potCord');
   }
   return z;
@@ -495,7 +495,7 @@ export function createAsset(userParams={}){
   const colorOverrides={...supplied};
   if(p.potStyle!=='none'){
     const defaults=POT_DEFAULTS[p.potStyle];
-    for(const [i,key] of ['potBody','potRim','potDetail'].entries())
+    for(const [i,key] of ['potBody','potRim','potTrim'].entries())
       if(hexOf(supplied[key])===null)colorOverrides[key]=defaults[i];
   }
   const C=zonesFor(p.colorway,colorOverrides),random=seededRandom(p.seed),rnd=(a,b)=>lerp(a,b,random());
@@ -1487,10 +1487,10 @@ export function createAsset(userParams={}){
       const bandProfile=[[R-wall*0.10,H-vesselH*0.14],[R+wall*0.53,H-vesselH*0.135],[R+wall*0.64,H-vesselH*0.04],
         [R+wall*0.38,H+lipSection*0.2],[R-wall*0.1,H],[R-wall*0.1,H-vesselH*0.14]];
       put('potRim',vesselLathe(bandProfile),'potRim','fired_clay_rolled_collar');
-      ring('potDetails',radiusAt(0.12),bottom+vesselH*0.12,wall*0.18,'potDetail','potter_foot_groove');
+      ring('potDetails',radiusAt(0.12),bottom+vesselH*0.12,wall*0.18,'potTrim','potter_foot_groove');
     }
     if(concrete){
-      ring('potDetails',radiusAt(0.10),bottom+vesselH*0.10,wall*0.19,'potDetail','recessed_plinth_reveal',0.62);
+      ring('potDetails',radiusAt(0.10),bottom+vesselH*0.10,wall*0.19,'potTrim','recessed_plinth_reveal',0.62);
     }
     if(metal){
       ring('potDetails',radiusAt(0.035),bottom+vesselH*0.035,wall*0.65,'potRim','rolled_lower_seam',0.65);
@@ -1498,7 +1498,7 @@ export function createAsset(userParams={}){
     if(ceramic||clay||stone){
       const fr=radiusAt(0)*0.78;
       put('potDetails',vesselLathe([[fr-wall,0],[fr,0],[fr+wall*0.25,footH*0.6],[fr,footH+floorT*0.4],
-        [fr-wall,footH+floorT*0.4],[fr-wall,0]]),'potDetail','annular_drainage_foot');
+        [fr-wall,footH+floorT*0.4],[fr-wall,0]]),'potTrim','annular_drainage_foot');
     }
     if(metal||concrete){
       const count=metal?3:4;
@@ -1506,12 +1506,12 @@ export function createAsset(userParams={}){
         const a=q/count*TAU+(concrete?Math.PI/4:0),rr=radiusAt(0)*0.76;
         const g=new THREE.CylinderGeometry(R*0.060,R*0.075,footH,10);
         g.translate(Math.cos(a)*rr,footH/2,Math.sin(a)*rr);
-        put('potDetails',g,'potDetail','isolated_drainage_foot');
+        put('potDetails',g,'potTrim','isolated_drainage_foot');
       }
     }
     if(!hanging&&!stone&&p.potPattern==='rings'&&p.potDetail>0){
       for(const t of ceramic?[0.68,0.72,0.76]:metal?[0.83,0.87]:[0.24,0.29]){
-        ring('potDetails',radiusAt(t)+wall*0.08,bottom+vesselH*t,wall*(0.13+p.potDetail*0.15),'potDetail','turned_inlay_band',0.65);
+        ring('potDetails',radiusAt(t)+wall*0.08,bottom+vesselH*t,wall*(0.13+p.potDetail*0.15),'potTrim','turned_inlay_band',0.65);
       }
     }
     if(stone&&p.potDetail>0){
@@ -1520,7 +1520,7 @@ export function createAsset(userParams={}){
         const a=q*GOLD,t=0.18+rng()*0.62,rr=radiusAt(t)*radialFactor(a,t);
         const g=new THREE.IcosahedronGeometry(R*(0.004+rng()*0.006),0);
         g.scale(1,0.5,0.35).rotateY(Math.PI/2-a).translate(Math.cos(a)*rr,bottom+vesselH*t,Math.sin(a)*rr);
-        put('potDetails',g,q%3?'potDetail':'potRim','mineral_inclusion');
+        put('potDetails',g,q%3?'potTrim':'potRim','mineral_inclusion');
       }
     }
     if(hanging){
@@ -1540,7 +1540,7 @@ export function createAsset(userParams={}){
           const t=0.035+row/18*0.94,rr=radiusAt(t)+R*0.009+R*0.005*p.potDetail*Math.sin(row*weaveRows/18*Math.PI);
           points.push(V(Math.cos(a)*rr,bottom+vesselH*t,Math.sin(a)*rr));
         }
-        put('potDetails',sweepGeometry(points,R*0.012,R*0.009,22,5),'potDetail','vertical_willow_stake');
+        put('potDetails',sweepGeometry(points,R*0.012,R*0.009,22,5),'potTrim','vertical_willow_stake');
       }
     }
     // A separate shallow fill surface leaves the inner wall and open rim visible.
@@ -1626,7 +1626,7 @@ export function createAsset(userParams={}){
         put('potDetails',sweepGeometry(points,cordR,cordR*0.88,34,6),'potCord','load_bearing_suspension_cord','solid');
         const loop=new THREE.TorusGeometry(R*0.045,cordR*0.7,5,16);
         loop.rotateY(-a).translate(...anchor.toArray());
-        put('potDetails',loop,'potDetail','basket_suspension_eyelet');
+        put('potDetails',loop,'potTrim','basket_suspension_eyelet');
         for(let n=0;n<3;n++){
           const ring=new THREE.TorusGeometry(cordR*1.3,cordR*0.40,4,10);
           ring.rotateX(Math.PI/2).translate(c*(R+wall),H+R*(0.045+n*0.025),s*(R+wall));
@@ -1640,7 +1640,7 @@ export function createAsset(userParams={}){
         const a=Math.PI-q/20*Math.PI*1.70;
         hookPoints.push(V(R*0.10+Math.cos(a)*R*0.10,R*0.15+Math.sin(a)*R*0.10,0));
       }
-      put('potHanger',sweepGeometry(hookPoints,R*0.013,R*0.011,30,7),'potDetail','forged_open_hanging_hook');
+      put('potHanger',sweepGeometry(hookPoints,R*0.013,R*0.011,30,7),'potTrim','forged_open_hanging_hook');
       if(p.hangerSway>0)motion(hanger,'z',p.hangerSway,0,'hook stillness');
       hookTop=apex+R*0.25;
     }

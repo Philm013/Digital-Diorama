@@ -64,7 +64,7 @@ export function ExpeditionPicker({ settings, updateSettings, onStart, onBuildWor
       <div className={clsx('absolute inset-0 overflow-y-auto overscroll-contain px-3 pb-[var(--tray-pb)] pt-1 sm:px-5', pick && 'invisible')} aria-hidden={!!pick || undefined}>
         <LessonWaiting />
         <PathProgress />
-        <WorldCard onClick={() => { uiSound('open'); onBuildWorld(); }} dense={dense} />
+        <WorldCard onClick={onBuildWorld} dense={dense} className="mt-3" />
         {STAGES.map((st) => {
           const open = stage >= st.n;
           const biomes = st.habitats.map((h) => BIOME_BY_ID[h]).filter(Boolean);
@@ -100,9 +100,9 @@ export function ExpeditionPicker({ settings, updateSettings, onStart, onBuildWor
 }
 
 /** the way into the world builder, where whole landscapes are planned on a map */
-function WorldCard({ onClick, dense }: { onClick: () => void; dense?: boolean }) {
+export function WorldCard({ onClick, dense, className }: { onClick: () => void; dense?: boolean; className?: string }) {
   return (
-    <button type="button" onClick={onClick} className="group relative mt-3 flex w-full items-center overflow-hidden rounded-[22px] text-left text-white shadow-[0_14px_30px_-16px_rgba(20,50,30,.9)] transition active:scale-[0.99]">
+    <button type="button" onClick={() => { uiSound('open'); onClick(); }} className={clsx('group relative flex w-full items-center overflow-hidden rounded-[22px] text-left text-white shadow-[0_14px_30px_-16px_rgba(20,50,30,.9)] transition active:scale-[0.99]', className)}>
       <span className="absolute inset-0 grid grid-cols-3" aria-hidden>{['alps', 'vale', 'caribbean'].map((id) => <img key={id} src={placePicture(id)} alt="" decoding="async" className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" />)}</span>
       <span className="absolute inset-0 bg-gradient-to-r from-[#10241a]/95 via-[#10241a]/75 to-[#10241a]/10" aria-hidden />
       <span className={clsx('relative min-w-0 flex-1 pr-16', dense ? 'px-3 py-2.5' : 'px-4 py-4 sm:py-5')}>

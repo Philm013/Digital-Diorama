@@ -32,7 +32,7 @@ function build(p, C) {
   const flywheel = makeNode('pumpFlywheel', [-0.45, 0.78, -2.75], machine);
   const racks = makeNode('coreRacks', [2.55, 0, 0], root);
   const ground = makeNode('groundSet', [0, 0, 0], root);
-  const MS = machine.solid, MG = machine.glass, rs = root.solid;
+  const MS = machine.solid, MG = machine.glass;
 
   // drag skids, platform, cross tubes
   for (const sx of [-1, 1]) {

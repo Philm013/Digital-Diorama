@@ -4,8 +4,8 @@ import { VEHICLES } from './data-vehicles.ts';
 
 /**
  * Dioramas keep a model's settings by name, and some files name those of the mammals (rigs/mammal-rig.mjs), of the
- * garden's plants (garden/), of the boulder cluster (rocks/) and of the vehicles of models/studio/ differently. This
- * puts such an item in the terms of the library, in place; anything else stays as it is.
+ * garden's plants (garden/), of plants in pots, of the boulder cluster (rocks/) and of the vehicles of models/studio/
+ * differently. This puts such an item in the terms of the library, in place; anything else stays as it is.
  */
 const NAMES: Record<string, string> = { bodyLen: 'bodyLength', legLen: 'legLength', neckLen: 'neckLength', muzzleLen: 'muzzleLength', tailLen: 'tailLength' };
 const GONE = ['age', 'showHorns', 'showTusks', 'hide', 'seed', 'colorway', 'body', 'belly', 'marking', 'coatPattern', 'countershading', 'earStyle', 'tailStyle', 'skin', 'mane', 'lid', 'hoof', 'horn', 'eye', 'pupil', 'nose', 'mouth',
@@ -72,6 +72,8 @@ function readVehicle(asset: string, old: Record<string, unknown>) {
 export function readSaved<T extends Pick<ItemDoc, 'asset' | 'params'>>(item: T): T {
   const old = item.params;
   if (old && item.asset in GARDEN) { if (['bloom', 'density', 'potStyle', 'species'].some((k) => k in old) || Number(old.spread) > 0.5) item.params = readPlant(old, GARDEN[item.asset]); return item; }
+  // (the colour of a pot's foot and bands; `potDetail` is how strong they are)
+  if (old && typeof old.potDetail === 'string') { const { potDetail, ...now } = old; item.params = { ...now, potTrim: potDetail }; return item; }
   if (old && item.asset === 'rock/cluster') { if (old.style === 'columns') item.asset = 'rock/columns'; else item.params = readStones(old); return item; }
   if (old && DRIVEN.has(item.asset)) { if (String(old.colorway) in PAINTS || 'hull' in old || 'deck' in old || Object.keys(old).some((k) => hingeOf(item.asset, k))) item.params = readVehicle(item.asset, old); return item; }
   if (!old || getDef(item.asset)?.family !== 'mammal' || !Object.keys(old).some((k) => k in NAMES || GONE.includes(k))) return item;

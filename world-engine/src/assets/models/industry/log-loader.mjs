@@ -5,7 +5,7 @@
  * Procedural geometry, no third-party assets. Free to use, modify and redistribute.
  */
 import * as THREE from 'three';
-import { addAxleX, addBeam, addBlob, addBox, addCab, addCone, addCylinder, addExhaust, addGrating, addHazard, addHose, addLamp, addLog, addPrism, addProfileX, addRail, addRam, addText, addWheel, addWire, arcPts, clamp, fine, industrial, lerp, makeNode, rad, unitNumber, xf } from './kit.mjs';
+import { addAxleX, addBeam, addBlob, addBox, addCab, addCone, addCylinder, addExhaust, addGrating, addHazard, addHose, addLamp, addLog, addPrism, addProfileX, addRail, addRam, addText, addWheel, addWire, arcPts, industrial, lerp, makeNode, rad, unitNumber, xf } from './kit.mjs';
 
 /** Polyline [[z,y]...] to a thick strip polygon (offset +-t/2 along averaged normals). */
 function strip(pts, th) {

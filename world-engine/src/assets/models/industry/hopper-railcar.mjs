@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 import { addAxleX, addBeam, addBlob, addBox, addCylinder, addGrating, addHazard, addHose, addLamp, addLathe, addLoft,
-  addPanel, addPile, addProfileX, addProfileY, addRail, addRam, addSweep, addText, addWire, box, inkOn, lerp,
+  addPanel, addPile, addProfileX, addProfileY, addRail, addRam, addSweep, addText, addWire, inkOn, lerp,
   lerpHex, makeNode, mulberry32, unitNumber, xf, industrial } from './kit.mjs';
 
 function build(p, C) {

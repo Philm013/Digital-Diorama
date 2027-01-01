@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import { addBeam, addBlob, addBox, addCab, addCone, addCylinder, addDustCannon, addGouges, addGrating, addHazard,
-  addHose, addLamp, addLathe, addLoft, addProfileX, addRail, addRam, addStair, addText, addWire, box, clamp,
+  addHose, addLamp, addLathe, addLoft, addProfileX, addRail, addRam, addStair, addText, addWire, clamp,
   lerp, lerpHex, makeNode, mulberry32, unitNumber, xf, industrial } from './kit.mjs';
 
 function build(p, C) {
@@ -22,7 +22,7 @@ function build(p, C) {
   const root = makeNode('root');
   const mantle = makeNode('mantle', [0, 0.4, 0], root);
   // breaker kinematic chain, solved in the XY plane for the requested pose
-  const P0 = [-PX - 1.25, yD, 0], Lb = 6.5, Ls = 5.6, Lh = 3.1;
+  const P0 = [-PX - 1.25, yD, 0], Lb = 6.5, Ls = 5.6;
   const a1 = lerp(0, 52, tB) * Math.PI / 180, sA = lerp(162, 146, tB) * Math.PI / 180;
   const B0 = [P0[0], yD + 2.4, 0];
   const B1 = [B0[0] + Lb * Math.sin(a1), B0[1] + Lb * Math.cos(a1), 0];
@@ -69,7 +69,7 @@ function build(p, C) {
   addLoft(rs, rings, C.wear);
   addGouges(rs, rings, 70, C.dark, 11, [0, yD, 0], 0.04, 0.03);
   addGouges(rs, rings, 30, C.steel, 12, [0, yD, 0], 0.045, 0.025);
-  for (const [x0, z0, sx, sz] of [[0, -PZ, 1, 1], [0, PZ, 1, -1]]) {                              // vertical wear plates on the lip walls
+  for (const [z0, sz] of [[-PZ, 1], [PZ, -1]]) {                              // vertical wear plates on the lip walls
     for (let k = -2; k <= 2; k++) addBox(rs, 2.3, yD - yW - 0.2, 0.09, k * 2.5, (yD + yW) / 2, z0 + sz * 0.05, C.wear);
   }
   for (const sx of [-1, 1]) for (let k = -1; k <= 1; k++) addBox(rs, 0.09, yD - yW - 0.2, 2.6, sx * (PX - 0.05), (yD + yW) / 2, k * 2.8, C.wear);
@@ -197,9 +197,9 @@ function build(p, C) {
     for (let f = 0.15; f < 0.95; f += 0.2) addBox(BM, 0.1, 0.1, 0.8, pB(f)[0], pB(f)[1], 0, C.hazard);
     addCylinder(BM, 0.18, 0.18, 1.2, 10, B1[0], B1[1], 0, Math.PI / 2, 0, 0, C.chrome);
     // stick
-    const dS = [Math.sin(sA), Math.cos(sA)], pS = (f, off = 0) => [B1[0] + dS[0] * Ls * f + dS[1] * off, B1[1] + dS[1] * Ls * f - dS[0] * off, 0];
+    const dS = [Math.sin(sA), Math.cos(sA)], pS = (f, off = 0, z = 0) => [B1[0] + dS[0] * Ls * f + dS[1] * off, B1[1] + dS[1] * Ls * f - dS[0] * off, z];
     addBeam(ST, [B1[0], B1[1], 0], [S1[0], S1[1], 0], 0.85, 0.6, C.body, [0, 0, 1]);
-    for (const sz of [-1, 1]) addBeam(ST, pS(0.05, 0), pS(0.95, 0), 0.5, 0.1, C.accent, [0, 0, 1]);
+    for (const z of [-0.3, 0.3]) addBeam(ST, pS(0.05, 0, z), pS(0.95, 0, z), 0.5, 0.1, C.accent, [0, 0, 1]);
     // hammer: housing, power cell, moil point
     TL.push({ g: new THREE.BoxGeometry(0.85, 1.9, 0.85).translate(S1[0], S1[1] - 1.0, 0), c: C.body });
     TL.push({ g: new THREE.BoxGeometry(0.95, 0.5, 0.95).translate(S1[0], S1[1] - 0.15, 0), c: C.accent });

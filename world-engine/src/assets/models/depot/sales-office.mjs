@@ -5,7 +5,7 @@
  * MIT – procedural geometry, free for commercial use.
  */
 import * as THREE from 'three';
-import { addBar, addBox, addCylinder, addLathe, addQuad, addText, addTube, addWire, box, corrugated, emit, kit, mix,
+import { addBar, addBox, addCylinder, addLathe, addQuad, addText, addTube, addWire, corrugated, emit, kit, mix,
   mtx, pivot, shade, textWidth, wallPanels, wallRibs, depot } from './kit.mjs';
 
 function build(p, C) {
@@ -99,7 +99,7 @@ function build(p, C) {
   emit(pivot(g, 'openSign', (ow.x0 + ow.x1) / 2, FH + ow.y1 - 0.45, D / 2 - 0.12), KO);
   // commercial glass door leaf (exact door opening) with brass latch
   const dw = door.x1 - door.x0 - 0.02, dh = door.y1 - door.y0 - 0.02;
-  for (const [a, b, w] of [[[0, 0], [0, dh]], [[-dw, 0], [-dw, dh]], [[-dw, dh], [0, dh]], [[-dw, 0.06], [0, 0.06]]]) addBar(KD.s, [a[0], a[1], 0], [b[0], b[1], 0], 0.07, 0.05, C.frame);
+  for (const [a, b] of [[[0, 0], [0, dh]], [[-dw, 0], [-dw, dh]], [[-dw, dh], [0, dh]], [[-dw, 0.06], [0, 0.06]]]) addBar(KD.s, [a[0], a[1], 0], [b[0], b[1], 0], 0.07, 0.05, C.frame);
   addBox(KD.gl, dw - 0.07, dh - 0.2, 0.01, -dw / 2, dh / 2 + 0.04, 0, C.glass);
   addBox(KD.m, 0.04, 0.3, 0.04, -dw + 0.1, 1.05, 0.05, C.brass); addBox(KD.m, 0.06, 0.08, 0.03, -dw + 0.1, 1.0, 0.035, C.brass);
   addText(KD.s, 'PUSH', 0.06, -dw / 2, 1.3, C.signInk, 0.004, mtx(0, 0, 0.012), 0.01);

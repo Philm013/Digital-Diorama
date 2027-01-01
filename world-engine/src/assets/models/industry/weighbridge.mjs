@@ -266,7 +266,7 @@ function build(p, C) {
       addBox(S, 0.3, 0.04, 0.3, 0, 0.02, 0, C.steel);
       addCylinder(S, 0.07, 0.09, ph, 10, 0, ph / 2, 0, 0, 0, 0, C.steel);
       for (const [bx, bzz] of [[-0.11, -0.11], [0.11, -0.11], [-0.11, 0.11], [0.11, 0.11]]) addCylinder(S, 0.02, 0.02, 0.06, 5, bx, 0.07, bzz, 0, 0, 0, C.chrome);
-      const n = entry ? 3 : 2, hy = ph - (entry ? 0.15 : 0.0) - n * 0.15;
+      const n = entry ? 3 : 2;
       addBox(S, 0.34, n * 0.3 + 0.1, 0.26, 0, ph - n * 0.15 - 0.0, 0.12, C.dark);                       // signal housing
       addBox(S, 0.46, n * 0.3 + 0.2, 0.03, 0, ph - n * 0.15, -0.02, C.frame);                          // back plate
       const cols = entry ? [C.signal, C.beacon, C.sign] : [C.signal, C.sign];
@@ -338,7 +338,7 @@ function build(p, C) {
     addCageLadder(G, -GX, zg - tzh - 0.3, 0.3, TT + 0.2, C.steel, C.steel, -1);
     // lane equipment
     for (const s of lanes) {
-      const X = s * LX, fd = s, ryG = fd < 0 ? Math.PI : 0, fz = zg + fd * (tzh + 0.07);
+      const X = s * LX, fd = s, ryG = fd < 0 ? Math.PI : 0;
       // ALPR cameras on drop brackets + IR illuminators
       for (const dx of [-1.0, 1.0]) {
         addBeam(G, [X + dx, TB, zg + fd * tzh], [X + dx, TB - 0.38, zg + fd * (tzh + 0.2)], 0.07, 0.07, C.steel);

@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import { addAxleX, addBeam, addBlob, addBox, addCrawlerTrack, addCylinder, addExhaust, addHazard, addHose, addLamp,
-  addLathe, addLouvers, addRail, addRam, addSweep, addText, box, clamp, lerp, lerpHex, makeNode, openDeck,
+  addLathe, addLouvers, addRail, addRam, addSweep, addText, lerp, lerpHex, makeNode, openDeck,
   unitNumber, xf, industrial } from './kit.mjs';
 
 function build(p, C) {

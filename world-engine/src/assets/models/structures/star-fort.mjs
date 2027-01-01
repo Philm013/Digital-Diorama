@@ -8,7 +8,7 @@
  * License: MIT. The plan of the fort and of its turrets: CC0.
  */
 import * as THREE from 'three';
-import { addBeam, addCylinder, addExtrusion, addLathe, addWire, as, assemble, bindPart, box, clipTo, core, facetFrame, hexOf, insetPoly, MAT, METAL, moved, NOW, openingPoly, place, prism, rectPoly, ring, rng, round, shade, skin, SMOOTH, span, top } from './kit.mjs';
+import { addBeam, addCylinder, addExtrusion, addLathe, addWire, as, assemble, bindPart, clipTo, core, facetFrame, hexOf, insetPoly, MAT, METAL, moved, NOW, openingPoly, place, prism, rectPoly, ring, rng, round, shade, skin, SMOOTH, span, top } from './kit.mjs';
 export { pose } from './kit.mjs';
 
 export const meta = { id: 'star-fort', name: 'Star fort', category: 'Castles', summary: 'A fort of shell stone with four bastions, a gun deck, vaulted rooms round a court, turrets, a bell tower and a dry moat.' };
@@ -82,7 +82,7 @@ const wider = (o, d) => insetPoly(o, -d, true);
 
 /** a sentry turret or the bell tower on its floor (y = 0), its door towards +z: `r` from its middle to a side */
 function turret(S, K, M, C, tall, { base = true, R }) {
-  const r = tall ? 1.15 : 0.84, h = tall ? 4.6 : 2.25, w = 2 * r * Math.tan(Math.PI / 8), t = 0.17, tones = [C.stone, C.stone2];
+  const r = tall ? 1.15 : 0.84, h = tall ? 4.6 : 2.25, w = 2 * r * Math.tan(Math.PI / 8), t = 0.17;
   // a foot that grows out of the wall in mouldings
   const foot = [[0.02, -1.75], [r * 0.3, -1.6], [r * 0.42, -1.3], [r * 0.5, -1.25], [r * 0.62, -0.9], [r * 0.72, -0.85], [r * 0.9, -0.45], [r * 1.02, -0.4], [r * 1.12, -0.12], [r * 1.12, 0]];
   if (base) addLathe(S, foot, round(20), 0, 0, 0, C.stone);

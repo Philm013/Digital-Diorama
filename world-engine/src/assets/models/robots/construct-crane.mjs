@@ -117,7 +117,7 @@ function build(p, C, Ly) {
     const t0 = i / (sec * 2), t1 = (i + 1) / (sec * 2);
     for (let k = 0; k < 4; k++) {
       const n = (k + 1) % 4;
-      const a0 = mix(ends[k][0], ends[k][1], t0), a1 = mix(ends[k][0], ends[k][1], t1);
+      const a0 = mix(ends[k][0], ends[k][1], t0);
       const b0 = mix(ends[n][0], ends[n][1], t0), b1 = mix(ends[n][0], ends[n][1], t1);
       addWire(boom.solid, a0, b1, C.lattice, 0.035, 4);
       if (i % 2 === 0) addWire(boom.solid, a0, b0, C.lattice, 0.04, 4);

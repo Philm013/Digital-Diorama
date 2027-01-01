@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import { GEAR, PRICE_TAG, addAxle, addBar, addBox, addCoupler, addCylinder, addExtrusion, addFender, addJack,
-  addMarker, addPlate, addTailLight, addTape, addTube, box, diamondMesh, emit, helixPts, kit, mtx, numberPlate,
+  addMarker, addPlate, addTailLight, addTape, addTube, diamondMesh, emit, helixPts, kit, mtx, numberPlate,
   pivot, rng, shade, shiftKit, wheelsOf, depot } from './kit.mjs';
 
 function build(p, C) {

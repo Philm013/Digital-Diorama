@@ -106,7 +106,7 @@ export function addText(list, str, size, cx, cy, hex, thick, m = null, stroke = 
   }
 }
 
-/** a list of shapes ({ g: geometry, c: colour }, a geometry with colours of its own keeping them) in its place in a model's tree; `made`: what they are made of whatever their zone, or 'glass' for panes, plumes and lamps, which their zones tell apart, or 'metal' (steel, where the zone doesn't say which) */
+/** a list of shapes ({ g: geometry, c: colour, size: how large it counts from afar, in m², where that is not a quarter of its own skin }, a geometry with colours of its own keeping them) in its place in a model's tree; `made`: what they are made of whatever their zone, or 'glass' for panes, plumes and lamps, which their zones tell apart, or 'metal' (steel, where the zone doesn't say which) */
 export function shapes(list, made = null) {
   const o = new THREE.Object3D();
   o.userData.shapes = list; o.userData.made = made;

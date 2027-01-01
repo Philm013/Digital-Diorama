@@ -120,7 +120,7 @@ function build(p, C) {
     addWire(B, [0, R, ZA1 - 0.4], [0, R, ZA2 + 0.4], C.dark, 0.07, 6);
   }
   // hoist cylinders (rock role, rebuilt for the dump angle; the nodes stay empty for the other roles)
-  const B = bodyN.solid, BG = bodyN.glass;
+  const B = bodyN.solid;
   const ZC = (ZR + ZFw) / 2, LL = ZFw - ZR, rnd = mulberry32(17);
   const wx = (y) => XB + (y - FT) / (TOP - FT) * (XT - XB);                                              // inner wall half-width at height y
   const hexW = C.wear, scour = lerpHex(C.wear, C.dark, 0.4), scour2 = lerpHex(C.wear, C.white, 0.5);

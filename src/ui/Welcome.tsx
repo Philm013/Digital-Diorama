@@ -35,7 +35,7 @@ import { Stars, XpChip } from './game/Hud';
 import { Journal, RangerCard } from './game/Journal';
 import { LockedNotice } from './game/Locked';
 import { useProfile } from './game/useGame';
-import { ExpeditionPicker, KRAFT_EDGE, QUALITY_OPTIONS } from './home/Expeditions';
+import { ExpeditionPicker, KRAFT_EDGE, QUALITY_OPTIONS, WorldCard } from './home/Expeditions';
 import { DioramaLibrary, ago } from './home/Library';
 import { LearnHub } from './learn/LearnHub';
 import { Modal, PanelHost, closePanels } from './Modal';
@@ -279,6 +279,7 @@ export function Welcome({
               foundCount={found}
               onTab={go}
               onContinue={(id) => void openProject(id)}
+              onBuildWorld={onBuildWorld}
               onFoodFight={() => {
                 uiSound('pop');
                 haptic(8);
@@ -397,6 +398,7 @@ function HomeCore({
   foundCount,
   onTab,
   onContinue,
+  onBuildWorld,
   onFoodFight,
 }: {
   projects: ProjectMeta[] | null;
@@ -407,6 +409,7 @@ function HomeCore({
   foundCount: number;
   onTab: (id: TabId) => void;
   onContinue: (id: string) => void;
+  onBuildWorld: () => void;
   onFoodFight: () => void;
 }) {
   const last = projects?.[0];
@@ -535,6 +538,7 @@ function HomeCore({
                 compact={compact}
               />
             </div>
+            <WorldCard onClick={onBuildWorld} dense />
           </div>
 
           {/* RIGHT / BOTTOM ZONE: Consolidated Ranger Station + Guided Lessons */}

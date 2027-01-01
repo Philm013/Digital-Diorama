@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import { addBeam, addBlob, addBox, addCageLadder, addCylinder, addDustCannon, addGouges, addGrating, addHazard,
-  addLamp, addLoft, addPile, addProfileZ, addRail, addStair, addText, addWire, arcPts, box, clamp, lerp,
+  addLamp, addLoft, addPile, addProfileZ, addRail, addStair, addText, addWire, arcPts, clamp, lerp,
   lerpHex, makeNode, mulberry32, unitNumber, xf, industrial } from './kit.mjs';
 
 function build(p, C) {
@@ -42,7 +42,7 @@ function build(p, C) {
   const place = (arr, M, node) => { for (const q of arr) { q.g.applyMatrix4(M); node.solid.push(q); } };
   const run = (o) => {
     const { len: L, M } = o, nB = Math.max(2, Math.round(L / 1.2)), dz = L / nB;
-    const F = [], BU = [], CA = [], RE = [], CO = [], T = [];
+    const F = [], BU = [], CA = [], RE = [], CO = [];
     const hexL = o.frameHex ?? C.frame;
     for (const s of [-1, 1]) {
       addBox(F, 0.1, 0.24, L, s * 0.95, YSTR, L / 2, hexL);

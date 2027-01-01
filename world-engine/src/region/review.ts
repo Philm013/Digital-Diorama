@@ -13,7 +13,7 @@ import { unpackPlants } from './plants.ts';
 import { settlement } from './settle.ts';
 import { levelOf } from './wildlife.ts';
 import type { Region, RegionItem, RegionPlan } from './types.ts';
-import { hinders, worksById } from './works.ts';
+import { hinders, roomy, worksById } from './works.ts';
 
 export type Aspect = 'realism' | 'accuracy' | 'cohesion' | 'balance' | 'variety';
 /** something the review noticed: what is good, or what could be better and what would make it so */
@@ -44,7 +44,7 @@ const byId = new Map(CATALOG.map((d) => [d.id, d]));
 /** buildings and things that belong in water or at its edge */
 const WET = /pier|quay|boat|jetty|dinghy|mill|stilt|hide|bridge|canoe|raft|buoy|dock|lighthouse|swamp|duck/;
 /** everything built that is at home in a country */
-const builtIn = (p: Place) => new Set([...p.homes, ...p.heart, ...p.farm, ...p.outposts, ...p.yard, ...p.street, ...p.farmyard, ...p.works.flatMap((id) => worksById(id)?.things ?? [])].map((q) => q[0] as string));
+const builtIn = (p: Place) => new Set([...[...p.homes, ...p.heart, ...p.farm, ...p.outposts, ...p.yard, ...p.street, ...p.farmyard, ...p.works.flatMap((id) => worksById(id)?.things ?? [])].map((q) => q[0] as string), ...(p.rail ? ['building/railway-station', 'building/signal-box'] : [])]);
 const has = (list: Place['wildlife'], id: string, where: string) => list.some((q) => q[0] === id && q[3] === where);
 const several = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
 
@@ -154,9 +154,11 @@ export function reviewRegion(region: Region): Review {
   // places of work: each needs room, a way that leads to it, and a country it belongs to
   const sites = region.sites ?? [], without = (id: string): Partial<RegionPlan> => ({ works: (plan.works ?? []).filter((w) => w !== id), marks: plan.marks.filter((m) => !(m.kind === 'site' && m.asset === id)) }), called = (id: string) => (worksById(id)?.name ?? id).toLowerCase();
   for (const id of region.missing ?? []) {
-    const w = worksById(id), why = w && hinders(w, plan), least = why ? /(\d+) m/.exec(why)?.[1] : undefined, coast = place.lands.find((l) => l === 'coast' || l === 'island'), larger = [192, 256, 384, 512].find((s) => s > S);
-    const fix = least ? { label: `Make it ${least} m wide`, plan: { width: Math.max(plan.width, +least), depth: Math.max(plan.depth, +least) } } : why?.includes('coast') && coast ? { label: 'Give it a coast', plan: { land: coast } } : why?.includes('lake') ? { label: 'A larger lake', plan: { lakes: clamp(plan.lakes + 0.4, 0, 1) } } : !why && larger ? { label: 'A larger land', plan: { width: larger, depth: larger } } : { label: 'Leave it out', plan: without(id) };
-    mark('cohesion', 1.5, 0, null, { text: `There is no room for the ${called(id)}${why ? `: it ${why}` : ' on this land'}`, fix });
+    const w = worksById(id), why = w && hinders(w, plan), coast = place.lands.find((l) => l === 'coast' || l === 'island');
+    // (a land on which it is sure to find room; where it found none on such a land, the next larger one)
+    const sure = w ? roomy(w, plan) : 0, size = sure && (sure > S ? sure : [192, 256, 384, 512].find((s) => s > S));
+    const fix = why?.includes('coast') && coast ? { label: 'Give it a coast', plan: { land: coast } } : why?.includes('lake') ? { label: 'A larger lake', plan: { lakes: clamp(plan.lakes + 0.4, 0, 1) } } : size && (!why || / m /.test(why)) ? { label: `Make it ${size} m wide`, plan: { width: Math.max(plan.width, size), depth: Math.max(plan.depth, size) } } : { label: 'Leave it out', plan: without(id) };
+    mark('cohesion', 1.5, 0, null, { text: `There is no room for the ${called(id)}${!why ? ' on this land' : why.startsWith('finds') ? ' in this country' : `: it ${why}`}`, fix });
   }
   if (sites.length) {
     const far = (s: typeof sites[number]) => Math.min(...roads.map((r) => Math.min(...r.path.map(([x, z]) => { const dx = x - s.x, dz = z - s.z, co = Math.cos(s.turn), si = Math.sin(s.turn); return Math.hypot(Math.max(0, Math.abs(dx * co - dz * si) - s.w), Math.max(0, Math.abs(dx * si + dz * co) - s.d)); }))), 999), lost = sites.filter((s) => far(s) > 9), odd = sites.filter((s) => !place.works.includes(s.id)), area = sites.reduce((a, s) => a + 4 * s.w * s.d, 0) / (t.width * t.depth);

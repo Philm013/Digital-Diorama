@@ -6,7 +6,7 @@
  * License: MIT.
  */
 import * as THREE from 'three';
-import { addBeam, addWire, as, assemble, BASE, bindPart, COLORWAYS, MAT, METAL, NOW, rng, shade, span, zonesFor } from './kit.mjs';
+import { addBeam, addWire, as, assemble, BASE, bindPart, COLORWAYS, MAT, METAL, NOW, rng, shade, span } from './kit.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
 
 export const meta = { id: 'rail-track', name: 'Railway track', category: 'Crossings', summary: 'Rails on sleepers in a bed of stones, straight or bent, with boards where a road crosses.' };
@@ -43,7 +43,7 @@ const RAIL = [[-0.07, 0], [0.07, 0], [0.07, 0.012], [0.012, 0.03], [0.01, 0.1], 
 const GAUGE = 0.7575, FOOT = 0.215;
 
 export function createAsset(userParams = {}) {
-  const p = resolve(userParams), C = zonesFor(p.colorway, userParams), root = new THREE.Group(), S = [], M = [], R = rng(p.seed), L = p.length, hl = L / 2, DEG = Math.PI / 180, a = p.from * DEG, b = p.to * DEG, fine = NOW.detail === 'high' || NOW.detail === 'medium', drop = p.bed ? 0 : 0.06;
+  const p = resolve(userParams), root = new THREE.Group(), S = [], M = [], R = rng(p.seed), L = p.length, hl = L / 2, DEG = Math.PI / 180, a = p.from * DEG, b = p.to * DEG, fine = NOW.detail === 'high' || NOW.detail === 'medium', drop = p.bed ? 0 : 0.06;
   root.name = meta.id;
   // ---- the line it follows: a curve from one end to the other, which leaves and arrives the way it is told to
   const at = (t) => {

@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import { addBeam, addBlob, addBox, addCylinder, addDustCannon, addGouges, addGrating, addHazard, addHose, addLamp,
-  addLathe, addLoft, addPile, addRail, addStair, addSweep, addText, addWire, box, clamp, fine, lerp, lerpHex,
+  addLathe, addLoft, addPile, addRail, addStair, addSweep, addText, addWire, clamp, lerp, lerpHex,
   makeNode, mulberry32, unitNumber, xf, industrial } from './kit.mjs';
 
 function build(p, C) {
@@ -52,12 +52,11 @@ function build(p, C) {
   // drum: banded shell with weld seams, riding tyres + chocks, discolouration, blisters
   {
     const z0 = -L / 2, z1 = L / 2, segs = 30;
-    const cuts = [z0];
     let z = z1;                                    // burner end: fine bands inside the scorch zone
     const bands = [];
     while (z > z0 + 0.4) { const d = z1 - z, step = d < zoneLen ? 0.6 : 2.4; const nz = Math.max(z0, z - step); bands.push([nz, z]); z = nz; }
     for (const [a, b] of bands) addLathe(DM, [[R, a], [R, b]], segs, 0, yA, 0, Math.PI / 2, 0, 0, shellHex(z1 - (a + b) / 2));
-    for (const [a, b] of bands) { const hx = shellHex(z1 - b); if (b < z1) addLathe(DM, [[R, b - 0.04], [R + 0.05, b - 0.025], [R + 0.05, b + 0.025], [R, b + 0.04]], segs, 0, yA, 0, Math.PI / 2, 0, 0, lerpHex(hx, C.dark, 0.25)); }   // circumferential weld seams
+    for (const [, b] of bands) { const hx = shellHex(z1 - b); if (b < z1) addLathe(DM, [[R, b - 0.04], [R + 0.05, b - 0.025], [R + 0.05, b + 0.025], [R, b + 0.04]], segs, 0, yA, 0, Math.PI / 2, 0, 0, lerpHex(hx, C.dark, 0.25)); }   // circumferential weld seams
     addLathe(DM, [[R - 0.01, z0], [R + 0.12, z0 + 0.12], [R + 0.12, z0 + 0.4], [R, z0 + 0.45]], segs, 0, yA, 0, Math.PI / 2, 0, 0, C.frame);        // feed-end shell lip
     addLathe(DM, [[R - 0.01, z1], [R + 0.12, z1 - 0.12], [R + 0.12, z1 - 0.4], [R, z1 - 0.45]], segs, 0, yA, 0, Math.PI / 2, 0, 0, lerpHex(C.frame, soot, PAT * 0.8));   // burner-end shell lip
     // hidden-to-visible interior: dark refractory sleeve glimpsed at both open ends
