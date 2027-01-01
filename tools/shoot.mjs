@@ -3,8 +3,10 @@
 //   node tools/shoot.mjs --out shots --paths "?harness=1&biome=desert,?harness=1&biome=taiga"
 //   node tools/shoot.mjs --out shots --paths "#new=forest" --device phone --wait 6000
 //
-// Each path is loaded against a fresh Vite dev server; the page is captured after
-// window.__loaded (or --wait ms). --device phone emulates an iPhone-sized touch screen.
+// Each path is loaded against a fresh Vite dev server; the page is captured --wait ms after
+// window.__loaded. A harness page draws nothing until everything is built, many times faster
+// without a graphics card, and its picture waits for the photographs in view.
+// --device phone emulates an iPhone-sized touch screen.
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -33,11 +35,11 @@ for (const p0 of paths) {
   // a leading "!" means: don't wait for the 3D scene (e.g. the welcome screen)
   const quick = p0.startsWith('!');
   const p = quick ? p0.slice(1) : p0;
-  const url = `${BASE}/${p.startsWith('?') || p.startsWith('#') ? p : p.replace(/^\//, '')}`;
+  const url = `${BASE}/${p.startsWith('?') || p.startsWith('#') ? p : p.replace(/^\//, '')}${/[?&]harness=1/.test(p) && !/[?&]still=/.test(p) ? '&still=1' : ''}`;
   const t0 = Date.now();
   await pg.goto('about:blank');
   await pg.goto(url, { waitUntil: 'load' });
-  if (!quick) { try { await pg.waitForFunction('window.__loaded === true', null, { timeout: 240000 }); } catch { console.log('no __loaded for', url); } }
+  if (!quick) { try { await pg.waitForFunction('window.__loaded === true', null, { timeout: 240000 }); await pg.evaluate('window.__settled?.()'); } catch { console.log('no __loaded for', url); } }
   const loadMs = Date.now() - t0;
   await pg.waitForTimeout(WAIT);
   // --eval runs once per path after load ("|"-separated per path is allowed), then waits --after ms
