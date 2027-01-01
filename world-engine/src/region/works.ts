@@ -162,7 +162,7 @@ export const WORKS: Works[] = [
     things: [['weather/turbine', -56, 4, 0, { towerHeight: 24, bladeLength: 9 }], ['weather/turbine', -19, -8, 0, { towerHeight: 24, bladeLength: 9 }], ['weather/turbine', 19, 7, 0, { towerHeight: 24, bladeLength: 9 }], ['weather/turbine', 56, -5, 0, { towerHeight: 24, bladeLength: 9 }], ['weather/mast', 2, -2]],
   },
   {
-    id: 'solar', name: 'Solar farm', emoji: '🔆', about: 'Rows of panels that turn sunlight into electricity, with flowers growing underneath.',
+    id: 'solar', name: 'Solar farm', emoji: '🔆', about: 'Rows of panels that turn sunlight into electricity, without smoke and without a sound.',
     on: 'level', w: 25, d: 21, from: 110, least: 160, way: 'path', floor: 'meadow',
     things: [['building/solar-farm', -12.5, -9.5], ['building/solar-farm', 11, -9.5], ['building/solar-farm', -12.5, 9.5], ['building/solar-farm', 11, 9.5]],
   },

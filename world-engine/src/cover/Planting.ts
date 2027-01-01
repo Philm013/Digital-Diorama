@@ -17,7 +17,7 @@ import { packPlants, unpackPlants, type Plant } from '../region/plants.ts';
 import type { PlantsDoc } from '../region/types.ts';
 import { isWeathered, weathered } from '../sky/surface.ts';
 import { CROWN, DITHER, ImpostorAtlas, TONE, impostorMaterial, type AtlasSize, type Extent } from './Impostors.ts';
-import { crownOf, fewer, isPlain, lighten, takeApart, whole, type Crown } from './lighten.ts';
+import { crownOf, fewer, isPlain, lighten, shadeIn, takeApart, whole, type Crown } from './lighten.ts';
 
 /** what the plants stand on */
 /** whether something that stands on the land takes up a point of it; `high`: a building or another structure that a tree would reach into */
@@ -353,8 +353,11 @@ export class Planting {
       } else if (tier.tier !== 'low' && def.family === 'structure') light = await build('low');
       if (run !== this.run || !this.sheets) return;
       const extent = extentOf(near), height = extent.y1 - extent.y0, tall = Math.max(extent.y1, extent.r * 2) || 0.1, stand = new THREE.Group();
-      for (const p of near) stand.add(new THREE.Mesh(p.geometry, p.material));
+      // (the simple squares stand in no shadow, not even in that of their own leaves: theirs is painted on)
+      const shade = tier.how === 'simple' && crown ? shadeIn(near.map((p) => p.geometry), extent, sprays.length ? 0.95 : 0.8) : null, drawn = near.map((p) => (shade ? shade(p.geometry) : p.geometry));
+      near.forEach((p, q) => stand.add(new THREE.Mesh(drawn[q], p.material)));
       sheet.atlas.bake(layer, stand, extent);
+      if (shade) for (const g of drawn) g.dispose();
       if (crown) sheet.crowns.value.set([(crown.y - extent.y0) / height, crown.r / extent.r, crown.h / (height / 2), crown.dense], layer * 4); else sheet.crowns.value.set([0.5, 1, 1, 0], layer * 4);
       sheet.sways.value.set([sway, def.bleaches ? 1 : 0], layer * 2);
       // simple models are drawn further off than intricate ones

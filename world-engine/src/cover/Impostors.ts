@@ -231,7 +231,12 @@ vec3 transformed = ipMid + ipR * position.x * ipW + ipU * position.y * ipH;
   vec3 from = ipFlat ? p + to * 100.0 : ipTurned(ipEye - ipMid, c, s), ray = ipFlat ? -to : p - from;
   vec2 g = (ipSpot(to) * 0.5 + 0.5) * (uGrid - 1.0), cell = min(floor(g), vec2(uGrid - 2.0)), f = g - cell;
   vec2 second = cell + (f.x > f.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0));
-  vCells = vec4(cell, second); vThird = vec4(min(1.0 - f.x, 1.0 - f.y), abs(f.x - f.y), min(f.x, f.y), aSize.w);
+  vec3 share = vec3(min(1.0 - f.x, 1.0 - f.y), abs(f.x - f.y), min(f.x, f.y));
+  #ifdef IP_FEW
+  // (views that lie far apart blur every bough in an even mixture: the nearest counts by far the most)
+  share *= share * share; share /= share.x + share.y + share.z;
+  #endif
+  vCells = vec4(cell, second); vThird = vec4(share, aSize.w);
   vA = ipRead(cell, from, ray, aSize.xyz); vB = ipRead(second, from, ray, aSize.xyz); vC = ipRead(cell + 1.0, from, ray, aSize.xyz);
   int kind = int(aSize.w + 0.5); vec4 crown = uCrown[kind];
   vKeep = aKeep; vTurn = vec4(c, s, abs(ipTo.y) * aSize.z + length(ipTo.xz) * aSize.x, uSways[kind].y > 0.5 ? 1.0 + aKeep.z : 0.0); vTo = vec4(ipTo, dot(floor((aLie + 4.0) * 128.0), vec2(1024.0, 1.0))); vMid = transformed - ipMid;
@@ -279,7 +284,7 @@ export function impostorMaterial(atlas: ImpostorAtlas, eye: { value: THREE.Vecto
   if (!shadow) { m.alphaToCoverage = true; m.shadowSide = THREE.DoubleSide; }
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
-    const head = `#define LAYERS ${layers}\n${shadow ? '#define IP_SHADOW\n' : ''}${smooth ? '#define IP_SMOOTH\n' : ''}`;
+    const head = `#define LAYERS ${layers}\n${shadow ? '#define IP_SHADOW\n' : ''}${smooth ? '#define IP_SMOOTH\n' : ''}${how === 'simple' ? '#define IP_FEW\n' : ''}`;
     sh.vertexShader = head + sh.vertexShader.replace('#include <common>', '#include <common>\n' + PLACE_PARS).replace('#include <begin_vertex>', PLACE)
       // (a flat square through the middle of a crown would lie half in its own shadow: ask for the light in front of it)
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n#ifdef USE_SHADOWMAP\nworldPosition.xyz += uSun * (aSize.x + aSize.z) * 0.6;\n#endif');
@@ -311,6 +316,7 @@ export function impostorMaterial(atlas: ImpostorAtlas, eye: { value: THREE.Vecto
       ipN = normalize(mix(ipN, uSun * ipLit + ipAcross * (sqrt(1.0 - ipLit * ipLit) / max(length(ipAcross), 1e-3)), ipLeafy));
       diffuseColor.rgb *= mix(vec3(1.0), vec3(0.86, 0.9, 0.66), smoothstep(0.3, -0.4, ipD) * ipLeafy);
       ipN = normalize((viewMatrix * vec4(ipN, 0.0)).xyz);
+      ${how === 'simple' ? '// (the sheen of the sky, which this kind of material leaves out)\n      totalEmissiveRadiance += weSkyIn(vec3(0.0, 0.5, 0.0)) * 0.008;' : ''}
       #endif`).replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = ipN; vec3 nonPerturbedNormal = normal;');
   };
   m.customProgramCacheKey = () => `impostor-${how}-${layers}-${atlas.size.view}-${smooth}`;

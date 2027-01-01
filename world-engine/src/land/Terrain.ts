@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { NO_WATER, riverThrough, slopeFlow, type River } from '../water/flow.ts';
 import { LandMesh } from './LandMesh.ts';
+import { AIR_GLSL, useAir } from '../core/air.ts';
 import { Noise2D, clamp, median, smoothstep } from '../core/util.ts';
 import { b64ToBytes, bytesToB64, packLevels, unpackLevels, type TerrainDoc } from '../core/types.ts';
 import { STRATA, strataMaterial, type StrataStyle } from './strata.ts';
@@ -21,6 +22,30 @@ const AO_NEAR = 0.5, AO_FAR = 1.8;
 const DIRS8: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7071, 0.7071], [-0.7071, 0.7071], [0.7071, -0.7071], [-0.7071, -0.7071]];
 
 const WHITE = new THREE.Color('#ffffff');
+
+/**
+ * The water where the sides of the land cut it: from outside like the glass of an aquarium. From within and above, its far
+ * sides are mirrors, as those of any block of water are: where nothing stands behind them (`through` is 1) they show its
+ * bed going on, under as much water (`deep`) as lies over the bed there, or the sky would show under the surface of a sea.
+ */
+function paneMaterial(through: { value: number }) {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.72, emissive: new THREE.Color('#0b3a52'), emissiveIntensity: 0.6, depthWrite: false, side: THREE.DoubleSide });
+  m.onBeforeCompile = (shader) => {
+    useAir(shader.uniforms); shader.uniforms.uThrough = through;
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float deep;\nvarying vec4 vPane;').replace('#include <project_vertex>', '#include <project_vertex>\nvPane = vec4((modelMatrix * vec4(transformed, 1.0)).xyz, deep);');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nuniform float uThrough;\nvarying vec4 vPane;\n${AIR_GLSL}`).replace('#include <opaque_fragment>', /* glsl */ `#include <opaque_fragment>
+#ifdef FLIP_SIDED
+// (three.js draws the far sides of what one sees through first, in a pass of their own)
+if (uThrough > 0.5) {
+  vec3 to = cameraPosition - vPane.xyz; float far = length(to);
+  // (the same way through the water as that of the light from its bed, see surface.ts)
+  vec3 pass = exp(-weAbsorb * (vPane.w * 0.6 + (to.y > 0.0 ? min(far, vPane.w / max(to.y / far, 0.3)) : far)));
+  gl_FragColor = vec4(weMisted(vec3(0.45, 0.42, 0.33) * (weAmb * 0.9 + weSunCol * 0.12 * weSunVis) * pass + weScatter * (1.0 - pass) * weAmb, vPane.xyz), 1.0);
+}
+#endif`);
+  };
+  return m;
+}
 
 export class Terrain {
   width: number;
@@ -94,9 +119,9 @@ export class Terrain {
     this.sides.receiveShadow = true;
     this.group.add(this.sides);
     // water cross-section: light at the surface, darker toward the bed (an aquarium-style cut-away)
-    this.waterSides = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.72, emissive: new THREE.Color('#0b3a52'), emissiveIntensity: 0.6, depthWrite: false, side: THREE.DoubleSide }));
+    this.waterSides = new THREE.Mesh(new THREE.BufferGeometry(), paneMaterial(this.seenThrough));
     this.waterSides.name = 'terrain-water-sides';
-    this.waterSides.renderOrder = 2;
+    this.waterSides.renderOrder = 0.5;
     this.group.add(this.waterSides);
     this.bottom = new THREE.Mesh(new THREE.PlaneGeometry(this.width, this.depth).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: this.strata.bottom, roughness: 1 }));
     this.bottom.name = 'terrain-bottom';
@@ -267,7 +292,7 @@ export class Terrain {
     const bottom = this.bottomY;
     this.sidesBottom = bottom;
     const pos: number[] = [], cut: number[] = [], nor: number[] = [], idx: number[] = [];
-    const wpos: number[] = [], widx: number[] = [], wcol: number[] = [];
+    const wpos: number[] = [], widx: number[] = [], wcol: number[] = [], wdeep: number[] = [];
     const surfaceCol = new THREE.Color(1, 1, 1), deepCol = new THREE.Color(0.22, 0.26, 0.32), wc = new THREE.Color();
     const edges: { pts: [number, number][]; n: [number, number, number] }[] = [];
     const front: [number, number][] = [], back: [number, number][] = [], left: [number, number][] = [], right: [number, number][] = [];
@@ -294,7 +319,8 @@ export class Terrain {
           wpos.push(x + e.n[0] * off, bed, z + e.n[2] * off, x + e.n[0] * off, wl, z + e.n[2] * off);
           wc.copy(surfaceCol).lerp(deepCol, Math.min(1, (wl - bed) / 3));
           wcol.push(wc.r, wc.g, wc.b, surfaceCol.r, surfaceCol.g, surfaceCol.b);
-          if (si > 0) { const a = wb - 2; widx.push(a, a + 1, wb, wb, a + 1, wb + 1); }
+          wdeep.push(wl - bed, wl - bed);
+          if (si > 0) { const a = wb - 2; widx.push(a, wb, a + 1, a + 1, wb, wb + 1); }
         }
       });
     }
@@ -307,6 +333,7 @@ export class Terrain {
     const wg = this.waterSides.geometry;
     wg.setAttribute('position', new THREE.Float32BufferAttribute(wpos, 3));
     wg.setAttribute('color', new THREE.Float32BufferAttribute(wcol, 3));
+    wg.setAttribute('deep', new THREE.Float32BufferAttribute(wdeep, 1));
     wg.setIndex(widx);
     wg.computeVertexNormals();
     wg.computeBoundingSphere();
@@ -314,8 +341,9 @@ export class Terrain {
     this.bottom.position.y = bottom;
   }
 
-  /** the colour of the water where the sides cut through it, and how well one sees into it there */
-  tintWater({ colour, absorb }: { colour: string; absorb: [number, number, number] }) {
+  /** the colour of the water where the sides cut through it, how well one sees into it there, and whether there is nothing but sky behind its far sides */
+  tintWater({ colour, absorb }: { colour: string; absorb: [number, number, number] }, open: boolean) {
+    this.seenThrough.value = open ? 1 : 0;
     const m = this.waterSides.material as THREE.MeshLambertMaterial;
     m.color.set(colour).lerp(WHITE, 0.32);
     m.emissive.set(colour).multiplyScalar(0.35);
@@ -324,6 +352,7 @@ export class Terrain {
 
   private open = false;
   private panes = true;
+  private seenThrough = { value: 0 };
   /** more land lies all round: no cut sides, no base */
   inOpenLand(on: boolean) {
     this.open = on;

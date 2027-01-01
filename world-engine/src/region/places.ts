@@ -129,6 +129,8 @@ export interface Place {
   stock: [asset: string, share: number, herd: [number, number], name?: string][];
   /** the ground round its houses (left out: grass) */
   green?: string;
+  /** the ground at those places of work that lie in the green (left out: grass or a meadow, as they say) */
+  turf?: string;
   /** places of work and of leisure that are at home here (works.ts), the most typical first */
   works: string[];
   /** what its people drive, and the share of homes that have one standing beside them */
@@ -333,7 +335,7 @@ export const PLACES: Place[] = [
     yard: [['thing/plant-pots', 2], ['thing/bread-oven', 1], ['thing/cafe-table', 1], ['thing/raised-bed', 0.8], ['thing/stone-well', 0.7]],
     street: [['thing/lamp-post', 1.6], ['thing/bench', 1.6], ['thing/planter', 1.2], ['thing/fountain', 0.4], ['thing/cafe-table', 1]],
     farmyard: [['thing/barrels', 1.4], ['thing/farm-cart', 1], ['thing/crates', 1], ['thing/beehives', 1]],
-    stock: [['mammal/domesticGoat', 1.6, [4, 7]], ['mammal/sheep', 2.4, [5, 9]], ['mammal/donkey', 1.2, [1, 2]], ['bird/rooster', 1, [2, 5]], ['mammal/pig', 0.6, [2, 3]]], green: 'dry',
+    stock: [['mammal/domesticGoat', 1.6, [4, 7]], ['mammal/sheep', 2.4, [5, 9]], ['mammal/donkey', 1.2, [1, 2]], ['bird/rooster', 1, [2, 5]], ['mammal/pig', 0.6, [2, 3]]], green: 'dry', turf: 'dry',
     bounds: DRY_STONE, bridge: { road: { type: 'arches', masonry: 'ashlar' }, path: { type: 'stones' } },
     rail: { from: 384, train: ['vehicle/regional-train', 1, { colorway: 'Showroom Platinum' }] },
     works: ['harbour', 'marina', 'solar', 'camp', 'quarry', 'fort', 'stone-works', 'wind', 'airfield', 'depot', 'relief'],
@@ -430,7 +432,7 @@ export const PLACES: Place[] = [
     yard: [['thing/raised-bed', 1], ['thing/swings', 0.7], ['thing/flower-bed', 0.8], ['thing/log-pile', 1]],
     street: [['thing/lamp-post', 1.6], ['thing/signpost', 1.2], ['thing/bench', 1]],
     farmyard: [['thing/hay-bales', 2], ['thing/trough', 1.2], ['thing/farm-cart', 1], ['thing/grain-bin', 0.8], ['thing/scarecrow', 0.6]],
-    stock: [['mammal/angus', 2, [4, 8], 'Angus cattle'], ['mammal/cow', 1.4, [4, 7]], ['mammal/longhorn', 0.8, [3, 5]], ['mammal/horse', 1.4, [2, 4]], ['bird/rooster', 0.8, [3, 5]]],
+    stock: [['mammal/angus', 2, [4, 8], 'Angus cattle'], ['mammal/cow', 1.4, [4, 7]], ['mammal/longhorn', 0.8, [3, 5]], ['mammal/horse', 1.4, [2, 4]], ['bird/rooster', 0.8, [3, 5]]], turf: 'dry',
     bounds: WIRE, bridge: { road: { type: 'truss' }, path: { type: 'timber' } },
     rail: { from: 256, wild: true, train: ['vehicle/regional-train', 1, { colorway: 'Showroom Platinum' }] },
     works: ['wind', 'airfield', 'robot-farm', 'camp', 'solar', 'depot', 'relief', 'stone-works', 'quarry', 'forward-base'],
@@ -462,7 +464,7 @@ export const PLACES: Place[] = [
     yard: [['thing/bread-oven', 1.4], ['thing/plant-pots', 1.4], ['thing/log-pile', 0.8]],
     street: [['thing/signpost', 1.4], ['thing/barrels', 0.8], ['thing/bench', 0.8]],
     farmyard: [['thing/trough', 1.6], ['thing/farm-cart', 1], ['thing/crates', 0.6]],
-    stock: [['mammal/longhorn', 1.2, [3, 5]], ['mammal/horse', 1.2, [2, 4]], ['mammal/sheep', 1.4, [4, 7]], ['mammal/donkey', 0.8, [1, 2]]], green: 'redsand',
+    stock: [['mammal/longhorn', 1.2, [3, 5]], ['mammal/horse', 1.2, [2, 4]], ['mammal/sheep', 1.4, [4, 7]], ['mammal/donkey', 0.8, [1, 2]]], green: 'redsand', turf: 'redsand',
     bounds: RAILS, bridge: { road: { type: 'truss' }, path: { type: 'suspension' } },
     rail: { from: 384, train: ['vehicle/regional-train', 1, { colorway: 'Heritage Racing' }] },
     works: ['quarry', 'solar', 'camp', 'airfield', 'stone-works', 'depot', 'relief', 'forward-base'],
@@ -554,7 +556,7 @@ export const PLACES: Place[] = [
     yard: [['thing/log-pile', 1], ['thing/campfire', 1.4], ['thing/sacks', 1]],
     street: [['thing/signpost', 1], ['thing/stone-well', 1], ['thing/barrels', 0.8]],
     farmyard: [['thing/trough', 1.2], ['thing/sacks', 1], ['thing/log-pile', 1]],
-    stock: [['mammal/brahman', 2, [4, 7], 'Zebu'], ['mammal/domesticGoat', 1.2, [3, 6]], ['mammal/donkey', 0.6, [1, 2]], ['bird/rooster', 0.6, [2, 4]]], green: 'soil',
+    stock: [['mammal/brahman', 2, [4, 7], 'Zebu'], ['mammal/domesticGoat', 1.2, [3, 6]], ['mammal/donkey', 0.6, [1, 2]], ['bird/rooster', 0.6, [2, 4]]], green: 'soil', turf: 'dry',
     bounds: WATTLE, bridge: { road: { type: 'timber' }, path: { type: 'logs' } },
     rail: { from: 384, train: ['vehicle/regional-train', 1, { colorway: 'Site-Work Heavy' }] },
     works: ['camp', 'airfield', 'solar', 'quarry', 'relief', 'marina'],
@@ -585,7 +587,7 @@ export const PLACES: Place[] = [
     yard: [['thing/bread-oven', 1.4], ['thing/plant-pots', 1.2], ['thing/sacks', 1], ['thing/stone-well', 0.8]],
     street: [['thing/stone-well', 1], ['thing/barrels', 1], ['thing/farm-cart', 0.8]],
     farmyard: [['thing/trough', 1.2], ['thing/sacks', 1.2]],
-    stock: [['mammal/domesticGoat', 1.6, [4, 7]], ['mammal/camel', 2, [3, 5]], ['mammal/sheep', 1.2, [4, 7]], ['mammal/donkey', 0.8, [1, 2]]], green: 'sand',
+    stock: [['mammal/domesticGoat', 1.6, [4, 7]], ['mammal/camel', 2, [3, 5]], ['mammal/sheep', 1.2, [4, 7]], ['mammal/donkey', 0.8, [1, 2]]], green: 'sand', turf: 'sand',
     bounds: { style: 'wattle', height: 1.3 }, bridge: { road: { type: 'arches' }, path: { type: 'logs' } },
     works: ['solar', 'airfield', 'quarry', 'relief', 'camp'],
     cars: [['vehicle/bastion-110', 1.4], ['vehicle/pickup', 1], ['vehicle/motorcycle', 1]], parked: 0.35,

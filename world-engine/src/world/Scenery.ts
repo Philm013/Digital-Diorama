@@ -585,7 +585,7 @@ export class Scenery {
     a.weFilter.value = 1 - 0.95 * smoothstep(0, 0.7, BACKDROPS[env.backdrop]?.gloom ?? 0);
     const plain = plainly(this.look, t?.deepest ?? 0, this.span, env.clarity, this.see);
     if (!this.deepWater) { a.weAbsorb.value.set(...plain.absorb); a.weScatter.value.set(plain.colour); }
-    t?.tintWater(plain);
+    t?.tintWater(plain, !under && (this.bare || env.frame === 'island' || env.frame === 'open'));
     if (this.water) this.water.material.uniforms.uLap.value = this.look.lap ?? 1;
     if (this.deepWater) this.real!.air();
     else if (t && t.hasWater && this.water?.mesh.visible) {

@@ -240,7 +240,7 @@ export function layWorks(q: Ground, roadside: boolean): { sites: SiteArea[]; mis
     const pipe = (k: number) => { if (deep[k] > -0.02 ? !w.basin || Math.abs(h[k] + deep[k] - level) > 0.1 : waters.levels && waters.levels[k] > DRY / 2 && (!w.basin || Math.abs(waters.levels[k] - level) > 0.1)) { deep[k] = -50; if (waters.levels) waters.levels[k] = DRY; } };
     const heapAt = (u: number, v: number) => { let up = 0, of = 0; for (const [hx, hz, r, kind] of w.heaps ?? []) { const d = Math.hypot(u - hx, v - hz) + 0.5 * N.noise(u / 2.3, v / 2.3), top = 0.66 * r; if (d > r) continue; const t = Math.min(0.66 * (r - d), top - 0.5 + 0.5 * Math.cos(Math.min(1, d / 2.4) * Math.PI * 0.5)); if (t > up) { up = t; of = (G[kind] ?? G.gravel) + 1; } } return [up, of]; };
     if (w.floor) {
-      const main = (G[w.floor] ?? G.gravel) + 1, rock = (G[place.rock] ?? G.rock) + 1, loose = G.rubble + 1, reach = shaped(w), bank = 4;
+      const main = (G[place.turf && (w.floor === 'grass' || w.floor === 'meadow') ? place.turf : w.floor] ?? G.gravel) + 1, rock = (G[place.rock] ?? G.rock) + 1, loose = G.rubble + 1, reach = shaped(w), bank = 4;
       g.each(x, z, Math.hypot(w.w, w.d) + Math.max(reach, w.basin ? w.basin.out + 12 : 0), (k, _d, vx, vz) => {
         const dx = vx - x, dz = vz - z, u = dx * co - dz * si, v = dx * si + dz * co, out = Math.hypot(Math.max(0, Math.abs(u) - w.w), Math.max(0, Math.abs(v) - w.d));
         if (w.basin && v > w.d - bank) {
