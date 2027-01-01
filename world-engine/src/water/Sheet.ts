@@ -20,7 +20,7 @@ export interface SheetLook {
 const VERT = /* glsl */ `
 ${WATER_FIELD}
 uniform float uCell, uBoxOn; uniform vec4 uBox;
-varying vec3 vW; varying vec2 vP; varying float vZ, vShoal;
+varying vec3 vW; varying vec2 vP, vOut; varying float vZ, vShoal;
 #ifdef AROUND
 uniform float uM, uTop;
 #endif
@@ -35,7 +35,8 @@ void main() {
   #endif
   // (at the sides of a box the water moves up and down only, so that it stays inside them)
   vec2 free = vec2(1.);
-  if (uBoxOn > .5) { p = clamp(p, uBox.xy, uBox.zw); free = smoothstep(0., 1.5, min(p - uBox.xy, uBox.zw - p)); }
+  vOut = vec2(0.);
+  if (uBoxOn > .5) { vOut = step(uBox.zw, p) - step(p, uBox.xy); p = clamp(p, uBox.xy, uBox.zw); free = smoothstep(0., 1.5, min(p - uBox.xy, uBox.zw - p)); }
   float a = shoalAt(p); vec3 lod = max(vec3(ls) - log2(uLen / uFFTN), 0.), d = waveDisp(p, lod) * a; d.xz *= free;
   vec3 w = vec3(p.x + d.x, baseLevel(p) + d.y + rippleAt(p).x * uRippleGain, p.y + d.z);
   vW = w; vP = p; vShoal = a; vec4 mv = viewMatrix * vec4(w, 1.); vZ = -mv.z; gl_Position = projectionMatrix * mv;
@@ -63,7 +64,7 @@ vec3 inAir(vec3 c, vec3 p) {
 
 const FRAG = /* glsl */ `
 ${LOOK}
-varying vec3 vW; varying vec2 vP; varying float vZ, vShoal;
+varying vec3 vW; varying vec2 vP, vOut; varying float vZ, vShoal;
 uniform sampler2DArray uDeriv; uniform sampler2D uReflect, uFoamTex, uNoise;
 uniform mat4 uReflMat;
 uniform float uMss, uReflOn, uReflY, uReflDist, uRain, uFoamBias, uFoamGain, uShore, uCrest, uTurbulence;
@@ -105,6 +106,10 @@ vec2 rings(vec2 p, float t) {
 }
 
 void main() {
+  #ifdef AROUND
+  // (a cell wholly beyond one side of the box is pressed flat against it, and would stand there as a strip of wall)
+  if (max(abs(vOut.x), abs(vOut.y)) > .999) discard;
+  #endif
   vec2 suv = gl_FragCoord.xy / uRes; float rawZ = texture(uSceneZ, suv).r, sceneZ = lin(rawZ);
   vec3 toEye = cameraPosition - vW; float dist = length(toEye); vec3 V = toEye / dist; bool below = !gl_FrontFacing;
   float sw = surfWeight(vP); vec4 sA = texture(uSurfA, surfUv(vP)), sB = texture(uSurfB, surfUv(vP)); vec2 vel = sB.xy * sw; float speed = length(vel);

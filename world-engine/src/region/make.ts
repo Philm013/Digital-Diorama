@@ -31,7 +31,7 @@ export interface MakeOptions {
 /** a land with its waters, before anybody settled on it */
 export interface KeptLand { key: string; h: Float32Array; waters: Waters }
 /** everything a land and its waters follow from */
-const landKey = (p: RegionPlan, rain: number) => JSON.stringify([rain, p.seed, p.width, p.depth, p.land, p.height, p.rugged, p.river, p.lakes, p.marks.filter((m) => m.kind in SHAPES)]);
+const landKey = (p: RegionPlan, { rain, reef }: Place) => JSON.stringify([rain, reef, p.seed, p.width, p.depth, p.land, p.height, p.rugged, p.river, p.lakes, p.marks.filter((m) => m.kind in SHAPES)]);
 const SHAPES = { mountain: 1, hill: 1, hollow: 1, plateau: 1, lake: 1, river: 1 };
 
 /** metres between the vertices of a region's land */
@@ -41,11 +41,13 @@ const packHeights = (f: Float32Array) => bytesToB64(new Uint8Array(Int16Array.fr
 /** Makes a large environment from its plan: the land, its waters, its people, its plants and its animals, in that order,
  *  each one shaped by those before it. The same plan always makes the same region. */
 export function makeRegion(plan: RegionPlan, opts: MakeOptions = {}): { region: Region; draft: Draft } {
+  // (whoever draws a river wants water in it)
+  if (plan.river < 1 && plan.marks.some((m) => m.kind === 'river')) plan = { ...plan, river: 1 };
   const { say, kept = {} } = opts, place = placeById(plan.place), across = Math.max(plan.width, plan.depth);
-  const g = Grid.over(plan.width, plan.depth, Math.round(across / regionCell(plan.width, plan.depth))), key = landKey(plan, place.rain);
+  const g = Grid.over(plan.width, plan.depth, Math.round(across / regionCell(plan.width, plan.depth))), key = landKey(plan, place);
   if (kept.key !== key) {
     say?.('Raising the land', 0.02);
-    const shape = shapeLand(plan, g, 200, (t) => say?.('Rain and rivers shape the land', 0.02 + 0.4 * t));
+    const shape = shapeLand(plan, g, 200, !!place.reef, (t) => say?.('Rain and rivers shape the land', 0.02 + 0.4 * t));
     say?.('Filling lakes and rivers', 0.44);
     kept.waters = drainLand(plan, g, shape, place.rain);
     kept.h = shape.h;

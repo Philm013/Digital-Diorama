@@ -59,7 +59,7 @@ function MapTools({ kinds, plan, tool, onTool, picked, onPick, title = 'Put it o
   const placed = plan.marks.map((m, i) => ({ m, i })).filter(({ m }) => kinds.includes(m.kind));
   return (
     <Group title={title}>
-      <div className="grid grid-cols-3 gap-1.5">
+      <div className={clsx('grid gap-1.5', kinds.length > 2 ? 'grid-cols-3' : 'grid-cols-2')}>
         {kinds.filter((k) => k !== 'landmark' && k !== 'site').map((kind) => {
           const on = tool?.kind === kind, { name, emoji, about } = MARKS[kind];
           return (
@@ -137,7 +137,7 @@ export function LandStep(q: StepProps) {
     <div className="space-y-4">
       <Head title="Shape the land">Rain and rivers carve what you choose here: slopes wear down, streams gather into rivers and fill the hollows.</Head>
       <Group title="Kind of land">
-        <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="Kind of land">
+        <div className={clsx('grid gap-1.5', place.lands.length % 3 ? 'grid-cols-2' : 'grid-cols-3')} role="radiogroup" aria-label="Kind of land">
           {place.lands.map((id: Landform) => <Choice key={id} on={plan.land === id} onClick={() => { if (id !== plan.land) change((p) => planWithLand(p, id)); }} emoji={LANDFORMS[id].emoji} name={LANDFORMS[id].name} about={LANDFORMS[id].about} />)}
         </div>
       </Group>

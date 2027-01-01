@@ -74,9 +74,27 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
   const altOf = (x: number, z: number) => (g.at(h, x, z) - Math.max(low, waters.toSea ? 0 : -99)) / Math.max(1, high - Math.max(low, waters.toSea ? 0 : -99));
   const wetAt = (x: number, z: number) => deep[g.near(x, z)];
   const network: number[] = [];
+  // islets: no road leads over the sea, so they are left to the birds
+  const islet = new Uint8Array(c.n), salt = new Uint8Array(c.n);
+  if (waters.toSea) {
+    const part = new Int32Array(c.n).fill(-1), sizes: number[] = [];
+    for (let k = 0; k < c.n; k++) salt[k] = waters.toSea[g.near(c.x(k), c.z(k))] === 0 ? 1 : 0;
+    for (let s = 0; s < c.n; s++) {
+      if (part[s] >= 0 || salt[s]) continue;
+      const list = [s], id = sizes.length;
+      part[s] = id;
+      for (let q = 0; q < list.length; q++) { const k = list[q], i = k % c.nx; for (const m of [i > 0 ? k - 1 : -1, i < c.nx - 1 ? k + 1 : -1, k - c.nx, k + c.nx]) if (m >= 0 && m < c.n && part[m] < 0 && !salt[m]) { part[m] = id; list.push(m); } }
+      sizes.push(list.length);
+    }
+    const main = sizes.indexOf(Math.max(...sizes));
+    for (let k = 0; k < c.n; k++) if (part[k] >= 0 && part[k] !== main) { islet[k] = 1; taken[k] = FIELD; }
+  }
 
   // ---- ways
   const winding = Float32Array.from({ length: c.n }, (_, k) => 0.3 * N.noise((k % c.nx) * 0.21, ((k / c.nx) | 0) * 0.21));
+  /** where a way that was tried turned out too steep: what it costs, a metre, to go there again */
+  const shun = new Float32Array(c.n);
+  let steep: [number, number] | null = null;
   /** the cheapest ways over the land from some places to everywhere else (or only as far as one point) */
   const flood = (from: number[], kind: RoadKind, goal = -1) => {
     const cost = new Float32Array(c.n).fill(Infinity), back = new Int32Array(c.n).fill(-1), heap = new Heap(c.n), top = STEEPEST[kind], ease = top * 0.5, over = kind === 'path' ? 5 : 7;
@@ -90,7 +108,7 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
         const x = i + a, z = j + b;
         if (x < 0 || z < 0 || x >= c.nx || z >= c.nz) continue;
         const m = z * c.nx + x, len = l * c.cell, wet = cw[k] === 2 || cw[m] === 2, grade = wet ? 0 : Math.abs(ch[m] - ch[k]) / len, rim = x < 3 || z < 3 || x > c.nx - 4 || z > c.nz - 4;
-        let v = len * (1 + (grade / ease) ** 2 * 0.7 + (grade > top ? 14 * (grade / top - 1) + 4 : 0) + (cs[m] > 0.3 ? 5 * (cs[m] - 0.3) : 0) + (wet ? over : cw[m] === 1 ? 1.1 : 0) + (rim ? 2 : 0) + winding[m]);
+        let v = len * (1 + (grade / ease) ** 2 * 0.7 + (grade > top ? 14 * (grade / top - 1) + 4 : 0) + (cs[m] > 0.3 ? 5 * (cs[m] - 0.3) : 0) + (wet ? (salt[m] ? over * 4 : over) : cw[m] === 1 ? 1.1 : 0) + (rim ? 2 : 0) + winding[m] + shun[m]);
         if (cw[m] === 2 && cw[k] !== 2) v += 12;
         if (taken[m] === ROAD && taken[k] === ROAD) v *= 0.25; else if (taken[m] >= YARD) v += len * 40;
         v = Math.max(len * 0.1, v);
@@ -101,8 +119,11 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
   };
   const trail = (back: Int32Array, from: number) => { const line: number[] = [from]; let k = from; while (back[k] >= 0) { k = back[k]; line.push(k); } return line; };
 
-  /** makes a way along a line: bridges its waters, evens out its climb, and cuts or banks up the ground under it */
-  const lay = (kind: RoadKind, raw: [number, number][], joins: { start?: number; end?: number } = {}): Road | null => {
+  /**
+   * Makes a way along a line: bridges its waters, evens out its climb, and cuts or banks up the ground under it. One that
+   * would climb more than `limit` somewhere is not made (`steep` is where).
+   */
+  const lay = (kind: RoadKind, raw: [number, number][], joins: { start?: number; end?: number } = {}, limit = Infinity): Road | null => {
     let line = raw;
     for (let t = 0; t < (kind === 'path' ? 4 : 7); t++) line = line.map((p, i): [number, number] => (i === 0 || i === line.length - 1 ? p : [(line[i - 1][0] + 2 * p[0] + line[i + 1][0]) / 4, (line[i - 1][1] + 2 * p[1] + line[i + 1][1]) / 4]));
     line = curveThrough(line, 1);
@@ -137,7 +158,7 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
     });
     // a bridge is straight from bank to bank
     for (const [a, b] of spans) for (let i = a + 1; i < b; i++) { const t = (i - a) / (b - a); line[i] = [lerp(line[a][0], line[b][0], t), lerp(line[a][1], line[b][1], t)]; }
-    const y = line.map(([x, z]) => g.at(h, x, z)), fixed = new Uint8Array(line.length), road: Road = { kind, path: [], width: w, bridges: [] }, n = line.length;
+    const y = line.map(([x, z]) => g.at(h, x, z)), fixed = new Uint8Array(line.length), road: Road = { kind, path: [], width: w, bridges: [] }, n = line.length, decking: RegionItem[] = [];
     for (const [q, [a, b]] of spans.entries()) {
       const [ax, az] = line[a], [bx, bz] = line[b], span = Math.hypot(bx - ax, bz - az), { level, bed } = under[q];
       const deck = raised[q] ? decks[q] : Math.max(decks[q], Math.min(level + 3.2, Math.max(y[a], y[b])));
@@ -147,7 +168,7 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
       // (a chain of stones or a moon bridge is for a narrow stream; anything wider needs a deck)
       const plain = (type === 'stones' && span > 9) || (type === 'moon' && span > 13) || (type === 'logs' && span > 11);
       road.bridges.push({ x: (ax + bx) / 2, z: (az + bz) / 2, y: deck, turn: Math.atan2(bx - ax, bz - az), span, drop: clamp(deck - bed + 0.4, 0.6, 9) });
-      out.items.push({ asset: 'part/bridge-span', name: 'Bridge', role: 'bridge', x: (ax + bx) / 2, z: (az + bz) / 2, y: deck, rotY: Math.atan2(bx - ax, bz - az), params: { ...how, ...(plain ? { type: 'timber' } : {}), length: Math.round(clamp(span + 1, 3, 60) * 10) / 10, width: w + (kind === 'path' ? 0.2 : 0.8), drop: Math.round(clamp(deck - bed + 0.4, 0.6, 9) * 10) / 10, seed: 1 + Math.floor(R() * 40) } });
+      decking.push({ asset: 'part/bridge-span', name: 'Bridge', role: 'bridge', x: (ax + bx) / 2, z: (az + bz) / 2, y: deck, rotY: Math.atan2(bx - ax, bz - az), params: { ...how, ...(plain ? { type: 'timber' } : {}), length: Math.round(clamp(span + 1, 3, 60) * 10) / 10, width: w + (kind === 'path' ? 0.2 : 0.8), drop: Math.round(clamp(deck - bed + 0.4, 0.6, 9) * 10) / 10, seed: 1 + Math.floor(R() * 40) } });
     }
     if (joins.start !== undefined) { y[0] = joins.start; fixed[0] = 1; }
     if (joins.end !== undefined) { y[n - 1] = joins.end; fixed[n - 1] = 1; }
@@ -166,6 +187,16 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
       for (let i = 1; i < n - 1; i++) if (!fixed[i]) y[i] = (y[i - 1] + 2 * y[i] + y[i + 1]) / 4;
       if (t % 6 === 5) { for (let i = 1; i < n; i++) if (!fixed[i]) y[i] = clamp(y[i], y[i - 1] - most[i], y[i - 1] + most[i]); for (let i = n - 2; i >= 0; i--) if (!fixed[i]) y[i] = clamp(y[i], y[i + 1] - most[i + 1], y[i + 1] + most[i + 1]); }
     }
+    if (limit < Infinity) {
+      // (ten metres at a time, measured along the way)
+      const s = [0];
+      for (let i = 1; i < n; i++) s.push(s[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
+      let most = limit;
+      steep = null;
+      for (let i = 0, j = 0; j < n; j++) { while (s[j] - s[i + 1] >= 10) i++; if (s[j] - s[i] < Math.min(8, s[n - 1] * 0.9)) continue; const v = Math.abs(y[j] - y[i]) / (s[j] - s[i]); if (v > most) { most = v; steep = line[(i + j) >> 1]; } }
+      if (steep) return null;
+    }
+    out.items.push(...decking);
     const spanned = new Uint8Array(n);
     for (const [a, b] of spans) for (let i = a + 1; i < b; i++) spanned[i] = 1;
     const near = new Map<number, [number, number]>();
@@ -181,16 +212,25 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
     return road;
   };
   const heightOfWay = (k: number) => { const x = c.x(k), z = c.z(k); let best = Infinity, y = g.at(h, x, z); for (const r of out.roads) for (const p of r.path) { const d = Math.hypot(p[0] - x, p[1] - z); if (d < best) { best = d; y = p[2]; } } return best < 4 ? y : g.at(h, x, z); };
-  /** joins a place to the nearest way there is */
-  const connect = (x: number, z: number, kind: RoadKind, worth: number): Road | null => {
+  /** joins a place to the nearest way there is, without a climb too steep for it; where there is no such way, by the nearest (if it `must` have one) */
+  const connect = (x: number, z: number, kind: RoadKind, worth: number, must = true): Road | null => {
     if (!network.length) return null;
-    const k = c.near(x, z), { cost, back } = flood(network, kind, k);
-    if (!(cost[k] < worth)) return null;
-    const line = trail(back, k);
-    if (line.length < 3) return null;
-    const pts = line.map((q): [number, number] => [c.x(q), c.z(q)]);
-    pts[0] = [x, z];
-    return lay(kind, pts, { start: g.at(h, x, z), end: heightOfWay(line[line.length - 1]) });
+    const k = c.near(x, z), shunned: number[] = [];
+    let way: Road | null = null, first: [number, number][] | null = null, end = 0;
+    for (let t = 0; t < 4 && !way; t++) {
+      const { cost, back } = flood(network, kind, k);
+      if (!(cost[k] < worth)) break;
+      const line = trail(back, k);
+      if (line.length < 3) break;
+      const pts = line.map((q): [number, number] => [c.x(q), c.z(q)]), to = heightOfWay(line[line.length - 1]);
+      pts[0] = [x, z];
+      if (!first) { first = pts; end = to; }
+      way = lay(kind, pts, { start: g.at(h, x, z), end: to }, STEEPEST[kind] * 1.45);
+      if (way || !steep) break;
+      c.each(steep[0], steep[1], 9, (m) => { shun[m] += 12; shunned.push(m); });
+    }
+    for (const m of shunned) shun[m] = 0;
+    return way ?? (must && first ? lay(kind, first, { start: g.at(h, x, z), end }) : null);
   };
 
   // ---- building plots
@@ -280,7 +320,7 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
   const village = marked.find((m) => m.kind === 'village');
   const good = (x: number, z: number, wide: boolean) => {
     const k = c.near(x, z), s = wide ? slope30 : slope14, w = wide ? water30 : water14, fresh = waters.toFresh[g.near(x, z)], sea = waters.toSea ? waters.toSea[g.near(x, z)] : 1e5, near = Math.min(fresh, place.outposts.some((o) => o[1] === 'shore') ? sea : 1e5);
-    if (cw[k] === 2 || wetAt(x, z) > -0.7) return -Infinity;
+    if (cw[k] === 2 || islet[k] || wetAt(x, z) > -0.7) return -Infinity;
     return -s[k] * 7 - w[k] * 5 - altOf(x, z) * 1.6 + smoothstep(12, 26, near) * smoothstep(110, 50, near) * 0.9 - (Math.hypot(x / W, (z - D * 0.08) / D) ** 2) * 1.1 + 0.2 * N.noise(x / 40, z / 40);
   };
   const search = (score: (x: number, z: number) => number, margin: number, tries = 700): [number, number] | null => {
@@ -492,7 +532,7 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
           if (!g.inside(x, z, r + 4)) continue;
           const d = want[g.near(x, z)];
           if (floats ? wetAt(x, z) < 0.6 : Math.abs(d - Math.max(0, back)) > 1.6 || wetAt(x, z) > -0.15) continue;
-          if (!clear(x, z, 6)) continue;
+          if (!clear(x, z, 6) || islet[c.near(x, z)]) continue;
           const w = floats ? [0, 1, 0] as [number, number, number] : toWater(x, z, back + 14);
           if (!w) continue;
           const k = c.near(x, z), reach = deck ? -box[2] : 0, open = deck ? (wetAt(x + w[0] * reach * 0.5, z + w[1] * reach * 0.5) > 0.3 && wetAt(x + w[0] * reach, z + w[1] * reach) > 0.3 ? 0 : 60) : 0;
@@ -536,7 +576,7 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
     const door = box[5] + 2.2, front = face ? -1 : 1, kind: RoadKind = spot === 'summit' || spot === 'wood' || spot === 'marsh' || spot === 'height' ? 'path' : 'lane', back = face ? -box[2] + 2 : door;
     const to = [x + Math.sin(turn) * back * front, z + Math.cos(turn) * back * front] as const;
     // (where no cart can go, people walk)
-    if (!connect(...to, kind, WORTH * 1.25) && kind !== 'path') connect(...to, 'path', WORTH * 1.25);
+    if (!connect(...to, kind, WORTH * 1.25, kind === 'path') && kind !== 'path') connect(...to, 'path', WORTH * 1.25);
     return true;
   }
   function shoreLevel(x: number, z: number, f: [number, number]) { for (let s = 0; s < 30; s += 1) { const k = g.near(x + f[0] * s, z + f[1] * s); if (deep[k] > 0.05) return h[k] + deep[k]; } return DRY; }

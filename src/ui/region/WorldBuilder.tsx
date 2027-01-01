@@ -127,7 +127,7 @@ export default function WorldBuilder({ settings, updateSettings, start, title: h
           <IconBtn label="Leave the world builder" onClick={() => { uiSound('tab'); onExit(); }} className="text-white hover:bg-white/10"><ChevronLeft size={22} /></IconBtn>
           <div className="min-w-0">
             <div className={clsx('truncate font-display font-bold leading-tight text-white', wide ? 'text-[19px]' : 'text-[16px]')}>{landscape ? '🌍' : 'World builder'}</div>
-            {!landscape && <div className="truncate text-[11.5px] font-semibold text-white/60">{place.emoji} {place.name} · {plan.width} × {plan.depth} m{score !== undefined && ready && <span className="hidden min-[400px]:inline"> · {score}/100</span>}</div>}
+            {!landscape && <div className="truncate text-[11.5px] font-semibold text-white/60">{place.emoji} {place.name}{!phone && ` · ${plan.width} × ${plan.depth} m`}{score !== undefined && ready && ` · ${score}/100`}</div>}
           </div>
           {!phone && <TopTabs tabs={STEPS} active={step} onSelect={go} compact={landscape} width={112} compactWidth={80} />}
           <div className="flex-1" />

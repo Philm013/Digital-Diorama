@@ -31,7 +31,7 @@ export function populateRegion(plan: RegionPlan, place: Place, g: Grid, h: Float
     const [x, z] = at(k), f = g.near(x, z), d = deep[f], fresh = waters.toFresh[f], sea = waters.toSea ? waters.toSea[f] : 1e5;
     if (!g.inside(x, z, 5)) continue;
     if (d > 0.05) {
-      if (sea === 0) { if (d > 1.2) add('sea', k); }
+      if (sea === 0) { if (d > 1.2) { add('sea', k); if (s.zone[k] !== 255 && s.list[s.zone[k]].deep && s.list[s.zone[k]].plants.length) add('reef', k); } }
       else { if (d > 0.35) add('water', k); if (d > 0.9) add('deep', k); }
       continue;
     }
@@ -53,7 +53,7 @@ export function populateRegion(plan: RegionPlan, place: Place, g: Grid, h: Float
   const land = (w: Haunt) => haunts.get(w) ?? [];
 
   // the species: the commonest first, with luck; then the food each one needs is checked
-  const pool = place.wildlife.filter(([id, , , w]) => byId.has(id) && (w === 'water' || w === 'deep' || w === 'sea' || w === 'beach' ? land(w).length > 12 : true)), chosen: Beast[] = [], many = Math.min(pool.length, Math.round(5 + 13 * plan.wildlife));
+  const pool = place.wildlife.filter(([id, , , w]) => byId.has(id) && (w === 'water' || w === 'deep' || w === 'sea' || w === 'reef' || w === 'beach' ? land(w).length > 12 : true)), chosen: Beast[] = [], many = Math.min(pool.length, Math.round(5 + 13 * plan.wildlife));
   const rest = pool.slice();
   while (chosen.length < many && rest.length) { const b = pickOne(rest, R); rest.splice(rest.indexOf(b), 1); chosen.push(b); }
   const plants = new Set([...s.list.flatMap((c) => c.plants.map((p) => p[0])), ...place.shore.map((p) => p[0]), ...place.afloat.map((p) => p[0])]), grown = [...plants].map((id) => byId.get(id)).filter((d): d is AssetDef => !!d && !!d.living), stock = place.stock.map((q) => byId.get(q[0])!).filter(Boolean);
@@ -109,8 +109,8 @@ export function populateRegion(plan: RegionPlan, place: Place, g: Grid, h: Float
     for (let q = 0; q < n; q++) for (let t = 0; t < 24; t++) {
       const a = R() * 7, m = q === 0 && t === 0 ? 0 : spread * Math.sqrt(n) * Math.sqrt(R()) * (1 + t * 0.06), x = cx + Math.cos(a) * m, z = cz + Math.sin(a) * m;
       if (!g.inside(x, z, 2 + r) || !free(x, z, r * 0.8)) continue;
-      const k = g.near(x, z), wet = deep[k], swims = where === 'water' || where === 'deep' || where === 'sea';
-      if (swims ? wet < 0.3 + (where === 'sea' ? 0.7 : 0) : wet > -0.1 || g.slope(h, x, z, 1) > (where === 'rock' || where === 'high' ? 0.95 : 0.6) || (use[k] !== FREE && where !== 'farm')) continue;
+      const k = g.near(x, z), wet = deep[k], salt = where === 'sea' || where === 'reef', swims = where === 'water' || where === 'deep' || salt;
+      if (swims ? wet < 0.3 + (salt ? 0.7 : 0) : wet > -0.1 || g.slope(h, x, z, 1) > (where === 'rock' || where === 'high' ? 0.95 : 0.6) || (use[k] !== FREE && where !== 'farm')) continue;
       // a herd grazes its own way, more or less together; swimmers and birds in trees keep to their height
       place1(id, x, z, { ...more, rotY: turn + (R() - 0.5) * 1.8, ...(where === 'tree' && d.loco === 'fly' ? { lift: 3.4 + R() * 3 } : {}), ...(d.loco === 'fly' && where === 'flower' ? { lift: 0.6 + R() * 0.8 } : {}) });
       break;

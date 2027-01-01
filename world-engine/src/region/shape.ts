@@ -12,6 +12,10 @@ export interface Shape {
   h: Float32Array;
   /** the way the region's main river takes, from where it comes in */
   course: [number, number][] | null;
+  /** the ways of other rivers that were drawn on the map */
+  others: [number, number][][];
+  /** where rivers come in (or spring up), and the ground each of them has drained by then (m²) */
+  springs: [x: number, z: number, area: number][];
   /** the sea is at height 0 (else there is none) */
   sea: boolean;
   /** the ground that drains through a point (m²) while the land took shape: where its rivers run */
@@ -36,7 +40,7 @@ const WORK: Record<Exclude<Landform, 'dunes' | 'wetland'>, Work> = {
   plains: { rounds: 18, gather: 2600, steep: 0.1, creep: 0.3 },
   canyon: { rounds: 16, gather: 1500, steep: 0.6, creep: 0.05 },
   coast: { rounds: 22, gather: 800, steep: 0.42, creep: 0.14 },
-  island: { rounds: 26, gather: 550, steep: 0.62, creep: 0.08 },
+  island: { rounds: 26, gather: 550, steep: 0.46, creep: 0.13 },
 };
 
 /** what a river of each size brings in from beyond the region, in regions' worth of ground */
@@ -99,16 +103,65 @@ function settle(g: Grid, h: Float32Array, reach: (h: number, k: number) => numbe
 /** a rounded rise: 1 in the middle, 0 at the rim */
 const swell = (d: number, r: number) => { const t = clamp(1 - (d / r) * (d / r), 0, 1); return t * t; };
 
-interface Layout { M: Float32Array; course: [number, number][] | null; drawn: [number, number][][]; sea: Float32Array | null }
+interface Layout extends Pick<Shape, 'course' | 'others' | 'springs'> {
+  /** how fast the ground rises */
+  M: Float32Array;
+  /** metres to the sea, in it below 0 */
+  sea: Float32Array | null;
+  /** how far the shore is of hard rock, which stands in cliffs, 0..1 */
+  cliff: Float32Array | null;
+  /** islets off the shore: where, how wide, and a number of its own for each */
+  stacks: [x: number, z: number, r: number, v: number][];
+}
+
+/** metres from a point to the line between two others */
+function offLine([x, z]: [number, number], [ax, az]: [number, number], [bx, bz]: [number, number]) {
+  const dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+  return Math.hypot(x - ax - dx * t, z - az - dz * t);
+}
+/**
+ * All of a river of which a part was drawn on the map. A stroke may begin and end anywhere; a river comes from somewhere and
+ * goes somewhere. So its lower end is led on, the way it was heading, to the sea, to the `main` river or to the edge of the
+ * map, and its upper end to the edge as well, unless it is small enough to be a stream that springs up where it was begun.
+ */
+function wholeRiver(path: [number, number][], plan: RegionPlan, g: Grid, N: Noise2D, sea: Float32Array | null, main: [number, number][] | null, spring: boolean) {
+  const { width: W, depth: D } = plan, S = Math.min(W, D), line = curveThrough(path), inland = (p: [number, number]) => (sea ? sea[g.near(...p)] : 1);
+  // (by the sea it runs towards it, whichever way it was drawn)
+  if (inland(line[0]) < inland(line[line.length - 1])) line.reverse();
+  const rim: [number, number][] = [], shore: [number, number][] = [];
+  for (let q = 0; q < 50; q++) { const u = (q + 0.5) / 50 - 0.5; rim.push([u * W, -D / 2], [u * W, D / 2], [-W / 2, u * D], [W / 2, u * D]); }
+  if (sea) for (let k = 0; k < g.n; k++) if (sea[k] <= 0 && sea[k] > -1.5 * g.cell) shore.push([g.x(k), g.z(k)]);
+  const atRim = ([x, z]: [number, number]) => Math.min(W / 2 - Math.abs(x), D / 2 - Math.abs(z)) < S * 0.012;
+  /** goes on from the end of `way` to the best of some goals: near, straight ahead, and on the right side of the land */
+  const goOn = (way: [number, number][], goals: [number, number][], up: boolean) => {
+    const n = way.length, end = way[n - 1], from = way[Math.max(0, n - 6)], l = Math.hypot(end[0] - from[0], end[1] - from[1]) || 1, dx = (end[0] - from[0]) / l, dz = (end[1] - from[1]) / l, drawn = way.filter((_, i) => i < n - 8 && i % 3 === 0);
+    let goal: [number, number] | null = null, least = Infinity;
+    for (const p of goals) {
+      const d = Math.hypot(p[0] - end[0], p[1] - end[1]), turn = 1 - ((p[0] - end[0]) * dx + (p[1] - end[1]) * dz) / Math.max(0.1, d), v = (d + S * 0.04) * (1 + 0.8 * turn) * (1.25 + (up ? 0.5 : -0.5) * (p[1] / D));
+      // (it does not turn back over itself)
+      if (v < least && drawn.every((q) => offLine(q, end, p) > S * 0.045)) { least = v; goal = p; }
+    }
+    if (!goal) return;
+    const d = Math.hypot(goal[0] - end[0], goal[1] - end[1]), steps = Math.ceil(d / 4), bx = end[0] + dx * d * 0.45, bz = end[1] + dz * d * 0.45, nx = -(goal[1] - end[1]) / d, nz = (goal[0] - end[0]) / d;
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps, off = d * 0.09 * Math.sin(t * Math.PI) * N.noise(end[0] * 0.05 + t * 2.6, end[1] * 0.05);
+      way.push([(1 - t) * (1 - t) * end[0] + 2 * t * (1 - t) * bx + t * t * goal[0] + nx * off, (1 - t) * (1 - t) * end[1] + 2 * t * (1 - t) * bz + t * t * goal[1] + nz * off]);
+    }
+  };
+  if (sea ? inland(line[line.length - 1]) > 0 : !atRim(line[line.length - 1])) goOn(line, [...(sea ? shore : rim), ...(main ?? [])], false);
+  line.reverse();
+  if (!atRim(line[line.length - 1]) && !(spring && Math.min(W / 2 - Math.abs(line[line.length - 1][0]), D / 2 - Math.abs(line[line.length - 1][1])) > S * 0.06)) goOn(line, rim.filter((p) => inland(p) > 0), true);
+  return line.reverse();
+}
 
 /** the broad form: a height in metres for every vertex, the main river's way, and how far from the shore each point lies */
 function lay(plan: RegionPlan, g: Grid): Layout {
   const { width: W, depth: D, height: H, land } = plan, S = Math.min(W, D), N = new Noise2D(plan.seed * 7 + 1), R = rng(plan.seed * 31 + 5);
-  const side = R() < 0.5 ? -1 : 1, M = new Float32Array(g.n), drawn = plan.marks.filter((m): m is LineMark => m.kind === 'river').map((m) => curveThrough(m.path));
-  let course: [number, number][] | null = null, sea: Float32Array | null = null;
-  const crosses = plan.river > 0 && land !== 'island' && land !== 'coast';
-  if (drawn.length) course = drawn[0];
-  else if (crosses) {
+  const side = R() < 0.5 ? -1 : 1, M = new Float32Array(g.n), drawn = plan.marks.filter((m): m is LineMark => m.kind === 'river').map((m) => m.path);
+  let course: [number, number][] | null = null, sea: Float32Array | null = null, cliff: Float32Array | null = null;
+  const stacks: Layout['stacks'] = [];
+  // (its way is laid out even where it is not wanted, so that the mountains stay where they are when it goes)
+  if (land !== 'island' && land !== 'coast') {
     // from the high ground at the back to the front, in one long S through the middle of the scene
     const x0 = side * W * (land === 'mountains' ? 0.02 + R() * 0.12 : 0.1 + R() * 0.2), x1 = -side * W * (0.04 + R() * 0.24), z0 = land === 'mountains' ? -D * 0.2 : -D / 2, bend = W * (0.05 + R() * 0.08);
     const pts: [number, number][] = [];
@@ -116,28 +169,48 @@ function lay(plan: RegionPlan, g: Grid): Layout {
       const t = i / 5, ends = Math.sin(t * Math.PI);
       pts.push([lerp(x0, x1, t) + side * bend * Math.sin(t * Math.PI * 2) + ends * W * 0.05 * N.noise(t * 3.1, 7.7), lerp(z0, D / 2, t)]);
     }
-    course = curveThrough(pts);
+    if (plan.river > 0) course = curveThrough(pts);
   }
-  const away = course ? awayFrom(g, course) : null;
   // the sea: everything beyond a shore that wanders in and out in bays
   if (land === 'coast' || land === 'island') {
-    const wet = new Uint8Array(g.n), at = D * (0.12 + 0.05 * R()), ox = side * W * 0.04, oz = -D * 0.03;
+    const wet = new Uint8Array(g.n), at = D * (0.12 + 0.05 * R()), ox = side * W * 0.03, oz = -D * 0.02;
+    // an island is longer than it is wide, and lies at any angle; the sea has eaten bays into it and left headlands between them
+    const turn = R() * Math.PI, long = Math.sqrt(1.1 + 0.5 * R()), co = Math.cos(turn), si = Math.sin(turn), first = R() * Math.PI * 2;
+    const bays = [0, 1, 2].map((q) => ({ a: first + q * (1.7 + 0.8 * R()), w: 0.2 + 0.2 * R(), deep: [0.42, 0.3, 0.2][q] * (0.7 + 0.5 * R()) }));
     for (let k = 0; k < g.n; k++) {
       const x = g.x(k), z = g.z(k);
-      if (land === 'coast') wet[k] = z > at + D * 0.15 * N.fbm(x / (S * 0.42), 3.3, 2) + D * 0.022 * N.fbm(x / (S * 0.13), z / (S * 0.16), 2) + side * x * 0.12 ? 1 : 0;
-      else {
-        const a = Math.atan2(z - oz, x - ox), d = Math.hypot((x - ox) / (W * 0.41), (z - oz) / (D * 0.39));
-        const rim = Math.min(W / 2 - Math.abs(x), D / 2 - Math.abs(z)) / S;
-        wet[k] = d + 1.2 * smoothstep(0.13, 0.04, rim) > 1 + 0.42 * N.fbm(Math.cos(a) * 1.3 + 4, Math.sin(a) * 1.3, 2) + 0.09 * N.fbm(x / (S * 0.13), z / (S * 0.13), 2) ? 1 : 0;
-      }
+      if (land === 'coast') { wet[k] = z > at + D * 0.15 * N.fbm(x / (S * 0.42), 3.3, 2) + D * 0.022 * N.fbm(x / (S * 0.13), z / (S * 0.16), 2) + side * x * 0.12 ? 1 : 0; continue; }
+      const nx = (x - ox) / (W / 2), nz = (z - oz) / (D / 2), u = (nx * co + nz * si) / (0.68 * long), v = (nz * co - nx * si) / ((0.68 / long)), a = Math.atan2(v, u), rim = Math.hypot(x / (W / 2), z / (D / 2));
+      let reach = 1 + 0.34 * N.fbm(Math.cos(a) * 1.2 + 4, Math.sin(a) * 1.2, 2) + 0.2 * N.fbm(x / (S * 0.16), z / (S * 0.16), 3);
+      for (const b of bays) { const o = Math.abs(((a - b.a) % (Math.PI * 2) + Math.PI * 3) % (Math.PI * 2) - Math.PI) / b.w; reach -= b.deep * Math.exp(-o * o); }
+      wet[k] = Math.hypot(u, v) + 1.5 * smoothstep(0.76, 1, rim) > reach ? 1 : 0;
+    }
+    // a few islets off the shore, where the sea has room for them
+    const off = distances((k) => wet[k] === 0, g.nx, g.nz);
+    for (let q = 0, n = 0; q < 60 && n < 3; q++) {
+      const x = (R() - 0.5) * W * 0.92, z = (R() - 0.5) * D * 0.92, r = S * (0.02 + 0.022 * R()), d = off[g.near(x, z)] * g.cell;
+      if (d < r + S * 0.035 || d > S * 0.17 || (land === 'island' && Math.hypot(x / (W / 2), z / (D / 2)) > 0.94)) continue;
+      n++;
+      stacks.push([x, z, r * 1.5, R()]);
+      g.each(x, z, r * 1.5, (k, e, vx, vz) => { if (e < r * (1 + 0.5 * N.fbm(vx / (r * 1.2), vz / (r * 1.2), 2))) { wet[k] = 0; off[k] = 0; } });
     }
     const inland = distances((k) => wet[k] === 1, g.nx, g.nz), out = distances((k) => wet[k] === 0, g.nx, g.nz);
     sea = new Float32Array(g.n);
     for (let k = 0; k < g.n; k++) sea[k] = (wet[k] ? 0.5 - out[k] : inland[k] - 0.5) * g.cell;
     // (a shore drawn on a grid has steps: even them out)
     sea = blur(sea, g.nx, g.nz, 2, 3);
+    // hard rock stands out to sea in headlands; in the bays between them the shore is soft and low
+    const line = blur(sea, g.nx, g.nz, Math.round((S * 0.1) / g.cell), 2);
+    cliff = new Float32Array(g.n);
+    for (let k = 0; k < g.n; k++) cliff[k] = smoothstep(0.02, 0.38, 0.8 * N.fbm(g.x(k) / (S * 0.38) + 5, g.z(k) / (S * 0.38), 2) + 0.45 * clamp((sea[k] - line[k]) / (S * 0.035), -1, 1) + (plan.rugged - 0.42) * 1.5) * (1 - smoothstep(S * 0.16, S * 0.36, sea[k]));
   }
+  const others: [number, number][][] = [];
+  drawn.forEach((path, i) => { const way = wholeRiver(path, plan, g, N, sea, i ? course : null, i > 0 || plan.river < 2); if (i) others.push(way); else course = way; });
+  const away = course && !sea ? awayFrom(g, course) : null, all = plan.width * plan.depth;
+  const springs = [...(course && plan.river > 0 ? [course] : []), ...others].map((way, i): [number, number, number] => [...way[0], all * (i ? Math.max(0.3, SPRINGS[plan.river] * 0.25) : SPRINGS[plan.river])]);
   const peaks: [number, number, number, number][] = [];
+  // (the heart of an island: a peak, and a lower shoulder on its other side)
+  if (land === 'island') { const a = R() * Math.PI * 2, c = Math.cos(a) * 0.1, s = Math.sin(a) * 0.1; peaks.push([W * c, D * s, 1, S * 0.44], [-W * c * 1.7, -D * s * 1.7, 0.55, S * 0.34]); }
   if (land === 'mountains') {
     peaks.push([-side * W * (0.14 + R() * 0.1), -D * (0.24 + R() * 0.1), 1, S * 0.62]);
     for (const [px, pz, ph] of [[side * 0.3, -0.36, 0.82], [-side * 0.44, -0.02, 0.62], [side * 0.47, -0.06, 0.7], [-side * 0.46, 0.34, 0.34]] as const) peaks.push([W * (px + (R() - 0.5) * 0.08), D * (pz + (R() - 0.5) * 0.08), ph * (0.85 + R() * 0.3), S * (0.36 + R() * 0.16)]);
@@ -158,7 +231,10 @@ function lay(plan: RegionPlan, g: Grid): Layout {
       case 'plains': m = (0.25 + 0.75 * roll) * lerp(0.35, 1, smoothstep(0, S * 0.2, d)); break;
       case 'canyon': m = 0.8 + 0.2 * roll + 0.06 * back; break;
       case 'coast': m = sea![k] > 0 ? (0.16 + 0.84 * smoothstep(0, S * 0.55, sea![k])) * (0.55 + 0.6 * roll) : 0; break;
-      case 'island': m = sea![k] > 0 ? Math.pow(clamp(sea![k] / (S * 0.3), 0, 1), 1.15) * (0.7 + 0.45 * roll) : 0; break;
+      case 'island':
+        for (const [px, pz, ph, pr] of peaks) m = Math.max(m, ph * Math.pow(Math.max(0, 1 - Math.hypot(wx - px, wz - pz) / pr), 1.1));
+        m = sea![k] > 0 ? smoothstep(0, S * 0.2, sea![k]) * (0.14 + m) * (0.72 + 0.5 * roll) : 0;
+        break;
       case 'dunes': case 'wetland': break;
     }
     M[k] = m * H;
@@ -167,7 +243,7 @@ function lay(plan: RegionPlan, g: Grid): Layout {
     const tall = m.h ?? (m.kind === 'mountain' ? Math.max(H * 0.8, m.r * 0.7) : m.kind === 'hill' ? m.r * 0.3 : -m.r * 0.18);
     g.each(m.x, m.z, m.r * 1.1, (k, d, x, z) => { const q = d + m.r * 0.12 * N.noise(x / (m.r * 0.5), z / (m.r * 0.5)); M[k] = Math.max(0, M[k] + tall * (m.kind === 'mountain' ? Math.pow(Math.max(0, 1 - q / m.r), 1.15) : swell(q, m.r))); });
   }
-  return { M, course, drawn, sea };
+  return { M, course, others, springs, sea, cliff, stacks };
 }
 
 /** dunes: crests across the wind with long windward backs and short steep lee sides, higher here and lower there */
@@ -187,6 +263,13 @@ function dunes(plan: RegionPlan, g: Grid) {
   return h;
 }
 
+/** a river's trough through land that rain has not shaped: the lowest ground there is, falling evenly from one end to the other */
+function trough(g: Grid, h: Float32Array, way: [number, number][], wide: number) {
+  const near = new Float32Array(g.n).fill(Infinity), at = new Float32Array(g.n), low = h.reduce((a, b) => Math.min(a, b), Infinity);
+  way.forEach(([x, z], i) => g.each(x, z, wide, (k, d) => { if (d < near[k]) { near[k] = d; at[k] = low - 0.3 - i * 0.02; } }));
+  for (let k = 0; k < g.n; k++) if (near[k] < wide) h[k] = lerp(Math.min(h[k], at[k] + near[k] * 0.03), h[k], smoothstep(wide * 0.3, wide, near[k]));
+}
+
 /** a marsh: low banks and pools, long and short, with hardly a metre between them */
 function marsh(plan: RegionPlan, g: Grid, course: [number, number][] | null) {
   const N = new Noise2D(plan.seed * 23 + 7), S = Math.min(plan.width, plan.depth), h = new Float32Array(g.n), away = course ? awayFrom(g, course) : null;
@@ -198,23 +281,25 @@ function marsh(plan: RegionPlan, g: Grid, course: [number, number][] | null) {
   return h;
 }
 
-/** the land of a plan, on a grid: `coarse` cells across for the slow work of water, `fine` for the land that is drawn */
-export function shapeLand(plan: RegionPlan, fine: Grid, coarse: number, say?: (share: number) => void): Shape {
-  const g = Grid.over(fine.width, fine.depth, coarse), { land } = plan, { M, course, drawn, sea } = lay(plan, g);
+/** the land of a plan, on a grid: `coarse` cells across for the slow work of water, `fine` for the land that is drawn; `reef`: its sea is warm enough for corals */
+export function shapeLand(plan: RegionPlan, fine: Grid, coarse: number, reef: boolean, say?: (share: number) => void): Shape {
+  // (the rock of coral islands is soft: it makes low cliffs)
+  const g = Grid.over(fine.width, fine.depth, coarse), { land } = plan, bold = reef ? 0.35 : 1, { M, course, others, springs, sea, cliff, stacks } = lay(plan, g);
   let h: Float32Array, area = new Float32Array(g.n);
   if (land === 'dunes' || land === 'wetland') {
     h = land === 'dunes' ? dunes(plan, g) : marsh(plan, g, course);
     for (let k = 0; k < g.n; k++) h[k] += M[k];
+    if (land === 'dunes') for (const way of course ? [course, ...others] : others) trough(g, h, way, Math.min(plan.width, plan.depth) * 0.1);
   } else {
-    ({ h, area } = weather(plan, g, { M, course, drawn, sea }, say));
+    ({ h, area } = weather(plan, g, { M, course, others, springs, sea }, say));
     if (course && !sea && land !== 'canyon') floor(plan, g, h, course);
   }
-  if (sea) shoreline(plan, g, h, sea);
+  const coast = sea && cliff ? { sea, hard: shoreline(plan, g, h, { sea, cliff, stacks, area, bold, reef }) } : null;
   for (const m of plan.marks) if (m.kind === 'plateau') {
     const lvl = m.h ?? g.at(h, m.x, m.z);
     g.each(m.x, m.z, m.r * 1.35, (k, d) => { h[k] = lerp(h[k], lvl, smoothstep(m.r * 1.35, m.r * 0.8, d)); });
   }
-  return { h: roughen(plan, g, h, fine), course, sea: !!sea, gathers: (x, z) => area[g.near(x, z)] };
+  return { h: roughen(plan, g, h, fine, coast), course, others, springs, sea: !!sea, gathers: (x, z) => area[g.near(x, z)] };
 }
 
 /** the flat floor of a valley: what a glacier scoured out, or its river laid down, on both sides of the main stream */
@@ -237,7 +322,7 @@ function floor(plan: RegionPlan, g: Grid, h: Float32Array, course: [number, numb
 }
 
 /** lets rain, rivers and gravity work on a broad form until its valleys are cut */
-function weather(plan: RegionPlan, g: Grid, { M, course, drawn, sea }: Layout, say?: (share: number) => void) {
+function weather(plan: RegionPlan, g: Grid, { M, course, others, springs, sea }: Omit<Layout, 'cliff' | 'stacks'>, say?: (share: number) => void) {
   const land = plan.land as keyof typeof WORK, { height: H, rugged } = plan, S = Math.min(plan.width, plan.depth), N = new Noise2D(plan.seed * 5 + 11), { nx, nz } = g;
   const work = WORK[land], { rounds } = work, top = M.reduce((a, b) => Math.max(a, b), 1e-3), gather = work.gather * (S / 256) * (1.35 - 0.7 * rugged), steep = work.steep * (0.55 + 0.9 * rugged), luck = rng(plan.seed * 3 + 2);
   // water runs between points that stand unevenly, a little off the corners of the grid: on an even grid valleys and
@@ -249,8 +334,8 @@ function weather(plan: RegionPlan, g: Grid, { M, course, drawn, sea }: Layout, s
     apart[k * 8 + q] = i < 0 || j < 0 || i >= nx || j >= nz ? 1 : Math.max(0.35, Math.hypot(AROUND[q][0] + px[m] - px[k], AROUND[q][1] + pz[m] - pz[k]));
   }
   // the river comes in at one end of its course and leaves at the other; everything else drains into it (or into the sea)
-  const end = course && !sea ? course[course.length - 1] : null, springs: [number, number][] = [], out = new Uint8Array(g.n);
-  if (course && plan.river > 0) springs.push([g.near(...course[0]), plan.width * plan.depth * SPRINGS[plan.river]]);
+  const end = course && !sea ? course[course.length - 1] : null, sources = springs.map(([x, z, a]): [number, number] => [g.near(x, z), a]), out = new Uint8Array(g.n);
+  if (!sea) for (const way of others) { const [x, z] = way[way.length - 1]; if (!g.inside(x, z, S * 0.012)) out[g.near(x, z)] = 1; }
   if (sea) for (let k = 0; k < g.n; k++) out[k] = sea[k] <= 0 ? 1 : 0;
   if (end) out[g.near(...end)] = 1;
   if (!end && !sea) {
@@ -260,12 +345,12 @@ function weather(plan: RegionPlan, g: Grid, { M, course, drawn, sea }: Layout, s
     rim.sort((a, b) => M[a] - M[b]);
     for (const k of rim) if (taken.length < 3 && taken.every((o) => Math.hypot(g.x(o) - g.x(k), g.z(o) - g.z(k)) > S * 0.4)) { taken.push(k); out[k] = 1; }
   }
-  // the main river (or one drawn on the map) has long had its valley: everything else grows around it
-  const along = course && !sea ? awayFrom(g, course) : null, others = drawn.length ? awayFrom(g, drawn.flat()) : null, tilt = end ? awayFrom(g, [end, end]) : null;
+  // the main river (and every one drawn on the map) has long had its valley: everything else grows around it
+  const beds = [...(course ? [course] : []), ...others].map((way) => awayFrom(g, way)), tilt = end ? awayFrom(g, [end, end]) : null;
   const h = new Float32Array(g.n), start = land === 'canyon' ? 1 : 0.45, rough = land === 'canyon' ? 0.012 : 0.04;
   for (let k = 0; k < g.n; k++) {
     h[k] = out[k] ? 0 : M[k] * start + rough * H * (1 + N.fbm(g.x(k) / (S * 0.06), g.z(k) / (S * 0.06), 3)) + (tilt ? tilt[k] * 0.006 : 0);
-    for (const a of [along, others]) if (a && !out[k]) h[k] *= lerp(0.1, 1, smoothstep(0, S * (land === 'canyon' ? 0.03 : 0.1), a[k]));
+    for (const a of beds) if (!out[k]) h[k] *= lerp(0.1, 1, smoothstep(0, S * (land === 'canyon' ? 0.03 : 0.1), a[k]));
   }
   // hard and soft layers of a canyon's rock: hard ones stand as cliffs, soft ones slope
   const band = Math.max(H / 5, 1), hard = (z: number) => (((z / band) % 1) + 1) % 1 > 0.42 ? 7 : 0.62, most = top * 1.3, reachOf = new Float32Array(513);
@@ -278,7 +363,7 @@ function weather(plan: RegionPlan, g: Grid, { M, course, drawn, sea }: Layout, s
   const cut = (top * 1.25) / rounds / (steep * g.cell);
   let area = new Float32Array(g.n);
   for (let r = 0; r < rounds; r++) {
-    const flow = runoff(g, h, (k) => out[k] === 1, { springs, luck, apart });
+    const flow = runoff(g, h, (k) => out[k] === 1, { springs: sources, luck, apart });
     area = flow.area as Float32Array<ArrayBuffer>;
     for (const k of flow.order) {
       const to = flow.to[k];
@@ -312,24 +397,51 @@ function weather(plan: RegionPlan, g: Grid, { M, course, drawn, sea }: Layout, s
   return { h: even, area };
 }
 
-/** where land meets sea: beaches that shelve gently, cliffs on the headlands, and a bed that falls away outside them */
-function shoreline(plan: RegionPlan, g: Grid, h: Float32Array, sea: Float32Array) {
-  const N = new Noise2D(plan.seed * 5 + 12), S = Math.min(plan.width, plan.depth), wide = clamp(S * 0.05, 8, 18);
+/**
+ * Where land meets sea: beaches that shelve gently in the bays, cliffs on the headlands, and a bed that falls away outside
+ * them. A headland is a table of hard rock: the land behind runs out level on to it, and the sea has cut its edge off. Where
+ * a river comes out, its valley keeps the shore low. Round a warm sea's shore lies a lagoon, then a reef that comes up to
+ * just under the waves and has gaps here and there. Gives back where the shore is of hard rock, 0..1: the faces of its
+ * cliffs are cut on the finer grid (see `roughen`).
+ */
+function shoreline(plan: RegionPlan, g: Grid, h: Float32Array, { sea, cliff, stacks, area, bold, reef }: { sea: Float32Array; cliff: Float32Array; stacks: Layout['stacks']; area: Float32Array; bold: number; reef: boolean }): Float32Array {
+  const N = new Noise2D(plan.seed * 5 + 12), S = Math.min(plan.width, plan.depth), wide = clamp(S * 0.05, 8, 18), all = plan.width * plan.depth, high = clamp(plan.height * 0.48, 0, 24) * bold;
+  let hard = cliff.slice();
+  for (let k = 0; k < g.n; k++) if (sea[k] > 0 && sea[k] < S * 0.3 && area[k] > all * 0.1) g.each(g.x(k), g.z(k), 26, (m, d) => { hard[m] = Math.min(hard[m], cliff[m] * (1 - smoothstep(26, 9, d) * smoothstep(0.1, 0.25, area[k] / all))); });
+  hard = blur(hard, g.nx, g.nz, Math.max(1, Math.round(5 / g.cell)), 2);
   for (let k = 0; k < g.n; k++) {
-    const x = g.x(k), z = g.z(k), d = sea[k];
-    // headlands of hard rock keep their cliffs; between them the sea has laid down sand
-    const cliff = smoothstep(0.05, 0.4, N.fbm(x / (S * 0.26) + 5, z / (S * 0.26), 2) + (plan.rugged - 0.5) * 1.1);
-    if (d <= 0) h[k] = -Math.min(9, 0.25 + Math.pow(-d, 0.85) * lerp(0.12, 0.42, cliff)) - 0.35 * cliff * (1 - smoothstep(0, 6, -d));
-    else {
-      const beach = 0.08 + d * 0.07 + 0.9 * smoothstep(wide * 0.7, wide * 1.4, d), rock = Math.max(h[k], 1.2) * smoothstep(0, 3.2, d);
-      h[k] = lerp(Math.min(beach + Math.max(0, h[k]) * smoothstep(wide * 0.9, wide * 3, d), Math.max(beach, h[k])), rock, cliff);
+    const x = g.x(k), z = g.z(k), d = sea[k], f = hard[k];
+    if (d <= 0) {
+      const q = -d;
+      if (reef) {
+        const out = S * 0.1 * (1 + 0.55 * N.fbm(x / (S * 0.2) + 17, z / (S * 0.2), 2)), gap = smoothstep(0.16, 0.34, N.noise(x / (S * 0.13) + 29, z / (S * 0.13))), crest = Math.exp(-(((q - out) / 6.5) ** 2)) * (1 - gap);
+        const bed = 0.25 + Math.min(1.7, q * lerp(0.085, 0.22, f)) + 0.45 * N.fbm(x / 17, z / 17, 2) * smoothstep(3, 14, q) + Math.max(0, q - out) * 0.3;
+        h[k] = -Math.min(9.5, lerp(Math.max(0.2, bed), 0.85 + 0.5 * N.noise(x / 9, z / 9), crest));
+      } else {
+        // (out at sea the bed is much the same everywhere)
+        const c = lerp(f, 0.5, smoothstep(10, 70, q));
+        h[k] = -lerp(0.25 + 0.14 * Math.pow(q, 0.85), 0.25 + 8.8 * (1 - Math.exp(-q / 16)), c) - 0.35 * f * (1 - smoothstep(0, 6, q)) - 0.5 * smoothstep(6, 30, q) * N.fbm(x / 30, z / 30, 2);
+      }
+    } else {
+      const beach = 0.08 + d * 0.07 + 0.9 * smoothstep(wide * 0.7, wide * 1.4, d), low = Math.min(beach + Math.max(0, h[k]) * smoothstep(wide * 0.9, wide * 3, d), Math.max(beach, h[k]));
+      const table = high * f * (1 + 0.16 * N.fbm(x / 34, z / 34, 2)) + d * 0.03, k2 = 3 * f, rock = (Math.max(low, h[k]) + table + Math.sqrt((Math.max(low, h[k]) - table) ** 2 + k2 * k2)) / 2;
+      h[k] = lerp(low, rock, smoothstep(0, 0.3, f));
     }
   }
+  // off the headlands the sea has left stacks standing
+  for (const [sx, sz, r, v] of stacks) {
+    const top = plan.height * (0.2 + 0.3 * v) * smoothstep(0.35, 0.8, g.at(cliff, sx, sz)) * bold;
+    if (top > 1.5) g.each(sx, sz, r, (k, _d, x, z) => { hard[k] = 1; if (sea[k] > 0) h[k] = Math.max(h[k], top + 0.8 * N.noise(x / 7, z / 7)); });
+  }
+  return hard;
 }
 
-/** the coarse land on the fine grid, with the small unevenness that rain, roots and rock give it */
-function roughen(plan: RegionPlan, g: Grid, h: Float32Array, fine: Grid) {
-  const out = refine(g, h, fine), N = new Noise2D(plan.seed * 17 + 9), soft = blur(h, g.nx, g.nz, 2, 2), { rugged, land } = plan;
+/**
+ * The coarse land on the fine grid, with the small unevenness that rain, roots and rock give it. Cliffs get their faces
+ * here, which joints in the rock cut into buttresses and clefts.
+ */
+function roughen(plan: RegionPlan, g: Grid, h: Float32Array, fine: Grid, coast: { sea: Float32Array; hard: Float32Array } | null) {
+  const out = refine(g, h, fine), N = new Noise2D(plan.seed * 17 + 9), soft = blur(h, g.nx, g.nz, 2, 2), { rugged, land } = plan, face = coast ? new Uint8Array(fine.n) : null;
   for (let k = 0; k < fine.n; k++) {
     const x = fine.x(k), z = fine.z(k), slope = g.slope(soft, x, z, g.cell * 1.5), rock = smoothstep(0.42, 1.05, slope) * (0.4 + rugged);
     let d = 0;
@@ -338,6 +450,28 @@ function roughen(plan: RegionPlan, g: Grid, h: Float32Array, fine: Grid) {
     if (rock > 0.01) { const wx = x + 2.5 * N.noise(x / 7, z / 7 + 5), wz = z + 2.5 * N.noise(x / 7 + 5, z / 7); d += rock * (0.75 * (N.ridged(wx / 8.5, wz / 8.5, 4) - 0.6) + 0.12 * N.noise(x / 1.9, z / 1.9)); }
     // under the sea and along its edge the bed is smooth
     out[k] += d * (out[k] > 0.6 ? 1 : 0.25);
+    const off = coast ? g.at(coast.sea, x, z) : 99;
+    if (!coast || off < -2 || off > 7) continue;
+    const hard = smoothstep(0.05, 0.3, g.at(coast.hard, x, z));
+    if (hard < 0.02) continue;
+    // (how high it is a little way in)
+    const e = g.cell * 2, sx = g.at(coast.sea, x + e, z) - g.at(coast.sea, x - e, z), sz = g.at(coast.sea, x, z + e) - g.at(coast.sea, x, z - e), l = Math.hypot(sx, sz) || 1, back = Math.max(0, 5 - off), top = Math.max(0.4, g.at(h, x + (sx / l) * back, z + (sz / l) * back));
+    const q = off + Math.min(1, top / 5) * (2.1 * N.fbm(x / 7.5, z / 7.5, 2) + 1.1 * (N.ridged(x / 6.5 + 3, z / 6.5, 2) - 0.55)) - 0.3, t = clamp(q / (0.8 + 0.15 * top), 0, 1);
+    face![k] = 1;
+    if (q <= 0) { if (off > 0) out[k] = lerp(out[k], 0.12 + 0.14 * off, hard); continue; }
+    out[k] = lerp(out[k], t < 1 ? Math.max(0.2, top * t * (1 + 0.22 * (1 - t) * N.noise(x / 9 + 50, z / 9))) : lerp(top + d, out[k], smoothstep(4, 7, off)), hard);
+  }
+  // no needles: no point of a face stands far over all but one of those round it, or far under them
+  if (face) for (let t = 0; t < 3; t++) for (let k = fine.nx; k < fine.n - fine.nx; k++) {
+    if (!face[k]) continue;
+    const near = [out[k - 1], out[k + 1], out[k - fine.nx], out[k + fine.nx]].sort((a, b) => a - b);
+    out[k] = clamp(out[k], near[1] - 0.5, near[2] + 0.5);
+  }
+  // no needles: no point of a face stands far over all but one of those round it, or far under them
+  if (face) for (let t = 0; t < 3; t++) for (let k = fine.nx; k < fine.n - fine.nx; k++) {
+    if (!face[k]) continue;
+    const near = [out[k - 1], out[k + 1], out[k - fine.nx], out[k + fine.nx]].sort((a, b) => a - b);
+    out[k] = clamp(out[k], near[1] - 0.5, near[2] + 0.5);
   }
   return out;
 }

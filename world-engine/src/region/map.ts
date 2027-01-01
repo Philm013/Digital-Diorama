@@ -30,7 +30,8 @@ export function drawMap(region: Region, size: number): { width: number; height: 
     const lit = clamp(0.62 + 0.62 * ((-0.62 * nx + 0.62 - 0.5 * nz) / l) - 0.32, 0.34, 1.32), w = level(k) - y, at = (j * W + i) * 4;
     shade[j * W + i] = lit;
     let c = SHADES[paint[k]] ?? SHADES[0];
-    if (w > 0.02) { const q = clamp(w / 4, 0, 1); c = [lerp(104, 30, Math.sqrt(q)), lerp(164, 86, Math.sqrt(q)), lerp(186, 128, Math.sqrt(q))]; const a = 0.92 + 0.08 * lit; out[at] = c[0] * a; out[at + 1] = c[1] * a; out[at + 2] = c[2] * a; }
+    // (the floor shows through shallow water)
+    if (w > 0.02) { const q = clamp(w / 4, 0, 1), see = 0.34 * Math.exp(-w / 3.2), r = Math.sqrt(q); c = [lerp(lerp(104, 30, r), c[0], see), lerp(lerp(164, 86, r), c[1], see), lerp(lerp(186, 128, r), c[2], see)]; const a = 0.92 + 0.08 * lit; out[at] = c[0] * a; out[at + 1] = c[1] * a; out[at + 2] = c[2] * a; }
     else { out[at] = c[0] * lit; out[at + 1] = c[1] * lit; out[at + 2] = c[2] * lit; }
     out[at + 3] = 255;
   }

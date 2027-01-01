@@ -53,12 +53,11 @@ export function drainLand(plan: RegionPlan, g: Grid, shape: Shape, wetness: numb
     });
   }
 
-  const { course } = shape, inlet = course ? course[0] : null, away = inlet ? (k: number) => Math.hypot(g.x(k) - inlet[0], g.z(k) - inlet[1]) > S * 0.12 : () => true;
+  const inlets = [...(shape.course ? [shape.course[0]] : []), ...shape.others.map((way) => way[0])], away = (k: number) => inlets.every(([x, z]) => Math.hypot(g.x(k) - x, g.z(k) - z) > S * 0.12);
   const seaAt = shape.sea ? flooded(g, h, 0) : null;
   const edge = (k: number) => { const i = k % nx, j = (k / nx) | 0; return i === 0 || j === 0 || i === nx - 1 || j === nz - 1; };
   const outlet = (k: number) => (seaAt ? seaAt[k] === 1 : false) || (edge(k) && away(k));
-  const springs: [number, number][] = inlet && plan.river > 0 ? [[g.near(...inlet), plan.width * plan.depth * SPRINGS[plan.river]]] : [];
-  const flow = runoff(g, h, outlet, { springs, luck: R });
+  const flow = runoff(g, h, outlet, { springs: shape.springs.map(([x, z, a]): [number, number] => [g.near(x, z), a]), luck: R });
 
   // hollows: keep the lakes; the soil that washes in has nearly filled the other large ones
   const seen = new Uint8Array(g.n);
@@ -275,15 +274,15 @@ function carve(plan: RegionPlan, g: Grid, h: Float32Array, levels: Float32Array,
 
 /** a marsh: water stands at one level all over it, in pools and channels between low islands */
 function marshland(plan: RegionPlan, g: Grid, shape: Shape, N: Noise2D): Waters {
-  const { h, course } = shape, sorted = Float32Array.from(h).sort(), level = sorted[Math.floor(sorted.length * lerp(0.3, 0.58, plan.lakes))], S = Math.min(plan.width, plan.depth), rivers: River[] = [];
+  const { h, course, others } = shape, sorted = Float32Array.from(h).sort(), level = sorted[Math.floor(sorted.length * lerp(0.3, 0.58, plan.lakes))], S = Math.min(plan.width, plan.depth), rivers: River[] = [];
   for (let k = 0; k < g.n; k++) {
     // islands stand up from the water with a short bank; pools shelve
     const v = h[k] - level + 0.35 * N.fbm(g.x(k) / (S * 0.05), g.z(k) / (S * 0.05), 3);
     h[k] = v > 0 ? 0.12 + v * 0.85 : Math.max(-1.6, v * 1.1);
   }
   for (const m of plan.marks) if (m.kind === 'lake') g.each(m.x, m.z, m.r, (k, d) => { h[k] = Math.min(h[k], -(m.h ?? 1.8) * Math.pow(1 - (d / m.r) ** 2, 0.7)); });
-  if (course && plan.river > 0) {
-    const w = [0, 4, 9, 18][plan.river] * Math.sqrt(S / 256), dep = depthOf(w) + 0.5, line = curveThrough(swing(g, new Float32Array(g.n), course.filter((_, i) => i % 2 === 0 || i === course.length - 1), () => w, N, plan), 1);
+  for (const way of course ? [course, ...others] : others) {
+    const w = [0, 4, 9, 18][plan.river] * Math.sqrt(S / 256) * (way === course ? 1 : 0.55), dep = depthOf(w) + 0.5, line = curveThrough(swing(g, new Float32Array(g.n), way.filter((_, i) => i % 2 === 0 || i === way.length - 1), () => w, N, plan), 1);
     const r: River = { path: line.map(([x, z]) => [x, z, w / 2, 0, dep]), area: 1e6, dry: false };
     for (const [x, z] of line) g.each(x, z, w / 2 + 2, (k, d) => { const t = clamp(d / (w / 2), 0, 1); h[k] = Math.min(h[k], d < w / 2 ? -dep * Math.pow(1 - t * t, 0.6) - 0.1 : 0.2 + (d - w / 2) * 0.4); });
     rivers.push(r);

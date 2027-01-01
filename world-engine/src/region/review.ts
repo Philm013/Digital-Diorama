@@ -42,7 +42,7 @@ const byId = new Map(CATALOG.map((d) => [d.id, d]));
 const WET = /pier|quay|boat|jetty|dinghy|mill|stilt|hide|bridge|canoe|raft|buoy|dock|lighthouse|swamp|duck/;
 /** everything built that is at home in a country */
 const builtIn = (p: Place) => new Set([...p.homes, ...p.heart, ...p.farm, ...p.outposts, ...p.yard, ...p.street, ...p.farmyard, ...p.works.flatMap((id) => worksById(id)?.things ?? [])].map((q) => q[0] as string));
-const grownIn = (p: Place) => new Set([...p.communities.flatMap((c) => c.plants), ...p.shore, ...p.afloat, ...p.rocks, ...p.fields.flatMap((f) => f.plants ?? [])].map((q) => q[0]));
+const grownIn = (p: Place) => new Set([...[...p.communities, ...(p.seas ?? [])].flatMap((c) => c.plants), ...p.shore, ...p.afloat, ...p.rocks, ...p.fields.flatMap((f) => f.plants ?? [])].map((q) => q[0]));
 const has = (list: Place['wildlife'], id: string, where: string) => list.some((q) => q[0] === id && q[3] === where);
 const several = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
 
@@ -116,7 +116,7 @@ export function reviewRegion(region: Region): Review {
   }
   const nameOf = (i?: RegionItem) => i?.name ?? byId.get(i?.asset ?? '')?.name ?? 'building';
   if (built.length) {
-    mark('realism', 2, 1 - (wetFeet / built.length) * 3, null, { text: wetFeet === 1 ? `The ${nameOf(wetOne).toLowerCase()} stands in water` : `${wetFeet} buildings stand in water`, at: wetOne && [wetOne.x, wetOne.z] }, 0.99);
+    mark('realism', 2, 1 - (wetFeet / built.length) * 3, null, { text: wetFeet === 1 ? `The ${nameOf(wetOne).toLowerCase()} ${/[^s]s$/.test(nameOf(wetOne)) ? 'stand' : 'stands'} in water` : `${wetFeet} buildings stand in water`, at: wetOne && [wetOne.x, wetOne.z] }, 0.99);
     mark('realism', 1.5, 1 - (uneven / built.length) * 2, 'Every building stands on dry, level ground', { text: uneven === 1 ? `The ground under the ${nameOf(unevenOne).toLowerCase()} is not level` : `${uneven} buildings stand on uneven ground`, at: unevenOne && [unevenOne.x, unevenOne.z] }, 0.99);
   }
   if (grown) mark('realism', 1.5, 1 - (misplaced / grown) * 12, 'Plants grow where their roots get what they need', { text: `${several(misplaced, 'plant stands', 'plants stand')} where it could not live: too wet or too dry` }, 0.9);

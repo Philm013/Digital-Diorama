@@ -99,7 +99,8 @@ export function WorldMap({ plan, made, busy, failed, tool, onTool, picked, onPic
   const add = (m: Mark) => {
     // (there is one village, and one of each place of work)
     const rest = marks.filter((q) => !(m.kind === q.kind && (m.kind === 'village' || (m.kind === 'site' && m.asset === (q as typeof m).asset))));
-    change({ marks: [...rest, m] });
+    // (a river that is drawn is a river, where the plan has none so far)
+    change({ marks: [...rest, m], ...(m.kind === 'river' && !plan.river ? { river: 2 } : {}) });
     onPick(rest.length);
     onTool(null);
     uiSound('place'); haptic(8);
@@ -152,14 +153,14 @@ export function WorldMap({ plan, made, busy, failed, tool, onTool, picked, onPic
 
   // ---- pins: a tap picks one, a drag moves it
   const held = useRef<{ key: string; from: Point; at: Point; moved: boolean } | null>(null), [moving, setMoving] = useState<{ key: string; at: Point } | null>(null);
-  const grab = (key: string, start: Point, drag: ((at: Point) => void) | null, tap: () => void, keys?: (by: Point) => void) => ({
+  const grab = (key: string, start: Point, drag: ((at: Point) => void) | null, tap: () => void, keys?: (by: Point) => void, bound = inside) => ({
     onPointerDown: (e: Press<HTMLElement>) => { if (e.button > 0) return; e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); held.current = { key, from: [e.clientX, e.clientY], at: start, moved: false }; },
     onPointerMove: (e: Press<HTMLElement>) => {
       const h = held.current;
       if (!h || h.key !== key || !drag) return;
       const dx = e.clientX - h.from[0], dy = e.clientY - h.from[1];
       if (!h.moved && Math.hypot(dx, dy) < 6) return;
-      h.moved = true; h.at = inside([start[0] + dx / s / kx, start[1] + dy / s / kz]);
+      h.moved = true; h.at = bound([start[0] + dx / s / kx, start[1] + dy / s / kz]);
       setMoving({ key, at: h.at });
     },
     onPointerUp: (e: Press<HTMLElement>) => { e.stopPropagation(); const h = held.current; held.current = null; setMoving(null); if (!h || h.key !== key) return; if (h.moved) { drag?.(h.at); haptic(6); } else { uiSound('tick'); tap(); } },
@@ -193,7 +194,9 @@ export function WorldMap({ plan, made, busy, failed, tool, onTool, picked, onPic
   const where = (m: Mark): Point => ('path' in m ? m.path[Math.floor(m.path.length / 2)] : [m.x, m.z]);
   const labels = useMemo(() => {
     if (!region || !names) return [];
-    const taken: [number, number, number, number][] = [...marks.map(where), ...own.map((o) => o.at)].map((p) => { const [x, y] = px(...p); return [x - 20, y - 20, x + 20, y + 20]; }), out: { text: string; at: Point; key: number }[] = [];
+    // (the pins, and the map's own furniture: its scale and its buttons)
+    const taken: [number, number, number, number][] = [[0, size.h - 46, 156, size.h], [size.w - 56, 0, size.w, 210]], out: { text: string; at: Point; key: number }[] = [];
+    for (const p of [...marks.map(where), ...own.map((o) => o.at)]) { const [x, y] = px(...p); taken.push([x - 20, y - 20, x + 20, y + 20]); }
     region.items.forEach((it, key) => {
       if (it.role !== 'landmark') return;
       const text = it.name ?? getDef(it.asset)?.name ?? '', [x, y] = px(it.x, it.z), w = text.length * 3.4 + 9, r: [number, number, number, number] = [x - w, y + 3, x + w, y + 21];
@@ -208,7 +211,10 @@ export function WorldMap({ plan, made, busy, failed, tool, onTool, picked, onPic
   const [left, top] = [size.w / 2 + (-W / 2 - view.x) * s, size.h / 2 + (-D / 2 - view.z) * s], sheet = { left, top, width: W * s, height: D * s };
   const sketch = (pts: Point[]) => pts.map((p) => px(...p).map((v) => v.toFixed(1)).join(',')).join(' ');
   const bar = [10, 20, 50, 100, 200].find((m) => m * s > 54) ?? 200, current = picked !== null ? marks[picked] : undefined, edit = current ? MARKS[current.kind] : null;
-  const area = current && 'r' in current ? current : null;
+  // how far an area reaches is pulled at its edge: the right one, or the left one where the right one lies off the map
+  const area = current && 'r' in current ? current : null, side = area && area.x * kx + area.r > W / 2 - 4 && area.x * kx - area.r > -W / 2 + 4 ? -1 : 1;
+  const rimOf = (a: typeof area): Point => (a ? [clamp(a.x + (side * a.r) / kx, -plan.width / 2, plan.width / 2), a.z] : [0, 0]);
+  const reach = (a: NonNullable<typeof area>, at: Point) => { const [, low, high] = MARKS[a.kind].r!; return Math.round(clamp(a.r + side * (at[0] - rimOf(a)[0]) * kx, low, high)); };
   return (
     <div ref={box} data-map className={clsx('absolute inset-0 touch-none select-none overflow-hidden', tool ? 'cursor-crosshair' : view.k > 1 ? 'cursor-grab active:cursor-grabbing' : 'cursor-default')}
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={lose} onPointerLeave={() => { if (!act.current) setGhost(null); }} role="application" aria-label="Map of your world">
@@ -224,7 +230,7 @@ export function WorldMap({ plan, made, busy, failed, tool, onTool, picked, onPic
           const on = i === picked, ink = INK[m.kind] ?? '#3d2a00';
           if ('path' in m) return <g key={i}><polyline points={sketch(m.path)} fill="none" stroke="#fff" strokeWidth={on ? 7 : 5} strokeLinejoin="round" strokeLinecap="round" opacity={0.85} /><polyline points={sketch(m.path)} fill="none" stroke={ink} strokeWidth={on ? 3.5 : 2.5} strokeDasharray="7 6" strokeLinejoin="round" strokeLinecap="round" /></g>;
           if (!('r' in m)) return null;
-          const [x, y] = at(`m${i}`, [m.x, m.z]), r = (moving?.key === 'size' && on ? Math.hypot(moving.at[0] - m.x, moving.at[1] - m.z) : m.r) * s;
+          const [x, y] = at(`m${i}`, [m.x, m.z]), r = (moving?.key === 'size' && on ? reach(m, moving.at) : m.r) * s;
           return <g key={i}><circle cx={x} cy={y} r={r} fill={ink} fillOpacity={on ? 0.16 : 0.07} stroke="#fff" strokeWidth={on ? 4 : 3} opacity={0.9} /><circle cx={x} cy={y} r={r} fill="none" stroke={ink} strokeWidth={on ? 2 : 1.5} strokeDasharray="6 5" /></g>;
         })}
         {line.length > 1 && <><polyline points={sketch(line)} fill="none" stroke="#fff" strokeWidth={8} strokeLinejoin="round" strokeLinecap="round" opacity={0.9} /><polyline points={sketch(line)} fill="none" stroke={INK[tool?.kind ?? 'river']} strokeWidth={4} strokeLinejoin="round" strokeLinecap="round" /></>}
@@ -249,10 +255,10 @@ export function WorldMap({ plan, made, busy, failed, tool, onTool, picked, onPic
         );
       })}
       {area && picked !== null && !tool && (() => {
-        const start: Point = [area.x + area.r / kx, area.z], [x, y] = at('size', start), [, low, high] = MARKS[area.kind].r!;
+        const start = rimOf(area), [x, y] = px(...(moving?.key === 'size' ? rimOf({ ...area, r: reach(area, moving.at) }) : start)), [, low, high] = MARKS[area.kind].r!;
         return (
           <button type="button" aria-label={`How far the ${MARKS[area.kind].name.toLowerCase()} reaches`} className="absolute z-[3] grid h-8 w-8 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize touch-none place-items-center rounded-full bg-white text-[#3d2a00] shadow-[0_2px_8px_rgba(0,0,0,.45)]" style={{ left: x, top: y }}
-            {...grab('size', start, (q) => put(picked, { ...area, r: Math.round(clamp(Math.hypot(q[0] - area.x, q[1] - area.z), low, high)) }), () => {}, ([dx]) => put(picked, { ...area, r: clamp(area.r + dx, low, high) }))}><MoveHorizontal size={16} /></button>
+            {...grab('size', start, (q) => put(picked, { ...area, r: reach(area, q) }), () => {}, ([dx]) => put(picked, { ...area, r: clamp(area.r + side * dx, low, high) }), (q) => q)}><MoveHorizontal size={16} /></button>
         );
       })()}
       {ping && shown === ping.n && (() => { const [x, y] = px(ping.at[0] / kx, ping.at[1] / kz); return <span key={ping.n} className="pointer-events-none absolute z-[4]" style={{ left: x, top: y }}><span className="absolute -left-7 -top-7 h-14 w-14 animate-ping rounded-full border-4 border-[#ff5a36]" /><span className="absolute -left-3.5 -top-3.5 h-7 w-7 rounded-full border-4 border-[#ff5a36] bg-white/40 shadow-lg" /></span>; })()}

@@ -35,8 +35,10 @@ export interface Community {
   wet?: Band;
   /** rise over run */
   steep?: Band;
-  /** metres from the sea */
+  /** metres from the sea (under it, and so below 0: metres from the shore) */
   sea?: Band;
+  /** metres of sea water over it: what grows on the sea floor has one, what grows on land has none */
+  deep?: Band;
   /** 0 open country … 1 deep in the woods */
   wood?: Band;
   /** −1 in the shade of a hill … 1 facing the sun */
@@ -48,8 +50,8 @@ export interface Community {
   plants: Stand[];
 }
 
-/** where an animal is found */
-export type Haunt = 'open' | 'wood' | 'bank' | 'water' | 'deep' | 'high' | 'rock' | 'farm' | 'home' | 'beach' | 'sea' | 'tree' | 'sky' | 'flower' | 'log';
+/** where an animal is found ('reef': where something grows on the sea floor) */
+export type Haunt = 'open' | 'wood' | 'bank' | 'water' | 'deep' | 'high' | 'rock' | 'farm' | 'home' | 'beach' | 'sea' | 'reef' | 'tree' | 'sky' | 'flower' | 'log';
 /** an animal of the country: how common it is, how many keep together, where they are */
 export type Beast = [asset: string, share: number, herd: [number, number], where: Haunt, how?: { name?: string; params?: Record<string, unknown>; scale?: number }];
 
@@ -86,6 +88,12 @@ export interface Place {
   strata: string;
   env: Partial<EnvDoc>;
   communities: Community[];
+  /** how far from the sea (m) the salt wind lets no trees grow */
+  windy?: number;
+  /** what lives on the floor of its sea, where its land has one */
+  seas?: Community[];
+  /** its sea is warm enough for a coral reef round the shore */
+  reef?: boolean;
   /** plants of the water's edge and of still water */
   shore: Stand[];
   afloat: Stand[];
@@ -122,13 +130,28 @@ export interface Place {
 }
 
 /* ---------- communities that many countries share, with their own species ---------- */
-type Where = Pick<Community, 'alt' | 'wet' | 'steep' | 'sea' | 'wood' | 'sun' | 'w'>;
+type Where = Pick<Community, 'alt' | 'wet' | 'steep' | 'sea' | 'wood' | 'sun' | 'deep' | 'w'>;
 const zone = (id: string, name: string, colour: string, where: Where, ground: [string, number][], plants: Stand[]): Community => ({ id, name, colour, ...where, ground, plants });
 const IN: Band = [0.42, 0.56, 1, 1], OUT: Band = [0, 0, 0.44, 0.6], DAMP: Band = [0.34, 0.5, 1, 1.2], DRY: Band = [-1, -1, 0.42, 0.62];
 const rocks = (n: number, small = 1): Stand[] => [['rock/boulder', 0.5 * n, { s: [0.12, 0.42], clump: 0.6 }], ['rock/cluster', 0.14 * n, { s: [0.2, 0.5 * small], clump: 0.6 }], ['rock/shard', 0.18 * n, { s: [0.12, 0.4], clump: 0.7 }]];
 const REEDS: Stand[] = [['plant/reeds', 9, { s: [0.4, 0.8], clump: 0.7 }]];
 const LILIES: Stand[] = [['plant/water-lilies', 1.4, { s: [0.4, 0.75], clump: 0.75 }]];
 const T: [number, number] = [0.75, 1.15], YOUNG: [number, number] = [0.35, 0.65];
+
+/* ---------- the sea floor: what lives there goes by the depth of the water and by how far out it lies ---------- */
+const ANY = 1e6, outFrom = (m: number): Band => [-ANY, -ANY, -m * 1.5, -m];
+const bed = (id: string, name: string, colour: string, where: Where, ground: [string, number][], plants: Stand[] = []) => zone(id, name, colour, { deep: [-1, -1, ANY, ANY], ...where }, ground, plants);
+const SAND_FLOOR = bed('sand', 'Sandy sea floor', '#b9ad86', { w: 0.6 }, [['sand', 4], ['seabed', 1.6], ['shells', 0.5]]);
+const SEAGRASS = (name: string, deepest: number, n = 9) => bed('seagrass', name, '#6ba277', { deep: [0.6, 1, deepest * 0.8, deepest], sea: [-ANY, -ANY, -7, -4], steep: [0, 0, 0.16, 0.3], w: 0.95 }, [['seagrass', 6], ['sand', 1]], [['plant/seagrass', n, { s: [0.8, 1.5], clump: 0.25 }]]);
+const KELP = (n: number, plants: Stand[] = []) => bed('kelp', 'Kelp forest', '#8a8340', { deep: [1.3, 2.2, 8, 9.5], sea: [-80, -52, -3, -1], w: 1 }, [['kelpbed', 4], ['algae', 1.4], ['rock', 0.8]], [['plant/sugar-kelp', n, { s: [0.8, 1.7], clump: 0.4 }], ...plants]);
+const WRACK = bed('wrack', 'Wrack and rock pools', '#9a8f4c', { deep: [-1, -1, 1, 1.7], steep: [0.1, 0.18, 9, 9], w: 1.1 }, [['algae', 2], ['rock', 1.6], ['mussels', 1]], [['plant/rockweed', 7, { s: [0.7, 1.4], clump: 0.5 }], ['plant/sea-lettuce', 3, { clump: 0.6 }]]);
+const COOL_SEA = [SAND_FLOOR, SEAGRASS('Eelgrass meadow', 4.5), KELP(7, [['plant/red-seaweed', 2.2, { clump: 0.6 }], ['rock/seaweed-boulders', 0.3, { s: [0.5, 1], clump: 0.6 }]]), WRACK];
+/** a warm sea: a sandy lagoon with seagrass, then the reef, whose crest and slope have corals of their own */
+const reefSea = (heads: Stand[], crest: Stand[], slope: Stand[]) => [
+  bed('lagoon', 'Coral sand', '#d8cc9a', { w: 0.6 }, [['sand', 6], ['seabed', 1], ['rubble', 0.6]], heads), SEAGRASS('Seagrass meadow', 3.4),
+  bed('crest', 'Reef crest', '#cf8f66', { deep: [0.2, 0.45, 1.4, 1.9], sea: outFrom(11), w: 1.5 }, [['coralline', 3], ['reef', 2.4], ['algae', 0.6]], crest),
+  bed('slope', 'Reef slope', '#a8627c', { deep: [1.9, 2.6, 8.4, 9.3], sea: outFrom(17), w: 1.3 }, [['reef', 4], ['rubble', 1], ['coralline', 0.8]], slope),
+];
 
 /* ---------- fences ---------- */
 const DRY_STONE = { style: 'dryStone', height: 1.05 }, HEDGE = { style: 'hedge', height: 1.3 }, RAILS = { style: 'ranch', height: 1.25 }, WATTLE = { style: 'wattle', height: 1.1 }, PICKET = { style: 'picket', height: 1 }, WIRE = { style: 'wire', height: 1.15 }, BAMBOO = { style: 'bamboo', height: 1.2 };
@@ -174,6 +197,7 @@ export const PLACES: Place[] = [
       zone('pine-ridge', 'Pine and birch ridge', '#3f6245', { wood: IN, alt: [0.5, 0.72, 1, 1.2] }, [['forest', 4], ['moss', 1], ['rock', 0.8]], [['tree/pine', 1.3, { s: T }], ['tree/birch', 0.9, { s: T }], ['tree/spruce', 0.5, { s: T }], ['tree/blueberry', 2.6, { clump: 0.6 }], ['plant/moss', 1.6, { clump: 0.6 }]]),
       zone('field', 'Old field', '#b9a75a', { wood: OUT, wet: DRY }, [['meadow', 3], ['dry', 1.6], ['grass', 3]], [['plant/goldenrod', 3, { clump: 0.7 }], ['plant/milkweed', 1.5, { clump: 0.7 }], ['plant/coneflower', 0.8, { clump: 0.7 }], ['plant/daisies', 1.2, { clump: 0.6 }], ['tree/maple', 0.05, { s: T }], ['tree/apple', 0.04], ['tree/shrub', 0.2, { clump: 0.6 }]]),
     ],
+    seas: COOL_SEA,
     shore: [...REEDS, ['tree/shrub', 1.4, { clump: 0.5 }], ['tree/birch', 0.7, { s: T }]], afloat: LILIES, rocks: rocks(1.2),
     wildlife: [['mammal/deer', 3, [2, 4], 'wood'], ['mammal/blackBear', 1, [1, 2], 'wood'], ['mammal/raccoon', 1.4, [1, 2], 'bank'], ['mammal/fox', 1.2, [1, 1], 'open'], ['mammal/beaver', 1.4, [2, 2], 'bank'], ['mammal/otter', 1, [1, 2], 'bank'], ['mammal/skunk', 1, [1, 1], 'open'], ['wild/virginia-opossum', 0.8, [1, 1], 'wood'], ['wild/eastern-cottontail', 2.4, [1, 3], 'open'], ['wild/eastern-chipmunk', 1.4, [1, 2], 'wood'], ['wild/eastern-gray-squirrel', 1.4, [1, 2], 'wood'], ['bird/turkey', 1.4, [3, 5], 'open'], ['bird/owl', 0.9, [1, 1], 'tree'], ['bird/cardinal', 1, [1, 2], 'home'], ['wild/blue-jay', 1.2, [1, 2], 'tree'], ['wild/downy-woodpecker', 0.9, [1, 1], 'tree'], ['wild/american-robin', 1.1, [1, 2], 'home'], ['bird/duck', 1.2, [2, 4], 'water'], ['bird/eagle', 0.7, [1, 1], 'sky'], ['wild/eastern-box-turtle', 0.8, [1, 1], 'wood'], ['reptile/american-bullfrog', 0.8, [1, 1], 'bank'], ['wild/common-garter-snake', 0.7, [1, 1], 'open'], ['wild/monarch-butterfly', 0.9, [2, 3], 'flower'], ['wild/firefly', 0.4, [2, 3], 'open'], ['wild/pill-bug', 0.4, [1, 1], 'log']],
     homes: [['building/house', 3, { colorway: 'coastal' }], ['building/victorian', 1.6], ['building/farmhouse', 2, { walls: 'clapboard' }], ['building/bungalow', 1.2], ['building/log-cabin', 0.8]],
@@ -194,7 +218,7 @@ export const PLACES: Place[] = [
   {
     id: 'glen', name: 'Highland glen', emoji: '🏴', biome: 'mountain', where: 'Scottish Highlands', about: 'Heather moors and old pines above a loch, with a castle on its rock and stone cottages.',
     plan: { land: 'mountains', height: 62, rugged: 0.55, river: 1, lakes: 0.8, woods: 0.28, flowers: 0.4, rocks: 0.6, wildlife: 0.5, people: 1, farming: 0.15 }, lands: ['mountains', 'valley', 'hills', 'coast'],
-    rain: 1.3, rock: 'rock', scree: 'scree', bank: 'shingle', bed: 'gravel', road: 'track', beach: 'shingle', strata: 'granite', env: { water: 'lake', backdrop: 'mountains', season: 'summer', weather: 'cloudy', time: 11 },
+    windy: 45, rain: 1.3, rock: 'rock', scree: 'scree', bank: 'shingle', bed: 'gravel', road: 'track', beach: 'shingle', strata: 'granite', env: { water: 'lake', backdrop: 'mountains', season: 'summer', weather: 'cloudy', time: 11 },
     communities: [
       zone('bog', 'Peat bog', '#7d7f4c', { wet: DAMP, wood: OUT, steep: [0, 0, 0.18, 0.35] }, [['moss', 4], ['marsh', 1.5], ['heath', 1]], [['plant/cotton-grass', 9, { clump: 0.6 }], ['plant/moss', 3, { clump: 0.5 }], ['tree/blueberry', 1, { clump: 0.6 }]]),
       zone('birch-wood', 'Birch wood', '#6c8f4d', { wood: IN, wet: [0.2, 0.36, 1, 1.2], alt: [-1, -1, 0.42, 0.6] }, [['forest', 3], ['moss', 2.4], ['grass', 1.4]], [['tree/birch', 2, { s: T }], ['plant/bracken', 5, { clump: 0.5 }], ['plant/moss', 2.6, { clump: 0.5 }], ['tree/shrub', 0.5], ['plant/bluebells', 3, { clump: 0.85 }], ['feature/log', 0.1]]),
@@ -203,6 +227,7 @@ export const PLACES: Place[] = [
       zone('moor', 'Heather moor', '#84627c', { wood: OUT, alt: [0.12, 0.24, 0.74, 0.92] }, [['heath', 5], ['moss', 1.4], ['grass', 1.4]], [['plant/heather', 16, { clump: 0.35 }], ['plant/bracken', 1.4, { clump: 0.85 }], ['tree/blueberry', 1.2, { clump: 0.7 }]]),
       zone('tops', 'Bare tops', '#9a9a8c', { alt: [0.66, 0.84, 1, 1.2] }, [['scree', 2.4], ['moss', 2.4], ['rock', 1.4]], [['plant/reindeer-lichen', 2.4, { clump: 0.6 }], ['plant/moss', 1.4, { clump: 0.6 }]]),
     ],
+    seas: COOL_SEA,
     shore: [['plant/reeds', 3, { s: [0.35, 0.6], clump: 0.85 }], ['tree/birch', 0.7, { s: T }]], afloat: [], rocks: rocks(2.6),
     wildlife: [['mammal/fallowDeer', 3, [3, 7], 'open', { name: 'Deer' }], ['mammal/hare', 1.6, [1, 2], 'high'], ['mammal/fox', 1, [1, 1], 'open'], ['mammal/badger', 0.8, [1, 1], 'wood'], ['mammal/squirrel', 1.4, [1, 2], 'wood'], ['mammal/otter', 1.4, [1, 2], 'bank'], ['mammal/reindeer', 1, [3, 5], 'high'], ['bird/falcon', 0.8, [1, 1], 'sky'], ['bird/crow', 1.2, [2, 3], 'open'], ['bird/heron', 1, [1, 1], 'bank'], ['bird/duck', 1.2, [2, 4], 'water'], ['bird/swan', 1, [2, 2], 'water'], ['wild/barn-owl', 0.8, [1, 1], 'home'], ['bird/robin', 0.9, [1, 1], 'home'], ['wild/bumblebee', 0.8, [1, 2], 'flower'], ['bird/puffin', 1.4, [4, 7], 'beach'], ['wild/bottlenose-dolphin', 0.7, [2, 3], 'sea'], ['wild/common-toad', 0.5, [1, 1], 'bank'], ['mammal/dog', 0.5, [1, 1], 'farm']],
     homes: [['building/cottage', 3, { colorway: 'limestone' }], ['building/farmhouse', 1.4, { walls: 'rubble' }]],
@@ -259,8 +284,9 @@ export const PLACES: Place[] = [
       zone('maquis', 'Maquis', '#99a05c', { wood: [0.2, 0.32, 0.5, 0.66], wet: DRY }, [['dry', 4], ['soil', 0.8], ['rock', 0.5]], [['tree/shrub', 2.6, { s: [0.5, 1], clump: 0.4 }], ['plant/lavender-shrub', 3, { clump: 0.6, s: [1, 1.5] }], ['plant/fountain-grass', 1.6, { clump: 0.5 }], ['plant/agave', 0.4, { clump: 0.7 }]]),
       zone('grass', 'Dry hillside', '#c4b56c', { wood: OUT, wet: DRY }, [['dry', 5], ['grass', 1.2], ['meadow', 0.8]], [['plant/poppies', 3, { clump: 0.75 }], ['plant/lavender-shrub', 1.2, { clump: 0.8, s: [1, 1.5] }], ['tree/pine', 0.05, { s: [0.7, 1] }], ['tree/shrub', 0.3, { clump: 0.6 }], ['plant/daisies', 1, { clump: 0.7 }]]),
     ],
+    seas: [SAND_FLOOR, SEAGRASS('Neptune grass meadow', 9, 8), WRACK, bed('rocks', 'Rocks under water', '#8d8a72', { deep: [1, 2, 9, 10], steep: [0.14, 0.26, 9, 9], w: 1 }, [['rock', 3], ['algae', 2], ['coralline', 1]], [['plant/red-seaweed', 3, { clump: 0.6 }], ['plant/sea-lettuce', 1, { clump: 0.6 }]])],
     shore: [['plant/reeds', 4, { s: [0.4, 0.7], clump: 0.8 }], ['tree/shrub', 1]], afloat: [], rocks: rocks(1.8),
-    wildlife: [['mammal/rabbit', 2.4, [2, 4], 'open'], ['mammal/hare', 1, [1, 1], 'open'], ['mammal/fox', 1.2, [1, 1], 'open'], ['mammal/boar', 1.4, [2, 4], 'wood'], ['mammal/fallowDeer', 1.4, [2, 4], 'wood'], ['mammal/hedgehog', 1, [1, 1], 'home'], ['mammal/badger', 0.6, [1, 1], 'wood'], ['bird/falcon', 1, [1, 1], 'sky'], ['wild/barn-owl', 0.9, [1, 1], 'farm'], ['bird/sparrow', 1.2, [2, 4], 'home'], ['bird/pigeon', 1.2, [3, 5], 'home'], ['bird/crow', 0.8, [2, 3], 'farm'], ['bird/kingfisher', 0.7, [1, 1], 'bank'], ['bird/flamingo', 0.8, [4, 7], 'bank'], ['wild/sand-lizard', 1, [1, 2], 'rock'], ['wild/honeybee', 1, [2, 3], 'flower'], ['wild/praying-mantis', 0.7, [1, 1], 'flower'], ['wild/field-cricket', 0.7, [1, 2], 'open'], ['mammal/cat', 1, [1, 2], 'home'], ['bird/seagull', 1, [2, 4], 'beach'], ['wild/bottlenose-dolphin', 0.8, [2, 3], 'sea']],
+    wildlife: [['mammal/rabbit', 2.4, [2, 4], 'open'], ['mammal/hare', 1, [1, 1], 'open'], ['mammal/fox', 1.2, [1, 1], 'open'], ['mammal/boar', 1.4, [2, 4], 'wood'], ['mammal/fallowDeer', 1.4, [2, 4], 'wood'], ['mammal/hedgehog', 1, [1, 1], 'home'], ['mammal/badger', 0.6, [1, 1], 'wood'], ['bird/falcon', 1, [1, 1], 'sky'], ['wild/barn-owl', 0.9, [1, 1], 'farm'], ['bird/sparrow', 1.2, [2, 4], 'home'], ['bird/pigeon', 1.2, [3, 5], 'home'], ['bird/crow', 0.8, [2, 3], 'farm'], ['bird/kingfisher', 0.7, [1, 1], 'bank'], ['bird/flamingo', 0.8, [4, 7], 'bank'], ['wild/sand-lizard', 1, [1, 2], 'rock'], ['wild/honeybee', 1, [2, 3], 'flower'], ['wild/praying-mantis', 0.7, [1, 1], 'flower'], ['wild/field-cricket', 0.7, [1, 2], 'open'], ['mammal/cat', 1, [1, 2], 'home'], ['bird/seagull', 1, [2, 4], 'beach'], ['wild/bottlenose-dolphin', 0.8, [2, 3], 'sea'], ['water/fish-school', 0.8, [2, 3], 'reef'], ['wild/cuttlefish', 0.3, [1, 2], 'reef']],
     homes: [['building/villa', 3], ['building/trulli', 1.6], ['building/courtyard-house', 1.2, { colorway: 'mediterranean' }], ['building/terrace', 0.8, { colorway: 'mediterranean' }], ['building/farmhouse', 1, { walls: 'rubble', colorway: 'mediterranean' }]],
     heart: [['building/mission', 1], ['building/market-square', 1], ['building/fountain-plaza', 0.8], ['building/clock-tower', 0.6], ['building/hotel', 0.4, { colorway: 'mediterranean' }], ['building/shop', 0.8, { colorway: 'mediterranean' }]],
     farm: [['building/farmhouse', 1, { walls: 'stucco', colorway: 'mediterranean' }], ['building/barn', 0.6, { colorway: 'mediterranean' }], ['building/dovecote', 0.6], ['building/granary', 0.4]],
@@ -417,13 +443,14 @@ export const PLACES: Place[] = [
   },
   {
     id: 'arctic', name: 'Arctic coast', emoji: '🐻‍❄️', biome: 'tundra', where: 'The High Arctic', about: 'Tundra flowers, snow-streaked hills and an icy sea with seals and whales.',
-    plan: { land: 'coast', height: 38, rugged: 0.5, river: 1, lakes: 0.5, woods: 0, flowers: 0.6, rocks: 0.7, wildlife: 0.55, people: 1, farming: 0 }, lands: ['coast', 'mountains', 'island', 'plains'],
+    plan: { land: 'coast', height: 38, rugged: 0.4, river: 1, lakes: 0.5, woods: 0, flowers: 0.6, rocks: 0.7, wildlife: 0.55, people: 1, farming: 0 }, lands: ['coast', 'mountains', 'island', 'plains'],
     rain: 0.8, snow: 0.34, rock: 'cliff', scree: 'scree', bank: 'gravel', bed: 'gravel', road: 'track', beach: 'shingle', strata: 'polar', env: { water: 'clear', backdrop: 'arctic', season: 'spring', time: 11 },
     communities: [
       zone('sedge', 'Cotton-grass marsh', '#8f9a68', { wet: DAMP, steep: [0, 0, 0.2, 0.4] }, [['moss', 4], ['marsh', 1.6]], [['plant/cotton-grass', 14, { clump: 0.5 }], ['tree/arctic-willow', 1.4, { clump: 0.6 }], ['plant/moss', 2.4, { clump: 0.5 }]]),
       zone('heath', 'Dwarf-shrub heath', '#94856a', { wet: DRY, alt: [-1, -1, 0.42, 0.6] }, [['moss', 4], ['heath', 2.4], ['gravel', 0.8]], [['tree/arctic-willow', 2.6, { clump: 0.5 }], ['plant/heather', 4, { clump: 0.6 }], ['plant/purple-saxifrage', 3, { clump: 0.7 }], ['plant/reindeer-lichen', 2, { clump: 0.6 }], ['tree/blueberry', 1, { clump: 0.6 }]]),
       zone('fell-field', 'Stony fell-field', '#a7a699', { alt: [0.26, 0.44, 1, 1.2] }, [['scree', 2.4], ['moss', 2], ['gravel', 1.6]], [['plant/reindeer-lichen', 2.4, { clump: 0.6 }], ['plant/purple-saxifrage', 1.6, { clump: 0.75 }], ['plant/moss', 1.2, { clump: 0.6 }]]),
     ],
+    seas: [bed('mud', 'Muddy sea floor', '#8f9488', { w: 0.6 }, [['ooze', 3], ['gravel', 1.5], ['shells', 0.6]]), KELP(3, [['plant/red-seaweed', 1, { clump: 0.7 }]]), bed('mussels', 'Mussel bed', '#5f6a78', { deep: [-1, -1, 1.4, 2.2], steep: [0.06, 0.12, 9, 9], w: 0.9 }, [['mussels', 3], ['rock', 2]], [['plant/rockweed', 3, { clump: 0.7 }]])],
     shore: [['plant/moss', 2.4]], afloat: [], rocks: rocks(3),
     wildlife: [['mammal/polarBear', 1, [1, 2], 'beach'], ['mammal/reindeer', 2.6, [4, 8], 'open'], ['wild/arctic-fox', 1.6, [1, 2], 'open'], ['mammal/wolf', 0.7, [2, 4], 'high'], ['wild/harp-seal', 2, [3, 5], 'beach'], ['bird/puffin', 2, [5, 9], 'beach'], ['bird/seagull', 1.6, [3, 6], 'beach'], ['bird/falcon', 1, [1, 1], 'sky'], ['bug/arctic-bumblebee', 0.8, [1, 2], 'flower'], ['water/whale', 0.9, [1, 1], 'sea'], ['bird/duck', 0.8, [3, 6], 'water', { name: 'Duck' }]],
     homes: [['building/igloos', 1.4], ['building/turf-house', 1], ['building/log-cabin', 1, { colorway: 'nordic-timber' }]],
@@ -530,8 +557,12 @@ export const PLACES: Place[] = [
       zone('cloud-forest', 'Cloud forest', '#4a7a55', { wood: IN, alt: [0.6, 0.78, 1, 1.2] }, [['jungle', 2.4], ['moss', 3]], [['tree/tree-fern', 1.4, { s: T }], ['tree/broadleaf', 1, { s: [0.6, 0.9] }], ['plant/moss', 5, { clump: 0.5 }], ['plant/nepenthes-pitcher-plant', 0.8, { clump: 0.7 }], ['plant/bracken', 3, { clump: 0.5 }]]),
       zone('grass', 'Elephant grass', '#a3ae52', { wood: OUT, wet: DRY }, [['grass', 4], ['jungle', 1], ['dry', 0.8]], [['plant/pampas-grass', 2.6, { clump: 0.6 }], ['tree/shrub', 0.8, { clump: 0.5 }], ['tree/palm', 0.12, { s: T }], ['plant/fountain-grass', 1.4, { clump: 0.6 }]]),
     ],
+    reef: true, seas: reefSea(
+      [['reef/finger', 0.4, { s: [0.6, 1.1], clump: 0.75 }], ['reef/leather', 0.4, { s: [0.8, 1.5], clump: 0.6 }], ['wild/giant-clam', 0.12, { s: [0.7, 1.2] }]],
+      [['reef/staghorn-thicket', 3, { s: [0.6, 1.2], clump: 0.5 }], ['aqua/plate-coral', 2.4, { s: [0.9, 1.8] }], ['aqua/stony-coral', 1.6, { s: [0.7, 1.6] }]],
+      [['aqua/plate-coral', 2.4, { s: [1, 2.4], clump: 0.3 }], ['reef/staghorn-thicket', 2.2, { s: [0.7, 1.35], clump: 0.55 }], ['reef/cabbage', 1.8, { s: [0.7, 1.5], clump: 0.35 }], ['aqua/stony-coral', 1.4, { s: [0.9, 2.2] }], ['reef/leather', 1, { s: [0.7, 1.4], clump: 0.4 }], ['reef/carnation', 1, { s: [0.8, 1.6], clump: 0.4 }], ['wild/giant-clam', 0.2, { s: [0.8, 1.4] }], ['wild/barrel-sponge', 0.4, { s: [0.8, 1.5] }]]),
     shore: [['plant/reeds', 3, { s: [0.45, 0.8], clump: 0.8 }], ['plant/bracken', 2], ['tree/palm', 0.5, { s: T }]], afloat: [['plant/lotus', 3, { clump: 0.7 }], ['plant/water-lilies', 1, { s: [0.4, 0.7], clump: 0.8 }]], rocks: rocks(0.8),
-    wildlife: [['mammal/tiger', 0.9, [1, 1], 'wood'], ['mammal/asianElephant', 2.4, [3, 5], 'bank'], ['mammal/leopard', 0.5, [1, 1], 'tree'], ['bird/hornbill', 1.6, [1, 2], 'tree'], ['bird/peacock', 1.4, [1, 3], 'open'], ['reptile/king-cobra', 0.8, [1, 1], 'open'], ['reptile/reticulated-python', 0.8, [1, 1], 'wood'], ['mammal/boar', 1.8, [2, 4], 'wood'], ['mammal/blackRat', 1, [1, 2], 'wood'], ['wild/atlas-moth', 1, [1, 2], 'tree'], ['bird/kingfisher', 0.9, [1, 1], 'bank'], ['bird/heron', 1, [1, 2], 'bank'], ['wild/giant-centipede', 0.6, [1, 1], 'log'], ['wild/praying-mantis', 0.7, [1, 1], 'flower'], ['bird/pigeon', 0.8, [2, 4], 'home'], ['bird/duck', 0.8, [2, 4], 'water']],
+    wildlife: [['mammal/tiger', 0.9, [1, 1], 'wood'], ['mammal/asianElephant', 2.4, [3, 5], 'bank'], ['mammal/leopard', 0.5, [1, 1], 'tree'], ['bird/hornbill', 1.6, [1, 2], 'tree'], ['bird/peacock', 1.4, [1, 3], 'open'], ['reptile/king-cobra', 0.8, [1, 1], 'open'], ['reptile/reticulated-python', 0.8, [1, 1], 'wood'], ['mammal/boar', 1.8, [2, 4], 'wood'], ['mammal/blackRat', 1, [1, 2], 'wood'], ['wild/atlas-moth', 1, [1, 2], 'tree'], ['bird/kingfisher', 0.9, [1, 1], 'bank'], ['bird/heron', 1, [1, 2], 'bank'], ['wild/giant-centipede', 0.6, [1, 1], 'log'], ['wild/praying-mantis', 0.7, [1, 1], 'flower'], ['bird/pigeon', 0.8, [2, 4], 'home'], ['bird/duck', 0.8, [2, 4], 'water'], ['water/fish-school', 1, [2, 3], 'reef'], ['wild/clownfish', 0.6, [2, 3], 'reef'], ['wild/manta-ray', 0.6, [1, 1], 'sea'], ['reptile/green-sea-turtle', 0.8, [1, 2], 'sea']],
     homes: [['building/stilt-house', 4, { roof: 'thatch' }], ['building/longhouse', 0.8]],
     heart: [['building/stupa', 1], ['building/market-square', 0.8], ['building/pagoda', 0.7]],
     farm: [['building/stilt-house', 1, { roof: 'thatch' }], ['building/granary', 1], ['building/field-shelter', 0.6]],
@@ -586,8 +617,9 @@ export const PLACES: Place[] = [
       zone('meadow', 'Meadow', '#9cba62', { wood: OUT, wet: DRY }, [['grass', 4], ['meadow', 2.4]], [['tree/cherry', 0.14, { s: T }], ['plant/daisies', 1.6, { clump: 0.6 }], ['plant/dandelions', 1.4, { clump: 0.6 }], ['tree/shrub', 0.3, { clump: 0.6 }], ['plant/pampas-grass', 0.4, { clump: 0.7 }]]),
       zone('ridge', 'Pine ridge', '#6f8866', { alt: [0.7, 0.84, 1, 1.2] }, [['rock', 1.4], ['moss', 2], ['forest', 1.4]], [['tree/small-pine', 0.9, { s: [0.6, 1.1] }], ['tree/pine', 0.3, { s: T }], ['plant/moss', 1.6, { clump: 0.6 }]]),
     ],
+    seas: COOL_SEA,
     shore: [['plant/reeds', 3, { s: [0.4, 0.65], clump: 0.85 }], ['tree/cherry', 0.8, { s: T }], ['plant/moss', 1.4]], afloat: [['plant/lotus', 2.6, { clump: 0.7 }], ['plant/water-lilies', 0.8, { s: [0.35, 0.6], clump: 0.8 }]], rocks: rocks(1.2),
-    wildlife: [['mammal/fox', 1.6, [1, 2], 'wood'], ['mammal/boar', 1.6, [2, 4], 'wood'], ['mammal/bear', 0.6, [1, 1], 'wood'], ['mammal/squirrel', 1.4, [1, 2], 'wood'], ['mammal/hare', 1.6, [1, 2], 'open'], ['mammal/fallowDeer', 2.4, [2, 5], 'open', { name: 'Deer' }], ['mammal/badger', 0.8, [1, 1], 'wood'], ['mammal/otter', 0.6, [1, 1], 'bank'], ['bird/heron', 1.4, [1, 2], 'bank'], ['bird/kingfisher', 1, [1, 1], 'bank'], ['bird/duck', 1.4, [2, 4], 'water'], ['bird/swan', 0.9, [2, 2], 'water'], ['bird/crow', 1, [2, 3], 'farm'], ['bird/falcon', 0.8, [1, 1], 'sky'], ['bird/pigeon', 0.8, [2, 4], 'home'], ['wild/honeybee', 0.7, [1, 2], 'flower'], ['wild/praying-mantis', 0.6, [1, 1], 'flower'], ['wild/stag-beetle', 0.8, [1, 1], 'log'], ['mammal/cat', 0.8, [1, 2], 'home']],
+    wildlife: [['mammal/fox', 1.6, [1, 2], 'wood'], ['mammal/boar', 1.6, [2, 4], 'wood'], ['mammal/bear', 0.6, [1, 1], 'wood'], ['mammal/squirrel', 1.4, [1, 2], 'wood'], ['mammal/hare', 1.6, [1, 2], 'open'], ['mammal/fallowDeer', 2.4, [2, 5], 'open', { name: 'Deer' }], ['mammal/badger', 0.8, [1, 1], 'wood'], ['mammal/otter', 0.6, [1, 1], 'bank'], ['bird/heron', 1.4, [1, 2], 'bank'], ['bird/kingfisher', 1, [1, 1], 'bank'], ['bird/duck', 1.4, [2, 4], 'water'], ['bird/swan', 0.9, [2, 2], 'water'], ['bird/crow', 1, [2, 3], 'farm'], ['bird/falcon', 0.8, [1, 1], 'sky'], ['bird/pigeon', 0.8, [2, 4], 'home'], ['wild/honeybee', 0.7, [1, 2], 'flower'], ['wild/praying-mantis', 0.6, [1, 1], 'flower'], ['wild/stag-beetle', 0.8, [1, 1], 'log'], ['mammal/cat', 0.8, [1, 2], 'home'], ['water/fish-school', 0.6, [2, 3], 'reef']],
     homes: [['building/japanese-house', 1]],
     heart: [['building/shrine', 1], ['building/tea-pavilion', 0.8], ['building/pagoda', 0.7], ['building/railway-station', 0.4]],
     farm: [['building/japanese-house', 1], ['building/granary', 0.7], ['building/shed', 0.6]],
@@ -606,7 +638,7 @@ export const PLACES: Place[] = [
   {
     id: 'cliffs', name: 'Cliffs and bays', emoji: '⛵', biome: 'shore', where: 'The Atlantic coast of Europe', about: 'Puffin cliffs and sandy coves, with a lighthouse on the point and boats at the quay.',
     plan: { land: 'coast', height: 30, rugged: 0.6, river: 1, lakes: 0.2, woods: 0.16, flowers: 0.8, rocks: 0.5, wildlife: 0.55, people: 3, farming: 0.4 }, lands: ['coast', 'island'],
-    rain: 1, rock: 'cliff', scree: 'grass', bank: 'gravel', bed: 'gravel', road: 'track', beach: 'sand', strata: 'granite', env: { water: 'sea', backdrop: 'coast', season: 'summer', time: 11 },
+    windy: 75, rain: 1, rock: 'cliff', scree: 'grass', bank: 'gravel', bed: 'gravel', road: 'track', beach: 'sand', strata: 'granite', env: { water: 'sea', backdrop: 'coast', season: 'summer', time: 11 },
     communities: [
       zone('dune-grass', 'Dune grass', '#c9c07c', { sea: [2, 6, 20, 34], alt: [-1, -1, 0.14, 0.26], steep: [0, 0, 0.3, 0.5] }, [['sand', 3], ['dry', 2.4]], [['plant/fountain-grass', 4, { clump: 0.5, s: [0.5, 0.9] }], ['plant/daisies', 0.8, { clump: 0.7 }]]),
       zone('cliff-top', 'Cliff-top flowers', '#a9c06a', { sea: [2, 6, 40, 70], alt: [0.1, 0.2, 1, 1.2], wood: OUT }, [['meadow', 4], ['grass', 2.4], ['heath', 0.8]], [['plant/daisies', 3, { clump: 0.6 }], ['plant/foxglove', 1.2, { clump: 0.75 }], ['plant/heather', 4, { clump: 0.7 }], ['plant/clover', 1.6, { clump: 0.6 }], ['plant/bracken', 1, { clump: 0.8 }]]),
@@ -615,8 +647,9 @@ export const PLACES: Place[] = [
       zone('pasture', 'Sheep pasture', '#8fb35c', { wood: OUT, wet: DRY, sea: [16, 40, 9999, 9999] }, [['grass', 5], ['meadow', 1.6]], [['plant/clover', 1.4, { clump: 0.6 }], ['plant/daisies', 1.4, { clump: 0.6 }], ['tree/shrub', 0.2, { clump: 0.7 }]]),
       zone('moor', 'Moor', '#8a6b72', { alt: [0.6, 0.76, 1, 1.2], sea: [30, 60, 9999, 9999] }, [['heath', 4], ['grass', 1.6], ['rock', 0.5]], [['plant/heather', 12, { clump: 0.4 }], ['plant/bracken', 1.4, { clump: 0.8 }]]),
     ],
+    seas: COOL_SEA,
     shore: [...REEDS, ['tree/shrub', 0.8]], afloat: LILIES, rocks: rocks(1.6),
-    wildlife: [['bird/puffin', 3, [6, 10], 'beach'], ['bird/seagull', 2, [3, 6], 'beach'], ['water/seagull-flock', 0.8, [1, 1], 'sea'], ['mammal/rabbit', 2, [2, 5], 'open'], ['mammal/fox', 1, [1, 1], 'open'], ['mammal/badger', 0.8, [1, 1], 'wood'], ['mammal/hare', 0.8, [1, 1], 'open'], ['mammal/otter', 0.8, [1, 2], 'bank'], ['bird/falcon', 1, [1, 1], 'sky'], ['bird/crow', 1, [2, 3], 'farm'], ['wild/barn-owl', 0.8, [1, 1], 'farm'], ['bird/heron', 0.8, [1, 1], 'bank'], ['bird/robin', 0.8, [1, 1], 'home'], ['bird/sparrow', 0.8, [2, 3], 'home'], ['wild/bottlenose-dolphin', 1.2, [2, 3], 'sea'], ['wild/bumblebee', 0.8, [1, 2], 'flower'], ['wild/moon-jellyfish', 0.5, [2, 3], 'sea'], ['mammal/cat', 0.6, [1, 1], 'home'], ['mammal/dog', 0.4, [1, 1], 'home']],
+    wildlife: [['bird/puffin', 3, [6, 10], 'beach'], ['bird/seagull', 2, [3, 6], 'beach'], ['water/seagull-flock', 0.8, [1, 1], 'sea'], ['mammal/rabbit', 2, [2, 5], 'open'], ['mammal/fox', 1, [1, 1], 'open'], ['mammal/badger', 0.8, [1, 1], 'wood'], ['mammal/hare', 0.8, [1, 1], 'open'], ['mammal/otter', 0.8, [1, 2], 'bank'], ['bird/falcon', 1, [1, 1], 'sky'], ['bird/crow', 1, [2, 3], 'farm'], ['wild/barn-owl', 0.8, [1, 1], 'farm'], ['bird/heron', 0.8, [1, 1], 'bank'], ['bird/robin', 0.8, [1, 1], 'home'], ['bird/sparrow', 0.8, [2, 3], 'home'], ['wild/bottlenose-dolphin', 1.2, [2, 3], 'sea'], ['wild/bumblebee', 0.8, [1, 2], 'flower'], ['wild/moon-jellyfish', 0.5, [2, 3], 'sea'], ['mammal/cat', 0.6, [1, 1], 'home'], ['mammal/dog', 0.4, [1, 1], 'home'], ['water/fish-school', 1, [2, 3], 'reef'], ['wild/cuttlefish', 0.4, [1, 2], 'reef']],
     homes: [['building/cottage', 3, { colorway: 'coastal' }], ['building/terrace', 2, { colorway: 'coastal' }], ['building/house', 1.4, { colorway: 'coastal' }]],
     heart: [['building/harbour-office', 1], ['building/pub', 1], ['building/chapel', 0.8], ['building/net-loft', 0.8], ['building/shop', 0.8, { colorway: 'coastal' }], ['building/hotel', 0.5, { colorway: 'coastal' }]],
     farm: [['building/farmhouse', 1, { walls: 'rubble' }], ['building/barn', 0.8], ['building/sheepfold', 0.8], ['building/shed', 0.5]],
@@ -642,8 +675,12 @@ export const PLACES: Place[] = [
       zone('forest', 'Island forest', '#3a7040', { wood: IN, sea: [14, 26, 9999, 9999] }, [['jungle', 5], ['forest', 1]], [['tree/broadleaf', 1.3, { s: T }], ['tree/jungle', 0.35, { s: [0.5, 0.8] }], ['tree/palm', 0.6, { s: T }], ['tree/tree-fern', 0.4, { s: T }], ['plant/heliconia', 2, { clump: 0.6 }], ['tree/banana', 0.4, { clump: 0.7 }], ['plant/monstera', 1.4, { clump: 0.5, s: [0.9, 1.4] }], ['plant/bromeliad', 1, { clump: 0.6 }], ['plant/bracken', 1.6, { clump: 0.6 }]]),
       zone('scrub', 'Dry scrub', '#a4ab5c', { wood: OUT, sea: [12, 22, 9999, 9999] }, [['grass', 3], ['dry', 2.4], ['soil', 0.4]], [['tree/shrub', 1.4, { clump: 0.4, s: [0.6, 1.1] }], ['plant/agave', 0.6, { clump: 0.6, s: [0.8, 1.3] }], ['tree/palm', 0.15, { s: T }], ['plant/fountain-grass', 1.6, { clump: 0.6 }], ['plant/heliconia', 0.6, { clump: 0.8 }]]),
     ],
+    reef: true, seas: reefSea(
+      [['reef/finger', 0.35, { s: [0.6, 1.1], clump: 0.75 }], ['aqua/stony-coral', 0.4, { s: [0.9, 2], clump: 0.6 }], ['reef/sea-whip', 0.15, { clump: 0.7 }]],
+      [['reef/elkhorn', 5, { s: [0.7, 1.35], clump: 0.5 }], ['aqua/stony-coral', 3, { s: [0.7, 1.8] }], ['reef/sea-fan', 1.6, { s: [0.6, 1.2], clump: 0.4 }]],
+      [['reef/staghorn-thicket', 2.6, { s: [0.7, 1.35], clump: 0.55 }], ['reef/star-coral', 1.8, { s: [0.6, 1.4] }], ['aqua/stony-coral', 1.6, { s: [0.9, 2.2] }], ['reef/pillar', 0.5, { s: [0.7, 1.3], clump: 0.6 }], ['reef/sea-fan', 1.8, { s: [0.7, 1.4], clump: 0.3 }], ['reef/sea-whip', 1.1, { clump: 0.6 }], ['reef/tube-sponge', 1, { s: [0.7, 1.4], clump: 0.5 }], ['reef/vase-sponge', 0.8, { s: [0.7, 1.5] }], ['wild/barrel-sponge', 0.4, { s: [0.8, 1.6] }]]),
     shore: [['plant/reeds', 2.4, { s: [0.4, 0.7], clump: 0.85 }], ['plant/heliconia', 1.4, { clump: 0.6 }]], afloat: [], rocks: rocks(1),
-    wildlife: [['bird/pelican', 2, [2, 5], 'beach'], ['reptile/green-sea-turtle', 1.6, [1, 2], 'beach'], ['bird/flamingo', 1.4, [4, 8], 'bank'], ['reptile/green-iguana', 1.6, [1, 3], 'rock'], ['aqua/hermit-crab', 1.2, [1, 3], 'beach'], ['wild/blue-crab', 1, [1, 2], 'beach'], ['wild/bottlenose-dolphin', 1.4, [2, 4], 'sea'], ['bird/hummingbird', 1, [1, 2], 'flower'], ['wild/green-anole', 1, [1, 2], 'wood'], ['reptile/cane-toad', 0.8, [1, 1], 'open'], ['bird/seagull', 1, [2, 4], 'beach'], ['bird/heron', 0.7, [1, 1], 'bank'], ['mammal/blackRat', 0.7, [1, 1], 'home'], ['bird/rooster', 0.8, [2, 4], 'home'], ['mammal/cat', 0.6, [1, 1], 'home'], ['bird/stilt', 0.8, [2, 3], 'beach']],
+    wildlife: [['bird/pelican', 2, [2, 5], 'beach'], ['reptile/green-sea-turtle', 1.6, [1, 2], 'beach'], ['bird/flamingo', 1.4, [4, 8], 'bank'], ['reptile/green-iguana', 1.6, [1, 3], 'rock'], ['aqua/hermit-crab', 1.2, [1, 3], 'beach'], ['wild/blue-crab', 1, [1, 2], 'beach'], ['wild/bottlenose-dolphin', 1.4, [2, 4], 'sea'], ['water/fish-school', 1.4, [2, 4], 'reef'], ['wild/manta-ray', 0.6, [1, 1], 'sea'], ['wild/lionfish', 0.6, [1, 2], 'reef'], ['bird/hummingbird', 1, [1, 2], 'flower'], ['wild/green-anole', 1, [1, 2], 'wood'], ['reptile/cane-toad', 0.8, [1, 1], 'open'], ['bird/seagull', 1, [2, 4], 'beach'], ['bird/heron', 0.7, [1, 1], 'bank'], ['mammal/blackRat', 0.7, [1, 1], 'home'], ['bird/rooster', 0.8, [2, 4], 'home'], ['mammal/cat', 0.6, [1, 1], 'home'], ['bird/stilt', 0.8, [2, 3], 'beach']],
     homes: [['building/bungalow', 2.4, { colorway: 'coastal' }], ['building/stilt-house', 2, { roof: 'corrugated' }], ['building/beach-huts', 0.6]],
     heart: [['building/chapel', 0.8, { colorway: 'coastal' }], ['building/market-square', 1], ['building/hotel', 0.6, { colorway: 'coastal' }], ['building/shop', 0.7, { colorway: 'coastal' }]],
     farm: [['building/bungalow', 1, { colorway: 'coastal' }], ['building/shed', 0.8], ['building/windmill', 0.5]],
