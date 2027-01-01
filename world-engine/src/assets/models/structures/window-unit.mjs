@@ -7,8 +7,8 @@
 import * as THREE from 'three';
 import {
   addBlob, addCylinder, addExtrusion, addTube, addWire, assemble, BASE, bindPart, boundsOf, box, clipTo, COLORWAYS,
-  GLASS, glaze, GLAZING, insetPoly, MAT, METAL, moved, OPENING_SHAPES, openingPoly, rectPoly, ring, rng, span, sweepX,
-  zonesFor,
+  GLASS, glaze, GLAZING, insetPoly, MAT, METAL, moved, NOW, OPENING_SHAPES, openingPoly, rectPoly, ring, rng, shade, span,
+  sweepX, zonesFor,
 } from './kit.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
 
@@ -358,14 +358,14 @@ export function createAsset(userParams = {}) {
           m = [],
           sw = w2 + 0.0,
           key = s < 0 ? 'shutterL' : 'shutterR',
-          hx = s * (w2 + 0.09),
-          q = shape === 'rect' ? rectPoly(0, 1, 0, H) : null;
-        void q;
+          hx = s * (w2 + 0.09);
         const x0 = s < 0 ? -sw * 0.98 : 0.0,
           x1 = s < 0 ? 0 : sw * 0.98;
         ring(f, rectPoly(x0, x1, 0, H), rectPoly(x0 + 0.05, x1 - 0.05, 0.07, H - 0.07), -0.015, 0.015, C.painted);
         span(f, x0 + 0.05, x1 - 0.05, H * 0.5 - 0.03, H * 0.5 + 0.03, -0.015, 0.015, C.painted);
-        const n = Math.round(H / 0.055);
+        // (from afar its slats are one board)
+        const coarse = NOW.detail === 'low' || NOW.detail === 'far', n = coarse ? 0 : Math.round(H / 0.055);
+        if (coarse) span(f, x0 + 0.05, x1 - 0.05, 0.07, H - 0.07, -0.008, 0.008, shade(C.painted, 0.93));
         for (let i = 0; i < n; i++) {
           const y = 0.09 + ((H - 0.18) * (i + 0.5)) / n;
           if (Math.abs(y - H / 2) < 0.045) continue;

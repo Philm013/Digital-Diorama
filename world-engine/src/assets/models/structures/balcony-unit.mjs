@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import {
   addBeam, addCylinder, addExtrusion, addLathe, addTube, addWire, assemble, BASE, bindPart, box, COLORWAYS,
-  core, GLASS, MAT, METAL, moved, openingPoly, rectPoly, rng, SMOOTH, span, sweepX, zonesFor,
+  core, GLASS, MAT, METAL, moved, openingPoly, rectPoly, rng, seam, SMOOTH, spaced, span, stout, sweepX, zonesFor,
 } from './kit.mjs';
 import { addClimber, addPlant } from './lib/green.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
@@ -194,7 +194,7 @@ export function createAsset(userParams = {}) {
     if (t === 'timber' || t === 'steel' || t === 'covered') {
       const n = Math.round(D / 0.13);
       for (let i = 0; i < n; i++)
-        span(De, -w2, w2, -0.03, 0, (D * i) / n + 0.004, (D * (i + 1)) / n - 0.004, [C.floor, C.floor2, C.floor3][i % 3]);
+        span(De, -w2, w2, -0.03, 0, (D * i) / n + seam(0.004), (D * (i + 1)) / n - seam(0.004), [C.floor, C.floor2, C.floor3][i % 3]);
     } else {
       slab(De, 0, -0.03, 0.03, C.stone);
       slab(S, 0, -th, th - 0.03, t === 'cantilever' ? C.lining : C.stone);
@@ -290,8 +290,8 @@ export function createAsset(userParams = {}) {
       r = p.rail,
       short = t === 'curved';
     if (r === 'bars' || r === 'iron') {
-      for (const y of [0.07, H - 0.02]) span(M, 0, L, y, y + 0.03, -0.018, 0.018, C.metal);
-      const n = Math.max(1, Math.round(L / 0.11));
+      for (const y of [0.07, H - 0.02]) span(M, 0, L, y, y + 2 * stout(0.015), -stout(0.018), stout(0.018), C.metal);
+      const n = Math.max(1, Math.round(L / spaced(0.11)));
       for (let q = 0; q <= n; q++) {
         const x = (L * q) / n;
         r === 'iron'
@@ -309,13 +309,13 @@ export function createAsset(userParams = {}) {
               6,
               4,
             )
-          : addWire(M, [x, 0.08, 0], [x, H, 0], C.metal, 0.008, 6);
+          : addWire(M, [x, 0.08, 0], [x, H, 0], C.metal, stout(0.008), 6);
       }
     }
     if (r === 'glass') {
       G.push({ g: box(L - 0.02, H - 0.1, 0.014, L / 2, 0.02 + (H - 0.1) / 2, 0), c: C.glass });
       span(M, 0, L, -0.1, 0.05, 0.01, 0.035, C.metal);
-      span(M, 0, L, H - 0.08, H - 0.05, -0.02, 0.02, C.metal);
+      span(M, 0, L, H - 0.05 - 2 * stout(0.015), H - 0.05, -stout(0.02), stout(0.02), C.metal);
     }
     if (r === 'stone') {
       span(Rl, 0, L, 0, 0.12, -0.12, 0.08, C.stone);

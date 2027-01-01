@@ -241,13 +241,14 @@ export function createAsset(userParams = {}) {
     }
     joint(N(0, H));
   }
+  const turned = []; // where a post ends below its beam in a turned ball
   if (t === 'hammerbeam') {
     chord([N(-s2, 0), N(0, H)]);
     chord([N(s2, 0), N(0, H)]);
     const hx = s2 * 0.5;
     for (const s of [-1, 1]) {
       m(N(s * s2, 0.05), N(s * hx, 0.05), big);
-      m(N(s * hx, 0.05), N(s * hx, at(hx)), web);
+      m(N(s * hx, -0.12), N(s * hx, at(hx)), web);
       m(N(s * s2, -1.5), N(s * s2, 0), web);
       const arc = (cx, cy, rx, ry, a0, a1) => {
         for (let i = 0; i < 8; i++) {
@@ -260,7 +261,7 @@ export function createAsset(userParams = {}) {
       };
       arc(hx, -1.45, s2 - hx, 1.45, 0, Math.PI / 2);
       arc(0, 0.1, hx, H * 0.58 - 0.1, 0, Math.PI / 2);
-      addBlob(Pl, 0.13, 1, s * hx, Y - 0.12, 0, C.trim);
+      turned.push(s * hx);
     }
     m(N(-s2 * 0.4, at(s2 * 0.4)), N(s2 * 0.4, at(s2 * 0.4)), web);
     m(N(0, H * 0.58), N(0, H), web);
@@ -292,6 +293,7 @@ export function createAsset(userParams = {}) {
     from = Pl.length;
   for (let k = 0; k < p.count; k++) {
     const z = -L / 2 + k * p.spacing;
+    for (const x of turned) addBlob(Pl, 0.13, 1, x, Y - 0.2, z, C.trim);
     for (const [a, b, w] of mem) {
       const l = Math.hypot(b[0] - a[0], b[1] - a[1]),
         e = Math.min(0.06, l * 0.05),

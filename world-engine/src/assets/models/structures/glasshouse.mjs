@@ -5,7 +5,7 @@
  * License: MIT.
  */
 import * as THREE from 'three';
-import { addBeam, addCylinder, addLathe, addTube, addWire, as, assemble, BASE, bindPart, CLEAR, COLORWAYS, core, covered, FILM, MAT, METAL, moved, place, rectPoly, rng, skin, SMOOTH, span, zonesFor } from './kit.mjs';
+import { addBeam, addCylinder, addLathe, addRod, addTube, addWire, as, assemble, BASE, bindPart, CLEAR, COLORWAYS, core, covered, FILM, MAT, METAL, moved, place, rectPoly, rng, skin, SMOOTH, span, zonesFor } from './kit.mjs';
 import { addPlant } from './lib/green.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
 
@@ -169,7 +169,7 @@ export function createAsset(userParams = {}) {
     chair(-hw * 0.36, -hd * 0.1, 0.7); chair(hw * 0.4, -hd * 0.2, -0.6);
     addLathe(F, [[0.16, 0], [0.04, 0.04], [0.035, 0.44], [0.3, 0.47], [0.3, 0.5], [0, 0.5]], 20, 0.05, 0.03, -hd * 0.38, cane); addLathe(S, [[0.04, 0], [0.055, 0.02], [0.05, 0.13], [0.035, 0.15]], 12, 0.05, 0.53, -hd * 0.38, 0xe8e4da); addPlant(L, 'flower', 0.05, 0.62, -hd * 0.38, 0.3, R, greens, BLOOMS[2]);
     for (const [x, z, kind, size, r] of [[-hw + 0.5, -hd + 0.5, 'palm', p.eaves + 0.25, 0.24], [hw - 0.5, -hd + 0.5, 'fern', 0.75, 0.2], [-hw + 0.45, hd - 0.55, 'bush', 0.7, 0.19], [hw - 0.45, hd - 0.55, 'flower', 0.55, 0.17], [hw - 0.45, -hd * 0.1, 'fern', 0.5, 0.15], [-hw + 0.42, hd * 0.2, 'flower', 0.45, 0.15]]) { terracotta(x, 0.03, z, r, r * 1.7); addPlant(L, kind, x, 0.03 + r * 1.45, z, size, R, greens, BLOOMS[Math.floor(R() * 5)]); }
-    for (const z of [-hd * 0.5, hd * 0.55]) { const y = p.eaves - 0.15; addWire(M, [0, y + 0.9, z], [0, y + 0.24, z], 0x4a4a44, 0.005, 4); addLathe(F, [[0.03, 0], [0.13, 0.06], [0.17, 0.16]], 12, 0, y - 0.1, z, as(0x7a6242, 'wicker')); addPlant(L, 'fern', 0, y + 0.02, z, 0.34, R, greens); addPlant(L, 'flower', 0, y + 0.02, z, 0.24, R, greens, BLOOMS[0]); }
+    for (const z of [-hd * 0.5, hd * 0.55]) { const y = p.eaves - 0.15; addRod(M, [0, y + 0.9, z], [0, y + 0.1, z], 0x4a4a44, 0.005, 4); addLathe(F, [[0.03, 0], [0.13, 0.06], [0.17, 0.16]], 12, 0, y - 0.1, z, as(0x7a6242, 'wicker')); addPlant(L, 'fern', 0, y + 0.02, z, 0.34, R, greens); addPlant(L, 'flower', 0, y + 0.02, z, 0.24, R, greens, BLOOMS[0]); }
   }
 
   function jungle() {

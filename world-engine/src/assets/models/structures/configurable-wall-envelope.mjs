@@ -755,7 +755,7 @@ export function createAsset(userParams = {}) {
     if (sw) {
       const stones = p.surround === 'voussoirs', c = stones ? C.quoin : C.trim;
       const plain = NOW.detail === 'low' || NOW.detail === 'far', rim = o.poly.length === 4 && stones && !plain ? null : cased[i];
-      for (const s of stones ? [1] : p.isExterior ? [1, -1] : [1, -1]) {
+      for (const s of stones || NOW.detail === 'far' ? [1] : [1, -1]) {
         if (rim)
           for (let k = o.door ? 1 : 0; k < o.poly.length; k++) {
             const n = (k + 1) % o.poly.length,

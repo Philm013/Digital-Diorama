@@ -656,7 +656,7 @@ function buildTower(out, caps, glassL, lampsL, lampGlass, lampGlow, C, p, o) {
     aBox(LB, C.metal, 0.16, 0.16, 0.55, 0, by, bz + 0.24);
     aTorus(LB, C.metal, 0.22, 0.035, 6, Math.PI * 0.8, 0, by - 0.2, bz + 0.16, 0, 0, 0);
     aLathe(LB, C.metal, [[0.0, 0], [0.16, 0.03], [0.11, 0.1], [0.05, 0.16]], 6, 0, by - 0.06, bz + 0.5);
-    aCyl(LB, C.metal, 0.20, 0.16, 0.07, 6, 0, by - 0.24, bz + 0.5);
+    aCyl(LB, C.metal, 0.03, 0.03, 0.16, 6, 0, by - 0.14, bz + 0.5); aCyl(LB, C.metal, 0.20, 0.16, 0.07, 6, 0, by - 0.24, bz + 0.5);
     aCyl(LG, C.glass, 0.155, 0.155, 0.34, 6, 0, by - 0.44, bz + 0.5, 0, 0, 0, true);
     aCyl(LW, C.glass, 0.10, 0.10, 0.26, 6, 0, by - 0.44, bz + 0.5);
     aCyl(LB, C.metal, 0.18, 0.13, 0.08, 6, 0, by - 0.63, bz + 0.5);

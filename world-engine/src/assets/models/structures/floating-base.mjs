@@ -6,7 +6,7 @@
  * License: MIT.
  */
 import * as THREE from 'three';
-import { addBeam, addCylinder, addLathe, addText, addTube, addWire, as, assemble, BASE, bindPart, CLEAR, COLORWAYS, MAT, METAL, moved, place, prism, rng, shade, SMOOTH, span, zonesFor } from './kit.mjs';
+import { addBeam, addCylinder, addLathe, addText, addTube, addWire, as, assemble, BASE, bindPart, CLEAR, COLORWAYS, MAT, METAL, moved, place, prism, rng, seam, shade, SMOOTH, span, zonesFor } from './kit.mjs';
 import { addPlant } from './lib/green.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
 
@@ -49,7 +49,7 @@ export function createAsset(userParams = {}) {
 
   function pontoon() {
     const deck = 0.45, floats = Math.max(2, Math.round(W / 2.6));
-    for (let z = -hl; z < hl - 0.01; z += 0.145) span(S, -hw - R() * 0.01, hw + R() * 0.01, deck - 0.035, deck, z + 0.004, Math.min(hl, z + 0.141), R() < 0.7 ? deckTones[0] : deckTones[1]);
+    for (let z = -hl; z < hl - 0.01; z += 0.145) span(S, -hw - R() * 0.01, hw + R() * 0.01, deck - 0.035, deck, z + seam(0.004), Math.min(hl, z + 0.145 - seam(0.004)), R() < 0.7 ? deckTones[0] : deckTones[1]);
     for (let i = 0; i < floats; i++) { const x = -hw * 0.78 + (i * hw * 1.56) / (floats - 1), m = Math.max(2, Math.round(L / 1.5)); for (let k = 0; k < m; k++) { const z = -hl + (L * (k + 0.5)) / m, r = 0.36, h = L / m - 0.14; K.push({ g: new THREE.CylinderGeometry(r, r, h, 20).rotateX(Math.PI / 2).translate(x, -0.03, z), c: as(0x3f6f94, 'metal-painted-blue') }); for (const q of [-0.32, 0.32]) K.push({ g: new THREE.TorusGeometry(r, 0.02, 6, 24).translate(x, -0.03, z + q * h), c: 0x35607f }); } }
     for (let z = -hl + 0.15; z < hl; z += (L - 0.3) / Math.max(2, Math.round(L / 1.2))) span(S, -hw, hw, deck - 0.17, deck - 0.036, z - 0.05, z + 0.05, old);
     for (const s of [-1, 1]) { span(S, s * hw - 0.045, s * hw + 0.045, deck - 0.21, deck - 0.004, -hl - 0.03, hl + 0.03, old); span(S, -hw, hw, deck - 0.21, deck - 0.004, s * hl - 0.03, s * hl + 0.03, old); for (let z = -hl + 0.8; z < hl; z += 1.9) K.push({ g: new THREE.CapsuleGeometry(0.075, 0.34, 6, 12).translate(s * (hw + 0.12), deck - 0.24, z), c: 0xe8e6df }, { g: new THREE.CylinderGeometry(0.008, 0.008, 0.26, 5).translate(s * (hw + 0.1), deck + 0.02, z), c: 0x9c8a63 }); }

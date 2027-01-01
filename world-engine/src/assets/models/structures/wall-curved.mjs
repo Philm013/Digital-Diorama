@@ -320,7 +320,7 @@ export function createAsset(userParams = {}) {
   const R0 = Math.max(p.radius, T * 2) * (p.plan === 'concave' ? -1 : 1),
     sweep = drum ? Math.PI * 2 : THREE.MathUtils.degToRad(p.sweep),
     W = wave ? p.length : Math.abs(R0) * sweep;
-  const seg = W / Math.max(4, Math.round(W / p.smoothness)),
+  const far = NOW.detail === 'far', seg = W / (far ? Math.max(drum ? 12 : 4, Math.round(W)) : Math.max(4, Math.round(W / p.smoothness))),
     L = { core: [], cladding: [], lining: [], frames: [], cap: [], glass: [] };
   for (const k in L) L[k].step = seg;
   const holes = [],
@@ -351,7 +351,8 @@ export function createAsset(userParams = {}) {
     voids = holes.map(h => h.poly),
     cased = holes.map(h => insetPoly(h.poly, -0.045, h.door)),
     ext = [C.clad, C.clad2, C.clad3, C.trim];
-  if (NOW.detail !== 'far') core(L.core, outline, voids, -cz, cz, MASONRY.has(p.exteriorCladding) ? C.mortar : C.reveal);
+  // (a shell of cladding is enough from afar, but for a wall with nothing on its top)
+  if (!far || p.cap === 'none') core(L.core, outline, voids, -cz, cz, far ? C.clad : MASONRY.has(p.exteriorCladding) ? C.mortar : C.reveal);
   skin(L.cladding, p.exteriorCladding, 1, cz, outline, cased, ext, p.unitScale, p.seed);
   skin(
     L.lining,

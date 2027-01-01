@@ -5,7 +5,7 @@
  * License: MIT.
  */
 import * as THREE from 'three';
-import { addBeam, addBlob, addSheet, addTube, addWire, assemble, BASE, bindPart, CLADDINGS, COLORWAYS, core, covered, least, MASONRY, MAT, METAL, round, shade, skin, SMOOTH, zonesFor } from './kit.mjs';
+import { addBeam, addBlob, addSheet, addTube, addWire, assemble, BASE, bindPart, CLADDINGS, COLORWAYS, core, covered, least, MASONRY, MAT, METAL, NOW, round, shade, skin, SMOOTH, zonesFor } from './kit.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
 
 export const meta = { id: 'roof-temple', name: 'Temple Roof', category: 'Roofs', summary: 'A wide roof with hollow slopes and rising corners, ribbed with round tiles, for temples, halls, gates and pagodas.' };
@@ -53,10 +53,10 @@ export function createAsset(userParams = {}) {
       if (t0 || gable) for (const s of [0, 1]) { const e = [upper, lower].map((g) => g.map((r) => r[s ? ns * 2 : 0])); addSheet(Un, s ? [e[1], e[0]].map((r) => [...r]) : [e[0], e[1]], C.trim); }
     }
     // ribs of round tiles, and the discs that close them along the eaves
-    const every = p.covering === 'tile' ? 0.3 : p.covering === 'copper' ? 0.5 : 0, r = p.covering === 'tile' ? 0.062 : 0.018;
-    if (every && least() < 0.1) for (let k = -Math.floor((L - 0.12) / every); k <= Math.floor((L - 0.12) / every); k++) {
-      const x = k * every, end = main && Math.abs(x) <= wide(1, L) - 0.04 && (gable || p.form === 'hipGable') ? 1 : Math.min(main ? 1 : cut, (L - Math.abs(x)) / run) - 0.01, m = Math.max(2, Math.round(nt * 0.8 * end)), line = Array.from({ length: m + 1 }, (_, i) => on(L, out, x, (end * i) / m)); if (end < 0.05) continue;
-      const seg = Math.max(2, round(5)), rows = Array.from({ length: seg + 1 }, (_, q) => { const b = (q / seg) * Math.PI; return line.map((c, i) => { const A = line[Math.max(0, i - 1)], B = line[Math.min(m, i + 1)], l = Math.hypot(B[1] - A[1], B[2] - A[2]) || 1; return [c[0] + Math.cos(b) * r, c[1] + (Math.sin(b) * r * (A[2] - B[2])) / l, c[2] + (Math.sin(b) * r * (B[1] - A[1])) / l]; }); }); addSheet(Rib, rows, shade(clay, 0.94 + ((k * 7) & 3) * 0.04));
+    const far = NOW.detail === 'far', every = p.covering === 'tile' ? (far ? 0.45 : 0.3) : p.covering === 'copper' ? 0.5 : 0, r = p.covering === 'tile' ? (far ? 0.085 : 0.062) : 0.018;
+    if (every && least() < 0.07) for (let k = -Math.floor((L - 0.12) / every); k <= Math.floor((L - 0.12) / every); k++) {
+      const x = k * every, end = main && Math.abs(x) <= wide(1, L) - 0.04 && (gable || p.form === 'hipGable') ? 1 : Math.min(main ? 1 : cut, (L - Math.abs(x)) / run) - 0.01, m = Math.max(2, Math.round(nt * (far ? 0.5 : 0.8) * end)), line = Array.from({ length: m + 1 }, (_, i) => on(L, out, x, (end * i) / m)); if (end < 0.05) continue;
+      const seg = far ? 2 : Math.max(2, round(5)), rows = Array.from({ length: seg + 1 }, (_, q) => { const b = (q / seg) * Math.PI; return line.map((c, i) => { const A = line[Math.max(0, i - 1)], B = line[Math.min(m, i + 1)], l = Math.hypot(B[1] - A[1], B[2] - A[2]) || 1; return [c[0] + Math.cos(b) * r, c[1] + (Math.sin(b) * r * (A[2] - B[2])) / l, c[2] + (Math.sin(b) * r * (B[1] - A[1])) / l]; }); }); addSheet(Rib, rows, shade(clay, 0.94 + ((k * 7) & 3) * 0.04));
       if (p.covering === 'tile' && least() < 0.02) addWire(Rib, [line[0][0], line[0][1] - 0.012, line[0][2] - 0.02], [line[0][0], line[0][1] - 0.012, line[0][2] + 0.035], shade(clay, 0.85), 0.072, 10);
     }
     if (p.rafters) { const n = Math.floor((L * 2 - 0.3) / 0.36), hold = Math.min(cut || 1, (oh + 0.25) / run); for (let i = 0; i <= n; i++) { const x = -L + 0.15 + ((L * 2 - 0.3) * i) / n, t = Math.min(hold, gable ? 1 : (L - Math.abs(x)) / run); if (t < 0.06) continue; addBeam(Ra, on(L, out - 0.05, x, 0.02, th + 0.055), on(L, out - 0.02, x, t, th + 0.055), 0.075, 0.1, C.beam); } }

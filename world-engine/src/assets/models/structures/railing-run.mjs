@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import {
   addBeam, addBlob, addLathe, addTube, addWire, assemble, BASE, bindPart, COLORWAYS, GLASS, MAT, METAL, NOW, prism,
-  SMOOTH, span, zonesFor,
+  SMOOTH, spaced, span, stout, zonesFor,
 } from './kit.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
 
@@ -160,6 +160,7 @@ export function createAsset(userParams = {}) {
     w = L / n,
     tan = Math.tan(THREE.MathUtils.degToRad(p.rake)),
     metal = ['cable', 'glass', 'scroll', 'mesh'].includes(st),
+    coarse = NOW.detail === 'low',
     y = x => x * tan;
   const quad = (l, x0, x1, a, b, z0, z1, c) =>
     prism(
@@ -181,14 +182,16 @@ export function createAsset(userParams = {}) {
         c = big ? C.stone : C.trim,
         lo = big ? 0.12 : 0.1,
         hi = H - (big ? 0.14 : 0.06),
-        k = Math.max(1, Math.round(d / (big ? 0.24 : 0.115))),
+        plain = st === 'square' || NOW.detail === 'far',
+        k = Math.max(1, Math.round(d / (big ? spaced(0.24) : plain ? spaced(0.115) : 0.115))),
         s = hi - lo;
       quad(F, x0, x1, big ? 0 : 0.05, lo, big ? -0.13 : -0.03, big ? 0.13 : 0.03, c);
       quad(F, x0, x1, hi, H, big ? -0.14 : -0.035, big ? 0.14 : 0.035, big ? C.stone : C.floor);
       for (let i = 0; i < k; i++) {
         const x = x0 + (d * (i + 0.5)) / k;
-        if (st === 'square') {
-          quad(F, x - 0.016, x + 0.016, lo - 0.02, hi + 0.02, -0.016, 0.016, c);
+        if (plain) {
+          const r = stout(big ? 0.06 : 0.016);
+          quad(F, x - r, x + r, lo - 0.02, hi + 0.02, -r, r, c);
           continue;
         }
         const e = Math.abs(tan) * 0.03;
@@ -250,14 +253,16 @@ export function createAsset(userParams = {}) {
       quad(M, x0, x1, H, H + 0.025, -0.014, 0.014, C.metal);
     }
     if (st === 'scroll') {
-      for (const h of [0.08, H - 0.14]) quad(M, x0, x1, h, h + 0.02, -0.008, 0.008, C.metal);
+      for (const h of [0.08, H - 0.14]) quad(M, x0, x1, h, h + 2 * stout(0.01), -0.008, 0.008, C.metal);
       quad(M, x0, x1, H - 0.025, H, -0.025, 0.025, C.metal);
       const k = Math.max(1, Math.round(d / 0.42));
       for (let i = 0; i < k; i++) {
         const cx = x0 + (d * (i + 0.5)) / k,
           m = H * 0.46,
           r = Math.min(0.11, (d / k) * 0.26);
-        for (const s of NOW.detail === 'low' ? [i % 2 ? 1 : -1] : [1, -1])
+        // a bar from rail to rail, and the scrolls that spring from it
+        quad(M, cx - stout(0.007), cx + stout(0.007), 0.09, H - 0.13, -0.007, 0.007, C.metal);
+        for (const s of coarse ? [i % 2 ? 1 : -1] : [1, -1])
           addTube(
             M,
             Array.from({ length: 16 }, (_, j) => {
@@ -274,7 +279,7 @@ export function createAsset(userParams = {}) {
           );
         const e = x0 + (d * i) / k;
         if (i) addWire(M, [e, y(e) + 0.09, 0], [e, y(e) + H - 0.02, 0], C.metal, 0.009);
-        addBlob(M, 0.022, 0, cx, y(cx) + m, 0, C.metal);
+        if (!coarse) addBlob(M, 0.022, 0, cx, y(cx) + m, 0, C.metal);
       }
     }
     if (st === 'mesh') {
@@ -283,7 +288,7 @@ export function createAsset(userParams = {}) {
         addWire(M, [x, y(x) + 0.08, 0], [x, y(x) + H - 0.05, 0], C.metal, 0.0025, 4);
       }
       for (let h = 0.08; h < H - 0.05; h += 0.06) addWire(M, [x0, y(x0) + h, 0], [x1, y(x1) + h, 0], C.metal, 0.0025, 4);
-      for (const h of [0.06, H - 0.05]) quad(M, x0, x1, h, h + 0.025, -0.012, 0.012, C.metal);
+      for (const h of [0.06, H - 0.05]) quad(M, x0, x1, h, h + 2 * stout(0.0125), -0.012, 0.012, C.metal);
       quad(F, x0, x1, H - 0.02, H + 0.02, -0.035, 0.035, C.floor);
     }
     if (st === 'cross' || st === 'chippendale' || st === 'boards') {
@@ -296,7 +301,7 @@ export function createAsset(userParams = {}) {
       }
       quad(F, x0, x1, 0.08, 0.13, -0.025, 0.025, C.trim);
       quad(F, x0, x1, H - 0.12, H - 0.05, -0.025, 0.025, C.trim);
-      const b = (a, e, t = 0.045) => addBeam(F, [a[0], y(a[0]) + a[1], 0], [e[0], y(e[0]) + e[1], 0], t, 0.035, C.trim),
+      const b = (a, e, t = 0.045) => addBeam(F, [a[0], y(a[0]) + a[1], 0], [e[0], y(e[0]) + e[1], 0], 2 * stout(t / 2), 0.035, C.trim),
         lo = 0.13,
         hi = H - 0.12,
         k = st === 'cross' ? Math.max(1, Math.round(d / 0.9)) : 1;
@@ -352,7 +357,7 @@ export function createAsset(userParams = {}) {
       );
     } else if (metal) {
       if (st !== 'glass') {
-        span(M, x - 0.02, x + 0.02, Y, Y + H, -0.02, 0.02, C.metal);
+        span(M, x - stout(0.02), x + stout(0.02), Y, Y + H, -stout(0.02), stout(0.02), C.metal);
         span(M, x - 0.05, x + 0.05, Y, Y + 0.012, -0.05, 0.05, C.metal);
       }
     } else {

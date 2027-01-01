@@ -6,8 +6,8 @@
  */
 import * as THREE from 'three';
 import {
-  addBeam, addBlob, addCylinder, addExtrusion, addTube, addWire, as, assemble, BASE, bindPart, box, COLORWAYS, core, GLASS,
-  MAT, METAL, moved, NOW, place, prism, rectPoly, rng, round, shade, skin, SMOOTH, span, zonesFor,
+  addBeam, addBlob, addCylinder, addExtrusion, addRod, addTube, addWire, as, assemble, BASE, bindPart, box, COLORWAYS, core, GLASS,
+  hexOf, MAT, METAL, moved, NOW, place, prism, rectPoly, rng, round, shade, skin, SMOOTH, spaced, span, stout, zonesFor,
 } from './kit.mjs';
 import { addSprigs } from './lib/green.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
@@ -202,7 +202,10 @@ export function createAsset(userParams = {}) {
           [gw / 2, W / 2],
         ]
       : [[-W / 2, W / 2]],
-    tone = [C.clad, C.clad2, C.clad3, C.trim],
+    // (hazel and bamboo have the colour they grew with, unless another cladding is asked for)
+    grown = { wattle: as(0x94734d, 'bark-ash'), bamboo: as(0xc9b67c, 'bamboo-dry') }[st],
+    clad = grown && hexOf(userParams.clad) == null ? grown : C.clad,
+    tone = [clad, shade(clad, 0.89), shade(clad, 1.08), C.trim],
     stone = [C.stone, C.stone2, C.stone3, C.trim];
   const postAt = (x, big = false) => {
     if (st === 'picket' || st === 'privacy' || st === 'slats' || st === 'bamboo') {
@@ -252,7 +255,7 @@ export function createAsset(userParams = {}) {
     );
   // One infill panel between x0 and x1. Gates reuse it so they always match the run.
   function panel(F, M, G, SM, x0, x1, gate = false) {
-    const w = x1 - x0;
+    const w = x1 - x0, coarse = NOW.detail === 'low';
     if (w < 0.08) return;
     if (st === 'picket') {
       for (const y of [0.28, H - 0.28]) span(F, x0, x1, y, y + 0.08, -0.035, 0, C.trim);
@@ -295,16 +298,17 @@ export function createAsset(userParams = {}) {
       }
     }
     if (st === 'wire')
-      for (let i = 0; i < 5; i++) addWire(M, [x0, H * (0.18 + i * 0.19), 0.06], [x1, H * (0.18 + i * 0.19), 0.06], C.metal, 0.004, 5);
+      for (let i = 0; i < 5; i += coarse ? 2 : 1) addRod(M, [x0, H * (0.18 + i * 0.19), 0.06], [x1, H * (0.18 + i * 0.19), 0.06], C.metal, 0.004, 5);
     if (st === 'iron') {
-      for (const y of [0.12, H - 0.3, H - 0.12]) span(M, x0, x1, y, y + 0.03, -0.012, 0.012, C.metal);
-      const n = Math.max(2, Math.round(w / 0.13));
+      const t = stout(0.012), h = 2 * stout(0.015);
+      for (const y of coarse ? [0.12, H - 0.16] : [0.12, H - 0.3, H - 0.12]) span(M, x0, x1, y, y + h, -t, t, C.metal);
+      const n = Math.max(2, Math.round(w / spaced(0.13)));
       for (let i = 1; i < n; i++) {
         const x = x0 + (w * i) / n,
           arch = gate ? 0.16 * Math.sin((i / n) * Math.PI) : 0;
-        addWire(M, [x, 0.05, 0], [x, H + arch, 0], C.metal, 0.009, 6);
-        M.push({ g: new THREE.ConeGeometry(0.022, 0.1, 6).translate(x, H + arch + 0.05, 0), c: C.metal });
-        if (i % 2)
+        addRod(M, [x, 0.05, 0], [x, H + arch, 0], C.metal, 0.009, 6);
+        M.push({ g: new THREE.ConeGeometry(0.022, 0.1, round(6)).translate(x, H + arch + 0.05, 0), c: C.metal });
+        if (i % 2 && !coarse)
           addTube(
             M,
             Array.from({ length: 8 }, (_, k) => [
@@ -321,20 +325,20 @@ export function createAsset(userParams = {}) {
       }
     }
     if (st === 'mesh') {
-      const n = Math.round(w / 0.1),
-        m = Math.round(H / 0.2);
-      for (let i = 1; i < n; i++) addWire(M, [x0 + (w * i) / n, 0.05, 0], [x0 + (w * i) / n, H, 0], C.metal, 0.004, 4);
+      const n = Math.round(w / (coarse ? 0.4 : 0.1)),
+        m = Math.round(H / (coarse ? 0.45 : 0.2));
+      for (let i = 1; i < n; i++) addRod(M, [x0 + (w * i) / n, 0.05, 0], [x0 + (w * i) / n, H, 0], C.metal, 0.004, 4);
       for (let j = 0; j <= m; j++)
-        addWire(M, [x0, 0.05 + ((H - 0.06) * j) / m, 0.006], [x1, 0.05 + ((H - 0.06) * j) / m, 0.006], C.metal, 0.005, 4);
+        addRod(M, [x0, 0.05 + ((H - 0.06) * j) / m, 0.006], [x1, 0.05 + ((H - 0.06) * j) / m, 0.006], C.metal, 0.005, 4);
     }
     if (st === 'wattle') {
-      // hazel rods woven through stakes; photographed, the weave is one sheet that bends round them under a few real rods
-      const n = Math.max(3, Math.round(w / 0.3)), step = NOW.detail === 'high' ? 0.055 : 0.085, rows = Math.round(H / step), rod = (y, d, c) => addTube(SM, Array.from({ length: n * 2 + 1 }, (_, i) => [x0 + (w * i) / (n * 2), y + (R() - 0.5) * 0.012, i % 2 ? 0 : d * (i % 4 ? 1 : -1) * 0.028]), step * 0.38, c, n * 2, NOW.real ? 5 : 3);
+      // hazel rods woven through stakes; photographed or far away, the weave is one sheet that bends round them under a few real rods
+      const n = Math.max(3, Math.round(w / (coarse ? 0.45 : 0.3))), step = coarse ? 0.11 : NOW.detail === 'high' ? 0.055 : 0.085, rows = Math.round(H / step), rod = (y, d, c) => addTube(SM, Array.from({ length: n * 2 + 1 }, (_, i) => [x0 + (w * i) / (n * 2), y + (R() - 0.5) * 0.012, i % 2 ? 0 : d * (i % 4 ? 1 : -1) * 0.028]), step * (coarse ? 0.5 : 0.38), c, n * 2, NOW.real ? 5 : coarse ? 8 : 3);
       for (let i = 1; i < n; i++) addCylinder(SM, 0.014, 0.018, H + 0.06, 6, x0 + (w * i) / n, H / 2, 0, C.beam);
-      if (NOW.real) {
+      if (NOW.real || NOW.detail === 'far') {
         const g = new THREE.BoxGeometry(w, H - 0.09, 0.05, n * 4, 1, 1).translate((x0 + x1) / 2, H / 2 - 0.01, 0), a = g.attributes.position;
         for (let i = 0; i < a.count; i++) a.setZ(i, a.getZ(i) + Math.sin(((a.getX(i) - x0) / w) * n * Math.PI) * 0.014);
-        const hazel = as(0x94734d, 'wicker'); SM.push({ g, c: hazel }); for (const [y, d] of [[0.035, 1], [H - 0.045, -1], [H - 0.015, 1]]) rod(y, d, as(0x94734d, 'bark-ash'));
+        SM.push({ g, c: as(clad, 'wicker') }); for (const [y, d] of [[0.035, 1], [H - 0.045, -1], [H - 0.015, 1]]) rod(y, d, clad);
       } else for (let j = 0; j < rows; j++) rod(0.05 + ((H - 0.05) * (j + 0.5)) / rows, j & 1 ? 1 : -1, tone[j % 3]);
     }
     if (st === 'palisade') { // trunks set side by side in the ground, their tops cut to points, with rails along the back
@@ -343,12 +347,13 @@ export function createAsset(userParams = {}) {
       for (const y of [H * 0.3, H * 0.74]) addWire(SM, [x0, y, -one * 0.75], [x1, y, -one * 0.75], shade(C.beam, 0.9), 0.07, 8);
     }
     if (st === 'bamboo') {
-      const n = Math.round(w / 0.055);
+      const n = NOW.detail === 'far' ? 0 : Math.round(w / 0.055);
+      if (!n) span(SM, x0, x1, 0.03, H, -0.03, 0.03, clad);
       for (let i = 0; i < n; i++) {
         const r = 0.023 + R() * 0.004;
         addCylinder(SM, r, r, H - 0.04 + R() * 0.05, 8, x0 + (w * (i + 0.5)) / n, H / 2, 0, tone[i % 3]);
       }
-      for (const y of [H * 0.2, H * 0.55, H * 0.88]) for (const z of [0.036, -0.036]) addWire(SM, [x0, y, z], [x1, y, z], C.trim, 0.016, 8);
+      for (const y of [H * 0.2, H * 0.55, H * 0.88]) for (const z of [0.036, -0.036]) addRod(SM, [x0, y, z], [x1, y, z], C.trim, 0.016, 8);
     }
     if (st === 'glass') {
       span(M, x0, x1, 0.04, 0.09, -0.02, 0.02, C.metal);

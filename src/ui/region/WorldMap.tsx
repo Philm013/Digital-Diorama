@@ -198,18 +198,26 @@ export function WorldMap({ plan, made, busy, failed, tool, onTool, picked, onPic
 
   // ---- names, as many as there is room for
   const where = (m: Mark): Point => ('path' in m ? m.path[Math.floor(m.path.length / 2)] : [m.x, m.z]);
-  const labels = useMemo(() => {
-    if (!region || !names) return [];
-    // (the pins, and the map's own furniture: its scale and its buttons)
-    const taken: [number, number, number, number][] = [[0, size.h - 46, 156, size.h], [size.w - 56, 0, size.w, 210]], out: { text: string; at: Point; key: number }[] = [];
-    for (const p of [...marks.map(where), ...own.map((o) => o.at)]) { const [x, y] = px(...p); taken.push([x - 20, y - 20, x + 20, y + 20]); }
+  // the names there is room for: the pins' first, under the pin or over it, then the buildings'. None lies on another one, on a
+  // pin or on the map's own furniture (its scale and its buttons); more of them fit as the map comes closer
+  const { labels, sides } = useMemo(() => {
+    const taken: [number, number, number, number][] = [[0, size.h - 46, 156, size.h], [size.w - 56, 0, size.w, 210]];
+    const labels: { text: string; at: Point; key: number }[] = [], sides = new Map<string, 'under' | 'over'>();
+    if (!region || !names) return { labels, sides };
+    const fits = (text: string, x: number, y: number) => {
+      const w = text.length * 2.9 + 6, r: [number, number, number, number] = [x - w, y, x + w, y + 18];
+      if (r[0] < 4 || r[2] > size.w - 4 || r[1] < 4 || r[3] > size.h - 4 || taken.some((t) => t[0] < r[2] && t[2] > r[0] && t[1] < r[3] && t[3] > r[1])) return false;
+      taken.push(r); return true;
+    };
+    const pins = [...marks.map((m, i) => ({ key: `m${i}`, at: where(m), name: 'path' in m ? '' : markName(m as Tool) })), ...own.map((o) => ({ key: o.key, at: o.at, name: markName(o.tool) }))].map((p) => ({ ...p, at: px(...p.at) }));
+    for (const { at: [x, y] } of pins) taken.push([x - 20, y - 20, x + 20, y + 20]);
+    for (const { key, name, at: [x, y] } of pins) { if (name && fits(name, x, y + 20)) sides.set(key, 'under'); else if (name && fits(name, x, y - 38)) sides.set(key, 'over'); }
     region.items.forEach((it, key) => {
       if (it.role !== 'landmark') return;
-      const text = it.name ?? getDef(it.asset)?.name ?? '', [x, y] = px(it.x, it.z), w = text.length * 3.4 + 9, r: [number, number, number, number] = [x - w, y + 3, x + w, y + 21];
-      if (r[0] < 4 || r[2] > size.w - 4 || r[1] < 4 || r[3] > size.h - 4 || taken.some((t) => t[0] < r[2] && t[2] > r[0] && t[1] < r[3] && t[3] > r[1])) return;
-      taken.push(r); out.push({ text, at: [x, y], key });
+      const text = it.name ?? getDef(it.asset)?.name ?? '', [x, y] = px(it.x, it.z);
+      if (fits(text, x, y + 3)) labels.push({ text, at: [x, y], key });
     });
-    return out;
+    return { labels, sides };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [region, names, marks, own, size, view, s]);
 
@@ -249,14 +257,14 @@ export function WorldMap({ plan, made, busy, failed, tool, onTool, picked, onPic
 
       {/* ---- pins */}
       {own.map(({ key, tool: t, at: p }) => (
-        <Pin key={key} xy={at(key, p)} emoji={markEmoji(t)} name={markName(t)} named={names || moving?.key === key} soft busy={!!tool}
+        <Pin key={key} xy={at(key, p)} emoji={markEmoji(t)} name={markName(t)} named={moving?.key === key ? 'under' : sides.get(key)} soft busy={!!tool}
           title={onGo ? `Go to: ${markName(t)}` : `${markName(t)}: drag it to where you want it`}
           {...(onGo ? grab(key, p, null, () => onGo(p, t)) : grab(key, p, (q) => add({ kind: t.kind, x: q[0], z: q[1], ...(t.asset ? { asset: t.asset } : {}) } as Mark), () => add({ kind: t.kind, x: p[0], z: p[1], ...(t.asset ? { asset: t.asset } : {}) } as Mark)))} />
       ))}
       {marks.map((m, i) => {
         const p = where(m), key = `m${i}`, on = i === picked;
         return (
-          <Pin key={key} xy={at(key, p)} emoji={markEmoji(m as Tool)} name={markName(m as Tool)} named={on || (names && !('path' in m))} on={on} busy={!!tool} title={markName(m as Tool)}
+          <Pin key={key} xy={at(key, p)} emoji={markEmoji(m as Tool)} name={markName(m as Tool)} named={on ? 'under' : sides.get(key)} on={on} busy={!!tool} title={markName(m as Tool)}
             {...grab(key, p, 'path' in m ? (q) => { const dx = q[0] - p[0], dz = q[1] - p[1]; put(i, { ...m, path: m.path.map(([x, z]) => inside([x + dx, z + dz])) }); onPick(i); } : (q) => { put(i, { ...m, x: q[0], z: q[1] }); onPick(i); }, () => onPick(on ? null : i),
               'path' in m ? undefined : ([dx, dz]) => { const [x, z] = inside([m.x + dx, m.z + dz]); put(i, { ...m, x, z }); })} />
         );
@@ -333,12 +341,12 @@ export function WorldMap({ plan, made, busy, failed, tool, onTool, picked, onPic
   );
 }
 
-function Pin({ xy: [x, y], emoji, name, named, on, soft, busy, title, ...rest }: { xy: Point; emoji: string; name: string; named: boolean; on?: boolean; /** laid out by the land itself */ soft?: boolean; /** a tool is in hand: pins are out of its way */ busy: boolean; title: string } & React.HTMLAttributes<HTMLButtonElement>) {
+function Pin({ xy: [x, y], emoji, name, named, on, soft, busy, title, ...rest }: { xy: Point; emoji: string; name: string; /** where its name stands, if it is shown */ named?: 'under' | 'over'; on?: boolean; /** laid out by the land itself */ soft?: boolean; /** a tool is in hand: pins are out of its way */ busy: boolean; title: string } & React.HTMLAttributes<HTMLButtonElement>) {
   return (
     <button type="button" title={title} aria-label={title} {...rest} style={{ left: x, top: y }}
       className={clsx('absolute z-[2] -translate-x-1/2 -translate-y-1/2 cursor-grab touch-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-amber-400 active:cursor-grabbing', busy && 'pointer-events-none opacity-60', on && 'z-[3]')}>
       <span className={clsx('grid place-items-center rounded-full shadow-[0_2px_7px_rgba(0,0,0,.45)] transition-[width,height,font-size]', on ? 'h-11 w-11 bg-[#ffd75e] text-[23px] ring-[3px] ring-white' : soft ? 'h-8 w-8 bg-[#fffaf0]/90 text-[17px] ring-1 ring-black/20' : 'h-9 w-9 bg-white text-[19px] ring-2 ring-[#ffbf2e]')}>{emoji}</span>
-      {named && <span className="absolute left-1/2 top-full mt-0.5 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#16211b]/85 px-1.5 text-[11px] font-bold leading-[17px] text-white">{name}</span>}
+      {named && <span className={clsx('absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#16211b]/85 px-1.5 text-[11px] font-bold leading-[17px] text-white', named === 'over' ? 'bottom-full mb-0.5' : 'top-full mt-0.5')}>{name}</span>}
     </button>
   );
 }

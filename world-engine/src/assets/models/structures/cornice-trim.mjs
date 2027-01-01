@@ -84,6 +84,24 @@ export const params = {
     affects: 'geometry',
     describe: 'Turns the profile back to the wall at open ends.',
   },
+  corner: {
+    type: 'choice',
+    default: 'none',
+    options: ['none', 'left', 'right', 'both'],
+    label: 'Corner Ends',
+    affects: 'geometry',
+    describe: 'Cuts an end to fit another length that goes on round an outer corner.',
+  },
+  bend: {
+    type: 'range',
+    default: 90,
+    min: 10,
+    max: 100,
+    step: 1,
+    label: 'Corner Angle (°)',
+    affects: 'geometry',
+    describe: 'How far the corner turns: 90 on a square building, 45 on one with eight sides.',
+  },
   trim: {
     type: 'color',
     default: BASE.trim,
@@ -137,6 +155,8 @@ export const params = {
 export const rig = {};
 export const detach = ['profile', 'ornament', 'metal'];
 export const night = {};
+/** the settings that do something now */
+export function getRelevantParams({ corner, profile } = {}) { return Object.keys(params).filter((k) => (k !== 'bend' || (corner && corner !== 'none')) && (k !== 'drop' || profile === 'gutter')); }
 const { resolve } = bindPart({ params: () => params, rig: () => rig });
 
 export function createAsset(userParams = {}) {
@@ -153,9 +173,14 @@ export function createAsset(userParams = {}) {
     Sm = [],
     f = p.profile,
     S = q => q.map(([a, b]) => [a * k, b * k]),
+    bend = Math.tan((p.bend * Math.PI) / 360),
+    turns = (s) => p.corner === 'both' || p.corner === (s < 0 ? 'left' : 'right'),
     run = (q, c, y = 0, list = A) => {
       const pr = S(q);
       sweepX(list, pr, -l2, l2, c, y * k, 0);
+      // at a corner every point of the profile goes on as far as it stands out from the wall
+      const at = list.at(-1).g.attributes.position;
+      for (let i = 0; i < at.count; i++) { const x = at.getX(i), s = Math.sign(x); if (turns(s)) at.setX(i, x + s * at.getZ(i) * bend); }
       for (const [n, s] of [
         ['left', -1],
         ['right', 1],
@@ -296,6 +321,7 @@ export function createAsset(userParams = {}) {
         ],
         C.mortar,
       );
+      if (turns(1) && p.bend > 80) span(O2, l2 + 0.004, l2 + d * k, y * k, (y + 0.079) * k, 0, d * k, [C.clad, C.clad2, C.clad3][j % 3]);
     }
     rep(0.12, (x, w, i) => {
       O2.push({
@@ -305,6 +331,7 @@ export function createAsset(userParams = {}) {
         c: i & 1 ? C.clad : C.clad2,
       });
     });
+    if (turns(1) && p.bend > 80) span(O2, l2 + 0.004, l2 + 0.215 * k, 0.343 * k, 0.427 * k, 0, 0.215 * k, C.clad);
     run(
       [
         [0, 0.34],

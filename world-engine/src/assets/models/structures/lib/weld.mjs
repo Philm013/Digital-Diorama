@@ -157,8 +157,10 @@ class Weld {
     const q = g.parameters, P = g.attributes.position.array, N = g.attributes.normal.array, U = g.attributes.uv.array, I = g.index.array, rT = q.radiusTop ?? 0, rB = q.radiusBottom ?? q.radius, seg = q.radialSegments, rows = q.heightSegments, shell = (seg + 1) * (rows + 1), r = Math.max(rT, rB), count = P.length / 3;
     const D = (a, b) => Math.hypot(P[a * 3] - P[b * 3], P[a * 3 + 1] - P[b * 3 + 1], P[a * 3 + 2] - P[b * 3 + 2]), long = D(0, (seg + 1) * rows), size = this.laid, round = size ? Math.max(1, Math.round((2 * Math.PI * r) / size)) * size : 2 * Math.PI * r, turn = q.thetaLength / (2 * Math.PI);
     const map = new Int32Array(count).fill(-1); this.laid = 0;
-    if (seg < 10 && r > 0.035 && rows === 1) { // few sides: each is a face of its own
+    if (seg < 10 && r > 0.035 && rows === 1) { // few sides: each is a face of its own, and none is left out, however narrow: together they are the pole
+      const { least } = this; this.least = 0;
       for (let i = 0; i < seg; i++) { const at = (k) => [P[k * 3], P[k * 3 + 1], P[k * 3 + 2]], a = i, b = i + seg + 1; this.quad(at(b), at(b + 1), at(a + 1), at(a), long); }
+      this.least = least;
     } else {
       const V = (i) => { if (map[i] >= 0) return map[i]; const a = (0.5 - U[i * 2 + 1]) * -long, b = U[i * 2] * turn * round; return (map[i] = this.v(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], N[i * 3], N[i * 3 + 1], N[i * 3 + 2], size ? b : a, size ? a : b, size ? OPEN : long / 2, size ? long / 2 : 0)); };
       for (let i = 0; i < I.length; i += 3) if (I[i] < shell && I[i + 1] < shell && I[i + 2] < shell) this.tri(V(I[i]), V(I[i + 1]), V(I[i + 2]));

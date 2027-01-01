@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import {
   addBeam, addCylinder, addLathe, addTube, addWire, as, assemble, BASE, bindPart, COLORWAYS, core, covered, facet,
-  MAT, METAL, moved, NOW, prism, rng, shade, skin, SMOOTH, span, zonesFor,
+  MAT, METAL, moved, NOW, prism, rng, seam, shade, skin, SMOOTH, span, zonesFor,
 } from './kit.mjs';
 import { addPlant } from './lib/green.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
@@ -55,7 +55,7 @@ export function createAsset(userParams = {}) {
   root.name = meta.id;
   const hump = (z) => p.rise * (0.5 + 0.5 * Math.cos((Math.PI * z) / hl)), stones = [C.stone, C.stone2, C.stone3], aged = as(C.beam, 'wood-old'), planks = [as(C.floor, 'wood-old'), as(shade(C.floor, 0.86), 'wood-old')];
   // boards across the way, following the hump, each nailed at both ends
-  const boards = (top, c = planks, w = hw, gap = 0.012, step = 0.19) => { const n = Math.round(L / step / ({ low: 2, far: 5 }[NOW.detail] ?? 1)); for (let i = 0; i < n; i++) { const z = -hl + (L * (i + 0.5)) / n, a = Math.atan((top(z + 0.05) - top(z - 0.05)) / 0.1), b = S.length, m = M.length; span(S, -w - R() * 0.03, w + R() * 0.03, -0.05, 0, -L / n / 2 + gap / 2, L / n / 2 - gap / 2, R() < 0.7 ? c[0] : c[1]); const at = new THREE.Matrix4().makeRotationX(-a).setPosition(0, top(z), z); moved(S, at, b); if (NOW.detail === 'high') { for (const s of [-1, 1]) for (const q of [-0.05, 0.05]) M.push({ g: new THREE.CylinderGeometry(0.008, 0.008, 0.006, 5).translate(s * w * 0.78, 0.001, q), c: C.metal }); moved(M, at, m); } } };
+  const boards = (top, c = planks, w = hw, gap = 0.012, step = 0.19) => { const n = Math.round(L / step / ({ low: 2, far: 5 }[NOW.detail] ?? 1)), slot = (gap < 0.02 ? seam(gap) : gap) / 2; for (let i = 0; i < n; i++) { const z = -hl + (L * (i + 0.5)) / n, a = Math.atan((top(z + 0.05) - top(z - 0.05)) / 0.1), b = S.length, m = M.length; span(S, -w - R() * 0.03, w + R() * 0.03, -0.05, 0, -L / n / 2 + slot, L / n / 2 - slot, R() < 0.7 ? c[0] : c[1]); const at = new THREE.Matrix4().makeRotationX(-a).setPosition(0, top(z), z); moved(S, at, b); if (NOW.detail === 'high') { for (const s of [-1, 1]) for (const q of [-0.05, 0.05]) M.push({ g: new THREE.CylinderGeometry(0.008, 0.008, 0.006, 5).translate(s * w * 0.78, 0.001, q), c: C.metal }); moved(M, at, m); } } };
   // posts bolted to the outside of the way, a rounded handrail and lower rails between them
   const rail = (top, x, h, bay, c, rows = [1, 0.5]) => { const n = Math.max(2, Math.round(L / bay)), s = Math.sign(x) || 1; for (let i = 0; i <= n; i++) { const z = -hl + 0.06 + ((L - 0.12) * i) / n; addBeam(S, [x, top(z) - 0.24, z], [x, top(z) + h + 0.04, z], 0.1, 0.1, c); addLathe(S, [[0.075, 0], [0.075, 0.02], [0.001, 0.05]], 4, x, top(z) + h + 0.04, z, c, Math.PI / 4, Math.PI * 2 + Math.PI / 4); for (const y of [-0.06, -0.18]) addWire(M, [x + s * 0.045, top(z) + y, z], [x + s * 0.065, top(z) + y, z], C.metal, 0.018, 6); if (i < n) { const z1 = -hl + 0.06 + ((L - 0.12) * (i + 1)) / n; for (const r of rows) addBeam(S, [x - (r === 1 ? 0 : s * 0.065), top(z) + h * r - (r === 1 ? 0.03 : 0), z], [x - (r === 1 ? 0 : s * 0.065), top(z1) + h * r - (r === 1 ? 0.03 : 0), z1], r === 1 ? 0.12 : 0.035, r === 1 ? 0.06 : 0.11, c); } } };
   // pairs of raking posts, capped, braced across, with beams along them that carry the boards

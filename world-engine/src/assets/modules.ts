@@ -41,7 +41,7 @@ export interface AssetModule {
   jointsOf?: (params: Record<string, unknown>) => string[];
   getSchema?: (config: unknown) => Record<string, ParamSpec>;
   /** the settings that mean something together with these ones (a cactus has no fronds) */
-  getRelevantParams?: (values: Record<string, unknown>) => Record<string, ParamSpec>;
+  getRelevantParams?: (values: Record<string, unknown>) => Record<string, ParamSpec> | string[];
   getRig?: (config: unknown) => Record<string, { axis: string; range: [number, number] }>;
   info?: Record<string, string>;
   [k: string]: unknown;
