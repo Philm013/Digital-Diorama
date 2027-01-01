@@ -24,7 +24,7 @@ export function planAround(plan: RegionPlan, around: Standing[]): RegionPlan {
 export function regionUnder(region: Region, around: Standing[]): Region {
   const fixed = around.filter((s) => s.y !== undefined);
   if (!fixed.length) return region;
-  const { g, h } = openLand(region.terrain), by = Math.round((fixed.reduce((sum, s) => sum + s.y! - g.at(h, s.x, s.z), 0) / fixed.length) * 50) / 50;
+  const { g, h } = openLand(region.terrain), by = Math.round((fixed.reduce((sum, s) => sum + s.y! - g.at(h, s.x, s.z), 0) / fixed.length) * 100) / 100;
   if (!by) return region;
   return {
     ...region, terrain: lifted(region.terrain, by),

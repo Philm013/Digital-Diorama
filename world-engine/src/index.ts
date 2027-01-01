@@ -34,6 +34,7 @@ export { LANDFORMS, LAND_SIZES, MARKS, MEASURES, PEOPLE, RIVERS, heightsOf, inWo
 export { makeRegion } from './region/make.ts';
 export { RegionMaker, type Made } from './region/maker.ts';
 export { laidOut, partOf, regionItems, regionNow, regionWorld, type RegionNotes } from './region/world.ts';
+export { planAround, regionUnder } from './region/around.ts';
 export { countryGardens, type CountryGardens } from './region/gardens.ts';
 export { livesIn } from './region/natives.ts';
 export { placePicture } from './region/pictures.ts';
