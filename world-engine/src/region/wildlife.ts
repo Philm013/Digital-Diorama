@@ -6,11 +6,13 @@ import type { AssetDef } from '../assets/types.ts';
 import type { Grid } from './grid.ts';
 import type { Waters } from './drainage.ts';
 import type { Beast, Haunt, Place } from './places.ts';
-import { FIELD, FREE, ROAD, YARD, pickOne, type Settled } from './settle.ts';
+import { FIELD, FREE, PIT, ROAD, YARD, pickOne, type Plot, type Settled } from './settle.ts';
 import type { Survey } from './zones.ts';
 import type { RegionItem, RegionPlan } from './types.ts';
 
 const byId = new Map(CATALOG.map((d) => [d.id, d]));
+/** metres from a point to the edge of a plot (0 inside it) */
+const edgeOf = (p: Pick<Plot, 'x' | 'z' | 'w' | 'd' | 'turn'>, x: number, z: number) => { const c = Math.cos(p.turn), s = Math.sin(p.turn), a = x - p.x, b = z - p.z; return Math.hypot(Math.max(0, Math.abs(a * c - b * s) - p.w), Math.max(0, Math.abs(a * s + b * c) - p.d)); };
 /** 0 lives on plants … 3 the top of the web */
 export const levelOf = (d: AssetDef) => ({ producer: -1, abiotic: -1, decomposer: 0, primary: 0, secondary: 1, tertiary: 2 })[roleOf(d)];
 
@@ -35,8 +37,8 @@ export function populateRegion(plan: RegionPlan, place: Place, g: Grid, h: Float
     }
     if (use[f] === ROAD) continue;
     if (use[f] === FIELD) { add('farm', k); continue; }
-    if (use[f] === YARD) continue;
-    const near = people.plots.some((p) => Math.hypot(p.x - x, p.z - z) < p.w + p.d + 5);
+    if (use[f] === YARD || use[f] === PIT || people.sites.some((p) => edgeOf(p, x, z) < 8)) continue;
+    const near = people.plots.some((p) => p.role !== 'work' && Math.hypot(p.x - x, p.z - z) < p.w + p.d + 5);
     if (near) { add('home', k); if (people.fields.length) add('farm', k); continue; }
     if (s.steep[k] > 0.85) { if (s.steep[k] < 1.2) add('rock', k); continue; }
     if (sea < 14 && s.alt[k] < 0.25) add('beach', k);
@@ -55,7 +57,7 @@ export function populateRegion(plan: RegionPlan, place: Place, g: Grid, h: Float
   const rest = pool.slice();
   while (chosen.length < many && rest.length) { const b = pickOne(rest, R); rest.splice(rest.indexOf(b), 1); chosen.push(b); }
   const plants = new Set([...s.list.flatMap((c) => c.plants.map((p) => p[0])), ...place.shore.map((p) => p[0]), ...place.afloat.map((p) => p[0])]), grown = [...plants].map((id) => byId.get(id)).filter((d): d is AssetDef => !!d && !!d.living), stock = place.stock.map((q) => byId.get(q[0])!).filter(Boolean);
-  const fed = (d: AssetDef, list: Beast[]) => { const eaters = list.map((b) => byId.get(b[0])!); return [...grown, ...eaters, ...(people.fields.length ? stock : [])].some((o) => o !== d && feedsOn(d, o)) || (d.info.eats ?? []).some((f) => ['plankton', 'algae', 'detritus', 'carrion', 'worm', 'insect', 'micro', 'grass', 'seeds', 'leaves', 'nectar', 'fruit', 'aquatic-plants', 'bark', 'fungi', 'lichen'].includes(f)); };
+  const fed = (d: AssetDef, list: Beast[], tame = people.fields.length ? stock : []) => { const eaters = list.map((b) => byId.get(b[0])!); return [...grown, ...eaters, ...tame].some((o) => o !== d && feedsOn(d, o)) || (d.info.eats ?? []).some((f) => ['plankton', 'algae', 'detritus', 'carrion', 'worm', 'insect', 'micro', 'grass', 'seeds', 'leaves', 'nectar', 'fruit', 'aquatic-plants', 'bark', 'fungi', 'lichen'].includes(f)); };
   for (let t = 0; t < 3; t++) for (let i = chosen.length - 1; i >= 0; i--) {
     const d = byId.get(chosen[i][0])!;
     if (fed(d, chosen)) continue;
@@ -83,7 +85,7 @@ export function populateRegion(plan: RegionPlan, place: Place, g: Grid, h: Float
     taken.push({ x, z, r });
     out.push({ asset: id, x, z, rotY: R() * Math.PI * 2, role: 'animal', ...more });
   };
-  const free = (x: number, z: number, r: number) => taken.every((t) => Math.hypot(t.x - x, t.z - z) > t.r + r + 0.3) && people.plots.every((p) => Math.hypot(p.x - x, p.z - z) > Math.hypot(p.w, p.d) + r);
+  const free = (x: number, z: number, r: number) => taken.every((t) => Math.hypot(t.x - x, t.z - z) > t.r + r + 0.3) && people.plots.every((p) => (p.role === 'work' ? edgeOf(p, x, z) > r + 1 : Math.hypot(p.x - x, p.z - z) > Math.hypot(p.w, p.d) + r));
   const heart = people.heart ?? [0, 0];
   // every part of the land gets something to come upon
   const B = Math.max(3, Math.round(S / 64)), blocks = new Float32Array(B * B), block = (x: number, z: number) => clamp(Math.floor((z / plan.depth + 0.5) * B), 0, B - 1) * B + clamp(Math.floor((x / plan.width + 0.5) * B), 0, B - 1);
@@ -125,6 +127,11 @@ export function populateRegion(plan: RegionPlan, place: Place, g: Grid, h: Float
       place1(id, x, z, name ? { name } : {});
       break;
     }
+  }
+  // whoever finds no food among those that did find a place goes as well
+  for (let t = 0; t < 3; t++) {
+    const here = new Set(out.map((i) => i.asset)), left = place.wildlife.filter((b) => here.has(b[0])), tame = stock.filter((d) => here.has(d.id));
+    for (const b of left) if (!fed(byId.get(b[0])!, left, tame)) { for (let i = out.length - 1; i >= 0; i--) if (out[i].asset === b[0]) out.splice(i, 1); here.delete(b[0]); }
   }
   return out;
 }

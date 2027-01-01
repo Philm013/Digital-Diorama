@@ -1,5 +1,7 @@
 import type { EnvDoc } from '../core/types.ts';
-import type { Landform, RegionPlan } from './types.ts';
+import type { Landform, Mark, RegionPlan } from './types.ts';
+import { heightIn, heightsOf } from './words.ts';
+import { hinders, worksById } from './works.ts';
 
 /**
  * The kinds of country a region can be. Each is a real place with the plants, animals and buildings that belong
@@ -106,6 +108,15 @@ export interface Place {
   stock: [asset: string, share: number, herd: [number, number], name?: string][];
   /** the ground round its houses (left out: grass) */
   green?: string;
+  /** places of work and of leisure that are at home here (works.ts), the most typical first */
+  works: string[];
+  /** what its people drive, and the share of homes that have one standing beside them */
+  cars: Built[];
+  parked: number;
+  /** what they go out on the water with */
+  boats: Built[];
+  /** minerals, rocks and things of the beach that are really found here */
+  finds: string[];
   /** what its farmers grow: the ground of the field and the plants in it */
   fields: { id: 'pasture' | 'hay' | 'crop' | 'plough' | 'orchard' | 'rows' | 'paddy'; ground: string; share: number; plants?: Stand[] }[];
 }
@@ -146,6 +157,10 @@ export const PLACES: Place[] = [
     farmyard: [['thing/haystack', 1.4], ['thing/hay-bales', 1.6], ['thing/farm-cart', 1], ['thing/trough', 1.2], ['thing/hen-coop', 0.8], ['thing/sacks', 0.6], ['thing/log-pile', 0.7]],
     stock: [['mammal/sheep', 3, [5, 9]], ['mammal/cow', 2.4, [3, 6]], ['mammal/horse', 0.9, [1, 3]], ['mammal/pig', 0.6, [2, 4]], ['bird/rooster', 0.8, [2, 5]]],
     bounds: HEDGE, bridge: { road: { type: 'arches', masonry: 'rubble' }, path: { type: 'timber' } },
+    works: ['camp', 'quarry', 'solar', 'wind', 'marina', 'landing', 'airfield', 'depot', 'stone-works', 'robot-farm', 'fort', 'relief', 'forward-base'],
+    cars: [['vehicle/crossover', 2], ['vehicle/strada', 1.6], ['vehicle/pulse', 1.4], ['vehicle/sedan', 1], ['vehicle/linea', 1], ['vehicle/bicycle', 0.8], ['vehicle/city-bike', 0.8], ['vehicle/delivery-van', 0.5], ['vehicle/motorcycle', 0.3]], parked: 0.6,
+    boats: [['thing/dinghy', 2], ['human/kayak', 1], ['vehicle/houseboat', 0.8]],
+    finds: ['geology/chalk', 'geology/chert', 'geology/limestone', 'geology/coquina', 'geology/calcite', 'geology/pyrite', 'geology/sandstone'],
     fields: [{ id: 'pasture', ground: 'grass', share: 3 }, { id: 'crop', ground: 'crop', share: 2.4, plants: [['plant/poppies', 0.8, { clump: 0.8 }]] }, { id: 'plough', ground: 'soil', share: 1 }, { id: 'hay', ground: 'dry', share: 1, plants: [['thing/hay-bales', 0.35, { s: [0.9, 1] }]] }, { id: 'orchard', ground: 'meadow', share: 0.9, plants: [['tree/apple', 2.6, { s: [0.7, 0.85] }]] }],
   },
   {
@@ -170,6 +185,10 @@ export const PLACES: Place[] = [
     farmyard: [['thing/hay-bales', 1.6], ['thing/trough', 1], ['thing/farm-cart', 0.8], ['thing/log-pile', 1], ['thing/crates', 0.8]],
     stock: [['mammal/cow', 2.4, [3, 6]], ['mammal/horse', 1.4, [2, 3]], ['mammal/sheep', 1.2, [4, 6]], ['bird/rooster', 1, [3, 5]], ['mammal/pig', 0.6, [2, 4]]],
     bounds: RAILS, bridge: { road: { type: 'covered' }, path: { type: 'logs' } },
+    works: ['timber', 'camp', 'landing', 'quarry', 'harbour', 'marina', 'wind', 'solar', 'airfield', 'depot', 'stone-works', 'relief', 'forward-base'],
+    cars: [['vehicle/suv', 2], ['vehicle/strada', 1.8], ['vehicle/pickup', 1.4], ['vehicle/crossover', 1.2], ['vehicle/mountain-bike', 0.6], ['vehicle/convertible', 0.3], ['vehicle/delivery-van', 0.4]], parked: 0.7,
+    boats: [['thing/dinghy', 1.4], ['vehicle/sailboat', 1], ['vehicle/speedboat', 0.5]],
+    finds: ['geology/granite', 'geology/garnet', 'geology/mica', 'geology/schist', 'geology/marble', 'geology/beryl', 'geology/slate'],
     fields: [{ id: 'pasture', ground: 'grass', share: 3 }, { id: 'crop', ground: 'crop', share: 1.4 }, { id: 'orchard', ground: 'meadow', share: 1.6, plants: [['tree/apple', 2.6, { s: [0.7, 0.9] }]] }, { id: 'plough', ground: 'soil', share: 0.8 }],
   },
   {
@@ -195,6 +214,10 @@ export const PLACES: Place[] = [
     farmyard: [['thing/trough', 1.4], ['thing/haystack', 1.2], ['thing/log-pile', 1], ['thing/sacks', 0.6]],
     stock: [['mammal/sheep', 4, [6, 11]], ['mammal/cow', 1.2, [2, 4], 'Highland cow'], ['mammal/horse', 0.5, [1, 2]]],
     bounds: DRY_STONE, bridge: { road: { type: 'arches', masonry: 'rubble', rise: 1.3 }, path: { type: 'stones' } },
+    works: ['camp', 'landing', 'wind', 'harbour', 'quarry', 'timber', 'marina', 'relief'],
+    cars: [['vehicle/bastion-110', 1.6], ['vehicle/strada', 1.4], ['vehicle/crossover', 1], ['vehicle/mountain-bike', 0.6], ['vehicle/ridge-quad', 0.8], ['vehicle/motorcycle', 0.4]], parked: 0.6,
+    boats: [['thing/dinghy', 2], ['weather/fishing-boat', 1], ['human/kayak', 0.8]],
+    finds: ['geology/gneiss', 'geology/schist', 'geology/quartzite', 'geology/garnet', 'geology/granite', 'geology/smoky-quartz', 'geology/agate'],
     fields: [{ id: 'pasture', ground: 'grass', share: 5 }, { id: 'hay', ground: 'meadow', share: 1 }],
   },
   {
@@ -220,6 +243,10 @@ export const PLACES: Place[] = [
     farmyard: [['thing/hay-bales', 1.4], ['thing/trough', 1.2], ['thing/farm-cart', 0.8], ['thing/log-pile', 1.4]],
     stock: [['mammal/cow', 4, [4, 7]], ['mammal/sheep', 1.2, [4, 8]], ['mammal/horse', 0.6, [1, 3]]],
     bounds: { style: 'ranch', height: 1.1 }, bridge: { road: { type: 'arches', masonry: 'ashlar' }, path: { type: 'timber' } },
+    works: ['camp', 'timber', 'landing', 'quarry', 'solar', 'marina', 'airfield', 'relief', 'stone-works'],
+    cars: [['vehicle/strada', 1.8], ['vehicle/crossover', 1.4], ['vehicle/trail-4x4', 0.7], ['vehicle/mountain-bike', 1], ['vehicle/conversion-van', 0.5], ['vehicle/motorcycle', 0.5]], parked: 0.6,
+    boats: [['thing/dinghy', 2], ['vehicle/sailboat', 0.8]],
+    finds: ['geology/gneiss', 'geology/quartz', 'geology/smoky-quartz', 'geology/marble', 'geology/serpentinite', 'geology/fluorite', 'geology/mica'],
     fields: [{ id: 'pasture', ground: 'meadow', share: 4 }, { id: 'hay', ground: 'dry', share: 1.4, plants: [['thing/haystack', 0.3]] }],
   },
   {
@@ -243,6 +270,10 @@ export const PLACES: Place[] = [
     farmyard: [['thing/barrels', 1.4], ['thing/farm-cart', 1], ['thing/crates', 1], ['thing/beehives', 1]],
     stock: [['mammal/sheep', 2.4, [5, 9]], ['mammal/donkey', 1.2, [1, 2]], ['bird/rooster', 1, [2, 5]], ['mammal/pig', 0.6, [2, 3]]], green: 'dry',
     bounds: DRY_STONE, bridge: { road: { type: 'arches', masonry: 'ashlar' }, path: { type: 'stones' } },
+    works: ['harbour', 'marina', 'solar', 'camp', 'quarry', 'fort', 'stone-works', 'wind', 'airfield', 'depot', 'relief'],
+    cars: [['vehicle/pulse', 2], ['vehicle/convertible', 1], ['vehicle/solara', 0.8], ['vehicle/sedan', 0.8], ['vehicle/cruiser', 0.5], ['vehicle/e-scooter', 0.8], ['vehicle/delivery-van', 0.5]], parked: 0.6,
+    boats: [['vehicle/sailboat', 1.6], ['weather/fishing-boat', 1.4], ['vehicle/motor-yacht', 0.6], ['thing/dinghy', 1]],
+    finds: ['geology/marble', 'geology/limestone', 'geology/travertine', 'geology/sulfur', 'geology/pumice', 'geology/calcite', 'geology/gypsum', 'find/scallop', 'find/cuttlebone', 'find/sea-glass'],
     fields: [{ id: 'rows', ground: 'soil', share: 3, plants: [['thing/vines', 1.9, { s: [1, 1] }]] }, { id: 'orchard', ground: 'dry', share: 2, plants: [['tree/apple', 2.4, { s: [0.55, 0.75] }]] }, { id: 'crop', ground: 'crop', share: 1.4 }, { id: 'pasture', ground: 'dry', share: 1 }],
   },
   {
@@ -268,6 +299,10 @@ export const PLACES: Place[] = [
     farmyard: [['thing/hay-bales', 1], ['thing/trough', 1.4], ['thing/log-pile', 1]],
     stock: [['mammal/horse', 2, [3, 5]]],
     bounds: RAILS, bridge: { road: { type: 'truss' }, path: { type: 'logs' } },
+    works: ['timber', 'camp', 'landing', 'quarry', 'airfield', 'marina', 'wind', 'stone-works', 'relief', 'forward-base'],
+    cars: [['vehicle/pickup', 2], ['vehicle/suv', 1.2], ['vehicle/trail-4x4', 1.2], ['vehicle/mountain-bike', 0.7], ['vehicle/dirt-bike', 0.4], ['vehicle/apex-sxs', 0.4]], parked: 0.7,
+    boats: [['thing/dinghy', 2], ['human/kayak', 1]],
+    finds: ['geology/amethyst', 'geology/granite', 'geology/pyrite', 'geology/galena', 'geology/fluorite', 'geology/gneiss', 'geology/quartz-geode'],
     fields: [{ id: 'pasture', ground: 'meadow', share: 1 }],
   },
   {
@@ -292,6 +327,10 @@ export const PLACES: Place[] = [
     farmyard: [['thing/log-pile', 1.6], ['thing/trough', 0.8]],
     stock: [['mammal/dog', 1, [2, 4], 'Sled dog']], green: 'soil',
     bounds: { style: 'palisade', height: 1.2 }, bridge: { road: { type: 'timber' }, path: { type: 'logs' } },
+    works: ['timber', 'landing', 'airfield', 'camp', 'marina', 'base', 'quarry', 'wind', 'relief'],
+    cars: [['vehicle/pickup', 2], ['vehicle/snowmobile', 1.2], ['vehicle/ridge-quad', 1], ['vehicle/suv', 0.8], ['vehicle/trail-4x4', 0.8]], parked: 0.7,
+    boats: [['thing/dinghy', 2], ['vehicle/seaplane', 0.9], ['human/kayak', 0.6]],
+    finds: ['geology/gneiss', 'geology/granite', 'geology/pegmatite', 'geology/feldspar', 'geology/magnetite', 'geology/ironstone', 'geology/graphite'],
     fields: [{ id: 'pasture', ground: 'grass', share: 1 }],
   },
   {
@@ -316,6 +355,10 @@ export const PLACES: Place[] = [
     farmyard: [['thing/hay-bales', 2], ['thing/trough', 1.2], ['thing/farm-cart', 1], ['thing/grain-bin', 0.8], ['thing/scarecrow', 0.6]],
     stock: [['mammal/cow', 3, [5, 9]], ['mammal/horse', 1.4, [2, 4]], ['bird/rooster', 0.8, [3, 5]]],
     bounds: WIRE, bridge: { road: { type: 'truss' }, path: { type: 'timber' } },
+    works: ['wind', 'airfield', 'robot-farm', 'camp', 'solar', 'depot', 'relief', 'stone-works', 'quarry', 'forward-base'],
+    cars: [['vehicle/farm-pickup', 2], ['vehicle/pickup', 1.6], ['vehicle/suv', 0.8], ['vehicle/ridge-quad', 0.6], ['vehicle/livestock-trailer', 0.5], ['vehicle/flatbed-trailer', 0.4]], parked: 0.9,
+    boats: [['thing/dinghy', 1]],
+    finds: ['geology/limestone', 'geology/shale', 'geology/gypsum', 'geology/halite', 'geology/coal', 'geology/septarian-nodule', 'geology/celestite-geode'],
     fields: [{ id: 'crop', ground: 'crop', share: 4 }, { id: 'pasture', ground: 'dry', share: 2 }, { id: 'plough', ground: 'soil', share: 1.2 }, { id: 'hay', ground: 'dry', share: 1.2, plants: [['thing/hay-bales', 0.35]] }],
   },
   {
@@ -339,6 +382,10 @@ export const PLACES: Place[] = [
     farmyard: [['thing/trough', 1.6], ['thing/farm-cart', 1], ['thing/crates', 0.6]],
     stock: [['mammal/horse', 1.2, [2, 4]], ['mammal/sheep', 1.4, [4, 7]], ['mammal/donkey', 0.8, [1, 2]]], green: 'redsand',
     bounds: RAILS, bridge: { road: { type: 'truss' }, path: { type: 'suspension' } },
+    works: ['quarry', 'solar', 'camp', 'airfield', 'stone-works', 'depot', 'relief', 'forward-base'],
+    cars: [['vehicle/pickup', 1.6], ['vehicle/trail-4x4', 1.2], ['vehicle/apex-sxs', 0.8], ['vehicle/dirt-bike', 0.6], ['vehicle/basecamp-pod', 0.4], ['vehicle/cruiser', 0.5]], parked: 0.8,
+    boats: [],
+    finds: ['geology/copper-ore', 'geology/malachite', 'geology/azurite', 'geology/amethyst-geode', 'geology/thunder-egg', 'geology/sandstone', 'geology/rhyolite', 'geology/obsidian'],
     fields: [{ id: 'rows', ground: 'soil', share: 2, plants: [['thing/vegetable-rows', 2.6, { s: [1, 1] }]] }, { id: 'pasture', ground: 'dry', share: 1 }],
   },
   {
@@ -362,6 +409,10 @@ export const PLACES: Place[] = [
     farmyard: [['thing/barrels', 1], ['thing/crates', 1]],
     stock: [['bird/rooster', 1, [2, 5]], ['mammal/dog', 0.5, [1, 1]]], green: 'grass',
     bounds: WIRE, bridge: { road: { type: 'timber' }, path: { type: 'boardwalk' } },
+    works: ['landing', 'camp', 'marina', 'relief', 'airfield', 'depot', 'solar'],
+    cars: [['vehicle/pickup', 1.8], ['vehicle/ridge-quad', 1], ['vehicle/boat-trailer', 0.7], ['vehicle/suv', 0.6]], parked: 0.6,
+    boats: [['vehicle/airboat', 2], ['vehicle/pontoon', 1.2], ['thing/dinghy', 1], ['vehicle/houseboat', 0.7]],
+    finds: ['geology/halite', 'geology/sulfur', 'geology/mudstone', 'geology/kaolinite', 'geology/coal'],
     fields: [{ id: 'paddy', ground: 'marsh', share: 1 }],
   },
   {
@@ -384,6 +435,10 @@ export const PLACES: Place[] = [
     farmyard: [['thing/barrels', 1]],
     stock: [['mammal/dog', 1, [3, 6], 'Sled dog']], green: 'gravel',
     bounds: RAILS, bridge: { road: { type: 'timber' }, path: { type: 'logs' } },
+    works: ['base', 'harbour', 'airfield', 'quarry', 'relief'],
+    cars: [['vehicle/snowmobile', 2], ['vehicle/ridge-quad', 1], ['vehicle/snowcat', 0.6]], parked: 0.8,
+    boats: [['weather/fishing-boat', 1.4], ['human/kayak', 1.4], ['vehicle/submersible', 0.3]],
+    finds: ['geology/basalt', 'geology/gneiss', 'geology/coal', 'geology/shale', 'geology/garnet', 'geology/apatite'],
     fields: [],
   },
   {
@@ -407,6 +462,10 @@ export const PLACES: Place[] = [
     farmyard: [['thing/trough', 1.2], ['thing/sacks', 1], ['thing/log-pile', 1]],
     stock: [['mammal/cow', 2, [4, 7], 'Zebu'], ['mammal/donkey', 0.6, [1, 2]], ['bird/rooster', 0.6, [2, 4]]], green: 'soil',
     bounds: WATTLE, bridge: { road: { type: 'timber' }, path: { type: 'logs' } },
+    works: ['camp', 'airfield', 'solar', 'quarry', 'relief', 'marina'],
+    cars: [['vehicle/safari-110', 2], ['vehicle/bastion-110', 1], ['vehicle/motorcycle', 1], ['vehicle/bicycle', 0.8]], parked: 0.5,
+    boats: [['thing/dinghy', 1.4]],
+    finds: ['geology/obsidian', 'geology/basalt', 'geology/volcanic-tuff', 'geology/gneiss', 'geology/ruby', 'geology/scoria', 'geology/graphite'],
     fields: [{ id: 'crop', ground: 'crop', share: 1 }, { id: 'rows', ground: 'soil', share: 1, plants: [['thing/vegetable-rows', 2.4]] }],
   },
   {
@@ -429,6 +488,10 @@ export const PLACES: Place[] = [
     farmyard: [['thing/trough', 1.2], ['thing/sacks', 1.2]],
     stock: [['mammal/camel', 2, [3, 5]], ['mammal/sheep', 1.2, [4, 7]], ['mammal/donkey', 0.8, [1, 2]]], green: 'sand',
     bounds: { style: 'wattle', height: 1.3 }, bridge: { road: { type: 'arches' }, path: { type: 'logs' } },
+    works: ['solar', 'airfield', 'quarry', 'relief', 'camp'],
+    cars: [['vehicle/bastion-110', 1.4], ['vehicle/pickup', 1], ['vehicle/motorcycle', 1]], parked: 0.35,
+    boats: [],
+    finds: ['geology/desert-rose', 'geology/sandstone', 'geology/gypsum', 'geology/halite', 'geology/ironstone', 'geology/limestone', 'geology/coquina'],
     fields: [{ id: 'rows', ground: 'soil', share: 2, plants: [['thing/vegetable-rows', 2.6]] }, { id: 'orchard', ground: 'soil', share: 2, plants: [['tree/date-palm', 2.6, { s: [0.7, 1] }]] }],
   },
   {
@@ -451,6 +514,10 @@ export const PLACES: Place[] = [
     farmyard: [['thing/crates', 1], ['thing/hen-coop', 1]],
     stock: [['bird/rooster', 1.4, [3, 6]], ['mammal/pig', 0.8, [2, 3]]], green: 'soil',
     bounds: WATTLE, bridge: { road: { type: 'timber' }, path: { type: 'suspension' } },
+    works: ['airfield', 'landing', 'timber', 'marina', 'relief', 'base'],
+    cars: [['vehicle/dirt-bike', 1.4], ['vehicle/motorcycle', 1], ['vehicle/ridge-quad', 0.6]], parked: 0.35,
+    boats: [['thing/dinghy', 3], ['vehicle/houseboat', 0.9], ['vehicle/seaplane', 0.6]],
+    finds: ['geology/bauxite', 'geology/kaolinite', 'geology/ironstone', 'geology/manganese-ore', 'geology/mudstone', 'geology/quartz'],
     fields: [{ id: 'orchard', ground: 'jungle', share: 2, plants: [['tree/banana', 6, { s: [0.7, 1] }]] }, { id: 'rows', ground: 'soil', share: 1, plants: [['thing/vegetable-rows', 2.4]] }],
   },
   {
@@ -474,6 +541,10 @@ export const PLACES: Place[] = [
     farmyard: [['thing/farm-cart', 1.2], ['thing/sacks', 1.2], ['thing/hen-coop', 0.8]],
     stock: [['mammal/cow', 1.6, [2, 4]], ['bird/rooster', 1.2, [3, 6]], ['mammal/pig', 0.8, [2, 4]]], green: 'soil',
     bounds: BAMBOO, bridge: { road: { type: 'timber' }, path: { type: 'suspension' } },
+    works: ['harbour', 'quarry', 'landing', 'timber', 'camp', 'solar', 'marina', 'relief', 'stone-works'],
+    cars: [['vehicle/motorcycle', 2], ['vehicle/city-bike', 1.2], ['vehicle/cruiser', 0.6], ['vehicle/farm-pickup', 0.6]], parked: 0.6,
+    boats: [['thing/dinghy', 2], ['weather/fishing-boat', 1]],
+    finds: ['geology/ruby', 'geology/sapphire', 'geology/limestone', 'geology/bauxite', 'geology/marble', 'geology/calcite', 'find/cowrie', 'find/conch'],
     fields: [{ id: 'paddy', ground: 'marsh', share: 4 }, { id: 'orchard', ground: 'jungle', share: 1.4, plants: [['tree/banana', 5, { s: [0.7, 1] }]] }, { id: 'rows', ground: 'soil', share: 1, plants: [['thing/vegetable-rows', 2.4]] }],
   },
   {
@@ -498,6 +569,10 @@ export const PLACES: Place[] = [
     farmyard: [['thing/farm-cart', 1], ['thing/sacks', 1], ['thing/hen-coop', 0.8]],
     stock: [['mammal/pig', 1.2, [2, 4]], ['bird/rooster', 1.2, [3, 6]], ['bird/duck', 0.8, [3, 5]]],
     bounds: BAMBOO, bridge: { road: { type: 'arches', masonry: 'ashlar' }, path: { type: 'moon' } },
+    works: ['quarry', 'solar', 'camp', 'stone-works', 'wind', 'relief', 'robot-farm'],
+    cars: [['vehicle/e-bike', 2], ['vehicle/e-scooter', 1], ['vehicle/crossover', 0.8], ['vehicle/kestrel-ev', 0.7], ['vehicle/farm-pickup', 0.6]], parked: 0.5,
+    boats: [['thing/dinghy', 1]],
+    finds: ['geology/limestone', 'geology/cinnabar', 'geology/slate', 'geology/talc', 'geology/fluorite', 'geology/mixed-sulfide', 'geology/coal'],
     fields: [{ id: 'paddy', ground: 'marsh', share: 3 }, { id: 'rows', ground: 'soil', share: 2, plants: [['thing/vegetable-rows', 2.4]] }],
   },
   {
@@ -522,6 +597,10 @@ export const PLACES: Place[] = [
     farmyard: [['thing/sacks', 1.2], ['thing/farm-cart', 1], ['thing/log-pile', 1], ['thing/drying-rack', 1]],
     stock: [['mammal/cow', 1, [2, 3]], ['bird/rooster', 1, [3, 5]]],
     bounds: BAMBOO, bridge: { road: { type: 'moon', rise: 1.2 }, path: { type: 'moon' } },
+    works: ['harbour', 'solar', 'camp', 'landing', 'robot-farm', 'timber', 'marina', 'quarry', 'relief'],
+    cars: [['vehicle/pulse', 2], ['vehicle/kestrel-ev', 1], ['vehicle/linea', 1], ['vehicle/city-bike', 1.2], ['vehicle/farm-pickup', 0.6], ['vehicle/e-scooter', 0.5]], parked: 0.55,
+    boats: [['weather/fishing-boat', 1.4], ['thing/dinghy', 1]],
+    finds: ['geology/andesite', 'geology/obsidian', 'geology/sulfur', 'geology/scoria', 'geology/chalcedony', 'geology/volcanic-tuff', 'geology/serpentinite'],
     fields: [{ id: 'paddy', ground: 'marsh', share: 4 }, { id: 'orchard', ground: 'meadow', share: 1, plants: [['tree/cherry', 2.4, { s: [0.6, 0.8] }]] }, { id: 'rows', ground: 'soil', share: 1.4, plants: [['thing/vegetable-rows', 2.4]] }],
   },
   {
@@ -547,6 +626,10 @@ export const PLACES: Place[] = [
     farmyard: [['thing/hay-bales', 1.2], ['thing/trough', 1.2], ['thing/log-pile', 0.8]],
     stock: [['mammal/sheep', 4, [6, 10]], ['mammal/cow', 1.4, [3, 5]], ['mammal/horse', 0.5, [1, 2]], ['bird/rooster', 0.6, [2, 4]]],
     bounds: DRY_STONE, bridge: { road: { type: 'arches', masonry: 'rubble' }, path: { type: 'timber' } },
+    works: ['harbour', 'fort', 'camp', 'marina', 'wind', 'quarry', 'solar', 'airfield', 'relief', 'stone-works'],
+    cars: [['vehicle/crossover', 1.6], ['vehicle/strada', 1.4], ['vehicle/pulse', 1], ['vehicle/camper-van', 0.9], ['vehicle/bicycle', 0.8], ['vehicle/mountain-bike', 0.5]], parked: 0.6,
+    boats: [['weather/fishing-boat', 2], ['vehicle/sailboat', 1.6], ['human/kayak', 0.8], ['vehicle/sport-fisher', 0.5]],
+    finds: ['geology/chalk', 'geology/chert', 'geology/limestone', 'geology/basalt', 'geology/serpentinite', 'find/scallop', 'find/mussels', 'find/mermaids-purse', 'find/cuttlebone', 'find/driftwood'],
     fields: [{ id: 'pasture', ground: 'grass', share: 4 }, { id: 'hay', ground: 'meadow', share: 1 }, { id: 'crop', ground: 'crop', share: 1 }],
   },
   {
@@ -570,6 +653,10 @@ export const PLACES: Place[] = [
     farmyard: [['thing/crates', 1.2], ['thing/barrels', 1], ['thing/hen-coop', 1]],
     stock: [['bird/rooster', 1.4, [3, 6]], ['mammal/pig', 0.8, [2, 3]], ['mammal/donkey', 0.6, [1, 2]]], green: 'sand',
     bounds: PICKET, bridge: { road: { type: 'timber' }, path: { type: 'timber' } },
+    works: ['marina', 'harbour', 'fort', 'camp', 'airfield', 'solar', 'wind', 'relief'],
+    cars: [['vehicle/convertible', 1.4], ['vehicle/trail-4x4', 1.2], ['vehicle/city-bike', 1], ['vehicle/e-scooter', 0.7], ['vehicle/pickup', 0.6]], parked: 0.6,
+    boats: [['vehicle/sailboat', 2], ['vehicle/sport-fisher', 1], ['vehicle/motor-yacht', 0.8], ['weather/fishing-boat', 1], ['vehicle/jet-ski', 0.6]],
+    finds: ['geology/coquina', 'geology/limestone', 'geology/bauxite', 'geology/andesite', 'find/conch', 'find/sand-dollar', 'find/cowrie', 'find/sea-glass', 'find/dried-starfish', 'find/driftwood'],
     fields: [{ id: 'orchard', ground: 'grass', share: 2, plants: [['tree/banana', 5, { s: [0.7, 1] }]] }, { id: 'rows', ground: 'soil', share: 1, plants: [['thing/vegetable-rows', 2.4]] }],
   },
 ];
@@ -577,8 +664,30 @@ export const PLACES: Place[] = [
 export const placeById = (id: string) => PLACES.find((p) => p.id === id) ?? PLACES[0];
 
 const PLAN: RegionPlan = { place: 'vale', seed: 1, width: 256, depth: 256, land: 'valley', height: 34, rugged: 0.4, river: 2, lakes: 0.4, woods: 0.45, flowers: 0.5, rocks: 0.4, wildlife: 0.5, people: 2, farming: 0.4, marks: [] };
+/** the places of work a land starts with: the most typical of its country, as many as it has room for */
+const startsWith = (p: Place, plan: RegionPlan) => { const S = Math.min(plan.width, plan.depth); return p.works.filter((id) => { const w = worksById(id); return w && !w.armed && !hinders(w, plan); }).slice(0, S < 192 ? 0 : S < 300 ? 1 : S < 450 ? 2 : 3); };
 /** a plan for a kind of country, with everything it does not say left to that country */
 export function planFor(place: string, over: Partial<RegionPlan> = {}): RegionPlan {
-  const p = placeById(place);
-  return { ...PLAN, ...p.plan, ...over, place: p.id, marks: over.marks ?? [] };
+  const p = placeById(place), plan: RegionPlan = { ...PLAN, ...p.plan, ...over, place: p.id, marks: over.marks ?? [] };
+  // (a country's height is that of 256 m of it)
+  if (over.height === undefined) plan.height = plan.land === p.plan.land ? heightIn(p.plan.height, 256, plan) : heightsOf(plan)[2];
+  return { ...plan, works: over.works ?? startsWith(p, plan) };
+}
+/** a plan with something changed; its places of work follow for as long as they are the ones it would start with */
+function changed(plan: RegionPlan, over: Partial<RegionPlan>): RegionPlan {
+  const p = placeById(plan.place), next = { ...plan, ...over };
+  return JSON.stringify(plan.works ?? []) === JSON.stringify(startsWith(p, plan)) ? { ...next, works: startsWith(p, next) } : next;
+}
+/** the same plan for land of another form, which rises as high as such land does */
+export function planWithLand(plan: RegionPlan, land: Landform): RegionPlan { return changed(plan, { land, height: planFor(plan.place, { land, width: plan.width, depth: plan.depth }).height }); }
+/** the same plan for a larger or smaller stretch of country: what was put on the map by hand keeps its place in it */
+export function planWithSize(plan: RegionPlan, width: number, depth: number): RegionPlan {
+  const was = Math.min(plan.width, plan.depth), kx = width / plan.width, kz = depth / plan.depth, k = Math.min(width, depth) / was;
+  const marks = plan.marks.map((m): Mark => ('path' in m ? { ...m, path: m.path.map(([x, z]): [number, number] => [x * kx, z * kz]) } : { ...m, x: m.x * kx, z: m.z * kz, ...('r' in m ? { r: Math.round(m.r * Math.sqrt(k)) } : {}) }));
+  return changed(plan, { width, depth, marks, height: heightIn(plan.height, was, { land: plan.land, width, depth }) });
+}
+/** the same stretch of land, with what was put on its map, in another country */
+export function planWithPlace(plan: RegionPlan, place: string): RegionPlan {
+  const { seed, width, depth } = plan, p = placeById(place), built = new Set([...p.homes, ...p.heart, ...p.farm, ...p.outposts].map((b) => b[0]));
+  return planFor(place, { seed, width, depth, marks: plan.marks.filter((m) => m.kind === 'landmark' ? built.has(m.asset ?? '') : m.kind === 'site' ? p.works.includes(m.asset ?? '') : true) });
 }

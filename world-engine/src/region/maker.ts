@@ -2,15 +2,16 @@ import type { Region, RegionPlan } from './types.ts';
 import type { Review } from './review.ts';
 
 export interface RegionMap { width: number; height: number; data: Uint8ClampedArray<ArrayBuffer> }
-export interface Ask { id: number; plan: RegionPlan; preview: boolean; /** pixels across the map (0: none) */ map: number }
+export interface Ask { id: number; plan: RegionPlan; /** pixels across the map (0: none) */ map: number }
 export interface Made { region: Region; review: Review; map: RegionMap | null }
 export type Answer = { id: number } & ({ what: string; share: number } | Made | { error: string });
 
 interface Job { ask: Ask; say?: (what: string, share: number) => void; done: (m: Made | null) => void; fail: (e: Error) => void }
 
 /**
- * Makes regions on a thread of its own. Only the newest request counts: while a plan is being changed, the ones before it
- * are given up (their promise gives null), so the map follows the hand that moves a slider.
+ * Makes regions on a thread of its own, each with its map. Only the newest request counts: while a plan is being changed,
+ * those that wait behind the one at work are given up (their promise gives null), so the map follows the hand that moves
+ * a slider. What a map shows is the finished region: whoever likes it can have it at once.
  */
 export class RegionMaker {
   private worker: Worker | null = null;
@@ -18,17 +19,11 @@ export class RegionMaker {
   private waiting: Job | null = null;
   private last = 0;
 
-  /** a quick look at a plan: its map, and what the review says */
-  preview(plan: RegionPlan, map = 640) { return this.ask({ plan, preview: true, map }); }
-  /** the whole region */
-  make(plan: RegionPlan, say?: (what: string, share: number) => void, map = 0) { return this.ask({ plan, preview: false, map }, say); }
-
-  private ask(what: Omit<Ask, 'id'>, say?: Job['say']): Promise<Made | null> {
+  /** the region of a plan, what the review says about it, and its map (`map` pixels across; 0: none) */
+  make(plan: RegionPlan, say?: (what: string, share: number) => void, map = 640): Promise<Made | null> {
     return new Promise((done, fail) => {
       this.waiting?.done(null);
-      this.waiting = { ask: { ...what, id: ++this.last }, say, done, fail };
-      // a whole region is not waited for by the next look at a plan, nor the other way round
-      if (this.running && this.running.ask.preview !== what.preview) { this.running.done(null); this.stop(); }
+      this.waiting = { ask: { plan, map, id: ++this.last }, say, done, fail };
       this.next();
     });
   }
@@ -51,7 +46,7 @@ export class RegionMaker {
     if ('what' in m) { job.say?.(m.what, m.share); return; }
     this.running = null;
     if ('error' in m) job.fail(new Error(m.error));
-    // (a look that has been overtaken by a newer one is still worth showing: it is closer than what is on the screen)
+    // (one that has been overtaken by a newer plan is still worth showing: it is closer than what is on the screen)
     else job.done(m);
     this.next();
   }

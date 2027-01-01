@@ -17,6 +17,9 @@ export function openLand(t: Region['terrain']) {
   return { g, h, paint, level: (k: number) => (levels ? levels[k] : t.waterLevel ?? -1000) };
 }
 
+/** the colours vehicles and boats have on the map */
+const PAINTS: [number, number, number][] = [[232, 234, 230], [96, 118, 146], [156, 66, 52], [66, 70, 74]];
+
 /** Draws a region from above, as a relief map lit from the upper left: `size` pixels across, RGBA. */
 export function drawMap(region: Region, size: number): { width: number; height: number; data: Uint8ClampedArray<ArrayBuffer> } {
   const { terrain: t, plants, items, roads } = region, { g, h, paint, level } = openLand(t), scale = size / Math.max(t.width, t.depth), W = Math.round(t.width * scale), H = Math.round(t.depth * scale), out = new Uint8ClampedArray(W * H * 4), shade = new Float32Array(W * H);
@@ -50,7 +53,7 @@ export function drawMap(region: Region, size: number): { width: number; height: 
   }
   for (const it of items) {
     if (it.role === 'animal') { dot(it.x, it.z, 1.6 / Math.max(0.6, scale), [250, 246, 236], 0.95, false); dot(it.x, it.z, 1.1 / Math.max(0.6, scale), [196, 74, 42], 1, false); continue; }
-    const span = it.params as { width?: number; length?: number } | undefined, box = it.role === 'bridge' ? [-(span?.width ?? 3) / 2, 0, -(span?.length ?? 6) / 2, (span?.width ?? 3) / 2, 1, (span?.length ?? 6) / 2] : boxOf(it.asset) ?? [-0.5, 0, -0.5, 0.5, 1, 0.5], co = Math.cos(it.rotY), si = Math.sin(it.rotY), c: [number, number, number] = it.role === 'bridge' ? [150, 118, 84] : it.role === 'landmark' ? [214, 92, 62] : it.role === 'farm' ? [158, 66, 48] : it.role === 'home' ? [206, 120, 84] : [150, 130, 104];
+    const span = it.params as { width?: number; length?: number } | undefined, box = it.role === 'bridge' ? [-(span?.width ?? 3) / 2, 0, -(span?.length ?? 6) / 2, (span?.width ?? 3) / 2, 1, (span?.length ?? 6) / 2] : boxOf(it.asset) ?? [-0.5, 0, -0.5, 0.5, 1, 0.5], co = Math.cos(it.rotY), si = Math.sin(it.rotY), c: [number, number, number] = it.role === 'bridge' ? [150, 118, 84] : it.role === 'landmark' ? [214, 92, 62] : it.role === 'farm' ? [158, 66, 48] : it.role === 'home' ? [206, 120, 84] : it.role === 'vehicle' ? PAINTS[Math.abs(Math.round(it.x * 7 + it.z * 3)) % PAINTS.length] : [150, 130, 104];
     const w = (box[3] - box[0]) / 2, d = (box[5] - box[2]) / 2, mx = it.x + ((box[0] + box[3]) / 2) * co + ((box[2] + box[5]) / 2) * si, mz = it.z - ((box[0] + box[3]) / 2) * si + ((box[2] + box[5]) / 2) * co, r = Math.hypot(w, d);
     for (let j = Math.max(0, Math.floor((mz - r + t.depth / 2) * scale)); j <= Math.min(H - 1, Math.ceil((mz + r + t.depth / 2) * scale)); j++) for (let i = Math.max(0, Math.floor((mx - r + t.width / 2) * scale)); i <= Math.min(W - 1, Math.ceil((mx + r + t.width / 2) * scale)); i++) {
       const x = (i + 0.5) * px - t.width / 2 - mx, z = (j + 0.5) * px - t.depth / 2 - mz, u = x * co - z * si, q = x * si + z * co;

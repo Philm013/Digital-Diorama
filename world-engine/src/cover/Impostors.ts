@@ -303,10 +303,12 @@ export function impostorMaterial(atlas: ImpostorAtlas, eye: { value: THREE.Vecto
       ipN = normalize(ipN);
       float ipLeafy = min(1.0, vCrown.w * 2.0) * smoothstep(2.6, 1.2, dot(ipAt, ipAt));
       ipN = normalize(mix(ipN, normalize(ipAt * vCrown.yzy + 1e-4), 0.45 * ipLeafy));
-      // the light that comes through the leaves on the far side from the sun
-      float ipBack = min(dot(ipN, uSun), 0.0) * ipLeafy;
-      ipN = normalize(ipN - 1.6 * ipBack * uSun);
-      diffuseColor.rgb *= mix(vec3(1.0), vec3(0.78, 0.8, 0.5), smoothstep(0.0, 0.25, -ipBack));
+      // one point of a picture holds many leaves, which face every way: where the crown turns from the sun they grow dimmer
+      // by degrees, and on its far side some of the light still comes through them
+      float ipD = dot(ipN, uSun), ipLit = ipD > 0.0 ? mix(0.4, 1.0, ipD) : 0.4 + 0.12 * ipD;
+      vec3 ipAcross = ipN - ipD * uSun;
+      ipN = normalize(mix(ipN, uSun * ipLit + ipAcross * (sqrt(1.0 - ipLit * ipLit) / max(length(ipAcross), 1e-3)), ipLeafy));
+      diffuseColor.rgb *= mix(vec3(1.0), vec3(0.86, 0.9, 0.66), smoothstep(0.3, -0.4, ipD) * ipLeafy);
       ipN = normalize((viewMatrix * vec4(ipN, 0.0)).xyz);
       #endif`).replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = ipN; vec3 nonPerturbedNormal = normal;');
   };

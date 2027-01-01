@@ -28,8 +28,13 @@ export { shapeLand, type EditReport, type LandEdit, type Where } from './edit/ed
 
 /* ---------------- large lands ---------------- */
 export type { PlantsDoc, Region, RegionItem, RegionPlan } from './region/types.ts';
-export { PLACES, placeById, planFor, type Place } from './region/places.ts';
+export { PLACES, placeById, planFor, planWithLand, planWithPlace, planWithSize, type Place } from './region/places.ts';
+export { WORKS, hinders, worksById, type Works } from './region/works.ts';
+export { LANDFORMS, LAND_SIZES, MARKS, MEASURES, PEOPLE, RIVERS, heightsOf, inWords as measureInWords, markAt, smoothLine } from './region/words.ts';
 export { makeRegion } from './region/make.ts';
+export { RegionMaker, type Made } from './region/maker.ts';
+export { regionItems, regionWorld } from './region/world.ts';
+export { placePicture } from './region/pictures.ts';
 export { reviewRegion, type Finding, type Review } from './region/review.ts';
 
 /* ---------------- land, water, sky ---------------- */

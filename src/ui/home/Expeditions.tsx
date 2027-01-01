@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { clsx } from 'clsx';
 import { ChevronLeft, Lock, Sparkles } from 'lucide-react';
 import { BIOMES, BIOME_BY_ID } from 'world-engine/biomes/templates';
+import { placePicture } from 'world-engine/region/pictures';
 import type { BiomeTemplate } from 'world-engine/biomes/types';
 import { newDoc } from '../../biomes/factory';
 import { isSeaBed } from 'world-engine/land/terrainGen';
@@ -41,8 +42,8 @@ export function useBiomeProgress() {
  * them; locked ones show what it takes to reach them. Picking an open habitat slides in its
  * briefing, where the new diorama is named, sized and started.
  */
-export function ExpeditionPicker({ settings, updateSettings, onStart, active, dense }: {
-  settings: Settings; updateSettings: (s: Settings) => void; onStart: (doc: DioramaDoc) => void; active: boolean;
+export function ExpeditionPicker({ settings, updateSettings, onStart, onBuildWorld, active, dense }: {
+  settings: Settings; updateSettings: (s: Settings) => void; onStart: (doc: DioramaDoc) => void; /** opens the world builder */ onBuildWorld: () => void; active: boolean;
   /** smaller tiles, for a short tray (phones held sideways) */
   dense?: boolean;
 }) {
@@ -63,6 +64,7 @@ export function ExpeditionPicker({ settings, updateSettings, onStart, active, de
       <div className={clsx('absolute inset-0 overflow-y-auto overscroll-contain px-3 pb-[var(--tray-pb)] pt-1 sm:px-5', pick && 'invisible')} aria-hidden={!!pick || undefined}>
         <LessonWaiting />
         <PathProgress />
+        <WorldCard onClick={() => { uiSound('open'); onBuildWorld(); }} dense={dense} />
         {STAGES.map((st) => {
           const open = stage >= st.n;
           const biomes = st.habitats.map((h) => BIOME_BY_ID[h]).filter(Boolean);
@@ -94,6 +96,22 @@ export function ExpeditionPicker({ settings, updateSettings, onStart, active, de
       </div>
       {pick && <Briefing key={pick.id} b={pick} {...facts(pick)} settings={settings} updateSettings={updateSettings} onBack={() => { setPick(null); uiSound('tab'); }} onStart={onStart} />}
     </div>
+  );
+}
+
+/** the way into the world builder, where whole landscapes are planned on a map */
+function WorldCard({ onClick, dense }: { onClick: () => void; dense?: boolean }) {
+  return (
+    <button type="button" onClick={onClick} className="group relative mt-3 flex w-full items-center overflow-hidden rounded-[22px] text-left text-white shadow-[0_14px_30px_-16px_rgba(20,50,30,.9)] transition active:scale-[0.99]">
+      <span className="absolute inset-0 grid grid-cols-3" aria-hidden>{['alps', 'vale', 'caribbean'].map((id) => <img key={id} src={placePicture(id)} alt="" decoding="async" className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" />)}</span>
+      <span className="absolute inset-0 bg-gradient-to-r from-[#10241a]/95 via-[#10241a]/75 to-[#10241a]/10" aria-hidden />
+      <span className={clsx('relative min-w-0 flex-1 pr-16', dense ? 'px-3 py-2.5' : 'px-4 py-4 sm:py-5')}>
+        <span className="block font-display text-[11px] font-bold uppercase tracking-[0.14em] text-[#ffd75e]">World builder</span>
+        <span className={clsx('block font-display font-bold leading-tight', dense ? 'text-[16px]' : 'text-[19px] sm:text-[22px]')}>Build a whole landscape</span>
+        {!dense && <span className="mt-0.5 block max-w-[440px] text-[12.5px] font-semibold leading-snug text-white/80">Mountains and rivers, woods, villages and their animals, on a living map: up to 512 metres across.</span>}
+      </span>
+      <span className="relative mr-4 grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#ffd75e] text-[#3d2a00] shadow-lg transition-transform group-hover:translate-x-1"><ChevronLeft size={24} strokeWidth={2.6} className="rotate-180" /></span>
+    </button>
   );
 }
 

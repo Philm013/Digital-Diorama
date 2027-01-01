@@ -1,18 +1,25 @@
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Welcome } from './Welcome';
 import { Studio } from './Studio';
 import { makeFoodFightArenaDoc } from './foodfight/FoodFightHost';
-import { loadSettings, loadProject, type Settings } from '../storage/projects';
+import { loadSettings, loadProject, saveSettings, type Settings } from '../storage/projects';
 import type { DioramaDoc } from '../engine/types';
 import { newDocById } from '../biomes/factory';
 import { BIOME_BY_ID } from 'world-engine/biomes/templates';
 import { DIORAMA_SIZES } from 'world-engine/core/sizes';
+import { PLACES, planFor } from 'world-engine/region/places';
+import type { RegionPlan } from 'world-engine/region/types';
+import { regionDoc } from '../biomes/region';
 import { layerOf, useBackLayer } from './backStack';
+
+const WorldBuilder = lazy(() => import('./region/WorldBuilder'));
 
 export function App() {
   const [settings, setSettings] = useState<Settings>(loadSettings);
   const [doc, setDoc] = useState<DioramaDoc | null>(null);
   const [studioKey, setStudioKey] = useState(0);
+  /** the world builder is open (with this plan, or the one that was last worked on there) */
+  const [building, setBuilding] = useState<{ plan?: RegionPlan } | null>(null);
   const [fightBoot, setFightBoot] = useState<{ allowBiomeSwitch: boolean; joinCode?: string } | null>(null);
   // A diorama opened from the home screen gets its own history entry (#open=<id>): the phone's
   // Back button returns home, and reloading the page reopens it. Deep links keep their address.
@@ -38,6 +45,9 @@ export function App() {
       const sz = DIORAMA_SIZES.find((x) => x.id === h.get('size'));
       setDoc(newDocById(n, (h.get('q') as Settings['quality']) || settings.quality, { author: settings.author, model: h.get('model') === '1', size: sz ? { width: sz.w, depth: sz.d } : undefined }));
     }
+    // #world=alps&seed=7&size=384 opens the world builder there
+    const w = h.get('world');
+    if (w !== null) setBuilding(PLACES.some((p) => p.id === w) ? { plan: planFor(w, { ...(h.get('size') ? { width: Number(h.get('size')), depth: Number(h.get('size')) } : {}), ...(h.get('seed') ? { seed: Number(h.get('seed')) } : {}) }) } : {});
     const o = h.get('open');
     if (o) void loadProject(o).then((d) => {
       if (!d) return;
@@ -62,8 +72,17 @@ export function App() {
       else history.replaceState(null, '', location.pathname + location.search);
     }} />;
   }
+  if (building) {
+    return (
+      <Suspense fallback={<div className="h-full bg-[#16211b]" />}>
+        <WorldBuilder settings={settings} updateSettings={(s) => { setSettings(s); saveSettings(s); }} start={building.plan} onExit={() => setBuilding(null)}
+          onBuild={(region, words) => { setBuilding(null); setStudioKey((k) => k + 1); setFightBoot(null); setFromHome(true); setDoc(regionDoc(region, { ...words, quality: settings.quality })); }} />
+      </Suspense>
+    );
+  }
   return (
     <Welcome
+      onBuildWorld={() => setBuilding({})}
       settings={settings}
       setSettings={setSettings}
       onOpen={(d) => { setStudioKey((k) => k + 1); setFightBoot(null); setFromHome(true); setDoc(d); }}

@@ -23,11 +23,16 @@ export interface Draft {
   people: Settled;
 }
 export interface MakeOptions {
-  /** a quick look for the map: a coarser land without its small plants */
-  preview?: boolean;
   /** told what is being made, and how much of the whole is done (0..1) */
   say?: (what: string, share: number) => void;
+  /** the land the last region stood on: while a plan changes only in who lives and what grows there, the next one begins with it (an empty object, to start with) */
+  kept?: Partial<KeptLand>;
 }
+/** a land with its waters, before anybody settled on it */
+export interface KeptLand { key: string; h: Float32Array; waters: Waters }
+/** everything a land and its waters follow from */
+const landKey = (p: RegionPlan, rain: number) => JSON.stringify([rain, p.seed, p.width, p.depth, p.land, p.height, p.rugged, p.river, p.lakes, p.marks.filter((m) => m.kind in SHAPES)]);
+const SHAPES = { mountain: 1, hill: 1, hollow: 1, plateau: 1, lake: 1, river: 1 };
 
 /** metres between the vertices of a region's land */
 export const regionCell = (width: number, depth: number) => { const m = Math.max(width, depth); return m <= 256 ? 0.5 : m <= 384 ? 0.75 : m / 640; };
@@ -36,21 +41,27 @@ const packHeights = (f: Float32Array) => bytesToB64(new Uint8Array(Int16Array.fr
 /** Makes a large environment from its plan: the land, its waters, its people, its plants and its animals, in that order,
  *  each one shaped by those before it. The same plan always makes the same region. */
 export function makeRegion(plan: RegionPlan, opts: MakeOptions = {}): { region: Region; draft: Draft } {
-  const { preview = false, say } = opts, place = placeById(plan.place), across = Math.max(plan.width, plan.depth);
-  const g = Grid.over(plan.width, plan.depth, preview ? 256 : Math.round(across / regionCell(plan.width, plan.depth)));
-  say?.('Raising the land', 0.02);
-  const shape = shapeLand(plan, g, preview ? 128 : 200, (t) => say?.('Rain and rivers shape the land', 0.02 + 0.4 * t)), { h } = shape;
-  say?.('Filling lakes and rivers', 0.44);
-  const waters = drainLand(plan, g, shape, place.rain);
+  const { say, kept = {} } = opts, place = placeById(plan.place), across = Math.max(plan.width, plan.depth);
+  const g = Grid.over(plan.width, plan.depth, Math.round(across / regionCell(plan.width, plan.depth))), key = landKey(plan, place.rain);
+  if (kept.key !== key) {
+    say?.('Raising the land', 0.02);
+    const shape = shapeLand(plan, g, 200, (t) => say?.('Rain and rivers shape the land', 0.02 + 0.4 * t));
+    say?.('Filling lakes and rivers', 0.44);
+    kept.waters = drainLand(plan, g, shape, place.rain);
+    kept.h = shape.h;
+    kept.key = key;
+  }
+  // (whoever settles there digs and banks it up, so each region gets a copy)
+  const h = kept.h!.slice(), waters = structuredClone(kept.waters!);
   say?.('Laying out roads and homes', 0.55);
   const people = settleLand(plan, place, g, h, waters);
   say?.('Finding what grows where', 0.68);
   let low = Infinity, high = -Infinity;
   for (let k = 0; k < g.n; k++) if (waters.deep[k] < 0.02) { low = Math.min(low, h[k]); high = Math.max(high, h[k]); }
-  const survey = surveyLand(plan, place, g, h, waters, low, high), paint = paintLand(plan, place, g, h, waters, survey);
+  const survey = surveyLand({ ...plan, marks: [...plan.marks, ...people.woods] }, place, g, h, waters, low, high), paint = paintLand(plan, place, g, h, waters, survey);
   paintPeople(place, g, waters, people, paint);
   say?.('Planting', 0.76);
-  const plants = plantLand(plan, place, g, h, waters, survey, people, preview ? 5000 : 6500 + Math.round(9500 * Math.min(1, (plan.width * plan.depth) / 262144)));
+  const plants = plantLand(plan, place, g, h, waters, survey, people, 6500 + Math.round(9500 * Math.min(1, (plan.width * plan.depth) / 262144)));
   say?.('Letting the animals in', 0.9);
   const items = [...people.items, ...populateRegion(plan, place, g, h, waters, survey, people)];
   // where the land ends, the scene does not look into a cut-away: the sea is the only water that may reach its edge
@@ -61,13 +72,14 @@ export function makeRegion(plan: RegionPlan, opts: MakeOptions = {}): { region: 
   const zones: ZoneMap = { nx: survey.g.nx, nz: survey.g.nz, cell: survey.g.cell, names: survey.list.map(({ id, name, colour }) => ({ id, name, colour })), grid: bytesToB64(survey.zone) };
   say?.('Done', 1);
   const fields = people.fields.map(({ x, z, w, d, turn, kind }) => ({ x, z, w, d, turn, kind: kind.id }));
-  return { region: { plan, terrain, plants, zones, items, roads: people.roads, fields }, draft: { plan, place, g, h, paint, waters, survey, people } };
+  return { region: { plan, terrain, plants, zones, items, roads: people.roads, fields, sites: people.sites, missing: people.missing, heart: people.heart }, draft: { plan, place, g, h, paint, waters, survey, people } };
 }
 
-/** the ground under roads, yards and fields */
+/** the ground under roads, yards and fields, and what has been laid by hand */
 function paintPeople(place: Place, g: Grid, waters: Waters, people: Settled, paint: Uint8Array) {
   const road = GROUND_INDEX[place.road] ?? GROUND_INDEX.track, yard = GROUND_INDEX[place.green ?? 'grass'], grounds = people.fields.map((f) => GROUND_INDEX[f.kind.ground] ?? GROUND_INDEX.grass);
   for (let k = 0; k < g.n; k++) {
+    if (people.floor[k]) { paint[k] = people.floor[k] - 1; if (people.use[k] !== ROAD) continue; }
     if (waters.deep[k] > 0.02 && people.use[k] !== FIELD) continue;
     if (people.use[k] === ROAD) paint[k] = road;
     else if (people.use[k] === YARD) paint[k] = yard;

@@ -5,9 +5,9 @@ export type Landform = 'valley' | 'hills' | 'mountains' | 'plains' | 'canyon' | 
 
 /** something put on the map by hand: the land, the rivers and the people keep to it */
 export type Mark = AreaMark | LineMark | PlaceMark;
-export interface AreaMark { kind: 'mountain' | 'hill' | 'hollow' | 'plateau' | 'lake' | 'wood' | 'clearing' | 'field'; x: number; z: number; r: number; h?: number }
+export interface AreaMark { kind: 'mountain' | 'hill' | 'hollow' | 'plateau' | 'lake' | 'wood' | 'clearing'; x: number; z: number; r: number; h?: number }
 export interface LineMark { kind: 'river' | 'road'; path: [number, number][] }
-export interface PlaceMark { kind: 'village' | 'farm' | 'landmark'; x: number; z: number; /** a landmark's building */ asset?: string }
+export interface PlaceMark { kind: 'village' | 'farm' | 'landmark' | 'site'; x: number; z: number; /** a landmark's building, or which place of work a site is (works.ts) */ asset?: string }
 
 /** What a large environment is made from. Everything in it follows from these few choices, the same way every time. */
 export interface RegionPlan {
@@ -34,6 +34,8 @@ export interface RegionPlan {
   people: number;
   /** 0..1 how much of the good ground is farmed */
   farming: number;
+  /** places of work and of leisure: a quarry, a harbour, a camp site (their ids in works.ts) */
+  works?: string[];
   marks: Mark[];
 }
 
@@ -77,7 +79,7 @@ export interface RegionItem {
   scale?: number;
   lift?: number;
   /** what part it plays, for the review: a home, a landmark, a farm building, an animal … */
-  role: 'home' | 'landmark' | 'farm' | 'work' | 'yard' | 'bridge' | 'animal' | 'rock';
+  role: 'home' | 'landmark' | 'farm' | 'work' | 'yard' | 'bridge' | 'animal' | 'rock' | 'vehicle' | 'find';
 }
 
 /** what each point of a region is like, on a coarser grid than its land */
@@ -94,6 +96,9 @@ export interface ZoneMap {
 /** a field: its middle, half its sides, how it is turned, and what grows on it */
 export interface FieldArea { x: number; z: number; w: number; d: number; turn: number; kind: string }
 
+/** the ground of a place of work: which one it is, its middle, half its sides, how it is turned */
+export interface SiteArea { id: string; x: number; z: number; w: number; d: number; turn: number }
+
 export interface Region {
   plan: RegionPlan;
   terrain: TerrainDoc;
@@ -102,4 +107,9 @@ export interface Region {
   items: RegionItem[];
   roads: Road[];
   fields: FieldArea[];
+  sites: SiteArea[];
+  /** the places of work that found no room on this land */
+  missing: string[];
+  /** the middle of its settlement */
+  heart: [number, number] | null;
 }

@@ -10,6 +10,7 @@ import { placeById, type Place } from './places.ts';
 import { unpackPlants } from './plants.ts';
 import { levelOf } from './wildlife.ts';
 import type { Region, RegionItem, RegionPlan } from './types.ts';
+import { hinders, worksById } from './works.ts';
 
 export type Aspect = 'realism' | 'accuracy' | 'cohesion' | 'balance' | 'variety';
 /** something the review noticed: what is good, or what could be better and what would make it so */
@@ -40,7 +41,7 @@ const byId = new Map(CATALOG.map((d) => [d.id, d]));
 /** buildings and things that belong in water or at its edge */
 const WET = /pier|quay|boat|jetty|dinghy|mill|stilt|hide|bridge|canoe|raft|buoy|dock|lighthouse|swamp|duck/;
 /** everything built that is at home in a country */
-const builtIn = (p: Place) => new Set([...p.homes, ...p.heart, ...p.farm, ...p.outposts, ...p.yard, ...p.street, ...p.farmyard].map((q) => q[0] as string));
+const builtIn = (p: Place) => new Set([...p.homes, ...p.heart, ...p.farm, ...p.outposts, ...p.yard, ...p.street, ...p.farmyard, ...p.works.flatMap((id) => worksById(id)?.things ?? [])].map((q) => q[0] as string));
 const grownIn = (p: Place) => new Set([...p.communities.flatMap((c) => c.plants), ...p.shore, ...p.afloat, ...p.rocks, ...p.fields.flatMap((f) => f.plants ?? [])].map((q) => q[0]));
 const has = (list: Place['wildlife'], id: string, where: string) => list.some((q) => q[0] === id && q[3] === where);
 const several = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
@@ -97,7 +98,12 @@ export function reviewRegion(region: Region): Review {
   const wild = plan.land === 'mountains' || plan.land === 'canyon' ? 0.4 : plan.land === 'dunes' || plan.land === 'wetland' || plan.land === 'plains' ? 0.04 : 0.16;
   mark('realism', 1, 1 - Math.max(0, cliffs / n - wild) / 0.2, null, { text: 'Much of the land is too steep to walk on', fix: { label: 'Lower the land', plan: { height: Math.round(plan.height * 0.75), rugged: clamp(plan.rugged - 0.1, 0, 1) } } });
   let steepest = 0, where: [number, number] | undefined;
-  for (const r of roads) for (let i = 10; i < r.path.length; i++) { const a = r.path[i - 10], b = r.path[i], run = Math.hypot(b[0] - a[0], b[1] - a[1]), v = Math.abs(b[2] - a[2]) / Math.max(1, run) / (r.kind === 'path' ? 3 : r.kind === 'lane' ? 1.5 : 1); if (run > 4 && v > steepest) { steepest = v; where = [b[0], b[1]]; } }
+  for (const r of roads) {
+    // (ten metres at a time, measured along the way)
+    const s = [0];
+    for (let i = 1; i < r.path.length; i++) s.push(s[i - 1] + Math.hypot(r.path[i][0] - r.path[i - 1][0], r.path[i][1] - r.path[i - 1][1]));
+    for (let i = 0, j = 0; j < r.path.length; j++) { while (s[j] - s[i + 1] >= 10) i++; if (s[j] - s[i] < 8) continue; const v = Math.abs(r.path[j][2] - r.path[i][2]) / (s[j] - s[i]) / (r.kind === 'path' ? 3 : r.kind === 'lane' ? 1.5 : 1); if (v > steepest) { steepest = v; where = [r.path[j][0], r.path[j][1]]; } }
+  }
   if (roads.length) mark('realism', 1.5, 1 - Math.max(0, steepest - 0.165) / 0.15, 'Roads climb gently, the way real ones are laid', { text: `A road climbs ${Math.round(steepest * 100)} m in 100 m: too steep for a cart`, at: where, fix: { label: 'Gentler land', plan: { height: Math.round(plan.height * 0.8) } } });
   let wetFeet = 0, uneven = 0, wetOne: RegionItem | undefined, unevenOne: RegionItem | undefined;
   for (const i of built) {
@@ -129,15 +135,32 @@ export function reviewRegion(region: Region): Review {
     // (a turtle may lie on the beach and a crocodile bask on the bank, but not far from their water)
     const swims = new Set(place.wildlife.filter((q) => ['water', 'deep', 'sea', 'bank', 'beach'].includes(q[3])).map((q) => q[0]));
     const dry = (x: number, z: number) => { for (let a = 0; a < 25; a++) if (deepAt(x + (a % 3 + 1) * 4 * Math.min(1, a) * Math.cos(a), z + (a % 3 + 1) * 4 * Math.min(1, a) * Math.sin(a)) > 0.05) return false; return true; };
-    const astray = animals.filter(({ d, i }) => (d.water && d.loco === 'swim' ? !has(place.wildlife, d.id, 'beach') && dry(i.x, i.z) : d.loco === 'walk' && !d.water && d.family !== 'bird' && !swims.has(d.id) && deepAt(i.x, i.z) > 0.8));
+    const astray = animals.filter(({ d, i }) => (d.water && d.loco === 'swim' ? !has(place.wildlife, d.id, 'beach') && !has(place.wildlife, d.id, 'bank') && dry(i.x, i.z) : d.loco === 'walk' && !d.water && d.family !== 'bird' && !swims.has(d.id) && deepAt(i.x, i.z) > 0.8));
     mark('accuracy', 1, 1 - (astray.length / animals.length) * 4, null, { text: `The ${astray[0]?.d.name.toLowerCase()} is in the wrong element`, at: astray[0] && [astray[0].i.x, astray[0].i.z] }, 0.99);
   }
 
   // ---- cohesion: does it hang together?
   const homes = built.filter((i) => i.role !== 'work' && !i.asset.startsWith('thing/') && !WET.test(i.asset));
   if (homes.length > 1) {
-    const cut = homes.filter((i) => { const b = boxOf(i.asset), r = b ? Math.max(b[3] - b[0], b[5] - b[2]) / 2 : 4; return !roads.some((q) => q.path.some(([x, z]) => Math.hypot(x - i.x, z - i.z) < r + 16)); });
+    const cut = homes.filter((i) => {
+      // (measured from its walls; a farm's buildings stand round the yard its lane leads into)
+      const b = boxOf(i.asset) ?? [-4, 0, -4, 4, 4, 4], co = Math.cos(i.rotY), si = Math.sin(i.rotY);
+      return !roads.some((q) => q.path.some(([x, z]) => { const dx = x - i.x, dz = z - i.z, u = dx * co - dz * si, v = dx * si + dz * co; return Math.hypot(Math.max(0, b[0] - u, u - b[3]), Math.max(0, b[2] - v, v - b[5])) < 18; }));
+    });
     mark('cohesion', 3, 1 - (cut.length / homes.length) * 1.6, 'Lanes and paths join all the buildings', { text: cut.length === 1 ? `No way leads to the ${nameOf(cut[0]).toLowerCase()}` : `No way leads to ${cut.length} of the buildings`, at: cut[0] && [cut[0].x, cut[0].z] }, 0.95);
+  }
+  // places of work: each needs room, a way that leads to it, and a country it belongs to
+  const sites = region.sites ?? [], without = (id: string): Partial<RegionPlan> => ({ works: (plan.works ?? []).filter((w) => w !== id), marks: plan.marks.filter((m) => !(m.kind === 'site' && m.asset === id)) }), called = (id: string) => (worksById(id)?.name ?? id).toLowerCase();
+  for (const id of region.missing ?? []) {
+    const w = worksById(id), why = w && hinders(w, plan), least = why ? /(\d+) m/.exec(why)?.[1] : undefined, coast = place.lands.find((l) => l === 'coast' || l === 'island'), larger = [192, 256, 384, 512].find((s) => s > S);
+    const fix = least ? { label: `Make it ${least} m wide`, plan: { width: Math.max(plan.width, +least), depth: Math.max(plan.depth, +least) } } : why?.includes('coast') && coast ? { label: 'Give it a coast', plan: { land: coast } } : why?.includes('lake') ? { label: 'A larger lake', plan: { lakes: clamp(plan.lakes + 0.4, 0, 1) } } : !why && larger ? { label: 'A larger land', plan: { width: larger, depth: larger } } : { label: 'Leave it out', plan: without(id) };
+    mark('cohesion', 1.5, 0, null, { text: `There is no room for the ${called(id)}${why ? `: it ${why}` : ' on this land'}`, fix });
+  }
+  if (sites.length) {
+    const far = (s: typeof sites[number]) => Math.min(...roads.map((r) => Math.min(...r.path.map(([x, z]) => { const dx = x - s.x, dz = z - s.z, co = Math.cos(s.turn), si = Math.sin(s.turn); return Math.hypot(Math.max(0, Math.abs(dx * co - dz * si) - s.w), Math.max(0, Math.abs(dx * si + dz * co) - s.d)); }))), 999), lost = sites.filter((s) => far(s) > 9), odd = sites.filter((s) => !place.works.includes(s.id)), area = sites.reduce((a, s) => a + 4 * s.w * s.d, 0) / (t.width * t.depth);
+    mark('cohesion', 1.5, 1 - lost.length / sites.length, `Ways lead to the ${sites.map((s) => called(s.id)).join(', the ')}`, { text: `No way leads to the ${called(lost[0]?.id ?? '')}`, at: lost[0] && [lost[0].x, lost[0].z] }, 0.99);
+    mark('accuracy', 1.5, 1 - odd.length / sites.length / 1.4, null, { text: `A ${called(odd[0]?.id ?? '')} is not something you would come across in this country`, at: odd[0] && [odd[0].x, odd[0].z], fix: odd[0] && { label: 'Leave it out', plan: without(odd[0].id) } }, 0.99);
+    mark('balance', 1.5, 1 - Math.max(0, area - 0.16) / 0.2, null, { text: `Places of work take up ${Math.round(area * 100)}% of the land`, fix: { label: `Leave out the ${called(sites.reduce((a, s) => (s.w * s.d > a.w * a.d ? s : a)).id)}`, plan: without(sites.reduce((a, s) => (s.w * s.d > a.w * a.d ? s : a)).id) } });
   }
   const zone = b64ToBytes(zones.grid), seen = new Uint8Array(zone.length), least = 70 / (zones.cell * zones.cell);
   let speck = 0, land = 0, patches = 0;
@@ -150,7 +173,7 @@ export function reviewRegion(region: Region): Review {
     if (list.length < least) speck += list.length; else patches++;
   }
   if (land) mark('cohesion', 2, 1 - (speck / land) * 2.4, 'Plant communities lie in natural patches that follow the land', { text: 'The ground is a patchwork of scraps', fix: { label: 'Calmer land', plan: { rugged: clamp(plan.rugged - 0.15, 0, 1) } } });
-  if (homes.length > 2 && plan.people >= 2) { const heart = homes.filter((i) => i.role !== 'farm').map((i) => homes.reduce((d, o) => (o === i ? d : Math.min(d, Math.hypot(o.x - i.x, o.z - i.z))), Infinity)).sort((a, b) => a - b), mid = heart[heart.length >> 1] ?? 0; mark('cohesion', 1, 1 - Math.max(0, mid - 45) / 90, 'The houses stand together as a settlement', { text: 'The houses are scattered: nothing holds them together', fix: { label: 'A real village', plan: { people: Math.min(4, plan.people + 1) } } }); }
+  if (homes.length > 2 && plan.people >= 2) { const heart = homes.filter((i) => i.role === 'home').map((i) => homes.reduce((d, o) => (o === i ? d : Math.min(d, Math.hypot(o.x - i.x, o.z - i.z))), Infinity)).sort((a, b) => a - b), mid = heart[heart.length >> 1] ?? 0; mark('cohesion', 1, 1 - Math.max(0, mid - 45) / 90, 'The houses stand together as a settlement', { text: 'The houses are scattered: nothing holds them together', fix: { label: 'A real village', plan: { people: Math.min(4, plan.people + 1) } } }); }
   const nearWater = built.length && share.water > 0.02 ? built.some((i) => { for (let a = 0; a < 12; a++) if (deepAt(i.x + 45 * Math.cos(a / 2), i.z + 45 * Math.sin(a / 2)) > 0.1) return true; return false; }) : true;
   if (built.length && share.water > 0.02) mark('cohesion', 1, nearWater ? 1 : 0.3, 'People live within reach of water', { text: 'Nobody lives near the water, where settlements begin' });
 
@@ -178,7 +201,7 @@ export function reviewRegion(region: Region): Review {
   const rich = bare ? 0.6 : 1;
   mark('variety', 2, count.plantKinds / (14 * rich), `${count.plantKinds} kinds of plants in ${several(count.communities, 'community', 'communities')}`, { text: `Only ${several(count.plantKinds, 'kind of plant grows', 'kinds of plants grow')} here`, fix: { label: 'More flowers', plan: { flowers: clamp(plan.flowers + 0.3, 0, 1) } } });
   mark('variety', 2, count.animalKinds / (8 * rich), `${count.animalKinds} species of animals`, { text: `Only ${several(count.animalKinds, 'species of animal lives', 'species of animals live')} here`, fix: { label: 'More wildlife', plan: { wildlife: clamp(plan.wildlife + 0.25, 0, 1) } } });
-  mark('variety', 1, (high - low) / Math.max(4, Math.min(S * 0.06, plan.land === 'wetland' ? 2 : plan.land === 'plains' || plan.land === 'dunes' ? 5 : 14)), null, { text: 'The land is almost flat', fix: { label: 'Raise the hills', plan: { height: Math.round(plan.height * 1.35 + 2) } } });
+  mark('variety', 1, (high - low) / Math.max(plan.land === 'wetland' ? 1.6 : 4, Math.min(S * 0.06, plan.land === 'wetland' ? 2 : plan.land === 'plains' || plan.land === 'dunes' ? 5 : 14)), null, { text: 'The land is almost flat', fix: { label: 'Raise the hills', plan: { height: Math.round(plan.height * 1.35 + 2) } } });
   if (plan.people > 1) mark('variety', 1, count.buildingKinds / 5, `${count.buildingKinds} different buildings`, { text: 'The buildings are all alike', fix: { label: 'A larger place', plan: { people: Math.min(4, plan.people + 1) } } });
   mark('variety', 1, patches / 6, null, null);
 

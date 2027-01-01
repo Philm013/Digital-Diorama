@@ -80,11 +80,13 @@ export function Welcome({
   settings,
   setSettings,
   onOpen,
+  onBuildWorld,
   onStartFoodFight,
 }: {
   settings: Settings;
   setSettings: (s: Settings) => void;
   onOpen: (doc: DioramaDoc) => void;
+  onBuildWorld: () => void;
   onStartFoodFight?: (biomeId?: string, joinCode?: string) => void;
 }) {
   const { wide, landscape, phone } = useLayout();
@@ -198,6 +200,7 @@ export function Welcome({
         settings={settings}
         updateSettings={updateSettings}
         onStart={onOpen}
+        onBuildWorld={onBuildWorld}
         active={tray === 'expeditions'}
         dense={landscape}
       />
