@@ -22,7 +22,7 @@ import { expose, furnish, liftOf, wantsLevel, wearsAnew } from 'world-engine/wor
 import { DEFAULT_ENV, type ActorDoc, type BaseDoc, type DioramaDoc, type EnvDoc, type Mode, type Quality, type TerrainDoc } from './types';
 import { boxOf } from 'world-engine/assets/sizes';
 import { getDef } from 'world-engine/assets/catalog';
-import type { BuiltModel } from 'world-engine/assets/builder';
+import { isMachine, type BuiltModel } from 'world-engine/assets/builder';
 import { readSaved } from 'world-engine/assets/saved';
 import { seasonParams } from 'world-engine/assets/season';
 import type { AssetDef } from 'world-engine/assets/types';
@@ -309,7 +309,10 @@ export class Engine implements LandHost {
   }
 
   /** an actor's settings with what its season adds to them (that part is never saved) */
-  paramsFor(a: ActorDoc, def: AssetDef) { return { ...seasonParams(def, this.env.season), ...(this.actors.get(a.id)?.driven && def.family === 'vehicle' ? { mergeForProduction: false } : {}), ...a.params }; }
+  paramsFor(a: ActorDoc, def: AssetDef) {
+    const at = this.actors.get(a.id), joints = at?.driven && (at.model ? at.model.whole !== null : isMachine(def));
+    return { ...seasonParams(def, this.env.season), ...(joints ? { mergeForProduction: false } : {}), ...a.params };
+  }
 
   private async spawn(a: ActorDoc, def: AssetDef) {
     const actor = new Actor(a, def);

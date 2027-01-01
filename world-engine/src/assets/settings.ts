@@ -36,7 +36,7 @@ const hex = (c: unknown) => (typeof c === 'number' ? `#${c.toString(16).padStart
 export async function getSettings(def: AssetDef, params: Record<string, unknown> = {}, worn?: Record<string, unknown>): Promise<Setting[]> {
   const values = { ...def.params, ...params }, mod = await moduleOf(def), schema = await getSchema(def, params), relevant = mod?.getRelevantParams?.(values);
   const colours = (mod?.COLORWAYS as Record<string, Record<string, unknown>> | undefined)?.[String(values.colorway ?? schema.colorway?.default)];
-  const all = Object.entries(schema).filter(([key, spec]) => spec?.type && !TECHNICAL.has(key) && !def.hidden?.includes(key) && (!relevant || key in relevant)).map(([key, spec]): Setting => {
+  const all = Object.entries(schema).filter(([key, spec]) => spec?.type && !TECHNICAL.has(key) && !def.hidden?.includes(key) && (!relevant || key in relevant || !(key in (mod?.params ?? {})))).map(([key, spec]): Setting => {
     const changed = params[key] !== undefined, colour = spec.type === 'color';
     const usual = def.params[key] ?? (colour ? (!changed && hex(worn?.[key])) || hex(colours?.[key]) : undefined) ?? spec.default;
     return { key, spec, label: inWords(spec.label ?? key), group: spec.group ? inWords(spec.group) : colour ? COLOURS : '', value: changed ? params[key] : usual, usual };

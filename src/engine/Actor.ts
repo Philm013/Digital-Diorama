@@ -861,7 +861,7 @@ export class Actor {
     this.gaitPhase += dt * (moving ? cadence : 0);
     const flying = this.airborne || (this.isFlyer && moving), v = dt > 0 ? this.ahead / dt : 0;
     // (its front wheels point along the circle it is on, its rear wheels about 0.6 of its length behind them)
-    const ride = this.def.family === 'vehicle' ? { ahead: this.ahead, bend: Math.atan2(0.6 * this.realLength * this.yawFast, Math.max(0.3, Math.abs(v))) / DEG * (v < 0 ? -1 : 1), going: moving, aloft: this.airborne } : undefined;
+    const ride = this.def.family === 'vehicle' ? { ahead: this.ahead, turn: this.yawFast * dt, bend: Math.atan2(0.6 * this.realLength * this.yawFast, Math.max(0.3, Math.abs(v))) / DEG * (v < 0 ? -1 : 1), going: moving, aloft: this.airborne } : undefined;
     for (const r of this.model!.rig) {
       if (r.pose) r.hold = this.holds.get(r.name) ?? null;
       else if (this.holds.has(r.name)) { setNode(r, this.holds.get(r.name)!); continue; }

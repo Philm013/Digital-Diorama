@@ -18,7 +18,7 @@ import type { Standing } from '../land/seat.ts';
 import type { Terrain } from '../land/Terrain.ts';
 import { Life } from '../motion/life.ts';
 import { Places, takeAlong, type Holder, type Spot, type Stood } from './Places.ts';
-import { expose, footingOf, furnish, wantsLevel, wearsAnew, type Placed } from './placed.ts';
+import { expose, draftOf, footingOf, furnish, wantsLevel, wearsAnew, type Placed } from './placed.ts';
 import { Scenery } from './Scenery.ts';
 
 export interface WorldOptions { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; quality?: Quality }
@@ -72,7 +72,7 @@ export class Thing implements Placed, Holder {
     if (!m) return;
     this.life!.step(dt, t, { yaw: root.rotation.y, x: root.position.x, z: root.position.z });
     const f = this.def.water === 'surface' && !this.raised ? scenery.afloat(this, root.position.x, root.position.z, clamp(m.radius * root.scale.x * 0.7, 0.15, 5)) : null;
-    if (!f) return;
+    if (!f || f.y < scenery.groundAt(root.position.x, root.position.z) + draftOf(this.def, this.height)) return;
     const s = Math.sin(root.rotation.y), c = Math.cos(root.rotation.y), k = Math.min(1, dt * 12);
     root.position.y = f.y;
     m.object.rotation.x += (-Math.atan(f.sx * s + f.sz * c) - m.object.rotation.x) * k;

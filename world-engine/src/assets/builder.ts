@@ -35,8 +35,10 @@ export interface RigNode {
   /** how far a door stands open now (0..1) */
   open?: number;
   /** a joint its model moves itself, with all that follows it, and where it is now */
-  pose?: (v: number) => void;
+  pose?: (v: number, ahead?: number, turn?: number) => void;
   at?: number;
+  /** a walker on its way: how much of a whole step it goes ahead and round to the left */
+  walk?: { ahead: number; turn: number };
 }
 
 export interface BuiltModel {
@@ -45,9 +47,9 @@ export interface BuiltModel {
   raw: THREE.Object3D;
   clips: THREE.AnimationClip[];
   rig: RigNode[];
-  /** the joints it has; a machine is built `whole`, as one mesh without them, unless `mergeForProduction` is off */
+  /** the joints it has; a machine is built `whole`, as one mesh without those someone has to move (its doors stay: they open for whoever comes), unless `mergeForProduction` is off (null: what it is made of never changes) */
   joints: string[];
-  whole: boolean;
+  whole: boolean | null;
   /** the places that smoke comes out of (see outlets.ts) */
   outlets: THREE.Object3D[];
   update?: (t: number) => void;
@@ -172,17 +174,25 @@ function mend(root: THREE.Object3D) {
   });
 }
 
+/** what is built whole while nobody moves its joints, and in its parts when a script or a driver does */
+export const isMachine = (def: AssetDef) => def.family === 'vehicle' || def.family === 'works';
 /** the models whose joints are set in their settings (`joint:door`) and moved by scripts: machines, not animals */
-const jointed = (def: AssetDef, mod: AssetModule) => !!mod.setPose && !!mod.rig && (def.family === 'vehicle' || (def.family === 'added' && def.category !== 'animals'));
+const jointed = (def: AssetDef, mod: AssetModule) => !!mod.setPose && !!mod.rig && (isMachine(def) || (def.family === 'added' && def.category !== 'animals'));
 const JOINT = 'joint:';
 const inWords = (k: string) => k.replace(/([A-Z])/g, (c) => ' ' + c.toLowerCase()).replace(/^./, (c) => c.toUpperCase());
-/** a slider for each joint someone would set by hand (not the ones that turn as it drives) */
-function jointSettings(rig: Record<string, RigSpec>) {
+/** the joints a model has with these settings, and where they are as it is built */
+const jointsOf = (mod: AssetModule, params: Record<string, unknown>) => ({ names: mod.jointsOf?.(params) ?? Object.keys(mod.rig!), rest: mod.poseOf?.(params) ?? {} });
+/** a slider for each joint someone would set by hand (not the ones that turn as it drives, or by themselves) */
+function jointSettings(rig: Record<string, RigSpec>, { names, rest }: ReturnType<typeof jointsOf>) {
   const out: Record<string, import('./modules.ts').ParamSpec> = {};
-  for (const [k, r] of Object.entries(rig)) {
-    if (r.driver && !['steer', 'gear'].includes(r.driver)) continue;
-    const metres = r.motion === 'slide' || r.motion === 'shutter', [a, b] = r.range;
-    out[JOINT + k] = { type: 'range', label: inWords(k), group: 'Moving parts', default: 0, min: Math.min(a, b), max: Math.max(a, b), step: metres ? 0.01 : 1, unit: metres ? 'm' : '°', affects: 'pose', describe: r.describe };
+  for (const k of names) {
+    const r = rig[k], [a, b] = r.range;
+    if (r.driver && !['steer', 'gear', 'stride', 'door'].includes(r.driver)) continue;
+    const metres = r.motion === 'slide' || r.motion === 'shutter', grows = r.motion === 'scale';
+    out[JOINT + k] = {
+      type: 'range', label: r.label ?? inWords(k), group: 'Moving parts', default: rest[k] ?? 0, min: Math.min(a, b), max: Math.max(a, b), step: metres || grows ? 0.01 : 1, ...(grows ? {} : { unit: metres ? 'm' : '°' }),
+      affects: 'pose', describe: r.describe,
+    };
   }
   return out;
 }
@@ -202,7 +212,7 @@ function qualityParams(def: AssetDef, q: Quality): Record<string, unknown> {
     case 'flora': case 'rock': return { detail: q };
     case 'water': return q === 'low' ? { resolution: 'low' } : {};
     case 'structure': return { detail: q };
-    case 'vehicle': return { detail: q, mergeForProduction: true };
+    case 'vehicle': case 'works': return { detail: q, mergeForProduction: true };
     case 'weather': return { mergeForProduction: true };
     case 'garden': case 'furniture': return { detail: q, mergeForProduction: true };
     case 'added': return { detail: q, mergeForProduction: true };
@@ -219,8 +229,8 @@ interface Proto {
   clips: THREE.AnimationClip[];
   schema: Record<string, import('./modules.ts').ParamSpec>;
   rigSpec: Record<string, RigSpec>;
-  /** for a model with joints: moves them, where they are now, and whether it was built without them */
-  joints?: { move: NonNullable<AssetModule['setPose']>; pose: Record<string, number>; whole: boolean };
+  /** for a model with joints: moves them, where they are (`rest`: as it is built, `pose`: put elsewhere by its settings), and whether it was built without them */
+  joints?: { names: string[]; move: NonNullable<AssetModule['setPose']>; rest: Record<string, number>; pose: Record<string, number>; whole: boolean };
   /** the space it takes up, turned to face +z (every copy of it is the same) */
   box?: THREE.Box3;
 }
@@ -250,15 +260,15 @@ async function buildRaw(def: AssetDef, params: Record<string, unknown>): Promise
   } else if (BY_PARAMS.has(def.family) && mod.getSchema) schema = mod.getSchema(p);
   let joints: Proto['joints'];
   if (jointed(def, mod)) {
-    const pose: Record<string, number> = {};
-    for (const k of Object.keys(p)) if (k.startsWith(JOINT)) { if (Number(p[k])) pose[k.slice(JOINT.length)] = Number(p[k]); delete p[k]; }
-    joints = { move: mod.setPose!, pose, whole: p.mergeForProduction !== false };
-    // (posed, it is built in its parts, and put together after)
-    if (Object.keys(pose).length) p.mergeForProduction = false;
-    schema = { ...schema, ...jointSettings(mod.rig!) };
+    const pose: Record<string, number> = {}, own = jointsOf(mod, p), { names, rest } = own;
+    for (const k of Object.keys(p)) if (k.startsWith(JOINT)) { const name = k.slice(JOINT.length), v = Number(p[k]); if (names.includes(name) && v !== (rest[name] ?? 0)) pose[name] = v; delete p[k]; }
+    joints = { names, move: mod.setPose!, rest, pose, whole: p.mergeForProduction !== false };
+    // (posed, it is built in its parts, and put together after; some see to that themselves)
+    if (mod.jointsOf) p.pose = pose; else if (Object.keys(pose).length) p.mergeForProduction = false;
+    schema = { ...schema, ...jointSettings(mod.rig!, own) };
   }
   const raw = mod.createAsset(p);
-  if (joints && p.mergeForProduction === false) { joints.move(raw, joints.pose); if (joints.whole) flatten(raw); else consolidate(raw); }
+  if (joints && !mod.jointsOf && p.mergeForProduction === false) { joints.move(raw, joints.pose); if (joints.whole) flatten(raw); else consolidate(raw); }
   if (def.family === 'wildform') {
     // some Wildform plans are built at the wrong real size (see WILDFORM_SIZE_FIX); scale about the origin and
     // scale the ground offset with it, so the model still stands on y = 0
@@ -321,7 +331,7 @@ export async function buildModel(def: AssetDef, userParams: Record<string, unkno
   if (hasSkin) proto.box = box;
   const size = box.getSize(new THREE.Vector3());
   // centre animals and small things on their footprint so they turn on the spot
-  if (def.category === 'animals' || def.category === 'finds') {
+  if (def.category === 'animals' || (def.category === 'finds' && def.family === 'beach')) {
     const c = box.getCenter(new THREE.Vector3());
     yawWrap.position.x -= c.x;
     yawWrap.position.z -= c.z;
@@ -345,6 +355,8 @@ export async function buildModel(def: AssetDef, userParams: Record<string, unkno
     }
     if (m.isMesh) {
       // small potted-scale plants skip the shadow pass (they are the heaviest meshes), and light goes through glass
+      // (what draws nothing, such as the lid that keeps water out of a boat, casts no shadow either, and nothing touches it)
+      if ([m.material].flat().every((t) => !t.colorWrite)) { m.castShadow = false; m.raycast = () => {}; return; }
       m.castShadow = def.family !== 'plant' && def.family !== 'aquarium' && (m.castShadow || def.category !== 'habitats') && ![m.material].flat().every((t) => t.transparent && t.opacity < 0.6);
       m.receiveShadow = true;
       const g = m.geometry;
@@ -354,10 +366,14 @@ export async function buildModel(def: AssetDef, userParams: Record<string, unkno
   // rig nodes for procedural idle / gait animation
   const rig: RigNode[] = [], { joints } = proto;
   if (joints) {
-    if (!joints.whole) for (const [name, spec] of Object.entries(proto.rigSpec)) rig.push({
-      name, node: raw.getObjectByName(name) ?? raw, axis: spec.axis as 'x' | 'y' | 'z', min: Math.min(...spec.range), max: Math.max(...spec.range), speed: 0, phase: 0, scale: false, role: 'other', base: joints.pose[name] ?? 0, hold: null,
-      driver: spec.driver ?? 'held', gain: spec.gain ?? 1, top: spec.max, at: joints.pose[name] ?? 0, pose: (v) => joints.move(raw, { [name]: v }),
-    });
+    // (one that is built whole may still say which of its joints are there: those that move by themselves, and its doors)
+    for (const name of (raw.userData.joints as string[] | undefined) ?? (joints.whole ? [] : joints.names)) {
+      const spec = proto.rigSpec[name], base = joints.pose[name] ?? joints.rest[name] ?? 0, reach = (raw.userData.limits as Record<string, number[]> | undefined)?.[name] ?? spec.range;
+      rig.push({
+        name, node: raw.getObjectByName(name) ?? raw, axis: spec.axis as 'x' | 'y' | 'z', min: Math.min(...reach), max: Math.max(...reach), speed: 0, phase: 0, scale: false, role: 'other', base, hold: null,
+        driver: spec.driver ?? 'held', gain: spec.gain ?? 1, top: spec.max, at: base, pose: (v, ahead, turn) => joints.move(raw, { [name]: v }, ahead, turn),
+      });
+    }
   } else if (!skinned) {
     for (const [name, spec] of Object.entries(proto.rigSpec ?? {})) {
       const node = raw.getObjectByName(name);
@@ -374,7 +390,7 @@ export async function buildModel(def: AssetDef, userParams: Record<string, unkno
   }
   const ud = raw.userData as { update?: (t: number) => void; setNight?: (v: number) => void };
   return {
-    object, raw, clips: proto.clips, rig, joints: joints ? Object.keys(proto.rigSpec) : rig.map((r) => r.name), whole: !!joints?.whole, outlets: outletsOf(object), legStroke: legStrokeOf(object, rig, ex),
+    object, raw, clips: proto.clips, rig, joints: joints ? joints.names : rig.map((r) => r.name), whole: joints ? joints.whole : null, outlets: outletsOf(object), legStroke: legStrokeOf(object, rig, ex),
     update: typeof ud.update === 'function' ? ud.update.bind(ud) : undefined,
     setNight: typeof ud.setNight === 'function' ? ud.setNight.bind(ud) : undefined,
     height: Math.max(0.05, box.max.y * ex), radius: Math.max(0.05, (length / 2) * ex), halfWidth: Math.max(0.03, (size.x / 2) * ex), length: length * ex,
@@ -423,8 +439,8 @@ export function drawSimply(m: BuiltModel, simply: boolean) {
   return true;
 }
 
-/** buildings and vehicles have a simple shell, without rooms and small parts, for when they are far off */
-export const hasShell = (def: AssetDef) => def.id.startsWith('building/') || def.family === 'vehicle';
+/** buildings and machines have a simple shell, without rooms and small parts, for when they are far off */
+export const hasShell = (def: AssetDef) => def.id.startsWith('building/') || isMachine(def);
 export const buildShell = (def: AssetDef, params: Record<string, unknown>, trueScale: boolean) => buildModel(def, { ...params, detail: 'far' }, 'low', trueScale);
 /** how near (m, from its walls) someone must be before a building of this radius is drawn in full */
 export const fullWithin = (radius: number, q: Quality) => Math.min(70, Math.max(18, radius * 5)) * (q === 'low' ? 0.6 : q === 'high' ? 1.4 : 1);
@@ -438,7 +454,7 @@ export async function getSchema(def: AssetDef, params: Record<string, unknown> =
   if (!mod) return BUILTINS[def.path.slice(8)].params;
   if (def.family === 'wildform' && mod.getSchema) return mod.getSchema(WILD_BY_ID[String(def.params.__animal)]);
   if (BY_PARAMS.has(def.family) && mod.getSchema) return mod.getSchema({ ...def.params, ...params });
-  if (jointed(def, mod)) return { ...mod.params, ...jointSettings(mod.rig!) };
+  if (jointed(def, mod)) return { ...mod.params, ...jointSettings(mod.rig!, jointsOf(mod, { ...def.params, ...params })) };
   return mod.params ?? {};
 }
 

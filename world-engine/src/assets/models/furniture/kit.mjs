@@ -164,7 +164,9 @@ export const both = { side: THREE.DoubleSide };
  * What something is made of. `more`: roughness, metalness, side; transparent with its opacity; emissive with its
  * emissiveIntensity, for lamps, and `day`, the share of it that shows by day (below 0 it flickers, like a flame);
  * photo, the material in the library that takes the pattern's place in a realistic world (with `along`, its grain runs
- * the long way of each shape); repeat [u, v] and bump (m) of its pattern; flat for faces with hard edges.
+ * the long way of each shape); repeat [u, v] and bump (m) of its pattern; flat for faces with hard edges; painted for a
+ * shape that brings the colour of each of its points; skin, a look of its own: { key, vertex: [declarations, code],
+ * fragment: [[chunk, code after it, code before it], …], put(finish) → [[attribute, size, values, array type], …] }.
  */
 export const tone = (color, map, more = {}) => ({ color, map: map ?? null, roughness: 0.83, metalness: 0, ...more });
 export const metal = (color = brass) => tone(color, null, { metalness: 0.28, roughness: 0.32 });
@@ -456,7 +458,7 @@ function photoOf({ photo }, geo) {
   const { min: a, max: b } = geo.boundingBox;
   return { id: photo.id, turn: b.y - a.y > max(b.x - a.x, b.z - a.z) ? 90 : 0 };
 }
-const kindOf = (f, photo) => [f.map?.key ?? '', f.map && f.bump ? f.bump : '', f.side === THREE.DoubleSide ? 'both' : '', f.transparent ? 'clear' : '', f.emissive ? 'glow' : '', photo ? photo.id + (photo.turn ?? 0) : ''].join('|');
+const kindOf = (f, photo) => [f.map?.key ?? '', f.map && f.bump ? f.bump : '', f.side === THREE.DoubleSide ? 'both' : '', f.transparent ? 'clear' : '', f.emissive ? 'glow' : '', f.skin?.key ?? '', photo ? [photo.id, photo.turn ?? 0, photo.scale ?? 1, photo.relief ?? 1, photo.rough ?? 0].join(',') : ''].join('|');
 function surface(f, photo, joined) {
   const map = f.map && pictureOf(f.map), clear = !!f.transparent, m = new THREE.MeshStandardMaterial({ map, roughness: 0.7, side: f.side ?? THREE.FrontSide, transparent: clear, depthWrite: !clear });
   m.name = clear ? 'glass' : f.emissive ? 'lamp' : f.map?.key ?? 'paint';
@@ -465,7 +467,7 @@ function surface(f, photo, joined) {
   if (f.map?.once) Object.assign(m, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
   if (map && f.bump) { m.bumpMap = map; m.bumpScale = f.bump; }
   if (joined) {
-    const fades = map && photo && !f.map.once, patches = [SHINE, ...(f.emissive ? [GLOWS] : []), ...(clear ? [SLANT] : []), ...(fades ? [FADES] : [])];
+    const fades = map && photo && !f.map.once, patches = [SHINE, ...(f.emissive ? [GLOWS] : []), ...(clear ? [SLANT] : []), ...(fades ? [FADES] : []), ...(f.skin ? [f.skin] : [])];
     m.vertexColors = true;
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, now);
@@ -475,9 +477,9 @@ function surface(f, photo, joined) {
         for (const [at, after, before] of fragment) s.fragmentShader = s.fragmentShader.replace(at, `${before ? before + '\n' : ''}${at}\n${after ?? ''}`);
       }
     };
-    m.customProgramCacheKey = () => `furniture-${f.emissive ? 1 : 0}${clear ? 1 : 0}${fades ? 1 : 0}`;
+    m.customProgramCacheKey = () => `furniture-${f.emissive ? 1 : 0}${clear ? 1 : 0}${fades ? 1 : 0}${f.skin?.key ?? ''}`;
   } else {
-    Object.assign(m, { roughness: f.roughness, metalness: f.metalness, opacity: f.opacity ?? 1, flatShading: !!f.flat });
+    Object.assign(m, { roughness: f.roughness, metalness: f.metalness, opacity: f.opacity ?? 1, flatShading: !!f.flat, vertexColors: !!f.painted });
     m.color.set(f.color);
     if (f.emissive) { m.emissive.set(f.emissive); m.emissiveIntensity = f.emissiveIntensity; m.emissiveMap = map; }
   }
@@ -505,12 +507,13 @@ function finished({ geometry, material: f, matrixWorld }) {
   };
   if (!geo.index) geo.setIndex([...Array(n).keys()]);
   if (f.repeat && f.map) { const { uv } = geo.attributes; for (let i = 0; i < n; i++) uv.setXY(i, uv.getX(i) * f.repeat[0], uv.getY(i) * f.repeat[1]); }
-  for (const k of Object.keys(geo.attributes)) if (k !== 'position' && k !== 'normal' && !(k === 'uv' && f.map)) geo.deleteAttribute(k);
+  for (const k of Object.keys(geo.attributes)) if (k !== 'position' && k !== 'normal' && !(k === 'uv' && f.map) && !(k === 'color' && f.painted)) geo.deleteAttribute(k);
   mendNormals(geo);
   tint.set(f.color);
-  if (f.transparent) put('color', 4, [tint.r, tint.g, tint.b, f.opacity ?? 1]); else put('color', 3, [tint.r, tint.g, tint.b]);
+  if (f.transparent) put('color', 4, [tint.r, tint.g, tint.b, f.opacity ?? 1]); else if (!f.painted) put('color', 3, [tint.r, tint.g, tint.b]);
   put('shine', 4, [round(f.roughness * 255), round(f.metalness * 255), 0, 0], Uint8Array);
   if (f.emissive) { const k = f.emissiveIntensity * NIGHT; tint.set(f.emissive); put('glow', 4, [tint.r * k, tint.g * k, tint.b * k, f.day ?? DAY / NIGHT]); }
+  for (const a of f.skin?.put(f) ?? []) put(...a);
   return geo;
 }
 function join(root) {
@@ -539,10 +542,11 @@ function apart(root) {
   const made = new Map(), count = {};
   root.traverse((o) => {
     if (!o.isMesh) return;
-    const f = o.material, photo = photoOf(f, o.geometry), key = JSON.stringify([f, f.map?.key, photo]);
+    const f = o.material, photo = photoOf(f, o.geometry), key = f.skin ? kindOf(f, photo) : JSON.stringify([f, f.map?.key, photo]);
+    if (f.skin) o.geometry = finished({ geometry: o.geometry, material: f, matrixWorld: new THREE.Matrix4() });
     if (f.repeat && f.map) { const { uv } = o.geometry.attributes; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * f.repeat[0], uv.getY(i) * f.repeat[1]); }
     mendNormals(o.geometry);
-    if (!made.has(key)) made.set(key, surface(f, photo, false));
+    if (!made.has(key)) made.set(key, surface(f, photo, !!f.skin));
     o.material = made.get(key);
     o.name = `${o.material.name}_${(count[o.material.name] = (count[o.material.name] ?? 0) + 1)}`;
     o.castShadow = !f.transparent; o.receiveShadow = true;

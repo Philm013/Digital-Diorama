@@ -68,8 +68,8 @@ export class Nearby {
     const { e } = this;
     let next: Actor | null = null, nearest = Infinity;
     for (const a of e.actors.values()) {
-      // a vehicle that is to be driven gets its wheels, and one that no longer is becomes one mesh again
-      if (a.model?.joints.length && a.def.family === 'vehicle' && a.model !== a.shell && a.model.whole === a.driven && !this.building) { this.building = true; void e.rebuildActor(a).finally(() => { this.building = false; }); }
+      // a machine that is to be driven gets its wheels and joints, and one that no longer is becomes one mesh again
+      if (a.model?.joints.length && a.model.whole !== null && a.model !== a.shell && a.model.whole === a.driven && !this.building) { this.building = true; void e.rebuildActor(a).finally(() => { this.building = false; }); }
       if (!a.shell) continue;
       const d = a.root.position.distanceTo(this.eye) - a.radius, near = d < fullWithin(a.radius, e.quality) * (a.model === a.full ? 1.15 : 1) || a.id === e.selectedId, want = near && a.full ? a.full : a.shell;
       if (a.model !== want) e.showModel(a, want);

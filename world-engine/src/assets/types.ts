@@ -1,4 +1,4 @@
-export type Family = 'mammal' | 'bird' | 'wildform' | 'reptile' | 'fish' | 'bug' | 'sea' | 'plant' | 'deciduous' | 'rock' | 'water' | 'beach' | 'aquarium' | 'builtin' | 'flora' | 'structure' | 'vehicle' | 'weather' | 'garden' | 'furniture' | 'added';
+export type Family = 'mammal' | 'bird' | 'wildform' | 'reptile' | 'fish' | 'bug' | 'sea' | 'plant' | 'deciduous' | 'rock' | 'water' | 'beach' | 'aquarium' | 'builtin' | 'flora' | 'structure' | 'vehicle' | 'works' | 'weather' | 'garden' | 'furniture' | 'added';
 /** how it gets about; `drive` is what moves only when someone drives it (on wheels, tracks or water), `scenery` what never does */
 export type Locomotion = 'walk' | 'fly' | 'swim' | 'slither' | 'hop' | 'crawl' | 'drive' | 'sessile' | 'scenery';
 export type Category = 'animals' | 'plants' | 'fungi' | 'habitats' | 'water' | 'land' | 'sky' | 'human' | 'vehicles' | 'furniture' | 'finds';
@@ -72,6 +72,8 @@ export interface AssetDef {
   /** habitat tile usable as the diorama base */
   base?: boolean;
   heavy?: boolean;
+  /** it carries weapons: an app for schools leaves it out of its library */
+  armed?: boolean;
   /** remove the asset's own water meshes (it floats in the diorama's water instead) */
   stripWater?: boolean;
   /** natural cruising speed in m/s (a rigged mammal without one goes by its own walk) */

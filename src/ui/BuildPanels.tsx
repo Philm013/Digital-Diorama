@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { clsx } from 'clsx';
 import { Search, Copy, Trash2, Crosshair, Blocks, Hand, ArrowDown, ArrowDownToLine, Wand2, Sun, Moon, RotateCcw, RotateCw, PanelLeftClose, PanelRightClose, ChevronLeft, ChevronRight, X } from 'lucide-react';
-import { CATALOG, CATEGORY_META, getDef, homeOf } from 'world-engine/assets/catalog';
+import { CATEGORY_META, getDef, homeOf } from 'world-engine/assets/catalog';
 import { findAssets } from 'world-engine/assets/find';
 import type { AssetDef } from 'world-engine/assets/types';
 import type { PlantHit } from 'world-engine/cover/Planting';
@@ -13,6 +13,7 @@ import type { FrameStyle, Season, Weather } from '../engine/types';
 import { BIOME_BY_ID } from 'world-engine/biomes/templates';
 import { STAMPS } from 'world-engine/land/landforms';
 import { wantsLevel } from 'world-engine/world/placed';
+import { LIBRARY } from '../library';
 import { useEngine, useEngineVersion, useEngineEvent } from './store';
 import { Btn, Chip, IconBtn, Range, Section, Segmented, Slider, Toggle, statusColor, timeLabel, useRow } from './common';
 import { ForecastControls } from './Forecast';
@@ -51,9 +52,9 @@ export function LibraryPanel({ compact, onAdded, onCollapse, onOpenLand }: { com
     const ok = (d: AssetDef) => !d.base && (everywhere || !homeOf(d).length || homeOf(d).some((b) => b === biome || habitatUnlocked(b, profile)));
     return ok;
   }, [everywhere, biome, profile]);
-  const hidden = useMemo(() => CATALOG.filter((d) => !d.base && !allowed(d)).length, [allowed]);
-  const items = useMemo(() => (q.trim() ? findAssets(q, { among: CATALOG.filter(allowed) })
-    : CATALOG.filter((d) => allowed(d) && d.category === cat && !(fits && biome !== 'blank' && homeOf(d).length && !homeOf(d).includes(biome)))), [q, cat, fits, biome, allowed]);
+  const hidden = useMemo(() => LIBRARY.filter((d) => !d.base && !allowed(d)).length, [allowed]);
+  const items = useMemo(() => (q.trim() ? findAssets(q, { among: LIBRARY.filter(allowed) })
+    : LIBRARY.filter((d) => allowed(d) && d.category === cat && !(fits && biome !== 'blank' && homeOf(d).length && !homeOf(d).includes(biome)))), [q, cat, fits, biome, allowed]);
   const groups = useMemo(() => {
     const m = new Map<string, AssetDef[]>();
     for (const d of items) { if (!m.has(d.group)) m.set(d.group, []); m.get(d.group)!.push(d); }
@@ -61,7 +62,7 @@ export function LibraryPanel({ compact, onAdded, onCollapse, onOpenLand }: { com
   }, [items]);
   // a long shelf can be narrowed down to one of its headings
   const headings = !q && groups.length > 5 ? groups.map(([g]) => g) : [], only = heading && headings.includes(heading) ? heading : null;
-  const counts = useMemo(() => Object.fromEntries(CATS.map((c) => [c, CATALOG.filter((d) => d.category === c && allowed(d) && (!fits || biome === 'blank' || !homeOf(d).length || homeOf(d).includes(biome))).length])), [fits, biome, allowed]);
+  const counts = useMemo(() => Object.fromEntries(CATS.map((c) => [c, LIBRARY.filter((d) => d.category === c && allowed(d) && (!fits || biome === 'blank' || !homeOf(d).length || homeOf(d).includes(biome))).length])), [fits, biome, allowed]);
   // landforms and habitat tiles are part of the land, not the inventory, so searching for one shows the way to it
   const landHits = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -88,7 +89,7 @@ export function LibraryPanel({ compact, onAdded, onCollapse, onOpenLand }: { com
     <div className="flex h-full flex-col" data-tour="inventory">
       <div className={clsx('border-b border-black/5', compact ? 'space-y-1.5 px-2.5 pb-1.5 pt-1' : 'space-y-2 p-3 pb-2')}>
         {!compact && (
-          <SideHeader icon="🎒" accent="#7c5cff" title="Inventory" subtitle={`${CATALOG.length} plants, animals and more`}
+          <SideHeader icon="🎒" accent="#7c5cff" title="Inventory" subtitle={`${LIBRARY.length} plants, animals and more`}
             action={onCollapse && <IconBtn label="Hide inventory" onClick={onCollapse} className="h-9 w-9 text-ink/50"><PanelLeftClose size={18} /></IconBtn>} />
         )}
         <div className="flex gap-1.5">

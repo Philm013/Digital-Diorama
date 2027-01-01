@@ -1,6 +1,8 @@
 import { BUILDINGS, PARTS, THINGS } from './data-structures.ts';
-import { AFLOAT, VEHICLES } from './data-vehicles.ts';
+import { VEHICLES } from './data-vehicles.ts';
+import { WORKS } from './data-works.ts';
 import { FURNITURE } from './data-furniture.ts';
+import { GEOLOGY } from './data-geology.ts';
 import { ANIMALS as WILDFORM } from './models/wildform/species.ts';
 import type { AssetDef, Locomotion, SpeciesInfo } from './types.ts';
 import { MODULE_PATHS as P } from './modules.ts';
@@ -292,22 +294,34 @@ for (const [group, rows] of Object.entries(BUILDINGS)) for (const [id, name, emo
   id: `building/${id}`, name, emoji, category: 'human', group, family: 'structure', path: P.structure('building'), params: { plan: id, ...params },
   hidden: ['plan', 'detail', 'real'], loco: 'scenery', biomes: [], info: { fact }, heavy: true, ...(/pier$/.test(id) ? { spans: 0, shore: true } : {}),
 });
-for (const [group, rows] of Object.entries(THINGS)) for (const [id, name, emoji, module, params, fact] of rows) add({
+for (const [group, rows] of Object.entries(THINGS)) for (const [id, name, emoji, module, params, fact, more] of rows) add({
   id: `thing/${id}`, name, emoji, category: 'human', group, family: 'structure', path: P.structure(module), params, hidden: ['mergeForProduction', 'type'], loco: 'scenery', biomes: [], info: { fact },
-  ...(module !== 'bridge-span' ? {} : id === 'jetty' ? { spans: 0.4, shore: true } : { spans: id === 'stepping-stones' ? 0 : 0.1 }),
+  ...(module !== 'bridge-span' ? {} : id === 'jetty' ? { spans: 0.4, shore: true } : { spans: id === 'stepping-stones' ? 0 : 0.1 }), ...more,
 });
 for (const [id, name, emoji, params, fact] of PARTS) add({
   id: `part/${id}`, name, emoji, category: 'human', group: 'Building parts', family: 'structure', path: P.structure(id), params, hidden: ['mergeForProduction'], loco: 'scenery', biomes: [], info: { fact },
   ...(id === 'bridge-span' ? { spans: 0.1 } : {}),
 });
-// (they are built facing -x)
-for (const [group, rows] of Object.entries(VEHICLES)) for (const [id, name, emoji, module, params, speed, fact] of rows) add({
-  id: `vehicle/${id}`, name, emoji, category: 'vehicles', group, family: 'vehicle', path: P.vehicle(module), params, hidden: ['mergeForProduction', 'smoothShading'], yaw: Math.PI / 2, biomes: [], info: { fact }, heavy: true,
-  ...(speed ? { speed, loco: module.startsWith('air-') ? 'fly' as const : 'drive' as const } : { loco: 'scenery' as const }), ...(AFLOAT.has(id) ? { water: 'surface' as const } : {}),
+// plants and yards, which are put together as the machines are
+for (const [group, rows] of Object.entries(WORKS)) for (const [id, name, emoji, module, params, fact, more] of rows) add({
+  id: `works/${id}`, name, emoji, category: 'human', group, family: 'works', path: `${module}.mjs`, params, hidden: ['mergeForProduction'], loco: 'scenery', biomes: [], info: { fact }, heavy: true, ...more,
 });
+// (those of models/vehicles/ are built facing -x)
+for (const [group, rows] of Object.entries(VEHICLES)) for (const [id, name, emoji, module, params, speed, fact, more] of rows) {
+  const made = module.includes('/');
+  add({
+    id: id.includes('/') ? id : `vehicle/${id}`, name, emoji, category: 'vehicles', group, family: 'vehicle', path: made ? `${module}.mjs` : P.vehicle(module), params, hidden: ['mergeForProduction', 'smoothShading'], ...(made ? {} : { yaw: Math.PI / 2 }),
+    biomes: [], info: { fact }, heavy: true, ...(speed ? { speed, loco: 'drive' as const } : { loco: 'scenery' as const }), ...more,
+  });
+}
 for (const [group, rows] of Object.entries(FURNITURE)) for (const [id, name, emoji, of, fact, words, { scientific, ...where } = {}] of rows) {
   const [module, piece] = of.split('/');
   add({ id: `furniture/${id}`, name, emoji, category: 'furniture', group, words, family: 'furniture', path: P.furniture(module), params: { piece }, hidden: ['piece'], loco: 'scenery', biomes: [], info: { fact, scientific }, ...where });
+}
+// (samples of rocks are built like furniture, and stand on tables and shelves)
+for (const [group, rows] of Object.entries(GEOLOGY)) for (const [id, name, emoji, of, fact, words, { scientific, stands } = {}] of rows) {
+  const [module, piece] = of.split('/');
+  add({ id: `geology/${id}`, name, emoji, category: 'finds', group, words, family: 'furniture', path: P.geology(module), params: { piece }, hidden: ['piece'], loco: 'scenery', biomes: [], living: false, info: { fact, scientific }, ...(stands ? {} : { rests: 'top' as const }) });
 }
 const HUM = (id: string, name: string, emoji: string, group: string, params: Record<string, unknown>, blurb: string, rest: Partial<AssetDef> = {}) =>
   add({ id: `human/${id}`, name, emoji, category: 'human', group, family: 'water', path: P.water(id), params: { mergeForProduction: true, ...params }, hidden: ['mergeForProduction', 'diorama', 'waterPatch'], loco: 'scenery', biomes: [], living: false, info: { blurb }, ...rest });
@@ -315,7 +329,6 @@ const BOAT = { category: 'vehicles', water: 'surface' } as const;
 HUM('water-well', 'Village well', '🪣', 'Farmyard things', {}, 'People have dug wells to reach groundwater for thousands of years.');
 HUM('hand-pump-trough', 'Hand pump', '🚰', 'Farmyard things', {}, 'A hand pump lifts groundwater using a piston and valves.');
 HUM('rowboat', 'Rowboat', '🚣', 'Boats', { waterPatch: false }, 'Boats let people fish and travel on water.', BOAT);
-HUM('kayak', 'Sea kayak', '🛶', 'Boats', { waterPatch: false }, 'Kayaks were invented by Arctic peoples for hunting.', BOAT);
 HUM('wooden-pier', 'Wooden pier', '🌉', 'Coast & harbour', {}, 'Piers and docks change shorelines — and their pilings become homes for mussels and barnacles.');
 HUM('lighthouse', 'Lighthouse', '🗼', 'Coast & harbour', {}, 'Lighthouses warn ships away from dangerous coasts.');
 HUM('water-mill', 'Water mill', '⚙️', 'Work & industry', {}, 'Flowing water turns the wheel to grind grain — renewable energy from long ago.');
@@ -404,7 +417,7 @@ export const CATEGORY_META: Record<string, { label: string; emoji: string }> = {
   land: { label: 'Rocks', emoji: '🪨' },
   water: { label: 'Water', emoji: '💧' },
   sky: { label: 'Sky', emoji: '🌦️' },
-  finds: { label: 'Beach finds', emoji: '🐚' },
+  finds: { label: 'Shells & stones', emoji: '🐚' },
   human: { label: 'Structures', emoji: '🏠' },
   vehicles: { label: 'Vehicles', emoji: '🚜' },
   furniture: { label: 'Furniture', emoji: '🛋️' },

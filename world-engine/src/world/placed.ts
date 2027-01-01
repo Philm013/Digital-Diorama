@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { inPhotographs, type BuiltModel } from '../assets/builder.ts';
+import { inPhotographs, isMachine, type BuiltModel } from '../assets/builder.ts';
 import { footprintOf, isCovered, spanLevel } from '../assets/footprint.ts';
 import { seasonParams } from '../assets/season.ts';
 import { boxOf } from '../assets/sizes.ts';
@@ -20,7 +20,7 @@ export interface Placed {
 
 /** the height above the ground (or the bed) that something is placed at when it says nothing else: birds fly, fish swim */
 export function liftOf(def: AssetDef): number {
-  if (def.family === 'vehicle' || def.category === 'furniture') return 0;
+  if (isMachine(def) || def.category === 'furniture') return 0;
   if (def.loco === 'fly') return def.family === 'bird' || (def.realLength ?? 1) > 0.15 ? 3.5 : 0.9;
   return def.loco === 'swim' || def.water === 'column' ? 1.2 : 0;
 }
@@ -40,10 +40,19 @@ export interface Footing {
   ground: number;
   water: number | null;
 }
+/** how deep a boat of this height lies in the water: how far it reaches below its waterline (y = 0) */
+export function draftOf(def: AssetDef, tall: number): number {
+  const b = def.water === 'surface' ? boxOf(def.id) : null;
+  return b && b[4] > 0 ? Math.max(0, -b[1]) * (tall / b[4]) : 0;
+}
 /** how high something comes to be at its place, by its kind: boats on the water, fish in it, birds over it, bridges on their banks, everything else on the ground */
 export function footingOf(def: AssetDef, at: Stand, land: { groundAt(x: number, z: number): number; waterAt(x: number, z: number): number | null }): Footing {
   const { x, z, lift, tall } = at, ground = land.groundAt(x, z), water = land.waterAt(x, z), as = (how: Footing['how'], y: number): Footing => ({ y, how, ground, water });
-  if (def.water === 'surface') return as('floats', water ?? ground);
+  if (def.water === 'surface') {
+    // (on land, and in water too shallow for it, a boat stands on its keel)
+    const keel = ground + draftOf(def, tall);
+    return water === null || water < keel ? as('stands', keel) : as('floats', water);
+  }
   if (def.water === 'bed') return as('stands', ground);
   if (def.loco === 'scenery' || def.loco === 'sessile') return as('stands', (def.spans === undefined ? ground : spanLevel(def.spans, at.long / 2, x, z, at.yaw, land)) + lift);
   if (def.loco === 'swim' || def.water === 'column') {
@@ -85,12 +94,12 @@ function coveredBy(placed: Iterable<Placed>, parked = false): Covered {
     if (!m || category === 'animals') continue;
     p.root.updateWorldMatrix(true, false);
     const e = p.root.matrixWorld.elements, ax = e[12], az = e[14];
-    if (family === 'structure' || family === 'furniture' || (parked && family === 'vehicle')) {
+    if (family === 'structure' || family === 'works' || family === 'furniture' || (parked && family === 'vehicle')) {
       // (bridges and jetties stand clear of the ground)
       if (p.raised) continue;
       const f = footprintOf(m), wide = Math.hypot(e[0], e[2]) || 1, c = e[0] / wide, s = -e[2] / wide, k = 1 / wide;
       r = radiusOf(p) * 1.45;
-      const low = family !== 'structure' || m.height * wide < 2.2;
+      const low = (family !== 'structure' && family !== 'works') || m.height * wide < 2.2;
       on = (x, z, high) => { if (high && low) return false; const dx = (x - ax) * k, dz = (z - az) * k; return isCovered(f, dx * c - dz * s, dx * s + dz * c); };
     } else if (family === 'water' || family === 'rock' || family === 'builtin') { const rr = r * r; on = (x, z, high) => !high && (x - ax) ** 2 + (z - az) ** 2 < rr; } else continue;
     for (let i = Math.floor((ax - r) / SIDE); i <= Math.floor((ax + r) / SIDE); i++) for (let j = Math.floor((az - r) / SIDE); j <= Math.floor((az + r) / SIDE); j++) { const key = i * 65536 + j, list = by.get(key); if (list) list.push(on); else by.set(key, [on]); }

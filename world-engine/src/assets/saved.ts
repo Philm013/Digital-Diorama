@@ -1,9 +1,11 @@
 import type { ItemDoc } from '../core/types.ts';
+import { getDef } from './catalog.ts';
+import { VEHICLES } from './data-vehicles.ts';
 
 /**
  * Dioramas keep a model's settings by name, and some files name those of the mammals (rigs/mammal-rig.mjs), of the
- * garden's plants (garden/) and of the boulder cluster (rocks/) differently. This puts such an item in the terms of
- * the library, in place; anything else stays as it is.
+ * garden's plants (garden/), of the boulder cluster (rocks/) and of the vehicles of models/studio/ differently. This
+ * puts such an item in the terms of the library, in place; anything else stays as it is.
  */
 const NAMES: Record<string, string> = { bodyLen: 'bodyLength', legLen: 'legLength', neckLen: 'neckLength', muzzleLen: 'muzzleLength', tailLen: 'tailLength' };
 const GONE = ['age', 'showHorns', 'showTusks', 'hide', 'seed', 'colorway', 'body', 'belly', 'marking', 'coatPattern', 'countershading', 'earStyle', 'tailStyle', 'skin', 'mane', 'lid', 'hoof', 'horn', 'eye', 'pupil', 'nose', 'mouth',
@@ -46,11 +48,33 @@ function readStones(old: Record<string, unknown>) {
   return now;
 }
 
+/** the vehicles of models/studio/, as some files describe them: paint and second colour of their liveries, and what their joints are called */
+const DRIVEN = new Set(Object.values(VEHICLES).flat().filter(([, , , module]) => module.startsWith('studio/')).map(([id]) => (id.includes('/') ? id : `vehicle/${id}`)));
+const PAINTS: Record<string, [string, string]> = {
+  'Showroom Platinum': ['#c7d1da', '#313e4c'], 'Site-Work Heavy': ['#ffae04', '#ea5a17'], 'Overland Expedition': ['#738261', '#dbc49c'], 'Nautical Leisure & Speed': ['#06cbbd', '#fc3468'], 'Heritage Racing': ['#ba1f26', '#f3d696'], 'Signal Blue': ['#2465ce', '#f9f9f8'],
+};
+const HINGES: Record<string, string> = { door: 'doors', rightDoor: 'doors', rearDoor: 'doors', rightRearDoor: 'doors', hood: 'bonnet', trunk: 'bootLid', liftgate: 'tailgate', popTop: 'popUpRoof', handlebars: 'steering', fork: 'steering', outboard: 'steering' };
+/** … and those that do have a joint of that name */
+const OWN: Record<string, string> = { 'vehicle/apex-sxs': 'hood', 'vehicle/snowmobile': 'hood', 'vehicle/travel-trailer': 'door' };
+const hingeOf = (asset: string, k: string) => (k.startsWith('joint:') && k.slice(6) !== OWN[asset] ? HINGES[k.slice(6)] : undefined);
+function readVehicle(asset: string, old: Record<string, unknown>) {
+  const { colorway, hull, deck, ...rest } = old, now: Record<string, unknown> = {}, livery = PAINTS[String(colorway)];
+  if (livery) [now.paint, now.accent] = livery; else if (colorway !== undefined) now.colorway = colorway;
+  if (deck) now.paint = deck;
+  if (hull) now.accent = hull;
+  for (const [k, v] of Object.entries(rest)) {
+    const joint = hingeOf(asset, k);
+    if (joint) now[`joint:${joint}`] = joint === 'steering' ? v : Math.abs(Number(v)); else now[k] = v;
+  }
+  return now;
+}
+
 export function readSaved<T extends Pick<ItemDoc, 'asset' | 'params'>>(item: T): T {
   const old = item.params;
   if (old && item.asset in GARDEN) { if (['bloom', 'density', 'potStyle', 'species'].some((k) => k in old) || Number(old.spread) > 0.5) item.params = readPlant(old, GARDEN[item.asset]); return item; }
   if (old && item.asset === 'rock/cluster') { if (old.style === 'columns') item.asset = 'rock/columns'; else item.params = readStones(old); return item; }
-  if (!old || !/^(mammal|wild)\//.test(item.asset) || !Object.keys(old).some((k) => k in NAMES || GONE.includes(k))) return item;
+  if (old && DRIVEN.has(item.asset)) { if (String(old.colorway) in PAINTS || 'hull' in old || 'deck' in old || Object.keys(old).some((k) => hingeOf(item.asset, k))) item.params = readVehicle(item.asset, old); return item; }
+  if (!old || getDef(item.asset)?.family !== 'mammal' || !Object.keys(old).some((k) => k in NAMES || GONE.includes(k))) return item;
   const now: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(old)) if (k in NAMES) now[NAMES[k]] = v; else if (!GONE.includes(k) && !(k === 'pattern' && String(v).startsWith('#'))) now[k] = v;
   if (old.age === 'juvenile') now.young = 1;
