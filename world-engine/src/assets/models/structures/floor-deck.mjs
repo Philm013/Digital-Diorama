@@ -237,7 +237,7 @@ export function createAsset(userParams = {}) {
   const wood = ['boards', 'deckBoards', 'herringbone', 'basketweave'].includes(p.finish);
   // a photograph shows a whole floor at once; without one its boards and tiles are laid singly
   const laid = NOW.real && { boards: 'floorBoards', herringbone: 'parquet', basketweave: 'parquet', squareTile: 'floorTile', checker: 'checkerTile', hexTile: 'hexTile', flagstone: 'flagstones', terrazzo: 'terrazzo', carpet: 'carpet', setts: 'setts', gravel: 'gravel', lawn: 'grass', soil: 'soil', sand: 'sand' }[p.finish];
-  if (laid) core(Fi, o, holes, -ft, 0, covered(laid, tone[p.finish === 'checker' ? 3 : 0]));
+  if (laid || NOW.detail === 'far') core(Fi, o, holes, -ft, 0, laid ? covered(laid, tone[p.finish === 'checker' ? 3 : 0]) : tone[0]);
   else if (p.finish === 'deckBoards') {
     const n = Math.round(D / 0.145);
     for (let i = 0; i < n; i++)

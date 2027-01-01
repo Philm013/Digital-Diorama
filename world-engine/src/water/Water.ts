@@ -43,7 +43,7 @@ void main() {
 
 export const WATER_FRAG = /* glsl */ `
 uniform sampler2D uRipple;
-uniform float uSwell, uFoam, uRough;
+uniform float uSwell, uFoam, uRough, uLap;
 uniform vec2 uWindDir;
 uniform vec3 fogColor;
 uniform float fogNear, fogFar;
@@ -117,7 +117,7 @@ void main() {
   float wild = min(smoothstep(0.85, 1.5, speed / sqrt(9.8 * max(depth, 0.06))) + 0.3 * smoothstep(1.2, 3.0, speed), 1.0);
   float rapid = wild * smoothstep(0.64 - 0.24 * wild, 0.88, froth);
   float crest = smoothstep(0.35, 1.3, uSwell) * smoothstep(0.55, 0.9, froth) * smoothstep(0.1, 0.34, length(slope));
-  float foam = clamp((lap * 0.6 + rapid * 0.85 + crest * 0.7) * uFoam, 0.0, 1.0);
+  float foam = clamp((lap * 0.6 * uLap + rapid * 0.85 + crest * 0.7) * uFoam, 0.0, 1.0);
   vec3 c = mix(sky, weAmb * vec3(0.9, 0.95, 0.96) + weSunCol * 0.12 * weSunVis, clamp(foam / (foam + mirror * 0.8 + 1e-3), 0.0, 1.0));
   float a = clamp(mirror * 0.96 + foam * 0.85, 0.0, 1.0);
   // the glitter is brighter than its share of the mirror: it lifts the surface's opacity with it
@@ -216,7 +216,7 @@ export function waterMaterial(defines: Record<string, unknown> = {}, uniforms?: 
     vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, transparent: true, depthWrite: false, fog: true, defines,
     uniforms: uniforms ?? useAir({
       ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
-      uRipple: { value: rippleTexture() }, uSwell: { value: 0 }, uFoam: { value: 1 }, uRough: { value: 0.6 }, uWindDir: { value: new THREE.Vector2(1, 0) },
+      uRipple: { value: rippleTexture() }, uSwell: { value: 0 }, uFoam: { value: 1 }, uLap: { value: 1 }, uRough: { value: 0.6 }, uWindDir: { value: new THREE.Vector2(1, 0) },
     }),
   });
 }

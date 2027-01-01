@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import {
   addExtrusion, addTube, assemble, BASE, bindPart, clipTo, COLORWAYS, core, cut, GLASS, glaze, GLAZING, insetPoly, MAT,
-  METAL, prism, rectPoly, ring, skin, span, zonesFor,
+  METAL, NOW, prism, rectPoly, ring, skin, span, stout, zonesFor,
 } from './kit.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
 
@@ -459,12 +459,11 @@ export function createAsset(userParams = {}) {
       const S = [],
         put = S2 => {
           ring(S2, rectPoly(a, b, 0.02, head), rectPoly(a + 0.035, b - 0.035, 0.055, head - 0.035), z - 0.018, z + 0.018, C.trim);
-          const nx = 4,
-            ny = 7;
+          const coarse = NOW.detail === 'low', nx = coarse ? 3 : 4, ny = coarse ? 5 : 7, t = stout(0.007);
           for (let k = 1; k < nx; k++)
-            span(S2, a + ((b - a) * k) / nx - 0.007, a + ((b - a) * k) / nx + 0.007, 0.05, head - 0.03, z - 0.01, z + 0.01, C.trim);
+            span(S2, a + ((b - a) * k) / nx - t, a + ((b - a) * k) / nx + t, 0.05, head - 0.03, z - 0.01, z + 0.01, C.trim);
           for (let k = 1; k < ny; k++)
-            span(S2, a + 0.03, b - 0.03, (head * k) / ny - 0.007, (head * k) / ny + 0.007, z - 0.009, z + 0.009, C.trim);
+            span(S2, a + 0.03, b - 0.03, (head * k) / ny - t, (head * k) / ny + t, z - 0.009, z + 0.009, C.trim);
           span(S2, a + 0.03, b - 0.03, 0.05, head - 0.03, z - 0.004, z, C.lining3);
         };
       if (!i) return put(F);

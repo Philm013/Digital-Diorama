@@ -96,6 +96,8 @@ export class Actor {
   private relFast = 0;
   /** true while a script is steering this actor (ambient life pauses) */
   scripted = false;
+  /** it goes along a road or a railway: the engine's Transit moves it */
+  riding = false;
   ambientEnabled = true;
   ambient: AmbientState = 'idle';
   private ambientTimer = 1 + Math.random() * 3;
@@ -471,13 +473,13 @@ export class Actor {
     const m = this.model;
     if (!m) return;
     // ambient life (only when nothing else steers us)
-    if (live && this.ambientEnabled && !this.scripted) {
+    if (live && this.ambientEnabled && !this.scripted && !this.riding) {
       if (this.roams) this.runAmbient(dt, world);
       else if (!this.moves && this.doc.ambient !== false) this.runSessile(dt);
     }
     if (this.scripted && this.resting) this.resting = 0;
     // ground following
-    this.followGround(world);
+    if (!this.riding) this.followGround(world);
     // velocity estimate → automatic gait
     _v.subVectors(this.root.position, this.lastPos);
     _v.y = 0;
@@ -526,7 +528,7 @@ export class Actor {
       if (this.turnBones.length) this.bendIntoTurn(dt, this.speedSmoothed / Math.max(0.2, scale));
       if (this.feet) this.placeFeet(dt, world);
     }
-    if (!this.feet) this.lieAlongGround(dt, world);
+    if (!this.feet && !this.riding) this.lieAlongGround(dt, world);
     if (m.rig.length) this.animateRig(dt, t, rel, world);
     m.update?.(t);
     if (this.glowAtNight && world.night !== undefined) {
@@ -861,7 +863,7 @@ export class Actor {
     this.gaitPhase += dt * (moving ? cadence : 0);
     const flying = this.airborne || (this.isFlyer && moving), v = dt > 0 ? this.ahead / dt : 0;
     // (its front wheels point along the circle it is on, its rear wheels about 0.6 of its length behind them)
-    const ride = this.def.family === 'vehicle' ? { ahead: this.ahead, bend: Math.atan2(0.6 * this.realLength * this.yawFast, Math.max(0.3, Math.abs(v))) / DEG * (v < 0 ? -1 : 1), going: moving, aloft: this.airborne } : undefined;
+    const ride = this.def.family === 'vehicle' ? { ahead: this.ahead, turn: this.yawFast * dt, bend: Math.atan2(0.6 * this.realLength * this.yawFast, Math.max(0.3, Math.abs(v))) / DEG * (v < 0 ? -1 : 1), going: moving, aloft: this.airborne } : undefined;
     for (const r of this.model!.rig) {
       if (r.pose) r.hold = this.holds.get(r.name) ?? null;
       else if (this.holds.has(r.name)) { setNode(r, this.holds.get(r.name)!); continue; }
@@ -988,7 +990,9 @@ export class Actor {
     const off = wrapAngle(Math.atan2(to.x - p.x, to.z - p.z) - this.root.rotation.y), most = dt * clamp(3 / Math.max(long, 0.1), 0.7, 4);
     this.root.rotation.y += clamp(off, -most, most);
     const go = dt * spd * (0.35 + 0.65 * Math.max(0, Math.cos(off))), x = p.x + Math.sin(this.root.rotation.y) * go, z = p.z + Math.cos(this.root.rotation.y) * go;
-    if (free(x, z)) { p.x = clamp(x, b.minX + side, Math.max(b.minX + side, b.maxX - side)); p.z = clamp(z, b.minZ + side, Math.max(b.minZ + side, b.maxZ - side)); } else { this.circlePhase += 0.7 * this.circleWay; }
+    if (free(x, z)) { p.x = clamp(x, b.minX + side, Math.max(b.minX + side, b.maxX - side)); p.z = clamp(z, b.minZ + side, Math.max(b.minZ + side, b.maxZ - side)); }
+    // (no way ahead: it turns where it is, and when it looks the way it wanted to go and there is none, it goes elsewhere)
+    else if (Math.abs(off) < 0.3) this.circlePhase += 0.7 * this.circleWay;
   }
 
   /** climbs or sinks gently toward a height, staying this far over the ground here and just ahead, and under `top` */
@@ -997,6 +1001,10 @@ export class Actor {
     const low = Math.max(g, world.groundAt(p.x + Math.sin(yaw) * far, p.z + Math.cos(yaw) * far)) + over;
     this.lift = p.y + (clamp(y, low, Math.max(low, top)) - p.y) * Math.min(1, dt * 1.2) - g;
   }
+
+  /** somebody on the road waits for it: where it stands and idles, it gets up and goes elsewhere */
+  makeWay() { if (this.ambient === 'idle' && !this.scripted) this.inTheWay = true; }
+  private inTheWay = false;
 
   private runAmbient(dt: number, world: WorldQuery) {
     const p = this.root.position;
@@ -1022,10 +1030,23 @@ export class Actor {
       this.ambient = 'swim';
       return;
     }
+    if (loco === 'drive' && this.def.water === 'surface') {
+      // a boat goes round on its water, where there is room for the whole of its hull; in the shallows and on land it lies still
+      const r = this.radius * 0.8, deep = Math.min(0.8, this.height * 0.4);
+      const free = (x: number, z: number) => [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].every(([u, v]) => { const w = world.waterAt(x + u, z + v); return w !== null && w - world.groundAt(x + u, z + v) > deep; });
+      this.ambient = free(p.x, p.z) ? 'swim' : 'idle';
+      if (this.ambient === 'swim') this.roundHome(world, dt, 2 + 3 * long, (this.def.speed ?? 3) * 0.5, free);
+      return;
+    }
     // walkers / crawlers / hoppers
     this.ambientTimer -= dt;
     if (this.ambient === 'idle') {
       this.turnV = 0;
+      if (this.inTheWay && this.resting !== 2) {
+        this.inTheWay = false;
+        if (this.resting) this.getUp(); else if (this.pickTarget(world, 3 + this.radius * 4)) { this.ambient = 'move'; this.ambientTimer = 12; }
+        return;
+      }
       // now and then it glances aside for a moment, every few seconds on average: the head turns, the body stays put
       if (this.glance > 0) this.glance -= dt;
       else if (!this.resting && this.turnBones.length && this.R() < dt * 0.2) {

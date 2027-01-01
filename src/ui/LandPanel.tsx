@@ -14,7 +14,8 @@ import { BIOMES } from 'world-engine/biomes/templates';
 import type { BiomeTemplate, OtherLand } from 'world-engine/biomes/types';
 import { gardenOf } from 'world-engine/biomes/gardens';
 import { plantKinds } from 'world-engine/edit/Gardener';
-import { useEngine, useEngineVersion } from './store';
+import { placeById } from 'world-engine/region/places';
+import { useEngine, useEngineVersion, useHome } from './store';
 import { Btn, Section, Segmented, Slider, Toggle } from './common';
 import { haptic, uiSound } from './feedback';
 import { learnSignal } from '../learn/signals';
@@ -263,11 +264,11 @@ export function FeaturePicker({ sea = false }: { sea?: boolean }) {
 function PlantTools() {
   const engine = useEngine();
   const version = useEngineVersion();
-  const profile = useProfile(), t = engine.terrain!, [sea] = useSea(), { biome } = engine.doc, { garden } = engine, b = garden.brush, armed = engine.brush.tool === 'plant';
+  const profile = useProfile(), home = useHome(), t = engine.terrain!, [sea] = useSea(), { biome } = engine.doc, { garden } = engine, b = garden.brush, armed = engine.brush.tool === 'plant';
   const mixes = useMemo(() => [
-    ...garden.gardens(sea), ...(sea ? [] : BIOMES.filter((x) => x.terrain && !isSeaBed(x.terrain) && x.id !== biome && x.id !== 'blank' && habitatUnlocked(x.id, profile)).map((x) => ({ ...gardenOf(x.id), name: x.name, emoji: x.emoji }))),
-  ], [garden, sea, biome, profile, version]); // eslint-disable-line react-hooks/exhaustive-deps
-  const kinds = useMemo(() => plantKinds(biome, sea).filter((d) => isUnlocked('lib-all', profile) || !d.biomes.length || d.biomes.some((x) => x === biome || habitatUnlocked(x, profile))), [biome, sea, profile]);
+    ...garden.gardens(sea), ...(sea || home?.country ? [] : BIOMES.filter((x) => x.terrain && !isSeaBed(x.terrain) && x.id !== biome && x.id !== 'blank' && habitatUnlocked(x.id, profile)).map((x) => ({ ...gardenOf(x.id), name: x.name, emoji: x.emoji }))),
+  ], [garden, sea, home, biome, profile, version]); // eslint-disable-line react-hooks/exhaustive-deps
+  const kinds = useMemo(() => plantKinds(home?.lives ?? 'blank', sea).filter((d) => isUnlocked('lib-all', profile) || !d.biomes.length || home?.lives(d) || d.biomes.some((x) => habitatUnlocked(x, profile))), [home, sea, profile]);
   const [q, setQ] = useState('');
   const planted = engine.planted.sort((x, y) => y.n - x.n), total = planted.reduce((n, p) => n + p.n, 0);
   const set = (patch: Partial<typeof b>) => { garden.choose(patch); if (!armed) engine.setLandTool('plant'); };
@@ -542,6 +543,21 @@ function PaintTools() {
 }
 
 const SIZES = DIORAMA_SIZES;
+
+/** what a large environment has in place of a size and ready-made lands: its map, and the plan it was made from */
+export function PlanSection() {
+  const engine = useEngine(), t = engine.terrain!, place = placeById(engine.doc.region!.plan.place);
+  const ask = (detail: 'map' | 'plan') => { uiSound('tick'); document.dispatchEvent(new CustomEvent('dd-land', { detail })); };
+  return (
+    <Section title="The whole land" tour="plan-section">
+      <p className="text-[12.5px] text-ink/70">{place.emoji} <b>{place.name}</b>, {t.width} × {t.depth} m, from the world builder. Its size, its form and its places of work are in its plan.</p>
+      <div className="flex gap-1.5">
+        <Btn size="sm" className="flex-1" onClick={() => ask('map')} title="The world map (M)"><MapIcon size={15} /> World map</Btn>
+        <Btn size="sm" className="flex-1" onClick={() => ask('plan')}><Wand2 size={15} /> Change the plan</Btn>
+      </div>
+    </Section>
+  );
+}
 
 /** change the diorama's width and depth */
 export function SizeSection() {

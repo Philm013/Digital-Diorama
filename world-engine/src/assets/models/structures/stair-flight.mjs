@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import {
   addBeam, addBlob, addCylinder, addExtrusion, addLathe, addTube, addWire, assemble, BASE, bindPart, COLORWAYS, GLASS,
-  MAT, METAL, moved, SMOOTH, span, sweepX, zonesFor,
+  MAT, METAL, moved, NOW, SMOOTH, spaced, span, stout, sweepX, zonesFor,
 } from './kit.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
 
@@ -320,7 +320,7 @@ export function createAsset(userParams = {}) {
         void e;
       }
       if (tim || p.railing === 'iron') {
-        const c = Math.max(2, Math.round(flat / 0.12));
+        const c = Math.max(2, Math.round(flat / (tim ? 0.12 : spaced(0.12))));
         for (let i = 1; i < c; i++) {
           const q = at(i / c);
           if (tim)
@@ -344,7 +344,7 @@ export function createAsset(userParams = {}) {
               C.trim,
             );
           else {
-            addWire(M, up(q, 0), up(q, h), C.metal, 0.008, 6);
+            addWire(M, up(q, 0), up(q, h), C.metal, stout(0.008), 6);
             if (i % 2)
               addTube(
                 M,
@@ -365,7 +365,7 @@ export function createAsset(userParams = {}) {
       if (p.railing === 'cable') {
         for (let i = 1; i < 6; i++) addWire(M, up(A, (h * i) / 6), up(B, (h * i) / 6), C.metal, 0.005, 5);
         const c = Math.max(1, Math.round(len / 1.3));
-        for (let i = 1; i < c; i++) addWire(M, up(at(i / c), -0.05), up(at(i / c), h), C.metal, 0.016, 8);
+        for (let i = 1; i < c; i++) addWire(M, up(at(i / c), -0.05), up(at(i / c), h), C.metal, stout(0.016), 8);
       }
       if (p.railing === 'glass') {
         const pts = [up(A, -0.06), up(B, -0.06), up(B, h), up(A, h)],
@@ -377,7 +377,7 @@ export function createAsset(userParams = {}) {
         const geo = new THREE.BufferGeometry();
         geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(v), 3));
         G.push({ g: geo, c: C.glass });
-        addBeam(M, up(A, h + 0.01), up(B, h + 0.01), 0.03, 0.035, C.metal);
+        addBeam(M, up(A, h + 0.01), up(B, h + 0.01), 2 * stout(0.015), 2 * stout(0.0175), C.metal);
         for (const q of [0.15, 0.5, 0.85]) addCylinder(M, 0.022, 0.022, 0.05, 12, x, at(q)[1] + 0.02, at(q)[2], C.metal, 0, 0, Math.PI / 2);
       }
       void list;
@@ -468,7 +468,7 @@ export function createAsset(userParams = {}) {
           geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(v), 3));
           G.push({ g: geo, c: C.glass });
         } else {
-          const sub = p.railing === 'spindles' || p.railing === 'iron' ? 2 : 1;
+          const sub = (p.railing === 'spindles' || p.railing === 'iron') && NOW.detail !== 'low' ? 2 : 1;
           for (let i = 0; i < (n - 1) * sub; i++) {
             const a = (da * (i + 0.5)) / sub,
               y = r * (Math.floor(i / sub) + 1),
@@ -479,7 +479,7 @@ export function createAsset(userParams = {}) {
               e,
               f,
               p.railing === 'spindles' ? C.trim : C.metal,
-              p.railing === 'spindles' ? 0.014 : 0.01,
+              stout(p.railing === 'spindles' ? 0.014 : 0.01),
               7,
             );
           }

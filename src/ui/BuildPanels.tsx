@@ -1,19 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { clsx } from 'clsx';
 import { Search, Copy, Trash2, Crosshair, Blocks, Hand, ArrowDown, ArrowDownToLine, Wand2, Sun, Moon, RotateCcw, RotateCw, PanelLeftClose, PanelRightClose, ChevronLeft, ChevronRight, X } from 'lucide-react';
-import { CATALOG, CATEGORY_META, getDef, homeOf } from 'world-engine/assets/catalog';
+import { CATEGORY_META, getDef, homeOf } from 'world-engine/assets/catalog';
 import { findAssets } from 'world-engine/assets/find';
 import type { AssetDef } from 'world-engine/assets/types';
 import type { PlantHit } from 'world-engine/cover/Planting';
 import { COLOURS, getSettings, inWords, JOINTS, type Setting } from 'world-engine/assets/settings';
 import { roleOf, ROLE_META } from 'world-engine/assets/foodweb';
 import { BackdropControls } from './BackdropPanel';
-import { FeaturePicker, LandTools, ReadyLandsSection, SizeSection, readyLandNames } from './LandPanel';
+import { FeaturePicker, LandTools, PlanSection, ReadyLandsSection, SizeSection, readyLandNames } from './LandPanel';
 import type { FrameStyle, Season, Weather } from '../engine/types';
-import { BIOME_BY_ID } from 'world-engine/biomes/templates';
 import { STAMPS } from 'world-engine/land/landforms';
 import { wantsLevel } from 'world-engine/world/placed';
-import { useEngine, useEngineVersion, useEngineEvent } from './store';
+import { landOf } from '../biomes/region';
+import { LIBRARY } from '../library';
+import { useEngine, useEngineVersion, useEngineEvent, useHome } from './store';
 import { Btn, Chip, IconBtn, Range, Section, Segmented, Slider, Toggle, statusColor, timeLabel, useRow } from './common';
 import { ForecastControls } from './Forecast';
 import { AssetThumb } from './AssetThumb';
@@ -42,18 +43,20 @@ export function LibraryPanel({ compact, onAdded, onCollapse, onOpenLand }: { com
   const [heading, setHeading] = useState<string | null>(null);
   const shelves = usePressedInView(cat);
   useEffect(() => { try { localStorage.setItem('dd-lib-cat', cat); } catch { /* ignore */ } }, [cat]);
-  const biome = engine.doc?.biome ?? 'blank';
+  const home = useHome();
   const inScene = useMemo(() => new Set([...engine.actorList, ...engine.planted].map((a) => a.def.id)), [engine, engine.version]); // eslint-disable-line react-hooks/exhaustive-deps
   // species of habitats further along the ranger path stay hidden until they are unlocked
   const everywhere = isUnlocked('lib-all', profile);
   // (habitat tiles take the place of the land, so they are offered in World & land; a search still finds rocks and water features)
   const allowed = useMemo(() => {
-    const ok = (d: AssetDef) => !d.base && (everywhere || !homeOf(d).length || homeOf(d).some((b) => b === biome || habitatUnlocked(b, profile)));
+    const ok = (d: AssetDef) => !d.base && (everywhere || !homeOf(d).length || !!home?.lives(d) || homeOf(d).some((b) => habitatUnlocked(b, profile)));
     return ok;
-  }, [everywhere, biome, profile]);
-  const hidden = useMemo(() => CATALOG.filter((d) => !d.base && !allowed(d)).length, [allowed]);
-  const items = useMemo(() => (q.trim() ? findAssets(q, { among: CATALOG.filter(allowed) })
-    : CATALOG.filter((d) => allowed(d) && d.category === cat && !(fits && biome !== 'blank' && homeOf(d).length && !homeOf(d).includes(biome)))), [q, cat, fits, biome, allowed]);
+  }, [everywhere, home, profile]);
+  /** it is at home here, or nowhere in particular */
+  const belongs = useMemo(() => (d: AssetDef) => !home || !homeOf(d).length || home.lives(d), [home]);
+  const hidden = useMemo(() => LIBRARY.filter((d) => !d.base && !allowed(d)).length, [allowed]);
+  const items = useMemo(() => (q.trim() ? findAssets(q, { among: LIBRARY.filter(allowed) })
+    : LIBRARY.filter((d) => allowed(d) && d.category === cat && (!fits || belongs(d)))), [q, cat, fits, belongs, allowed]);
   const groups = useMemo(() => {
     const m = new Map<string, AssetDef[]>();
     for (const d of items) { if (!m.has(d.group)) m.set(d.group, []); m.get(d.group)!.push(d); }
@@ -61,7 +64,7 @@ export function LibraryPanel({ compact, onAdded, onCollapse, onOpenLand }: { com
   }, [items]);
   // a long shelf can be narrowed down to one of its headings
   const headings = !q && groups.length > 5 ? groups.map(([g]) => g) : [], only = heading && headings.includes(heading) ? heading : null;
-  const counts = useMemo(() => Object.fromEntries(CATS.map((c) => [c, CATALOG.filter((d) => d.category === c && allowed(d) && (!fits || biome === 'blank' || !homeOf(d).length || homeOf(d).includes(biome))).length])), [fits, biome, allowed]);
+  const counts = useMemo(() => Object.fromEntries(CATS.map((c) => [c, LIBRARY.filter((d) => d.category === c && allowed(d) && (!fits || belongs(d))).length])), [fits, belongs, allowed]);
   // landforms and habitat tiles are part of the land, not the inventory, so searching for one shows the way to it
   const landHits = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -88,7 +91,7 @@ export function LibraryPanel({ compact, onAdded, onCollapse, onOpenLand }: { com
     <div className="flex h-full flex-col" data-tour="inventory">
       <div className={clsx('border-b border-black/5', compact ? 'space-y-1.5 px-2.5 pb-1.5 pt-1' : 'space-y-2 p-3 pb-2')}>
         {!compact && (
-          <SideHeader icon="🎒" accent="#7c5cff" title="Inventory" subtitle={`${CATALOG.length} plants, animals and more`}
+          <SideHeader icon="🎒" accent="#7c5cff" title="Inventory" subtitle={`${LIBRARY.length} plants, animals and more`}
             action={onCollapse && <IconBtn label="Hide inventory" onClick={onCollapse} className="h-9 w-9 text-ink/50"><PanelLeftClose size={18} /></IconBtn>} />
         )}
         <div className="flex gap-1.5">
@@ -96,9 +99,9 @@ export function LibraryPanel({ compact, onAdded, onCollapse, onOpenLand }: { com
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink/40" />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search species & things…" className={clsx('dd-input pl-9 text-[15px]', compact ? 'h-10' : 'h-11')} data-tour="inv-search" />
           </div>
-          {compact && !q && biome !== 'blank' && ['animals', 'plants', 'fungi'].includes(cat) && (
-            <button onClick={() => setFits(!fits)} title={fits ? `Showing only species from the ${BIOME_BY_ID[biome]?.name ?? biome}` : 'Showing everything'} className={clsx('flex h-10 shrink-0 items-center gap-1 rounded-2xl px-3 font-display text-[13px] font-semibold transition', fits ? 'bg-emerald-600 text-white' : 'bg-black/[0.06] text-ink/60')}>
-              {BIOME_BY_ID[biome]?.emoji ?? '📍'} {fits ? 'Here' : 'All'}
+          {compact && !q && home && ['animals', 'plants', 'fungi'].includes(cat) && (
+            <button onClick={() => setFits(!fits)} title={fits ? `Showing only species from ${home.where}` : 'Showing everything'} className={clsx('flex h-10 shrink-0 items-center gap-1 rounded-2xl px-3 font-display text-[13px] font-semibold transition', fits ? 'bg-emerald-600 text-white' : 'bg-black/[0.06] text-ink/60')}>
+              {home.emoji} {fits ? 'Here' : 'All'}
             </button>
           )}
         </div>
@@ -113,10 +116,10 @@ export function LibraryPanel({ compact, onAdded, onCollapse, onOpenLand }: { com
           </div>
         )}
         {!compact && <Headings list={headings} value={only} onChange={setHeading} />}
-        {!compact && !q && biome !== 'blank' && ['animals', 'plants', 'fungi'].includes(cat) && (
+        {!compact && !q && home && ['animals', 'plants', 'fungi'].includes(cat) && (
           <button onClick={() => setFits(!fits)} className={clsx('flex w-full items-center gap-2 rounded-2xl px-3 py-2 text-left text-[13px] font-semibold transition', fits ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200' : 'bg-black/[0.04] text-ink/60')}>
             <span className={clsx('grid h-5 w-5 place-items-center rounded-md text-[11px] text-white', fits ? 'bg-emerald-600' : 'bg-black/20')}>{fits ? '✓' : ''}</span>
-            Only species that live in the {BIOME_BY_ID[biome]?.name ?? biome}
+            Only species that live in {home.where}
           </button>
         )}
       </div>
@@ -130,7 +133,7 @@ export function LibraryPanel({ compact, onAdded, onCollapse, onOpenLand }: { com
           </div>
         )}
         {groups.length === 0 && !landHits.forms.length && !landHits.tiles.length && <div className="py-10 text-center text-sm text-ink/55">Nothing here — try turning off the habitat filter or searching.</div>}
-        {hidden > 0 && (!fits || biome === 'blank' || !!q) && ['animals', 'plants', 'fungi'].includes(cat) && (
+        {hidden > 0 && (!fits || !home || !!q) && ['animals', 'plants', 'fungi'].includes(cat) && (
           <button type="button" onClick={() => showLocked('lib-all')} className="mb-3 flex w-full items-center gap-2 rounded-2xl bg-amber-50 px-3 py-2 text-left text-[12px] font-semibold text-amber-900 ring-1 ring-amber-200">
             <LockBadge /> {hidden} more species live in habitats you haven’t unlocked yet.
           </button>
@@ -421,7 +424,7 @@ function ActorInspector({ id, onCollapse, compact }: { id: string; onCollapse?: 
             )}
             {perched && <Btn size="sm" onClick={() => setTransform(() => engine.placing.drop(a))}><ArrowDown size={14} /> Put back on the ground</Btn>}
             {!perched && engine.terrain && wantsLevel(def) && <Btn size="sm" onClick={() => { engine.levelUnder(a); bump((x) => x + 1); }}><ArrowDownToLine size={14} /> Level the ground here</Btn>}
-            {a.moves && <Toggle label="Moves around on its own" checked={a.roams} onChange={(v) => edit(() => { a.doc.ambient = v; })} hint="Ambient life in Explore mode" />}
+            {a.moves && <Toggle label="Moves around on its own" checked={a.roams} onChange={(v) => edit(() => { a.doc.ambient = v; })} hint={engine.onWay(a) ? `Goes along the ${a.def.rail ? 'rails' : 'road'} in Explore mode` : 'Ambient life in Explore mode'} />}
             {a.clipNames.length > 0 && (
               <div>
                 <div className="mb-1.5 text-[13px] font-semibold text-ink/80">Animation</div>
@@ -619,9 +622,9 @@ function DioramaPanel({ onCollapse, compact }: { onCollapse?: () => void; compac
       )}
       <div className="min-h-0 flex-1 overflow-y-auto px-3">
         {t && <Section title="Land tools" tour="land-section"><LandTools /></Section>}
-        {t && <SizeSection />}
+        {t && (landOf(engine.doc) ? <PlanSection /> : <SizeSection />)}
         {engine.base && <BaseTileSection />}
-        <ReadyLandsSection />
+        {!landOf(engine.doc) && <ReadyLandsSection />}
         <Section title="Sky & weather"><EnvironmentControls /></Section>
         <Section title="Backdrop" tour="backdrop-section"><BackdropControls /></Section>
         <Section title="Display" tour="look-section">

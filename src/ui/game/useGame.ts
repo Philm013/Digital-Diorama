@@ -6,8 +6,8 @@ import { roleOf } from 'world-engine/assets/foodweb';
 
 export interface GameState {
   health: Health; quests: Quest[]; stars: number; done: number;
-  /** this diorama on the ranger path: whether it can complete an expedition, and whether it has */
-  expedition: { counts: boolean; complete: boolean };
+  /** this diorama on the ranger path: whether it can complete an expedition, and whether it has; `planned`: it comes from the world builder */
+  expedition: { counts: boolean; complete: boolean; planned?: boolean };
 }
 
 /** re-render on profile changes (XP, discoveries, badges) */
@@ -29,7 +29,7 @@ export function useGame(engine: Engine | undefined, version: number, loaded: boo
     const health = ecosystemHealth(engine);
     const list = quests(engine, health);
     const counts = engine.doc.kind !== 'model';
-    return { health, quests: list, stars: starsFor(list), done: list.filter((q) => q.done).length, expedition: { counts, complete: counts && getProfile().completed.includes(engine.doc.id) } };
+    return { health, quests: list, stars: starsFor(list), done: list.filter((q) => q.done).length, expedition: { counts, complete: counts && getProfile().completed.includes(engine.doc.id), planned: !!engine.doc.region } };
   }, [engine, version, loaded, profileV]); // eslint-disable-line react-hooks/exhaustive-deps
   const baselined = useRef(false);
   useEffect(() => {

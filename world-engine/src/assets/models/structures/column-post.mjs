@@ -365,7 +365,7 @@ export function createAsset(userParams = {}) {
   }
   if (o === 'timber') {
     const w = R * 0.7;
-    span(B, -R, R, 0, 0.22, -R, R, C.stone);
+    span(B, -R, R, 0, 0.22, -R, R, C.stone); B.at(-1).keep = true;
     addExtrusion(
       S,
       [
@@ -384,13 +384,14 @@ export function createAsset(userParams = {}) {
       new THREE.Matrix4().makeRotationX(Math.PI / 2),
     );
     span(K, -H * 0.36, H * 0.36, H - 0.02, H + 0.2, -w, w, C.beam);
+    const bends = NOW.detail === 'far' ? 2 : 7;
     for (const s of [-1, 1])
-      for (let i = 0; i < 7; i++) {
+      for (let i = 0; i < bends; i++) {
         const q = k => {
-          const a = ((k / 7) * Math.PI) / 2;
+          const a = ((k / bends) * Math.PI) / 2;
           return [s * (w * 0.6 + H * 0.24 * (1 - Math.cos(a))), H - H * 0.27 * (1 - Math.sin(a)) + 0.02, 0];
         };
-        addBeam(K, q(i), q(i + 1.12), w * 0.9, w * 1.2, C.beam);
+        addBeam(K, q(i), q(i + (bends - i > 1 ? 1.12 : 1)), w * 0.9, w * 1.2, C.beam); K.at(-1).keep = true;
       }
     for (const y of [H - 0.3, 0.4])
       for (const s of [-1, 1]) addCylinder(M, 0.018, 0.018, 0.02, 8, 0, y, s * (w + 0.005), C.metal, Math.PI / 2);
@@ -511,7 +512,7 @@ export function createAsset(userParams = {}) {
   const all = [B, S, K, Sm, M].map(l => l.splice(0));
   for (let i = 0; i < p.count; i++) {
     const x = (i - (p.count - 1) / 2) * p.spacing;
-    all.forEach((l, k) => l.forEach(q => [B, S, K, Sm, M][k].push({ g: q.g.clone().translate(x, 0, 0), c: q.c })));
+    all.forEach((l, k) => l.forEach(q => [B, S, K, Sm, M][k].push({ ...q, g: q.g.clone().translate(x, 0, 0) })));
   }
   assemble(
     root,

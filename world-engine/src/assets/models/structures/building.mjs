@@ -30,6 +30,7 @@ import { createAsset as glasshouse } from './glasshouse.mjs';
 import { createAsset as kitchen } from './kitchen-run.mjs';
 import { createAsset as mill } from './mill-works.mjs';
 import { createAsset as porch } from './porch-veranda.mjs';
+import { createAsset as track } from './rail-track.mjs';
 import { createAsset as railing } from './railing-run.mjs';
 import { createAsset as dome } from './roof-dome-spire.mjs';
 import { createAsset as dormer } from './roof-dormer.mjs';
@@ -64,7 +65,7 @@ export { PLANS } from './plans/index.mjs';
 export const PARTS = {
   'balcony-unit': balcony, 'bathroom-suite': bathroom, 'braced-tower': braced, 'hedge-maze': hedgeMaze, 'bridge-span': bridge, 'canopy-awning': canopy, 'ceiling-panel': ceiling, 'chimney-hearth': chimney, 'column-post': column,
   'configurable-wall-envelope': wall, 'cornice-trim': cornice, 'door-unit': door, 'elevator-core': elevator, fittings, 'floating-base': floating, 'floor-deck': floor, 'foundation-base': foundation, glasshouse,
-  'kitchen-run': kitchen, 'mill-works': mill, 'porch-veranda': porch, 'railing-run': railing, 'roof-dome-spire': dome, 'roof-dormer': dormer, 'roof-pitched': roof,
+  'kitchen-run': kitchen, 'mill-works': mill, 'porch-veranda': porch, 'rail-track': track, 'railing-run': railing, 'roof-dome-spire': dome, 'roof-dormer': dormer, 'roof-pitched': roof,
   'roof-temple': templeRoof, 'roof-truss': truss, shelter, 'stair-flight': stair, 'tank-silo': tank, 'wall-arcade': arcade, 'wall-battlement': battlement, 'wall-boundary': boundary, 'wall-corner-junction': corner,
   'wall-curved': curved, 'wall-facade-grid': facade, 'wall-gable-end': gable, 'wall-industrial-bay': bay, 'wall-living': living, 'wall-log': log,
   'wall-partition': partition, 'wall-perforated-screen': screen, 'wall-retaining': retaining, 'wall-ruin': ruin, 'wall-shopfront': shopfront, 'wall-timber-frame': timber, 'wall-tower': tower, 'window-unit': windowUnit, 'yard-props': yard,
@@ -96,9 +97,28 @@ export function layout(user = {}) {
   const items = [], plan = PLANS[user.plan] ?? PLANS.house, o = Object.fromEntries(Object.entries(getSchema({ plan: PLANS[user.plan] ? user.plan : 'house' })).map(([k, s]) => [k, allowed(s, user[k])]));
   if (o.colorway === 'own') o.colorway = undefined;
   if (o.detail === 'far') o.interior = false;
-  plan.plan((part, { outside, inside, ...p }, x = 0, y = 0, z = 0, ry = 0) => { if (o.interior || outside || !(inside || ROOMS.has(part))) items.push({ part, params: simpler(part, p, o.detail, !!user.real), x, y, z, ry }); }, o);
+  plan.plan((part, { outside, inside, ...p }, x = 0, y = 0, z = 0, ry = 0) => { if (o.interior || outside || !(inside || ROOMS.has(part))) items.push({ part, params: simpler(p, o.detail), x, y, z, ry }); }, o);
+  mitre(items);
   if (!plan.afloat && !user.level) items.push(...footings(items));
   return items;
+}
+
+/** cornices, bands and copings that meet at an outer corner are led up to it and cut to fit each other */
+function mitre(items) {
+  const runs = items.filter((i) => i.part === 'cornice-trim').map((i) => ({ i, l: (i.params.length ?? 3) / 2, to: [Math.cos(i.ry), -Math.sin(i.ry)], out: [Math.sin(i.ry), Math.cos(i.ry)], ends: {} })), dot = (a, b) => a[0] * b[0] + a[1] * b[1];
+  for (let a = 0; a < runs.length; a++) for (let b = a + 1; b < runs.length; b++) {
+    const A = runs[a], B = runs[b], p = A.i, q = B.i, cos = dot(A.out, B.out), same = (k, d) => (p.params[k] ?? d) === (q.params[k] ?? d);
+    if (Math.abs(p.y - q.y) > 0.02 || cos > 0.95 || cos < -0.17 || !same('profile', 'modillion') || !same('scale', 1)) continue;
+    // where the two walls meet, from the middle of each
+    const dx = q.x - p.x, dz = q.z - p.z, det = A.to[0] * B.to[1] - A.to[1] * B.to[0], s = (dx * B.to[1] - dz * B.to[0]) / det, t = (dx * A.to[1] - dz * A.to[0]) / det, more = [Math.abs(s) - A.l, Math.abs(t) - B.l];
+    if (Math.max(Math.abs(more[0]), Math.abs(more[1])) > 0.6 || -t * dot(B.to, A.out) > 0 || -s * dot(A.to, B.out) > 0) continue;
+    const bend = Math.round((Math.acos(cos) * 180) / Math.PI); A.ends[s > 0 ? 'right' : 'left'] = [more[0], bend]; B.ends[t > 0 ? 'right' : 'left'] = [more[1], bend];
+  }
+  for (const { i, l, to, ends: { left, right } } of runs) {
+    if (!left && !right) continue;
+    const [x0, x1] = [left?.[0] ?? 0, right?.[0] ?? 0], go = (x1 - x0) / 2; i.x += to[0] * go; i.z += to[1] * go;
+    i.params = { ...i.params, length: 2 * l + x0 + x1, corner: left && right ? 'both' : left ? 'left' : 'right', bend: (left ?? right)[1] };
+  }
 }
 
 /** what goes down into the ground under a wall that starts there: a building stands firm on land that slopes */
@@ -123,21 +143,16 @@ function footing({ w, d, r }) {
 PARTS.footing = footing;
 
 /** The same part made of fewer pieces: larger bricks and slates, or none at all. */
-function simpler(part, p, detail, real) {
+function simpler(p, detail) {
   if (detail === 'high') return p;
   const q = { ...p, unitScale: Math.min(2.5, (p.unitScale ?? 1) * (detail === 'medium' ? 1.6 : 2.5)) };
   if (detail !== 'medium') { q.rafters = false; q.smoothness = Math.max(p.smoothness ?? 0, detail === 'far' ? 0.6 : 0.4); if (q.covering === 'fishScale' || q.covering === 'pantile') q.covering = 'slate'; }
-  if (detail === 'far') {
-    // a photograph shows bricks and slates at no cost; without one they would be laid singly
-    if (!real) {
-      for (const k of ['exteriorCladding', 'cladding', 'gableCladding']) if (q[k]) q[k] = 'stucco';
-      if (part === 'floor-deck') q.finish = ['lawn', 'soil', 'sand', 'gravel'].includes(q.finish) ? q.finish : 'concrete'; else if (q.finish) q.finish = 'stucco';
-      if (q.covering && q.form !== 'flat') q.covering = 'standingSeam';
-    }
-    q.interiorLining = 'stucco'; q.gutters = false; q.surround = 'none'; q.windowMullionStyle = 'frameless';
-  }
+  if (detail === 'far') { q.gutters = false; q.windowMullionStyle = 'frameless'; }
   return q;
 }
+
+/** what stands about is made of short thin things that carry each other: from afar those stay too */
+const FURNITURE = new Set(['fittings', 'yard-props', 'shelter', 'canopy-awning']);
 
 /**
  * Puts parts together: what stands still becomes one mesh for each material, shaded as one building; what moves stays on
@@ -152,6 +167,7 @@ export function assembleParts(items, name = 'building', { real = false, detail =
     items.forEach((it, i) => {
       const make = PARTS[it.part];
       if (!make) return;
+      NOW.small = FURNITURE.has(it.part);
       const part = make({ ...it.params, mergeForProduction: true });
       part.position.set(it.x, it.y, it.z);
       part.rotation.y = it.ry;
@@ -160,8 +176,8 @@ export function assembleParts(items, name = 'building', { real = false, detail =
       const lit = ((i * 7919 + Math.round(it.x * 13 + it.y * 29 + it.z * 17) * 104729) >>> 3) % 3 > 0;
       const walk = (o, pivot) => {
         const key = o.userData.rigKey;
-        if (key && detail === 'far' && LIVES.test(key) && !BIG.test(key)) return;
-        if (key && (LIVES.test(key) || (!shut && OPENS.test(key)))) pivots.push((pivot = o));
+        // (from afar only what is big is seen moving: a flag or a crane stands still)
+        if (key && ((LIVES.test(key) && (detail !== 'far' || BIG.test(key))) || (!shut && OPENS.test(key)))) pivots.push((pivot = o));
         for (const [, list, mat] of o.userData.layers ?? []) {
           const m = mat === GLASS && PANES.test(it.part) ? (rooms ? (lit ? LIT : GLASS) : PANE) : mat, into = pivot ? (pivot.userData.own ??= new Map()) : still, at = pivot ? pivot.matrixWorld.clone().invert().multiply(o.matrixWorld) : o.matrixWorld;
           for (const q of list) q.g.applyMatrix4(at);
@@ -174,7 +190,7 @@ export function assembleParts(items, name = 'building', { real = false, detail =
       if (it.part === 'chimney-hearth' && !['hearth', 'stove'].includes(it.params.mode)) pots.push(potOf(part));
       walk(part, null);
     });
-  } finally { NOW.collect = false; }
+  } finally { NOW.collect = NOW.small = false; }
   const solids = (by) => [MAT, SMOOTH, METAL].filter((m) => by.has(m)).map((m) => [by.get(m), m === METAL]), others = (by) => [...by].filter(([m]) => m.isMaterial);
   const body = weld(solids(still), least()), leaves = pivots.map((p) => weld(solids(p.userData.own ?? new Map()), least())), shade = body.n ? new Shade([body], { fine: fine || 48, age }) : null, panes = others(still).map(([m, list]) => [m, weld([[list]])]);
   if (shade && (detail === 'low' || detail === 'far')) body.cull(shade.look(shut ? panes.map(([, w]) => w) : []));

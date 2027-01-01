@@ -366,8 +366,8 @@ export function createAsset(userParams = {}) {
         mount(piv, f, g2);
       }
       for (const x of [a - 0.08, b + 0.08]) {
-        span(M, x - 0.02, x + 0.02, base, oh - 0.1, -0.1, -0.04, C.metal);
-        span(M, x - 0.02, x + 0.02, oh + 0.2, oh + 0.26, -0.45 - (oh - base), -0.4, C.metal);
+        span(M, x - 0.02, x + 0.02, base, oh + 0.26, -0.1, -0.04, C.metal);
+        span(M, x - 0.02, x + 0.02, oh + 0.2, oh + 0.26, -0.45 - (oh - base), -0.1, C.metal);
       }
       if (dock) {
         for (const s of [-1, 1])

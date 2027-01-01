@@ -42,14 +42,15 @@ const letters = (text) => { const out = []; for (const ch of String(text || '').
 /** how long a text is at a letter height of `size` */
 export const textWidth = (text, size) => { const s = letters(text); return s.length ? ((s.reduce((w, { ch }) => w + (ch === ' ' ? SPACE : reach(ch) + GAP), 0) - GAP + 1.5) * size) / 10 : 0; };
 
-/** Text on a wall that faces +z: `cx` its middle, `y` its foot, its back at z − thick / 2; `weight` the width of a stroke. */
+/** Text on a wall that faces +z: `cx` its middle, `y` its foot, its back at z − thick / 2; `weight` the width of a stroke. It is one piece, so that its narrow letters are drawn from as far as its wide ones. */
 export function addText(list, text, size, cx, y, z, c, thick = 0.03, weight = 0.15) {
   const k = size / 10, h = weight * 5, n = { medium: 5, low: 3, far: 3 }[NOW.detail] ?? 8, z0 = z - thick / 2, z1 = z + thick / 2, deep = NOW.detail === 'high' || NOW.detail === 'medium'; let x = cx - textWidth(text, size) / 2 + h * k;
   /** the two corners of a stroke's end at p, running on along d by `on`; one that ends on the foot or the head line is cut level with it */
   const end = (p, d, on, way) => [1, -1].map((s) => { const q = [p[0] - d[1] * h * s, p[1] + d[0] * h * s], line = Math.abs(d[1]) < 0.35 ? null : Math.abs(p[1]) < 1e-6 ? -h : Math.abs(p[1] - 10) < 1e-6 ? 10 + h : null, t = line === null ? on * way : (line - q[1]) / d[1]; return [q[0] + d[0] * t, q[1] + d[1] * t]; });
+  const v = [], quad = (a, b, c2, d) => v.push(...a, ...b, ...c2, ...a, ...c2, ...d);
   for (const { ch, marks } of letters(text)) {
     if (ch === ' ') { x += SPACE * k; continue; }
-    const v = [], P = ([a, b], d) => [x + a * k, y + (b * k * 10 + h * 10 * k) / (10 + 2 * h), d], quad = (a, b, c2, d) => v.push(...a, ...b, ...c2, ...a, ...c2, ...d), mid = reach(ch) / 2;
+    const P = ([a, b], d) => [x + a * k, y + (b * k * 10 + h * 10 * k) / (10 + 2 * h), d], mid = reach(ch) / 2;
     for (const line of [...lines(GLYPHS[ch], n), ...marks.flatMap((m) => lines(MARKS[m], 4).map((l) => l.map(([a, b]) => [a + mid, b])))]) {
       const dir = line.slice(1).map((q, i) => { const d = [q[0] - line[i][0], q[1] - line[i][1]], l = Math.hypot(...d) || 1; return [d[0] / l, d[1] / l]; }), last = dir.length - 1, bend = (a, b) => Math.atan2(a[0] * b[1] - a[1] * b[0], a[0] * b[0] + a[1] * b[1]);
       // a stroke bends with a curve; at a corner two strokes meet, and each runs on to fill it
@@ -62,7 +63,7 @@ export function addText(list, text, size, cx, y, z, c, thick = 0.03, weight = 0.
         was = on || !to ? now : end(p, to, fill(d, to), -1); open = !on;
       });
     }
-    list.push({ g: new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(v, 3)), c });
     x += (reach(ch) + GAP) * k;
   }
+  if (v.length) list.push({ g: new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(v, 3)), c });
 }

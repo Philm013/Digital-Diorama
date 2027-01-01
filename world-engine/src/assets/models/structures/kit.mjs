@@ -59,6 +59,8 @@ export const hexOf = v =>
       ? parseInt(v.replace('#', ''), 16)
       : null;
 
+/** a colour part of the way (`k`) from one to another */
+const between = (a, b, k) => [65536, 256, 1].reduce((o, m) => o + Math.round((Math.floor(a / m) & 255) * (1 - k) + (Math.floor(b / m) & 255) * k) * m, 0);
 /** a tone lighter or darker, of the same material */
 export const shade = (tone, f) => [16, 8, 0].reduce((a, s) => a + Math.min(255, Math.round((((tone & 0xffffff) >> s) & 255) * f)) * 2 ** s, 0) + Math.floor(tone / 0x1000000) * 0x1000000;
 
@@ -110,6 +112,8 @@ export function zonesFor(name, o = {}) {
   // the dressed stones round an opening: the trim's colour where that is a stone's, else the stone itself
   const t = out.trim & 0xffffff;
   out.quoin = timber(t) === 'wood-painted' ? as(t, dressed(t)) : out.stone;
+  // (joints are thinner than a pixel where the coarse levels are seen: pale ones between dark bricks would sparkle)
+  if (NOW.detail === 'low' || NOW.detail === 'far') out.mortar = as(between(out.mortar & 0xffffff, out.clad & 0xffffff, 0.65), ZONE.mortar());
   return out;
 }
 const TONED = new Set(['clad', 'lining', 'roof', 'floor', 'stone', 'leaf']);
@@ -128,20 +132,30 @@ export function rng(seed) {
 export const MAT = { name: 'solid' }, SMOOTH = { name: 'smooth' }, METAL = { name: 'metal' };
 const solid = (m) => m === MAT || m === SMOOTH || m === METAL;
 /** the grid that finds the shade (cells along the longest side), and how faces are cut to show it (see Weld.light) */
-export const FINE = { high: [84, [2.4, 0.3, 0.06, 90000]], medium: [60, [3.6, 0.5, 0.09, 45000]], low: [40, [7, 1, 0.14, 15000]], far: [0, []] };
+export const FINE = { high: [84, [2.4, 0.3, 0.06, 90000]], medium: [60, [3.6, 0.5, 0.09, 45000]], low: [40, [7, 1, 0.14, 15000]], far: [40, [9, 1.6, 0.24, 9000]] };
 
-/** What a coarser level of detail leaves out: the pieces thinner than this (m), and part of the sides of round things. */
-const LESS = { medium: [0.006, 0.75], low: [0.04, 0.5], far: [0.2, 0.34] };
-export const least = () => LESS[NOW.detail]?.[0] ?? 0;
+/**
+ * What a coarser level of detail leaves out: the pieces thinner than this (m), and part of the sides of round things. From
+ * afar short pieces (under LONG) must be thicker to stay, while the posts, beams and planks go on holding up the roof.
+ */
+const LESS = { medium: [0.006, 0.75], low: [0.04, 0.5], far: [0.04, 0.34, 0.2] }, LONG = 0.7;
+export const least = () => (LESS[NOW.detail] ? LESS[NOW.detail][0] - 1e-5 : 0); // (what is just that thick stays, however its numbers are rounded)
 export const round = (n) => { const k = LESS[NOW.detail]?.[1]; return !k || n < 5 ? n : Math.max(n > 8 ? 6 : 4, Math.round(n * k)); };
+/** Railings at a coarse level, which leaves out what is thinner than 4 or 6 cm: half the thickness of a bar that is to stay, and how far apart such bars stand. */
+const BARS = { low: [0.021, 0.19], far: [0.03, 0.5] };
+export const stout = (v) => Math.max(v, BARS[NOW.detail]?.[0] ?? 0), spaced = (d) => Math.max(d, BARS[NOW.detail]?.[1] ?? 0);
+/** The gap between two boards, which is only noise from where the coarse levels are seen. */
+export const seam = (v) => (NOW.detail === 'low' || NOW.detail === 'far' ? 0 : v);
 /** the pieces of a list that are drawn at this level of detail: small ones go by the second longest of their sides */
 export function worth(list) {
-  const thin = least(); if (!thin) return list;
-  return list.filter(({ g }) => {
-    if (g.how?.whole) return true; // a piece of one surface
-    // (a slab may lie at a slant: its own outline tells how wide it is)
-    if (g.poly) { let a = 0, l = 0; g.poly.forEach(([x, y], i, P) => { const [u, v] = P[(i + 1) % P.length]; a += x * v - u * y; l = Math.max(l, Math.hypot(u - x, v - y)); }); const w = Math.abs(a) / 2 / (l || 1), t = typeof g.z1 === 'function' ? w : Math.abs(g.z1 - g.z0); return Math.max(Math.min(w, l), Math.min(t, Math.max(w, l))) >= thin; }
-    if (!g.boundingBox) g.computeBoundingBox(); const { min, max } = g.boundingBox, d = [max.x - min.x, max.y - min.y, max.z - min.z].sort((a, b) => a - b); return d[1] >= thin;
+  const thin = least(), short = LESS[NOW.detail]?.[2] ?? thin, long = NOW.small ? LONG / 3 : LONG; if (!thin) return list;
+  const big = (sides) => { const [, second, longest] = sides.sort((a, b) => a - b); return second >= (longest < long ? short : thin); };
+  return list.filter(({ g, keep }) => {
+    if (keep || g.how?.whole) return true; // what carries something, and a piece of one surface
+    // (a slab may lie at a slant: its own outline tells how wide it is; what a window leaves of a board or a brick goes by
+    // the whole one, or the wall would have a gap there)
+    if (g.poly) { let a = 0, l = 0; (g.how?.unit ?? g.poly).forEach(([x, y], i, P) => { const [u, v] = P[(i + 1) % P.length]; a += x * v - u * y; l = Math.max(l, Math.hypot(u - x, v - y)); }); const w = Math.abs(a) / 2 / (l || 1), t = typeof g.z1 === 'function' ? w : Math.abs(g.z1 - g.z0); return big([w, l, t]); }
+    if (!g.boundingBox) g.computeBoundingBox(); const { min, max } = g.boundingBox; return big([max.x - min.x, max.y - min.y, max.z - min.z]);
   });
 }
 
@@ -153,10 +167,13 @@ export function meshOf(w, material, name) {
 }
 /** Makes a part's layers ([name, pieces, material]) into meshes: one for each material, or one for each layer. */
 export function assemble(root, layers, merge) {
-  layers = layers.map(([name, list, m]) => [name, worth(list), m]).filter((l) => l[1].length);
+  const seen = layers.map(([name, list, m]) => [name, worth(list), m]).filter((l) => l[1].length);
+  // (what is all thin bars, such as a railing that stands by itself, is drawn with every one of them)
+  const thin = seen.length || NOW.collect ? least() : 0;
+  layers = thin || NOW.collect ? seen : layers.filter((l) => l[1].length);
   if (NOW.collect) { (root.userData.layers ??= []).push(...layers); return root; }
   const [fine, cut] = FINE[NOW.detail] ?? FINE.high, all = layers.filter((l) => solid(l[2]));
-  const groups = merge ? [['solid', all]] : all.map((l) => [l[0], [l]]), welds = groups.filter((g) => g[1].length).map(([name, g]) => [name, weld(g.map((l) => [l[1], l[2] === METAL]), least())]);
+  const groups = merge ? [['solid', all]] : all.map((l) => [l[0], [l]]), welds = groups.filter((g) => g[1].length).map(([name, g]) => [name, weld(g.map((l) => [l[1], l[2] === METAL]), thin)]);
   const shade = fine && welds.length ? new Shade(welds.map((w) => w[1]), { fine, age: NOW.age }) : null;
   for (const [name, w] of welds) { if (shade) w.light(shade, null, cut); root.add(meshOf(w, SOLID, name)); }
   for (const m of new Set(layers.map((l) => l[2]).filter((m) => !solid(m)))) root.add(meshOf(weld([[layers.filter((l) => l[2] === m).flatMap((l) => l[1])]]), m, m.name));
@@ -192,6 +209,13 @@ export function addWire(list, a, b, c, r = 0.01, seg = 8) {
   const d = dist(a, b);
   // (the ends of a thin one are let into what it joins)
   if (d > 1e-5) list.push({ g: aligned(new THREE.CylinderGeometry(r, r, d, r < 0.016 ? Math.min(5, round(seg)) : round(seg), 1, r < 0.016), a, b), c });
+}
+
+/** A wire or a thin rod that carries something or closes a gap (a chain, the leg of a chair, a fence's wire): the coarse levels show it too, with three sides, where `addWire` leaves out what is thinner than 4 cm. */
+export function addRod(list, a, b, c, r = 0.01, seg = 8) {
+  const few = BARS[NOW.detail] && r < 0.0205, n = list.length;
+  addWire(list, a, b, c, few ? Math.max(r, BARS[NOW.detail][0] / 2) : r, few ? 3 : seg);
+  if (few && list.length > n) list[n].keep = true;
 }
 
 // Rectangular bar between two points lying in a plane of constant z, x or any mix.
@@ -988,14 +1012,22 @@ export function unitsFor(style, x0, x1, y0, y1, tone, u, R) {
 }
 
 // Clad one face. side +1 = exterior (+z), -1 = interior. outlines and holes are convex polygons.
+/** From afar a covering is closed: without a photograph a wall is one surface, and a roof has broad courses, hardly different from each other. */
+const closed = () => NOW.detail === 'far' && !NOW.real, COURSES = new Set(['slate', 'shingle', 'fishScale', 'pantile', 'thatch']);
+function sheetsFor(style, x0, x1, y0, y1, tone, R) {
+  if (!COURSES.has(style)) return slabsFor(COVER[style] ?? {}, x0, x1, y0, y1, tone);
+  const n = Math.max(1, Math.round((y1 - y0) / 1.5)), h = (y1 - y0) / n, t = style === 'thatch' ? 0.18 : 0.034;
+  return Array.from({ length: n }, (_, j) => ({ p: rectPoly(x0, x1, y0 + h * j, y0 + h * (j + 1)), t, c: shade(tone[0], 0.95 + R() * 0.09) }));
+}
+
 export function skin(list, style, side, z, outlines, holes, tone, u = 1, seed = 1) {
   const b = outlines.map(boundsOf),
     x0 = Math.min(...b.map(q => q[0])),
     x1 = Math.max(...b.map(q => q[1])),
     y0 = Math.min(...b.map(q => q[2])),
     y1 = Math.max(...b.map(q => q[3]));
-  const cover = COVER[style], R = rng(seed), photo = NOW.real && cover?.laid, made = dressedIn(cover ? photo || cover.piece || cover.plain : render, tone), whole = !cover || !!cover.plain || !!photo;
-  for (const { p, t, c } of photo ? slabsFor(cover, x0, x1, y0, y1, made) : unitsFor(style, x0, x1, y0, y1, made, u, R)) {
+  const cover = COVER[style], R = rng(seed), photo = NOW.real && cover?.laid, made = dressedIn(cover ? photo || cover.piece || cover.plain : render, tone), whole = !cover || !!cover.plain || !!photo || closed();
+  for (const { p, t, c } of photo ? slabsFor(cover, x0, x1, y0, y1, made) : closed() ? sheetsFor(style, x0, x1, y0, y1, made, R) : unitsFor(style, x0, x1, y0, y1, made, u, R)) {
     const own = whole ? { whole } : { unit: p, seed: R() };
     for (const o of outlines) {
       const q = clipTo(p, o);
@@ -1008,8 +1040,8 @@ export function skin(list, style, side, z, outlines, holes, tone, u = 1, seed = 
 /** tones with their material: the first three are shades of one thing, so they share it, and boards painted together are nearly one colour */
 function dressedIn(find, tone) {
   if (!find) return tone.map((c) => c & 0xffffff);
-  const same = find(tone[0]), ids = tone.map((c, i) => (i < 3 ? same : find(c))), mix = (a, b, k) => [65536, 256, 1].reduce((o, m) => o + Math.round((Math.floor(a / m) & 255) * (1 - k) + (Math.floor(b / m) & 255) * k) * m, 0), painted = NOW.real && ids[0].includes('painted');
-  return tone.map((c, i) => as(painted && i < 3 ? mix(c & 0xffffff, tone[0] & 0xffffff, 0.7) : c, ids[i]));
+  const same = find(tone[0]), ids = tone.map((c, i) => (i < 3 ? same : find(c))), painted = NOW.real && ids[0].includes('painted');
+  return tone.map((c, i) => as(painted && i < 3 ? between(c & 0xffffff, tone[0] & 0xffffff, 0.7) : c, ids[i]));
 }
 /** a covering seen as one picture: a single slab, or bands of another colour */
 function slabsFor({ t = 0.03, bands }, x0, x1, y0, y1, tone) {
@@ -1072,8 +1104,11 @@ export function facet(cover, deck, soffit, pts, style, tone, { t = 0.12, deckC, 
     a = cover.length,
     b = deck.length;
   skin(cover, style, 1, 0, [poly], holes, tone, u, seed);
+  // (between slates laid one by one it is dark: only the edges of the deck have the colour of its boards)
+  const open = COVER[style] && !COVER[style].plain && !(NOW.real && COVER[style].laid) && !closed();
+  if (open) for (const piece of cut(poly, holes)) { prism(deck, piece, 0, -t, deckC, 1, { whole: true }); top(cover, piece, 0, shade(tone[0], 0.5), seed); }
+  else core(deck, [poly], holes, -t, 0, deckC);
   moved(cover, m, a);
-  core(deck, [poly], holes, -t, 0, deckC);
   moved(deck, m, b);
   if (soffitC != null) {
     const d = soffit.length;

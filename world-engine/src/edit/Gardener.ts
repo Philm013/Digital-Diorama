@@ -17,13 +17,13 @@ export interface PlantBrush {
   erase: boolean;
 }
 
-/** what keeps to one spot and can be planted by the hundred: plants, fungi, rocks, and the animals of the sea bed that never leave their place */
-export const plantable = (d: AssetDef) => d.loco === 'sessile' && !d.base && d.family !== 'structure' && d.group !== 'Groves' && (d.water !== 'surface' || d.category === 'plants') && ['plants', 'fungi', 'land', 'animals'].includes(d.category);
+/** what keeps to one spot and can be planted by the hundred: plants, fungi, rocks, and the animals of the sea bed that never leave their place (but for those one would need a microscope to see) */
+export const plantable = (d: AssetDef) => d.loco === 'sessile' && !d.base && d.family !== 'structure' && !['Groves', 'Microscopic'].includes(d.group) && (d.water !== 'surface' || d.category === 'plants') && ['plants', 'fungi', 'land', 'animals'].includes(d.category);
 /** whether it is found on this side: on land, or on the bed of the sea (rocks are found on both) */
 const plantOn = (d: AssetDef, sea: boolean) => plantable(d) && (d.category === 'land' ? sea || d.water !== 'bed' : (d.water === 'bed') === sea);
-/** the kinds to choose from for a biome, on land or on the bed of the sea: its own, or all of them where it has few that live there */
-export function plantKinds(biome: string, sea: boolean): AssetDef[] {
-  const list = CATALOG.filter((d) => plantOn(d, sea)), here = list.filter((d) => d.biomes.includes(biome));
+/** the kinds to choose from for a habitat (or for whatever `home` lets in), on land or on the bed of the sea: its own, or all of them where it has few that live there */
+export function plantKinds(home: string | ((d: AssetDef) => boolean), sea: boolean): AssetDef[] {
+  const list = CATALOG.filter((d) => plantOn(d, sea)), here = list.filter(typeof home === 'string' ? (d) => d.biomes.includes(home) : home);
   return here.filter((d) => d.category !== 'land').length > 5 ? here : list;
 }
 
@@ -43,15 +43,15 @@ export class Gardener {
   private get plants() { return this.e.scenery.plants; }
 
   /** the garden of this habitat and land (a blank world has none of its own, so it takes one that suits its land) */
-  private get here(): Garden { const { biome } = this.e.doc, t = this.e.terrain; return gardenOn(biome !== 'blank' ? biome : t && isSeaFloor(t) ? 'reef' : 'grassland', t?.gen?.recipe.paint); }
+  private get here(): Garden { const { doc: { biome }, terrain: t, gardens } = this.e; return gardens?.here ?? gardenOn(biome !== 'blank' ? biome : t && isSeaFloor(t) ? 'reef' : 'grassland', t?.gen?.recipe.paint); }
   /** the mix that something stands for (null: it is one kind of plant) */
-  private mix(what: string): Garden | null { return what.includes('/') ? null : what === 'here' ? this.here : GARDEN_BY_ID[what] ?? gardenOf(what); }
+  private mix(what: string): Garden | null { return what.includes('/') ? null : what === 'here' ? this.here : this.e.gardens?.kinds.find((g) => g.id === what) ?? GARDEN_BY_ID[what] ?? gardenOf(what); }
   /** the mix the brush plants (null: it plants one kind) */
   get garden(): Garden | null { return this.mix(this.brush.what); }
-  /** the mixes there are to choose from: what lives here, and the gardens of the sea or, on dry land, of rivers, lakes and beaches */
+  /** the mixes there are to choose from: what lives here, and the gardens of the sea or, on dry land, of rivers, lakes and beaches (in a land with gardens of its own: those) */
   gardens(sea: boolean): Garden[] {
-    const { here } = this, own = { ...here, id: 'here', name: 'What lives here' }, inSea = !!GARDEN_BY_ID[here.id] && !here.land;
-    return [...(!sea || inSea ? [own] : []), ...GARDENS.filter((g) => !g.land === sea && g.id !== here.id)];
+    const { here } = this, { gardens } = this.e, own = { ...here, id: 'here', name: 'What lives here' }, inSea = !!gardens || (!!GARDEN_BY_ID[here.id] && !here.land);
+    return [...(!sea || inSea ? [own] : []), ...(gardens?.kinds ?? GARDENS).filter((g) => !g.land === sea && g.id !== here.id)];
   }
   /** turns to what grows on land, or on the bed of the sea: a choice that has no place there gives way to the first mix that has */
   turnTo(sea: boolean) {

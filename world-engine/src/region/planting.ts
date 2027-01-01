@@ -3,8 +3,8 @@ import { boxOf } from '../assets/sizes.ts';
 import type { Grid } from './grid.ts';
 import { packPlants, type Plant } from './plants.ts';
 import type { Waters } from './drainage.ts';
-import type { Place, Stand } from './places.ts';
-import { FIELD, FREE, ROAD, YARD, type Settled } from './settle.ts';
+import { rockOf, type Place, type Stand } from './places.ts';
+import { FIELD, FREE, RAIL, ROAD, UNDER, YARD, type Settled } from './settle.ts';
 import type { Survey } from './zones.ts';
 import type { PlantsDoc, RegionPlan } from './types.ts';
 
@@ -20,7 +20,7 @@ const GROWN: Record<string, Record<string, unknown>> = {
 /** the main trees of a wood come in two shapes */
 const SHAPES = [5, 11];
 
-interface Bed { stand: Stand; /** how suitable a point is, 0..1 */ at: (x: number, z: number) => number }
+interface Bed { stand: Stand; /** how suitable a point is, 0..1 */ at: (x: number, z: number) => number; /** it grows on the sea floor */ sea?: boolean }
 
 /** Puts every plant where its kind would grow: trees first, then what lives beneath and between them. */
 export function plantLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Array, waters: Waters, s: Survey, people: Settled, most = 14000): PlantsDoc {
@@ -36,8 +36,9 @@ export function plantLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Arr
   const size = (asset: string) => { const b = boxOf(asset); return b ? { wide: Math.max(b[3] - b[0], b[5] - b[2]), tall: b[4] } : { wide: 1, tall: 1 }; };
   const beds: Bed[] = [], dial = { wood: 0.35 + 1.1 * plan.woods, flower: plan.flowers * 1.7, rock: plan.rocks * 1.8 };
   const share = (asset: string) => (canopy(asset, size(asset).tall) ? dial.wood * 1.7 : asset.startsWith('rock/') ? dial.rock : /daisies|poppies|lupines|foxglove|coneflower|milkweed|goldenrod|bluebells|dandelions|clover|edelweiss|saxifrage|sunflower|lavender|heliconia|hydrangea/.test(asset) ? dial.flower : 1);
-  s.list.forEach((c, i) => { for (const stand of c.plants) beds.push({ stand: [stand[0], stand[1] * share(stand[0]), stand[2]], at: (x, z) => (zoneAt(x, z) === i ? 1 : 0) }); });
-  for (const stand of place.rocks) beds.push({ stand: [stand[0], stand[1] * dial.rock, stand[2]], at: (x, z) => { const v = s.g.at(s.steep, x, z); return 0.1 + 0.9 * smoothstep(0.18, 0.7, v) * smoothstep(1.5, 0.9, v); } });
+  const asHere = (stand: Stand) => rockOf(place, stand);
+  s.list.forEach((c, i) => { for (const stand of c.plants.map(asHere)) beds.push({ stand: [stand[0], stand[1] * share(stand[0]), stand[2]], sea: !!c.deep, at: c.deep ? (x, z) => (deep[g.near(x, z)] > 0.35 && zoneAt(x, z) === i ? 1 : 0) : (x, z) => (zoneAt(x, z) === i ? 1 : 0) }); });
+  for (const stand of place.rocks.map(asHere)) beds.push({ stand: [stand[0], stand[1] * dial.rock, stand[2]], at: (x, z) => { const v = s.g.at(s.steep, x, z); return 0.1 + 0.9 * smoothstep(0.18, 0.7, v) * smoothstep(1.5, 0.9, v); } });
   const fresh = (x: number, z: number) => waters.toFresh[g.near(x, z)];
   for (const stand of place.shore) beds.push({ stand, at: (x, z) => { const d = deep[g.near(x, z)], f = fresh(x, z); return stand[0] === 'plant/reeds' || stand[0] === 'plant/papyrus' ? (f < 2.2 && d < 0.35 ? (N.fbm(x / 12, z / 12, 2) > -0.1 ? 1 : 0) : 0) : d < -0.25 && f < 7 ? smoothstep(7, 2, f) : 0; } });
   // still water only: a river would carry them off
@@ -56,7 +57,7 @@ export function plantLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Arr
   // more than can be drawn: the trees make the country, so what grows under them gives way first
   const wanted = (up: boolean) => order.reduce((a, o) => { if (o.up !== up) return a; let v = 0; for (let q = 0; q < 160; q++) v += o.b.at((((q * 0.7548) % 1) - 0.5) * W, (((q * 0.5698) % 1) - 0.5) * D); return a + (v / 160) * o.b.stand[1] * area; }, 0);
   const tall = wanted(true), thinTall = Math.min(1, (most * 0.7) / Math.max(1, tall)), thinLow = Math.min(1, (most * 0.92 - tall * thinTall) / Math.max(1, wanted(false)));
-  order.forEach(({ b, wide, up }, q) => {
+  order.forEach(({ b, wide, tall, up }, q) => {
     const [asset, n, how = {}] = b.stand, [least, large] = how.s ?? (up ? [0.8, 1.15] : [0.85, 1.2]), clump = how.clump ?? 0, grownAs = { ...GROWN[asset], ...how.params }, shapes = up && n > 0.3 && !how.params?.seed ? SHAPES.map((seed) => kindOf(asset, { ...grownAs, seed })) : [kindOf(asset, Object.keys(grownAs).length ? grownAs : undefined)], tries = Math.round(area * n * (up ? thinTall : thinLow) * (1 + clump * 1.6)), off = q * 9.7;
     if (shapes[shapes.length - 1] > 250) return;
     for (let t = 0; t < tries; t++) {
@@ -64,15 +65,17 @@ export function plantLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Arr
       if (R() > fit || use[k] !== FREE) continue;
       // groups: a kind keeps to its own patches, and stands thicker in their middle
       if (clump > 0) { const c = 0.5 + 0.5 * N.fbm(x / (4 + wide * 2.4) + off, z / (4 + wide * 2.4) - off, 2); if (R() > smoothstep(0.42 * clump, 0.42 * clump + 0.35, c) / (1 - 0.35 * clump)) continue; }
-      const grown = least + (large - least) * Math.pow(R(), up ? 0.7 : 1), size = grown * (up ? 0.9 + 0.2 * R() : 1), slope = g.slope(h, x, z, 1);
+      const grown = least + (large - least) * Math.pow(R(), up ? 0.7 : 1), cap = b.sea ? (deep[k] * 0.86) / Math.max(0.1, tall) : Infinity, size = Math.min(cap, grown * (up ? 0.9 + 0.2 * R() : 1)), slope = g.slope(h, x, z, 1);
+      // (what grows under water stays there)
+      if (cap < least * 0.5) continue;
       if (up && slope > 0.95 + 0.25 * R()) continue;
       if (!up && !asset.startsWith('rock/') && slope > 1.15) continue;
       const r = how.r ?? (up ? wide * size * 0.52 : Math.max(0.35, wide * size * 0.5));
       // room to stand: off the roads and clear of the walls
-      if (up && (nearUse(x, z, 1 + wide * size * 0.2, ROAD) || nearUse(x, z, 1.4 + wide * size * 0.32, YARD) || nearUse(x, z, 1.2, FIELD))) continue;
-      if (!up && wide * size > 1.2 && (nearUse(x, z, wide * size * 0.45, ROAD) || nearUse(x, z, wide * size * 0.45, YARD))) continue;
+      if (up && (nearUse(x, z, 1 + wide * size * 0.2, ROAD) || nearUse(x, z, 1.2 + wide * size * 0.5, RAIL) || nearUse(x, z, 0.5 + wide * size * 0.4, UNDER) || nearUse(x, z, 1.4 + wide * size * 0.32, YARD) || nearUse(x, z, 1.2, FIELD))) continue;
+      if (!up && wide * size > 1.2 && (nearUse(x, z, wide * size * 0.45, ROAD) || nearUse(x, z, wide * size * 0.5, RAIL) || nearUse(x, z, wide * size * 0.5, UNDER) || nearUse(x, z, wide * size * 0.45, YARD))) continue;
       if (up && deep[k] > -0.3 && !b.stand[0].match(/mangrove|cypress/)) continue;
-      if (crowded(x, z, r, up)) continue;
+      if (crowded(x, z, r, up) || people.sights.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + (up ? wide * size * 0.45 : wide * size * 0.3))) continue;
       put({ x, z, kind: shapes[Math.floor(R() * shapes.length)], turn: R() * Math.PI * 2, size, tone: clamp(0.5 + 0.3 * N.noise(x / 13, z / 13) + (R() - 0.5) * 0.35, 0, 1) }, r, up);
     }
   });

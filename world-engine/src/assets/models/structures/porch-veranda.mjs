@@ -6,9 +6,9 @@
  */
 import * as THREE from 'three';
 import {
-  addBeam, addBlob, addCylinder, addExtrusion, addLathe, addWire, areaOf, assemble, BASE, bindPart, box, COLORWAYS,
-  core, EMIT, facet, GLASS, glaze, MAT, METAL, moved, place, prism, rectPoly, skin, SMOOTH, span, sweepX, tidy,
-  zonesFor,
+  addBeam, addBlob, addCylinder, addExtrusion, addLathe, addRod, addWire, areaOf, assemble, BASE, bindPart, box, COLORWAYS,
+  core, EMIT, facet, GLASS, glaze, MAT, METAL, NOW, moved, place, prism, rectPoly, seam, skin, SMOOTH, spaced, span, stout,
+  sweepX, tidy, zonesFor,
 } from './kit.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
 
@@ -213,8 +213,8 @@ export function createAsset(userParams = {}) {
   for (let i = 0; i < nb; i++)
     span(
       De,
-      -w2 + (W * i) / nb + 0.003,
-      -w2 + (W * (i + 1)) / nb - 0.003,
+      -w2 + (W * i) / nb + seam(0.003),
+      -w2 + (W * (i + 1)) / nb - seam(0.003),
       y0 - 0.035,
       y0,
       0,
@@ -257,7 +257,8 @@ export function createAsset(userParams = {}) {
     h = p.height;
   for (let i = 0; i <= n; i++) {
     const x = colX(i);
-    if (p.columns === 'turned') {
+    if (p.columns === 'turned' && NOW.detail === 'far') span(Co, x - 0.055, x + 0.055, y0, yb, zc - 0.055, zc + 0.055, C.trim);
+    else if (p.columns === 'turned') {
       span(Co, x - 0.055, x + 0.055, y0, y0 + 0.85, zc - 0.055, zc + 0.055, C.trim);
       addLathe(
         Sm,
@@ -474,9 +475,10 @@ export function createAsset(userParams = {}) {
           addBeam(Rl, [x0, y0 + 0.8, 0], [x1, y0 + 0.14, 0], 0.04, 0.03, C.trim);
         }
       } else {
-        const q = Math.round((b - a) / 0.115);
+        const q = Math.round((b - a) / spaced(0.115)),
+          bar = stout(0.015);
         for (let i = 1; i < q; i++)
-          span(Rl, a + ((b - a) * i) / q - 0.015, a + ((b - a) * i) / q + 0.015, y0 + 0.13, y0 + 0.81, -0.015, 0.015, C.trim);
+          span(Rl, a + ((b - a) * i) / q - bar, a + ((b - a) * i) / q + bar, y0 + 0.13, y0 + 0.81, -bar, bar, C.trim);
       }
     }
     const m = side ? new THREE.Matrix4().makeRotationY(-Math.PI / 2).setPosition(z, 0, 0) : place(0, 0, z);
@@ -507,9 +509,9 @@ export function createAsset(userParams = {}) {
       l = Math.min(1.5, bw - 0.3),
       d = -(p.height - 0.42);
     for (const s of [-1, 1]) {
-      addWire(m, [(s * l) / 2, 0, 0], [(s * l) / 2, d + 0.55, 0], C.metal, 0.007);
-      addWire(m, [(s * l) / 2, d + 0.55, 0], [(s * l) / 2, d, 0.24], C.metal, 0.007);
-      addWire(m, [(s * l) / 2, d + 0.55, 0], [(s * l) / 2, d, -0.22], C.metal, 0.007);
+      addRod(m, [(s * l) / 2, 0, 0], [(s * l) / 2, d + 0.55, 0], C.metal, 0.007);
+      addRod(m, [(s * l) / 2, d + 0.55, 0], [(s * l) / 2, d, 0.24], C.metal, 0.007);
+      addRod(m, [(s * l) / 2, d + 0.55, 0], [(s * l) / 2, d, -0.22], C.metal, 0.007);
       span(f, (s * l) / 2 - 0.03, (s * l) / 2 + 0.03, d + 0.25, d + 0.29, -0.24, 0.26, C.beam);
     }
     for (let i = 0; i < 6; i++) span(f, -l / 2, l / 2, d - 0.02, d + 0.005, -0.23 + i * 0.082, -0.16 + i * 0.082, C.beam);
@@ -535,7 +537,7 @@ export function createAsset(userParams = {}) {
     const lx = 0,
       y = top - 0.36,
       z = D * 0.5;
-    addWire(M, [lx, y + 0.18, z], [lx, top - 0.04, z], C.metal, 0.006);
+    addRod(M, [lx, y + 0.18, z], [lx, top - 0.04, z], C.metal, 0.006);
     addCylinder(M, 0.02, 0.08, 0.05, 4, lx, y + 0.17, z, C.metal, 0, Math.PI / 4);
     addCylinder(M, 0.07, 0.07, 0.015, 4, lx, y - 0.04, z, C.metal, 0, Math.PI / 4);
     for (let i = 0; i < 4; i++) {

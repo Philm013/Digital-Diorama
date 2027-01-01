@@ -14,14 +14,16 @@ export interface WaterLook {
   /** how strongly its waves gather the light on its bed */
   net: number;
   waves: 'inland' | 'reef' | 'sea';
+  /** how much it foams along its banks, next to other water with such waves: swamps and ponds hardly do */
+  lap?: number;
   /** the same water as a plain coloured surface: what a metre takes, and its colour */
   plain: { absorb: [number, number, number]; colour: string };
 }
 export const WATER_LOOKS = {
   clear: { name: 'Clear stream', emoji: '💧', absorb: [0.46, 0.095, 0.075], scatter: [0.006, 0.015, 0.013], clarity: 0.85, net: 1.3, waves: 'inland', plain: { absorb: [0.55, 0.16, 0.14], colour: '#1f6f78' } },
   lake: { name: 'Lake', emoji: '🏞️', absorb: [0.42, 0.082, 0.072], scatter: [0.006, 0.018, 0.0175], clarity: 0.75, net: 1.2, waves: 'inland', plain: { absorb: [0.8, 0.32, 0.3], colour: '#1c5a66' } },
-  green: { name: 'Pond', emoji: '🪷', absorb: [0.6, 0.2, 0.62], scatter: [0.03, 0.06, 0.018], clarity: 0.5, net: 0.9, waves: 'inland', plain: { absorb: [1.15, 0.55, 0.95], colour: '#3c5a34' } },
-  peat: { name: 'Peaty swamp', emoji: '🐊', absorb: [0.55, 1.05, 2.4], scatter: [0.02, 0.014, 0.006], clarity: 0.55, net: 0.8, waves: 'inland', plain: { absorb: [0.9, 1.35, 2.3], colour: '#3a2c17' } },
+  green: { name: 'Pond', emoji: '🪷', absorb: [0.6, 0.2, 0.62], scatter: [0.03, 0.06, 0.018], clarity: 0.5, net: 0.9, waves: 'inland', lap: 0.15, plain: { absorb: [1.15, 0.55, 0.95], colour: '#3c5a34' } },
+  peat: { name: 'Peaty swamp', emoji: '🐊', absorb: [0.55, 1.05, 2.4], scatter: [0.02, 0.014, 0.006], clarity: 0.55, net: 0.8, waves: 'inland', lap: 0.15, plain: { absorb: [0.9, 1.35, 2.3], colour: '#3a2c17' } },
   silt: { name: 'Muddy river', emoji: '🟤', absorb: [0.42, 0.72, 1.6], scatter: [0.62, 0.46, 0.26], clarity: 0.25, net: 0.5, waves: 'inland', plain: { absorb: [1.0, 1.25, 1.9], colour: '#7a6341' } },
   glacier: { name: 'Glacier water', emoji: '🧊', absorb: [0.62, 0.14, 0.12], scatter: [0.16, 0.3, 0.31], clarity: 0.35, net: 0.7, waves: 'inland', plain: { absorb: [1.5, 0.6, 0.5], colour: '#6fb0b4' } },
   sea: { name: 'Sea', emoji: '🌊', absorb: [0.36, 0.062, 0.034], scatter: [0.005, 0.014, 0.017], clarity: 0.75, net: 1.1, waves: 'sea', plain: { absorb: [0.62, 0.2, 0.15], colour: '#12506b' } },
@@ -42,12 +44,12 @@ export function cleared(look: WaterLook, clarity = look.clarity) {
   return { absorb: [look.absorb[0] * a, look.absorb[1] * a, look.absorb[2] * Math.sqrt(m)] as const, scatter: look.scatter.map((v) => Math.min(v * m, 6)) as [number, number, number] };
 }
 
-/** a box holds the model of a water: deeper ones than 4 m are filled with thinner water, so that their far end can be seen */
-export const thinned = (deepest: number) => Math.min(1, Math.max(0.4, 4 / deepest));
+/** a small box holds the model of a water: deeper ones than 4 m are filled with thinner water, so that their far end can be seen; `across`: how large the land is (m) */
+export const thinned = (deepest: number, across: number) => (across > 130 ? 1 : Math.min(1, Math.max(0.4, 4 / deepest)));
 
-/** a look as the plain coloured surface draws it, with the clarity control applied (`see`: how far it is cleared for somebody at work on its bed) */
-export function plainly(look: WaterLook, deepest: number, clarity = look.clarity, see = 0): WaterLook['plain'] {
-  const by = thinned(deepest) ** 2 * Math.pow(2, (look.clarity - clarity) * 3.1) * (1 - 0.8 * see), [r, g, b] = look.plain.absorb;
+/** a look as the plain coloured surface draws it in a land so deep and so large, with the clarity control applied (`see`: how far it is cleared for somebody at work on its bed) */
+export function plainly(look: WaterLook, deepest: number, across: number, clarity = look.clarity, see = 0): WaterLook['plain'] {
+  const by = thinned(deepest, across) ** 2 * Math.pow(2, (look.clarity - clarity) * 3.1) * (1 - 0.8 * see), [r, g, b] = look.plain.absorb;
   return { colour: look.plain.colour, absorb: [r * by, g * by, b * by] };
 }
 

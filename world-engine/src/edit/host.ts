@@ -1,3 +1,4 @@
+import type { Garden } from '../biomes/gardens.ts';
 import type { AreaRect } from '../land/areaShape.ts';
 import type { Standing } from '../land/seat.ts';
 import type { SculptTool, Terrain } from '../land/Terrain.ts';
@@ -25,6 +26,8 @@ export interface LandHost {
   readonly terrain?: Terrain;
   /** the habitat the world is about */
   readonly doc: { biome: string };
+  /** the gardens of a land that has its own: what grows at each spot of it, and the kinds of place it has (`countryGardens` in region/gardens.ts gives those of a country) */
+  readonly gardens?: { here: Garden; kinds: Garden[] } | null;
   readonly brush: BrushState;
   readonly land: LandEditor;
   readonly garden: Gardener;

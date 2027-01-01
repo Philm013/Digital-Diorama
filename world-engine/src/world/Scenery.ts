@@ -430,7 +430,8 @@ export class Scenery {
     const texel = (2 * half) / this.sun.shadow.mapSize.x;
     sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half; sc.near = 1; sc.far = Math.max(400, this.sunFar(half) * 2.3);
     this.sun.shadow.bias = -0.16 / sc.far;
-    this.sun.shadow.normalBias = Math.max(0.03, texel * 0.5);
+    // (the soft edge of a shadow reaches two texels: with a margin of less than this a flat yard shades itself in stripes when the sun is low)
+    this.sun.shadow.normalBias = Math.max(0.03, texel * 1.5);
     sc.updateProjectionMatrix();
   }
   /** how far off the sun stands, so that all the land it shades lies in front of it */
@@ -510,7 +511,8 @@ export class Scenery {
       this.sun.intensity = s.lightIntensity * (1 - over * 0.55 - 0.3 * now.deep * over) * (under ? 0.85 : 1) * (1 - (this.deepWater ? 0.12 : 0.45) * gloom) + flash * 6;
       this.hemi.color.copy(s.hemiSky);
       if (under) this.hemi.color.lerp(tmpB.set('#5fb2c8'), 0.6);
-      this.hemi.groundColor.copy(s.hemiGround);
+      // sunlit ground throws a fifth of its light back up: it is what brightens walls and undersides in the shade
+      this.hemi.groundColor.copy(s.hemiGround).lerp(tmpB.set('#c9b08a'), under ? 0 : clamp(s.sunDir.y * 1.6, 0, 1) * (1 - over) * (1 - gloom));
       // snow on the ground lights everything from below
       this.hemi.groundColor.lerp(tmpB.copy(s.hemiSky), now.cover * 0.55);
       this.hemi.intensity = s.hemiIntensity * (1 + over * 0.3) * (1 - 0.35 * now.deep * over) * (under ? 1.55 : 1) * (1 - (this.deepWater ? 0.35 : 0.6) * gloom) + flash * 2;
@@ -544,11 +546,15 @@ export class Scenery {
   private applyHaze(amount: number, colour: THREE.Color) {
     const size = this.span, large = size > 160;
     if (amount <= 0.01 && !this.walking && !this.around && !large) { this.scene.fog = null; return; }
-    let near = this.walking ? size * (0.6 - amount * 0.5) : this.camera.position.distanceTo(this.target) * (1 - amount * 0.55);
-    let far = near + size * (this.walking ? 2.6 : 2.2) * (1.15 - amount);
+    let near = size * (0.6 - amount * 0.5), far = near + size * 2.6 * (1.15 - amount);
     // (over streamed land the haze hides where it ends)
     if (this.around) { near = this.around.reach * (0.3 - amount * 0.24); far = this.around.reach * (0.97 - amount * 0.5); }
-    else if (large && !this.walking) { near = near * 0.6 + size * 0.25 * (1 - amount); far = near + size * 3.2 * (1.15 - amount); }
+    else if (!this.walking) {
+      // seen from outside: the air between the eye and the land's edge is clear, however far off one stands
+      const off = this.camera.position.distanceTo(this.target), from = off * (1 - amount * 0.55);
+      near = large ? Math.max(from * 0.6 + size * 0.25 * (1 - amount), off - size * (0.27 + 0.66 * amount)) : Math.max(from, off - size * (0.06 + 0.6 * amount));
+      far = near + size * (large ? 3.2 : 2.2) * (1.15 - amount);
+    }
     if (!(this.scene.fog instanceof THREE.Fog)) this.scene.fog = new THREE.Fog(colour, near, far);
     const f = this.scene.fog as THREE.Fog;
     f.color.copy(colour); f.near = near; f.far = far;
@@ -577,9 +583,10 @@ export class Scenery {
     a.weCaustic.value = under || low ? 0 : (1 - now.overcast) * s.sunUp * 0.9;
     // (where no daylight comes down, the light is that of lamps at hand)
     a.weFilter.value = 1 - 0.95 * smoothstep(0, 0.7, BACKDROPS[env.backdrop]?.gloom ?? 0);
-    const plain = plainly(this.look, t?.deepest ?? 0, env.clarity, this.see);
+    const plain = plainly(this.look, t?.deepest ?? 0, this.span, env.clarity, this.see);
     if (!this.deepWater) { a.weAbsorb.value.set(...plain.absorb); a.weScatter.value.set(plain.colour); }
-    t?.tintWater(plain);
+    t?.tintWater(plain, !under && (this.bare || env.frame === 'island' || env.frame === 'open'));
+    if (this.water) this.water.material.uniforms.uLap.value = this.look.lap ?? 1;
     if (this.deepWater) this.real!.air();
     else if (t && t.hasWater && this.water?.mesh.visible) {
       a.weWaterY.value = t.levels ? MANY_LEVELS : t.waterLevel!;

@@ -17,17 +17,20 @@ import { isSeaFloor } from 'world-engine/land/landforms';
 import { inferGen, isSeaBed, resampleTerrain, type TerrainGen, type TerrainRecipe } from 'world-engine/land/terrainGen';
 import { Pace } from 'world-engine/core/pace';
 import { cellFor } from 'world-engine/core/sizes';
+import { onWay } from 'world-engine/motion/traffic';
 import { Scenery } from 'world-engine/world/Scenery';
+import { Transit } from 'world-engine/world/Transit';
 import { expose, furnish, liftOf, wantsLevel, wearsAnew } from 'world-engine/world/placed';
-import { DEFAULT_ENV, type ActorDoc, type BaseDoc, type DioramaDoc, type EnvDoc, type Mode, type Quality, type TerrainDoc } from './types';
+import { DEFAULT_ENV, type ActorDoc, type BaseDoc, type DioramaDoc, type EnvDoc, type Mode, type Quality, type TerrainDoc, type WayDoc } from './types';
 import { boxOf } from 'world-engine/assets/sizes';
 import { getDef } from 'world-engine/assets/catalog';
-import type { BuiltModel } from 'world-engine/assets/builder';
+import { isMachine, type BuiltModel } from 'world-engine/assets/builder';
 import { readSaved } from 'world-engine/assets/saved';
 import { seasonParams } from 'world-engine/assets/season';
 import type { AssetDef } from 'world-engine/assets/types';
 import { clamp, lerp, nextFrame, uid, disposeObject } from 'world-engine/core/util';
 import { BACKDROPS } from 'world-engine/backdrop/backdrops';
+import { gardensFor } from '../biomes/home';
 
 export type EngineEvent =
   | { type: 'change' }
@@ -45,9 +48,10 @@ export type EngineEvent =
 
 type PlantsDoc = NonNullable<Extract<BaseDoc, { kind: 'terrain' }>['plants']>;
 /** a step that can be undone. The land's long strings are shared between steps that did not change it. */
-interface Step { rest: string; terrain: TerrainDoc | null; plants: PlantsDoc | null }
+interface Step { rest: string; terrain: TerrainDoc | null; plants: PlantsDoc | null; ways?: WayDoc[] }
 
 const tmpV = new THREE.Vector3();
+const tmpSpot = new THREE.Vector3();
 const tmpInset = new THREE.Vector2();
 
 export class Engine implements LandHost {
@@ -105,6 +109,8 @@ export class Engine implements LandHost {
   walk: import('./WalkMode').WalkMode | null = null;
   /** what is drawn closely, and what simply, on a large land */
   private nearby = new Nearby(this);
+  /** the trains and cars that go along the ways of a large land */
+  private transit: Transit<Actor>;
   /** objects that are to be made anew, and the work on them */
   private due = new Set<Actor>();
   private rebuilding: Promise<void> | null = null;
@@ -112,6 +118,8 @@ export class Engine implements LandHost {
   land: LandEditor;
   /** what is planted: the planting brush, and single plants picked by hand */
   garden: Gardener;
+  /** what grows at each spot of a large environment, and the kinds of place it has */
+  get gardens() { return gardensFor(this.doc); }
   /** where objects go that are put down, and what they carry */
   placing: Placing;
   /** Build mode's map-like view straight down */
@@ -164,6 +172,8 @@ export class Engine implements LandHost {
     this.land = new LandEditor(this);
     this.garden = new Gardener(this);
     this.placing = new Placing(this);
+    this.transit = new Transit<Actor>(this.scenery);
+    this.transit.onWait = (animal) => animal.makeWay();
 
     window.addEventListener('resize', this.resize);
     // panels opening/closing change the viewport without a window resize
@@ -309,7 +319,10 @@ export class Engine implements LandHost {
   }
 
   /** an actor's settings with what its season adds to them (that part is never saved) */
-  paramsFor(a: ActorDoc, def: AssetDef) { return { ...seasonParams(def, this.env.season), ...(this.actors.get(a.id)?.driven && def.family === 'vehicle' ? { mergeForProduction: false } : {}), ...a.params }; }
+  paramsFor(a: ActorDoc, def: AssetDef) {
+    const at = this.actors.get(a.id), joints = at?.driven && (at.model ? at.model.whole !== null : isMachine(def));
+    return { ...seasonParams(def, this.env.season), ...(joints ? { mergeForProduction: false } : {}), ...a.params };
+  }
 
   private async spawn(a: ActorDoc, def: AssetDef) {
     const actor = new Actor(a, def);
@@ -582,6 +595,7 @@ export class Engine implements LandHost {
     sel?.setSelected(m !== 'explore');
     this.setLandTool(null);
     if (m !== 'build') { this.setTopView(false); this.land.clearArea(); }
+    if (m !== 'explore' && !this.playing) this.transit.rest();
     this.changed(false);
   }
 
@@ -752,7 +766,7 @@ export class Engine implements LandHost {
   /* ================= terrain tools ================= */
   /** the brushes held down on the land */
   strokes = new Strokes(this);
-  standing() { return [...this.actors.values()].filter((a) => a.lift < 0.6 && a.def.category !== 'sky').map((a) => ({ x: a.root.position.x, z: a.root.position.z, r: Math.max(0.3, a.radius * 0.85) })); }
+  standing() { return [...this.actors.values()].filter((a) => a.lift < 0.6 && a.def.category !== 'sky' && !a.riding).map((a) => ({ x: a.root.position.x, z: a.root.position.z, r: Math.max(0.3, a.radius * 0.85) })); }
   items() { return this.actorList.filter((a) => !a.isClone).map((a) => a.doc); }
   reground(area: AreaRect | null, keep: boolean) {
     for (const a of this.actors.values()) {
@@ -781,12 +795,15 @@ export class Engine implements LandHost {
       this.scenery.plants.clear();
       this.setBiome(biome);
       this.swapTerrain(Terrain.fromDoc(base.terrain));
+      this.setWays(base.ways);
       this.setEnv(env, false);
       if (base.plants) await this.scenery.plants.restore(base.plants);
       if (this.topView) this.frameTop(); else this.frameCamera();
     }
     this.changed();
   }
+  /** the roads and railways that its traffic goes along */
+  private setWays(ways?: WayDoc[]) { const { base } = this.doc; if (base.kind !== 'terrain') return; if (ways) base.ways = ways; else delete base.ways; }
   get groundTypes() { return GROUND_TYPES; }
 
   /* ================= undo ================= */
@@ -799,6 +816,7 @@ export class Engine implements LandHost {
     return (this.lastStep = {
       rest: JSON.stringify({ env: d.env, actors: [...this.actors.values()].filter((a) => !a.isClone).map((a) => a.doc), title: d.title, biome: d.biome }),
       terrain: same(this.terrain ? this.terrain.toDoc() : null, last?.terrain), plants: same(plants.count ? { ...plants.toDoc() } : null, last?.plants),
+      ...(d.base.kind === 'terrain' && d.base.ways ? { ways: d.base.ways } : {}),
     });
   }
   pushUndo() {
@@ -829,6 +847,7 @@ export class Engine implements LandHost {
       const other = this.scenery.reshape(s.terrain);
       if (other) this.swapTerrain(other);
     }
+    this.setWays(snap.ways);
     await this.scenery.replant(snap.plants);
     // env
     const envChanged = JSON.stringify(s.env) !== JSON.stringify(this.doc.env);
@@ -897,6 +916,23 @@ export class Engine implements LandHost {
     this.flyTo(target.clone().addScaledVector(dir, dist), target, dur, done);
   }
 
+  /** goes to a spot of the land, or something that wide (m) there: whoever walks stands before it, otherwise the camera flies there, and looks at a whole village or quarry from above */
+  goTo(x: number, z: number, radius = 9) {
+    this.follow(null);
+    if (this.topView) this.centerOn(tmpSpot.set(x, 0, z));
+    else if (this.walk?.active) this.walk.goTo(x, z + radius);
+    else if (!this.xr?.active) {
+      const at = new THREE.Vector3(x, Math.max(this.groundAt(x, z), this.waterAt(x, z) ?? -Infinity), z);
+      if (radius < 12) { this.focusOn(at, radius, 2); return; }
+      const from = this.camera.position.clone().sub(this.controls.target).setY(0);
+      if (from.lengthSq() < 0.01) from.z = 1;
+      from.setLength(radius * 1.9).add(at);
+      this.flyTo(from.setY(Math.max(at.y + radius * 1.5, this.groundAt(from.x, from.z) + 8)), at, 1.4);
+    }
+  }
+  /** where on the land one is, and which way one looks (the turn of something whose front faces that way) */
+  get here() { const d = this.camera.getWorldDirection(tmpSpot), { x, z } = this.camera.position; return { x, z, turn: Math.atan2(d.x, d.z) }; }
+
   /** glide the camera sideways (same distance and angle, no zoom) so a point sits at the centre of the view */
   centerOn(p: THREE.Vector3, dur = 0.6) {
     const delta = p.clone().sub(this.controls.target);
@@ -908,6 +944,15 @@ export class Engine implements LandHost {
 
   /* ================= top view ================= */
   private beforeTop: { pos: THREE.Vector3; target: THREE.Vector3; fov: number; minPolar: number; maxPolar: number } | null = null;
+  /**
+   * From far away the nearest thing in the picture is further off too. The fineness of its depth is worth most where the
+   * camera looks: spent on the first hand's breadth, tiles and beams flicker through each other on the far side of a large land.
+   */
+  private fitNear() {
+    const c = this.camera, near = Math.min(4, Math.max(0.05, c.position.distanceTo(this.controls.target) * 0.01));
+    if (Math.abs(near - c.near) > c.near * 0.1) { c.near = near; c.updateProjectionMatrix(); }
+  }
+
   /** Build mode's map view: straight down, drag to pan, pinch or scroll to zoom */
   setTopView(on: boolean) {
     if (on === this.topView) return;
@@ -1015,7 +1060,15 @@ export class Engine implements LandHost {
     this.changed(false);
   }
 
+  /** whether something stands on a way that it would go along by itself */
+  onWay({ def, doc }: Actor) { const { base } = this.doc; return base.kind === 'terrain' && def.family === 'vehicle' && def.loco === 'drive' && onWay(base.ways, doc.pos[0], doc.pos[2], def.rail); }
+
+  /** the trains and cars go on for a moment, or (not `live`) stand at their places; an actor with a script of its own goes where that says */
+  goOn(dt: number, live = true) { this.transit.step(this.playing ? this.actorList.filter((a) => !a.doc.scripts) : this.actors.values(), this.doc.base, dt, live, this.walk?.active ? this.camera.position : null); }
+
   /* ================= loop ================= */
+  /** stands still while something else covers the whole screen */
+  rest(on: boolean) { if (!this.disposed) this.renderer.setAnimationLoop(on ? null : this.tick); }
   private tick = (_t?: number, frame?: XRFrame) => {
     if (this.disposed) return;
     if (this.xr?.active) this.xr.update(frame);
@@ -1030,6 +1083,7 @@ export class Engine implements LandHost {
       const live = (this.mode === 'explore' || this.playing) && !this.ambientOff;
       const q = this.worldQuery;
       this.runtime?.tick(dt);
+      this.goOn(dt, live && !this.endless?.active);
       if (this.endless?.active) {
         this.endless.update(dt, this.camera.position);
       }
@@ -1049,8 +1103,9 @@ export class Engine implements LandHost {
       this.controls.target.lerpVectors(f.tFrom, f.tTo, k);
       if (f.t >= 1) { this.flight = null; f.done?.(); }
     } else if (this.followId) {
+      // (what has gone over the border is waited for)
       const a = this.actors.get(this.followId);
-      if (a) {
+      if (a && !(a.riding && !a.root.visible)) {
         tmpV.copy(a.root.position).add(new THREE.Vector3(0, a.height * 0.5, 0));
         const delta = tmpV.clone().sub(this.controls.target);
         this.controls.target.add(delta);
@@ -1058,7 +1113,7 @@ export class Engine implements LandHost {
       }
     }
     if (this.walk?.active) this.walk.update(dt);
-    else if (!this.xr?.active) this.controls.update();
+    else if (!this.xr?.active) { this.controls.update(); this.fitNear(); }
     this.scenery.atWork = this.mode === 'build' && (!!this.brush.tool || this.topView) && !this.playing;
     if (this.doc) this.scenery.update(dt, t);
     this.updateInset(dt);

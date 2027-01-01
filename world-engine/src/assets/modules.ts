@@ -23,19 +23,25 @@ export interface RigSpec {
   slide?: boolean;
   /** what moves it, when that is not the model's own life (see motion/drivers.ts) */
   driver?: string; gain?: number; max?: number;
-  /** what its numbers are, for a model with a setPose: metres for `slide` and `shutter`, degrees for the rest */
+  /** what its numbers are, for a model with a setPose: metres for `slide` and `shutter`, how much larger for `scale`, degrees for the rest */
   motion?: string;
+  /** what it is called, where its name does not say it */
+  label?: string;
 }
 export interface AssetModule {
   createAsset: (p?: Record<string, unknown>) => THREE.Object3D;
   params?: Record<string, ParamSpec>;
   rig?: Record<string, RigSpec>;
   createClips?: (asset: THREE.Object3D) => THREE.AnimationClip[];
-  /** moves the joints of a model built in parts: { door: 60 } */
-  setPose?: (asset: THREE.Object3D, pose: Record<string, number>) => void;
+  /** moves the joints of a model built in parts: { door: 60 }; a walker on its way goes `ahead` and `turn`s, in shares of a whole step */
+  setPose?: (asset: THREE.Object3D, pose: Record<string, number>, ahead?: number, turn?: number) => void;
+  /** where its joints are as it is built with these settings, for those that are not at 0 */
+  poseOf?: (params: Record<string, unknown>) => Record<string, number>;
+  /** the joints it has with these settings; a module that says so takes `pose` among its params, and poses its parts before it joins them */
+  jointsOf?: (params: Record<string, unknown>) => string[];
   getSchema?: (config: unknown) => Record<string, ParamSpec>;
   /** the settings that mean something together with these ones (a cactus has no fronds) */
-  getRelevantParams?: (values: Record<string, unknown>) => Record<string, ParamSpec>;
+  getRelevantParams?: (values: Record<string, unknown>) => Record<string, ParamSpec> | string[];
   getRig?: (config: unknown) => Record<string, { axis: string; range: [number, number] }>;
   info?: Record<string, string>;
   [k: string]: unknown;
@@ -62,6 +68,7 @@ export const MODULE_PATHS = {
   weather: (id: string) => `weather/${id}.mjs`,
   garden: (id: string) => `garden/${id}.mjs`,
   furniture: (id: string) => `furniture/${id}.mjs`,
+  geology: (id: string) => `geology/${id}.mjs`,
   added: (id: string) => `added/${id}.mjs`,
 } as const;
 

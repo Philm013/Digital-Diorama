@@ -19,6 +19,8 @@ export interface Bed {
   shore?: [number, number];
   /** rise over run of the ground it holds on to, least and most (left out: up to 1.3) */
   steep?: [number, number];
+  /** how readily it grows at a point (0..1), where a map of the land says so */
+  where?: (x: number, z: number) => number;
   /** its size, least and most (1 as the library has it) … */
   s?: [number, number];
   /** … or how far up it reaches, as a share of the water's depth */
@@ -464,6 +466,7 @@ export function growGarden(land: GardenLand, beds: Bed[], { seed, pattern = seed
     for (let t = 0; t < tries && out.length < most; t++) {
       const x = x0 + R() * (x1 - x0), z = z0 + R() * (z1 - z0), chance = R();
       if (within && within(x, z) < 0.35 + 0.65 * R()) continue;
+      if (b.where && b.where(x, z) < R()) continue;
       if (own && chance > (b.on[land.groundAt(x, z).id] ?? 0)) continue;
       const y = land.heightAt(x, z), wl = land.levelAt(x, z), over = wl !== null ? wl - y : land.waterLevel == null ? -HIGH : Math.min(land.waterLevel - y, -0.5);
       if (b.deep && (over < b.deep[0] || over > b.deep[1])) continue;

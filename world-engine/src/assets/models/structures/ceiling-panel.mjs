@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import {
-  addBlob, addCylinder, addExtrusion, addLathe, addTube, addWire, assemble, BASE, bindPart, box, COLORWAYS, core, EMIT,
+  addBlob, addCylinder, addExtrusion, addLathe, addRod, addTube, addWire, assemble, BASE, bindPart, box, COLORWAYS, core, EMIT,
   insetPoly, MAT, METAL, moved, openingPoly, prism, rectPoly, ring, shade, SMOOTH, span, zonesFor,
 } from './kit.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
@@ -255,6 +255,7 @@ export function createAsset(userParams = {}) {
       }
     for (let i = 0; i <= gx; i++) span(B, -w2 + (W * i) / gx - 0.012, -w2 + (W * i) / gx + 0.012, H - 0.004, H + 0.03, -d2, d2, C.lining2);
     for (let j = 0; j <= gz; j++) span(B, -w2, w2, H - 0.003, H + 0.029, -d2 + (D * j) / gz - 0.012, -d2 + (D * j) / gz + 0.012, C.lining2);
+    for (const x of [-0.42, 0, 0.42]) for (const z of [-0.42, 0, 0.42]) addRod(M, [x * W, H + 0.02, z * D], [x * W, H + 0.62, z * D], C.metal, 0.004, 4); // the wires it hangs by
   }
   if (t === 'rafts') {
     span(P, -w2, w2, H + 0.5, H + 0.6, -d2, d2, C.stone);
@@ -436,7 +437,7 @@ export function createAsset(userParams = {}) {
       for (let i = 0; i < n; i++) {
         const x = n === 1 ? 0 : at(i),
           y = Math.min(H - 0.55, ly - 0.55);
-        addWire(
+        addRod(
           M,
           [x, y + 0.2, 0],
           [
@@ -482,7 +483,7 @@ export function createAsset(userParams = {}) {
         }
     if (p.lights === 'chandelier') {
       const y = ly - 0.75;
-      addWire(M, [0, y + 0.3, 0], [0, ly, 0], C.metal, 0.01);
+      addRod(M, [0, y + 0.3, 0], [0, ly, 0], C.metal, 0.01);
       addLathe(
         M,
         [

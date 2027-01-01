@@ -1,9 +1,10 @@
 # CLAUDE.md
 
 Digital Diorama is a browser app (React 19 + three.js + Blockly, built with Vite) where students build, explore, code
-and present 3D habitat dioramas. Every 3D model is procedural code; there are no model files. (The pictures in the tree
-are photographs of materials, leaves and species, and small pictures of the library's pieces and the habitats.) The
-README describes the features for teachers and students; this file is for working on the code.
+and present 3D habitat dioramas. Every 3D model is a module of code; there are no model files. (Nearly all are
+procedural; those in `models/studio/` were made in Model Maker Studio and carry their shapes packed inside. The
+pictures in the tree are photographs of materials, leaves and species, and small pictures of the library's pieces and
+the habitats.) The README describes the features for teachers and students; this file is for working on the code.
 
 ## Commands
 
@@ -36,19 +37,23 @@ world-engine/          this app's copy of the World Engine: everything that make
   src/sky/             sky, clouds, rain and snow, surface.ts (what weather does to every material), forecast.ts (a day of
                        weather), mist, smoke and fireflies
   src/world/           Scenery (land, water, sky, light and plants, drawn through Stage), Places and placed.ts (where and
-                       how high things stand), World (a whole world for a simple app; not used here)
+                       how high things stand), Transit (trains and cars seen going along their ways), World (a whole
+                       world for a simple app; not used here)
   src/materials/       249 photographed materials, how a surface wears one (dress.mjs), the trees' photographed leaves
   src/backdrop/        the frame styles and the painted backdrop: backdrops.ts (scenes), backdropPainter.ts (paints
                        them, in a worker)
   src/motion/          legIK.ts (plants a rigged mammal's feet and fits it to the ground), turnBlend.ts, drivers.ts
-                       (wheels, rotors, doors, what the wind turns), life.ts (what a model does by itself)
+                       (wheels, rotors, doors, what the wind turns), life.ts (what a model does by itself), traffic.ts
+                       (where the trains and cars of a large environment are on its rails and roads)
   src/biomes/          the 16 habitat templates (templates.ts), what grows on each kind of ground (gardens.ts), what lays
                        their plants and animals out (populate.ts), whole new worlds (make.ts), the habitats' pictures
-  src/region/          large landscapes with roads and villages, made from a plan (the app does not offer them)
+  src/region/          large environments made from a plan: the land (shape.ts, drainage.ts), roads and villages (settle.ts),
+                       railways (railway.ts), places of work (works.ts, siting.ts), the 19 countries (places.ts), the
+                       review (review.ts), a worker
   src/assets/          what the library holds and how it is built
     catalog.ts         every library entry (AssetDef): id, module path, params, biomes, taxonomy, diet, food tags
-    data-*.ts          its tables: species (mammals, birds, reptiles, Wildform, reef), structures, vehicles, furniture,
-                       diets and body masses, remaps
+    data-*.ts          its tables: species (mammals, birds, reptiles, Wildform, reef), structures, vehicles and robots, works
+                       (machines and plants that stand in one place), furniture, geology, diets and body masses, remaps
     foodweb.ts         who eats whom; used by the food web, health score, quests, tours and code blocks
     find.ts settings.ts   the library's search; which settings of a piece are shown, and in which words
     modules.ts         lazy loaders and MODULE_PATHS for the model modules
@@ -61,20 +66,27 @@ world-engine/          this app's copy of the World Engine: everything that make
                        herp-rig, fish-rig, bug-rig, sea-rig + kit.mjs (the sweep engine these share)
       wildform/        wildform.mjs (body-plan engine) + species.ts (its species plans)
       structures/      building parts, the plans that put them together (plans/), and what they share (lib/)
-      vehicles/ furniture/ garden/ weather/   each on a kit.mjs of its own
+      vehicles/ furniture/ geology/ garden/ weather/   each on a kit.mjs of its own
+      industry/ depot/ robots/   machines, trailers and robots, each on a kit.mjs of its own; assembly.mjs puts them
+                       together from their parts and moves their joints
+      studio/          vehicles made in Model Maker Studio, packed by the engine's tools/bakes.mjs; kit.mjs unpacks them
       water/           water-world tiles, props, flocks, weather + kit.mjs (the shared library)
       beach/ aquarium/ plants/ rocks/ sky/ added/   self-contained modules
       flora/ builtin/ proc/             TypeScript models on a vertex-coloured geometry kit (proc/kit.ts)
   engine.json sync.mjs which version of the engine this is, and the tool that moves changes to and from it
 src/engine/            the app's three.js side: Engine (renderer, camera, actors, undo), Actor, Placing (what stands on
                        what), Nearby (far buildings and animals drawn simply), walk, XR, roam
-src/biomes/            the factory that turns a habitat template into a diorama document (labels, notes, scripts)
+src/library.ts         what the library offers here: the engine's assets but those that are `armed`
+src/biomes/            the factory that turns a habitat template into a diorama document (labels, notes, scripts); region.ts does
+                       the same for a large environment, and lays its land out again when its plan changes; home.ts tells
+                       who is at home in a diorama: in its habitat, or in the country of a large environment
 src/code/              Blockly blocks, compiler, runtime, sound
 src/game/ src/learn/   progress, quests, unlocks; Ranger training lessons
 src/foodfight/         Food Fight: deck, the turn engine, Wild Cards, bots, recap pacing (all plain TypeScript, no DOM),
                        the session hook, PeerJS rooms (net.ts) and the 3D stage (stage3d.ts)
 src/storage/           projects in IndexedDB
-src/ui/                React UI (home, studio, panels, journal, coach; foodfight/ is the match's lobby, HUD and results)
+src/ui/                React UI (home, studio, panels, journal, coach; region/ is the world builder and the studio's world map;
+                       foodfight/ is the match's lobby, HUD and results)
 src/workbench/         the animal workbench (dev only) and its Vite plugin (devServer.ts)
 src/review/            review.html, the asset review harness
 tools/                 checks and scripts
@@ -165,8 +177,8 @@ assets and materials and draw the library's and the habitats' pictures. Run its 
 
 ## Verification
 
-Run the checks that match the change; every browser-based tool starts its own Vite server and uses the Playwright
-Chromium installed on the machine.
+Run the checks that match the change; every browser-based tool starts its own Vite server (`tools/dev-server.mjs`: on a
+free port, stopped with the tool) and uses the Playwright Chromium installed on the machine.
 
 | Change | Run |
 |---|---|
@@ -175,7 +187,7 @@ Chromium installed on the machine.
 | land, ground, water, sky, plants, or any shader of theirs | look at it in every quality and both looks, as each has shaders of its own: `node tools/shoot.mjs --out shots --paths "?harness=1&biome=reef&q=low,?harness=1&biome=forest&q=medium&real=1"` (`land=`, `starter=1`, `time=`, `season=`, `weather=`, `look=x,y,z,tx,ty,tz` and more: `src/harness.tsx`) |
 | land tools, planting, placing things | `node tools/learn-check.mjs --suite more --lessons landforms,paint,plant,sculpt,area,seafloor` |
 | a refactor of models, kits or the builder that should change nothing | `node tools/fingerprint-check.mjs --save /tmp/before.json` before, `--compare /tmp/before.json` after |
-| a model change meant to change shapes | the fingerprint compare (it lists what changed), then look: `node tools/review-assets.mjs --query "ids=<id>,<id>" --out shots/check` or workbench sheets (`node tools/workbench.mjs sheet --ids <id> --out shots/wb`); draw the library picture again |
+| a model change meant to change shapes | the fingerprint compare (it lists what changed), then look: `node tools/review-assets.mjs --query "ids=<id>,<id>" --out shots/check` or workbench sheets (`node tools/workbench.mjs sheet --ids <id> --out shots/wb`); draw the library picture again; for a building or a part of one, `node tools/assets.mjs hanging --only <id>` in the engine's repository finds what touches nothing |
 | mammal rig | `node tools/gait-check.mjs --save /tmp/gait.json` before, `--compare` after (all 171 in ≈25 s; `--only horse,lion` for a few) |
 | mammal turning clips, or how the Actor steers and blends them (`Actor.steerTo`, `world-engine/src/motion/turnBlend.ts`) | `node tools/turn-check.mjs --save /tmp/turn.json` before, `--compare` after (all in ≈20 s): planted feet through pivots and curves |
 | how the Actor places a mammal's feet or fits it to the ground (`world-engine/src/motion/legIK.ts`, `Actor.placeFeet`), or a mammal rig change that moves its feet | `node tools/terrain-check.mjs --save /tmp/terrain.json` before, `--compare` after (six species in ≈25 s, `--all` for every one, `--only horse,bear --ground bumps` for a few, `--log` lists each stance that slips): slip, depth and height of planted feet setting off, turning, lying down and wandering on flat ground, slopes, bumps and a hill |
@@ -185,10 +197,11 @@ Chromium installed on the machine.
 | catalog diets, food tags, foodweb.ts | `node tools/foodweb-check.mjs`, then `node tools/foodfight-check.mjs` (Food Fight deals its hands from the food web) |
 | Food Fight rules, deck, Wild Cards, bots (`src/foodfight/`) | `node tools/foodfight-check.mjs` (≈30 s: every habitat's hands, 160 bot matches with replays, the bots' ladder); then play a match in the app (`#fight=savanna`) on a phone, a phone held sideways and a desktop; `FOOD_FIGHT_PLAN.md` gives the rules with their numbers, so change it with them |
 | backdrop painter or presets (`world-engine/src/backdrop/backdrops.ts`, `backdropPainter.ts`) | `node tools/backdrop-preview.mjs --out shots/backdrops` (seconds; `--ids`, `--season`, `--snow`, `--side`), then look in the app at a few times of day: the shader in `Frame.ts` adds the sky, the light and everything that moves |
+| large environments: the world builder, the World map, railways and traffic | `node tools/world-check.mjs --out shots/world-check` (≈2 min; `--only phone`, `--suite builder,map,ways`) |
 | UI, panels, navigation | `node tools/ui-check.mjs --out shots/ui-check`, `node tools/home-check.mjs --out shots/home-check` |
 | lessons, coach, anything a lesson drives | `node tools/learn-check.mjs --out shots/learn-check --suite first,tips,more` |
 
-The fingerprint check builds all 1,089 catalog assets at three tiers in about three minutes (`--only` and `--tiers`
+The fingerprint check builds all 1,284 catalog assets at three tiers in about three minutes (`--only` and `--tiers`
 narrow it) and hashes geometry, materials, textures, skeletons, clips, rig pivots, schema and userData (Math.random is
 seeded per build). `userData.params` echoes the input params, so dropping a no-op key from a `specOverride` changes
 `ud` there but nothing else; check which parts differ before deciding a difference matters. Screenshots go to `shots/`
@@ -209,8 +222,9 @@ tuatara, a sand lizard) and the legless snakes read 0; the saved JSON has every 
   `sea-rig.mjs` on one of the rig's body plans (its sizes as fractions of its length `V`, a palette and a painter that
   names each texel's colour zone), then a remap in `data-remap.ts` (Wildform ids) or an `add({...})` in `catalog.ts`.
 - **A building or another structure:** a plan in `models/structures/plans/` (each part with its settings and place) and
-  a row in `data-structures.ts`; **a vehicle** or **a piece of furniture:** a module on its family's kit (or a function
-  in one of the furniture modules) and a row in `data-vehicles.ts` or `data-furniture.ts`.
+  a row in `data-structures.ts`; **a vehicle**, **a machine** or **a piece of furniture:** a module on its family's kit (or
+  a function in one of the furniture modules) and a row in `data-vehicles.ts`, `data-works.ts` or `data-furniture.ts`. What
+  Model Maker Studio saves with "Bake to code" goes in by `tools/assets.mjs add`, which packs it.
 - **A model module:** put it in the folder of the engine it is built on, import what it needs from that family's
   `kit.mjs` (or keep it self-contained in beach/, aquarium/, plants/, rocks/), and add a catalog entry with its path.
   One that needs three.js alone goes in with a single command, entry, picture and size included: `node tools/assets.mjs
@@ -257,8 +271,9 @@ helpers with imports from `./kit.mjs` (they are identical).
 ## Licences
 
 Model modules keep the licence in their headers: the bird, herp, fish, bug and sea-life rigs and their kit, Wildform,
-Worldflora and the flora library are CC0; the water-world modules and their kit, structures, vehicles, garden plants,
-beach, aquarium and rock modules and the hypercar are MIT; the weather instruments and the clouds are free to use,
-modify and ship. The mammals, the furniture and `plants/deciduous.mjs` state none. Other code in `src/` is MIT. The
-photographed materials are CC0 but for a few (`world-engine/src/materials/CREDITS.md`); species photos and descriptions
-carry their own licences (`public/species/CREDITS.md`).
+Worldflora, the flora library and the robots are CC0; the water-world modules and their kit, structures, vehicles,
+`depot/`, `geology/`, garden plants, beach, aquarium and rock modules and the hypercar are MIT; the weather
+instruments, the clouds, `industry/` and the drawbridge are free to use, modify and pass on. The mammals, the
+furniture, `plants/deciduous.mjs` and the vehicles in `studio/` state none. Other code in `src/` is MIT. The
+photographed materials are CC0 but for a few (`world-engine/src/materials/CREDITS.md`); species photos and
+descriptions carry their own licences (`public/species/CREDITS.md`).

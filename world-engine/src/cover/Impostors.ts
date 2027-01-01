@@ -33,7 +33,8 @@ export const DITHER = /* glsl */ `float ipDither(float o) { return fract(52.9829
 /** cover for a multisampled pixel: crisp where a picture is enlarged, and as see-through as it is where it is not */
 float ipCover(float a, float texels) { return mix(clamp(a * 1.25 + (ipDither(37.4) - 0.5) * 0.26, 0.0, 1.0), clamp((a - 0.45) / max(fwidth(a), 0.02) + 0.5, 0.0, 1.0), smoothstep(0.9, 0.35, texels)); }
 #else
-float ipCover(float a, float texels) { return step(mix(ipDither(37.4) * 0.8, 0.45, smoothstep(0.9, 0.35, texels)), a); }
+/** without it a clean edge, just a little rough, and what is thin is taken for somewhat more than it is, so that it does not break up */
+float ipCover(float a, float texels) { float near = smoothstep(0.9, 0.35, texels); return step(mix(0.3 + ipDither(37.4) * 0.25, 0.45, near), a * mix(1.3, 1.0, near)); }
 #endif`;
 /** light inside a crown of leaves: \`p\` and the way to the sun \`s\`, both in units of its half axes; the longer the light's way through the leaves, the less is left */
 export const CROWN = /* glsl */ `float crownLight(vec3 p, vec3 s, float dense) {
@@ -230,7 +231,12 @@ vec3 transformed = ipMid + ipR * position.x * ipW + ipU * position.y * ipH;
   vec3 from = ipFlat ? p + to * 100.0 : ipTurned(ipEye - ipMid, c, s), ray = ipFlat ? -to : p - from;
   vec2 g = (ipSpot(to) * 0.5 + 0.5) * (uGrid - 1.0), cell = min(floor(g), vec2(uGrid - 2.0)), f = g - cell;
   vec2 second = cell + (f.x > f.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0));
-  vCells = vec4(cell, second); vThird = vec4(min(1.0 - f.x, 1.0 - f.y), abs(f.x - f.y), min(f.x, f.y), aSize.w);
+  vec3 share = vec3(min(1.0 - f.x, 1.0 - f.y), abs(f.x - f.y), min(f.x, f.y));
+  #ifdef IP_FEW
+  // (views that lie far apart blur every bough in an even mixture: the nearest counts by far the most)
+  share *= share * share; share /= share.x + share.y + share.z;
+  #endif
+  vCells = vec4(cell, second); vThird = vec4(share, aSize.w);
   vA = ipRead(cell, from, ray, aSize.xyz); vB = ipRead(second, from, ray, aSize.xyz); vC = ipRead(cell + 1.0, from, ray, aSize.xyz);
   int kind = int(aSize.w + 0.5); vec4 crown = uCrown[kind];
   vKeep = aKeep; vTurn = vec4(c, s, abs(ipTo.y) * aSize.z + length(ipTo.xz) * aSize.x, uSways[kind].y > 0.5 ? 1.0 + aKeep.z : 0.0); vTo = vec4(ipTo, dot(floor((aLie + 4.0) * 128.0), vec2(1024.0, 1.0))); vMid = transformed - ipMid;
@@ -271,14 +277,14 @@ void ipTake(vec2 cell, vec4 v, float w, inout vec4 colour, inout vec4 form) {
 
 /** a material for the squares of an atlas; `lit` for the plants, or only their outline for the shadows they throw */
 export function impostorMaterial(atlas: ImpostorAtlas, eye: { value: THREE.Vector3 }, crowns: { value: Float32Array }, sways: { value: Float32Array }, how: 'shadow' | 'simple' | 'full', smooth: boolean): THREE.Material {
-  const layers = sways.value.length, uniforms = { uCrown: crowns, uSways: sways, uAtlas: { value: atlas.target.texture }, uGrid: { value: atlas.size.grid }, uEye: eye, uSun: AIR.weSunDir, uWindNow: WIND.uWind, uWindTime: WIND.uTime, uSurge: SEA.uSurge, uBleach: SEA.uBleach }, shadow = how === 'shadow';
+  const layers = sways.value.length, uniforms = { uCrown: crowns, uSways: sways, uAtlas: { value: atlas.target.texture }, uGrid: { value: atlas.size.grid }, uEye: eye, uSun: AIR.weSunDir, uWindNow: WIND.uWind, uWindTime: WIND.uTime, uSurge: SEA.uSurge, uBleach: SEA.uBleach }, shadow = how === 'shadow', wide = (9 / atlas.size.view / atlas.size.grid).toFixed(5);
   const m: THREE.Material = shadow ? new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }) : how === 'simple' ? new THREE.MeshLambertMaterial() : new THREE.MeshStandardMaterial({ roughness: 0.84 });
   m.name = 'impostor';
   // (a square that turns to the sun shows it its face)
   if (!shadow) { m.alphaToCoverage = true; m.shadowSide = THREE.DoubleSide; }
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
-    const head = `#define LAYERS ${layers}\n${shadow ? '#define IP_SHADOW\n' : ''}${smooth ? '#define IP_SMOOTH\n' : ''}`;
+    const head = `#define LAYERS ${layers}\n${shadow ? '#define IP_SHADOW\n' : '#define WE_FACE ipFace\n#define WE_HOLD ipHold\n'}${smooth ? '#define IP_SMOOTH\n' : ''}${how === 'simple' ? '#define IP_FEW\n' : ''}`;
     sh.vertexShader = head + sh.vertexShader.replace('#include <common>', '#include <common>\n' + PLACE_PARS).replace('#include <begin_vertex>', PLACE)
       // (a flat square through the middle of a crown would lie half in its own shadow: ask for the light in front of it)
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n#ifdef USE_SHADOWMAP\nworldPosition.xyz += uSun * (aSize.x + aSize.z) * 0.6;\n#endif');
@@ -301,13 +307,27 @@ export function impostorMaterial(atlas: ImpostorAtlas, eye: { value: THREE.Vecto
       vec3 ipN = normalize(vec3(ipForm.x * vTurn.x + ipForm.z * vTurn.y, ipForm.y + 1e-3, -ipForm.x * vTurn.y + ipForm.z * vTurn.x));
       ipN.xz -= (vec2(floor(vTo.w / 1024.0), mod(vTo.w, 1024.0)) / 128.0 - 4.0) * ipN.y;
       ipN = normalize(ipN);
+      // (no snow lies in the gaps between its boughs: they are darker than what is round them in the picture, which is read
+      // a little sharper here, so that the gaps show from farther away)
+      vec3 ipFace = ipN; float ipHold = 1.0;
+      if (weSnow > 0.0) {
+        bool first = vThird.x >= max(vThird.y, vThird.z), last = !first && vThird.z > vThird.y;
+        vec2 cell = first ? vCells.xy : last ? vCells.xy + 1.0 : vCells.zw, at = first ? vA.xy : last ? vC.xy : vB.xy;
+        vec3 from = vec3(ipIn(cell, at), vThird.w * 2.0);
+        vec4 own = textureGrad(uAtlas, from, dFdx(at) * 0.25 / uGrid, dFdy(at) * 0.25 / uGrid), wide = textureGrad(uAtlas, from, vec2(${wide}, 0.0), vec2(0.0, ${wide}));
+        const vec3 grey = vec3(0.3, 0.6, 0.1);
+        ipHold = smoothstep(0.7, 1.15, dot(own.rgb * own.rgb, grey) / max(dot(wide.rgb * wide.rgb, grey), 1e-4));
+      }
       float ipLeafy = min(1.0, vCrown.w * 2.0) * smoothstep(2.6, 1.2, dot(ipAt, ipAt));
       ipN = normalize(mix(ipN, normalize(ipAt * vCrown.yzy + 1e-4), 0.45 * ipLeafy));
-      // the light that comes through the leaves on the far side from the sun
-      float ipBack = min(dot(ipN, uSun), 0.0) * ipLeafy;
-      ipN = normalize(ipN - 1.6 * ipBack * uSun);
-      diffuseColor.rgb *= mix(vec3(1.0), vec3(0.78, 0.8, 0.5), smoothstep(0.0, 0.25, -ipBack));
+      // one point of a picture holds many leaves, which face every way: where the crown turns from the sun they grow dimmer
+      // by degrees, and on its far side some of the light still comes through them
+      float ipD = dot(ipN, uSun), ipLit = ipD > 0.0 ? mix(0.4, 1.0, ipD) : 0.4 + 0.12 * ipD;
+      vec3 ipAcross = ipN - ipD * uSun;
+      ipN = normalize(mix(ipN, uSun * ipLit + ipAcross * (sqrt(1.0 - ipLit * ipLit) / max(length(ipAcross), 1e-3)), ipLeafy));
+      diffuseColor.rgb *= mix(vec3(1.0), vec3(0.86, 0.9, 0.66), smoothstep(0.3, -0.4, ipD) * ipLeafy);
       ipN = normalize((viewMatrix * vec4(ipN, 0.0)).xyz);
+      ${how === 'simple' ? '// (the sheen of the sky, which this kind of material leaves out)\n      totalEmissiveRadiance += weSkyIn(vec3(0.0, 0.5, 0.0)) * 0.008;' : ''}
       #endif`).replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = ipN; vec3 nonPerturbedNormal = normal;');
   };
   m.customProgramCacheKey = () => `impostor-${how}-${layers}-${atlas.size.view}-${smooth}`;

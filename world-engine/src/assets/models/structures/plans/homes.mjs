@@ -20,6 +20,13 @@ const HOUSE_STYLES = {
   modern: { colorway: 'monochrome', cladding: 'cassette', roof: 'flat', covering: 'membrane', pitch: 3 },
 };
 
+/** A round wall, `T` thick, from `y` up to the poles of a cone of thatch, whose eaves hang all round it at a height of `eaves`. */
+function underThatch(add, radius, T, y, eaves, wall) {
+  const r = radius + 0.42, H = 1.6 * r, head = eaves + H * (0.14 + 0.86 * Math.max(0, 1 - (radius + T / 2) / (0.92 * r)));
+  add('wall-curved', { plan: 'drum', radius, height: head - y, thickness: T, ...wall }, 0, y);
+  add('roof-dome-spire', { type: 'cone', radius: r, drum: 0, stretch: 0.8, sides: 24, finial: false, colorway: 'cottage', roof: '#b0945c' }, 0, eaves);
+}
+
 export const HOMES = {
   house: {
     name: 'House', summary: 'A house of any size: one to three storeys in brick, stone, timber, render or adobe, under a roof to match.',
@@ -314,8 +321,7 @@ export const HOMES = {
     set: { radius: num('Radius', 2.2, 1.6, 3.2, 0.1, 'From the middle to the wall.') },
     plan(add, o) {
       const cw = o.colorway ?? 'desert-adobe', R = o.radius;
-      add('wall-curved', { plan: 'drum', radius: R, height: 2.2, thickness: 0.28, exteriorCladding: 'adobe', interiorLining: 'stucco', openings: 5, openingWidth: 0.4, sill: 1.1, head: 1.6, infill: 'open', door: true, smoothness: 0.35, colorway: cw });
-      add('roof-dome-spire', { type: 'cone', radius: R + 0.75, drum: 0, stretch: 0.78, sides: 24, finial: false, colorway: 'cottage', roof: '#b0945c' }, 0, 1.98);
+      underThatch(add, R, 0.28, 0, 1.8, { exteriorCladding: 'adobe', interiorLining: 'stucco', openings: 5, openingWidth: 0.4, sill: 1.1, head: 1.6, infill: 'open', door: true, smoothness: 0.35, colorway: cw });
       add('floor-deck', { finish: 'concrete', structure: 'none', width: R * 1.32, depth: R * 1.32, colorway: cw }, 0, 0.03);
     },
   },
@@ -326,7 +332,7 @@ export const HOMES = {
       const n = o.huts, R = 4.2 + n * 1.05, cw = o.colorway ?? 'desert-adobe';
       for (let i = 0; i < n; i++) { const a = Math.PI * (0.25 + (1.5 * (i + 0.5)) / n), x = Math.sin(a) * (R - 3.4), z = Math.cos(a) * (R - 3.4); HOMES.hut.plan(at(add, x, 0, z, Math.atan2(-x, -z)), { ...o, colorway: cw, radius: 1.8 + ((i * 7) % 3) * 0.25 }); }
       const k = Math.round((2 * Math.PI * R) / 2.4); for (let i = 0; i < k; i++) { const a = (i / k) * 2 * Math.PI; if (Math.cos(a) < 0.965 || k < 9) add('wall-boundary', { style: 'wattle', width: 2.45, height: 1.3, seed: i + 1, colorway: 'cottage' }, Math.sin(a) * R, 0, Math.cos(a) * R, a); }
-      const g = at(add, R * 0.28, 0, R * 0.3); g('foundation-base', { type: 'piers', width: 1.5, depth: 1.5, height: 0.7, steps: false, colorway: 'cottage' }); g('wall-curved', { plan: 'drum', radius: 1.2, height: 1.2, thickness: 0.16, exteriorCladding: 'adobe', openings: 0, colorway: cw }, 0, 0.7); g('roof-dome-spire', { type: 'cone', radius: 1.7, drum: 0, stretch: 0.8, finial: false, colorway: 'cottage', roof: '#b0945c' }, 0, 1.85);
+      const g = at(add, R * 0.28, 0, R * 0.3); g('foundation-base', { type: 'piers', width: 1.5, depth: 1.5, height: 0.7, steps: false, colorway: 'cottage' }); underThatch(g, 1.2, 0.16, 0.7, 1.5, { exteriorCladding: 'adobe', openings: 0, colorway: cw });
       add('fittings', { type: 'campfire', size: 0.8 }, 0, 0, 0); add('fittings', { type: 'barrels', length: 1.4 }, -R * 0.3, 0, R * 0.36);
     },
   },
@@ -475,7 +481,7 @@ export const HOMES = {
       const top = block(add, { W, D, H, n, y: b, T, base, trim: 'plain', front, back: () => many(k, win), right: () => [win, solid, win], left: () => [win, solid, win], plinth: { finish: 'concrete', steps: false }, floor: { structure: 'slab', colorway: 'heritage-brick' }, stair: false, roof: { form: 'flat', covering: 'membrane', pitch: 3, gutters: false } }), pw = (W - 2 * T) / k;
       for (let s = 1; s < n; s++) for (let i = 0; i < k; i++) if (i !== mid) add('balcony-unit', { type: o.style === 'brick' ? 'steel' : 'cantilever', rail: o.style === 'modern' ? 'glass' : o.style === 'render' ? 'slats' : 'bars', width: pw * 0.8, depth: 1.25, planters: (i * 3 + s * 5) % 4 === 0, seed: i + s, colorway: cw }, (i - (k - 1) / 2) * pw, b + s * H + 0.04, D / 2);
       const dx = (mid - (k - 1) / 2) * pw; add('canopy-awning', { type: 'glass', width: 2.6, projection: 1.3, height: 2.9, colorway: 'monochrome' }, dx, 0, D / 2); add('door-unit', { type: 'french', finish: 'painted', width: 1.8, height: 2.35, number: '', colorway: 'monochrome' }, dx, b, D / 2 - T / 2 - 0.1);
-      add('elevator-core', { floors: Math.min(12, n), floorHeight: H, cars: 1, colorway: 'monochrome' }, dx + 1.2, b, -1.6); for (let s = 0; s < n - 1; s++) add('stair-flight', { layout: 'uShape', rise: H, railing: 'iron', colorway: 'monochrome' }, dx - 1.6, b + s * H + 0.05, 0.6);
+      add('elevator-core', { floors: Math.min(12, n), floorHeight: H, cars: 1, colorway: 'monochrome', outside: true }, dx + 1.2, b, -1.6); for (let s = 0; s < n - 1; s++) add('stair-flight', { layout: 'uShape', rise: H, railing: 'iron', colorway: 'monochrome' }, dx - 1.6, b + s * H + 0.05, 0.6);
       add('fittings', { type: 'hvac', size: 0.9 }, -W / 4, top + 0.32, -1.5); add('fittings', { type: 'solar', length: 5 }, W / 4 - 0.4, top + 0.32, 0.6);
       if (o.grounds) for (const s of [-1, 1]) { add('wall-boundary', { style: 'hedge', width: W / 2 - 2.6, height: 0.9, seed: 5 + s, colorway: 'cottage' }, s * (W / 4 + 1), 0, D / 2 + 3); add('fittings', { type: 'lampPost' }, s * 2.2, 0, D / 2 + 3); }
     },
@@ -522,7 +528,7 @@ function townhouse(add, i, o) {
     for (const s of [1, -1]) add('wall-gable-end', { profile: 'stepped', width: W, eaveHeight: 0, rise: 3.2, steps: 5, opening: 'roundArch', openingSize: 0.9, edge: 'coping', exteriorCladding: 'stucco', colorway: cw }, 0, y, s * (D / 2 - 0.13), s > 0 ? 0 : Math.PI);
     add('roof-pitched', { width: D - 0.52, depth: W, verge: 0, overhang: 0, pitch: 42, covering: 'pantile', gableInfill: false, gutters: false, colorway: cw }, 0, y, 0, Q);
   }
-  add('chimney-hearth', { mode: 'stack', width: 1.3, height: 2.6, colorway: i === 1 ? 'limestone' : 'heritage-brick' }, W / 2 - 0.35, y + 1.2, -1.4, Q);
+  add('chimney-hearth', { mode: 'stack', width: 1.3, height: i === 2 ? 3.7 : 2.6, colorway: i === 1 ? 'limestone' : 'heritage-brick' }, W / 2 - 0.35, y + (i === 2 ? 0.1 : 1.2), -1.4, Q); // (a stepped front's roof slopes down to this side)
   if (!o.grounds) return;
   add('railing-run', { style: 'scroll', length: 2.5, height: 1, colorway: 'monochrome' }, 1.45, 0, D / 2 + 1.7);
   add('railing-run', { style: 'scroll', length: 0.9, height: 1, colorway: 'monochrome' }, -2.3, 0, D / 2 + 1.7);

@@ -2,21 +2,19 @@
 // field card), selects in Build mode (quick actions, resize), twists and pinches it,
 // resizes the phone panel by its header and taps a panel tab, and saves screenshots.
 //   node tools/ui-check.mjs --out shots/ui-check
-import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
+import { devServer } from './dev-server.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium, devices } = require('playwright');
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) => { if (a.startsWith('--')) acc.push([a.slice(2), all[i + 1]?.startsWith('--') ? true : all[i + 1] ?? true]); return acc; }, []));
-const PORT = Number(args.port ?? 5197);
 const OUT = String(args.out ?? 'shots/ui-check');
 const BIOME = String(args.biome ?? 'forest');
 const TARGET = String(args.target ?? 'mammal/fox');
 fs.mkdirSync(OUT, { recursive: true });
-const vite = spawn('npx', ['vite', '--port', String(PORT), '--strictPort', '--clearScreen', 'false'], { stdio: ['ignore', 'pipe', 'pipe'] });
-async function up() { for (let k = 0; k < 120; k++) { try { if ((await fetch(`http://localhost:${PORT}/`)).ok) return; } catch { /* wait */ } await new Promise((r) => setTimeout(r, 700)); } throw new Error('vite did not start'); }
+const BASE = await devServer(args.port);
 const init = `try { localStorage.setItem('dd-settings', JSON.stringify({ quality: 'low', author: '', sound: false, ambience: false, tips: false })); } catch {}`;
 const where = (id) => `(() => { const e = window.__engine; const a = e.actorList.find((x) => x.def.id === '${id}'); if (!a) return null; const v = a.root.position.clone(); v.y += a.height * 0.5; v.project(e.camera); const r = e.renderer.domElement.getBoundingClientRect(); return { x: r.left + (v.x * 0.5 + 0.5) * r.width, y: r.top + (-v.y * 0.5 + 0.5) * r.height, id: a.id }; })()`;
 const errors = [];
@@ -27,7 +25,7 @@ async function run(name, ctxOpts, phone) {
   await ctx.addInitScript(init);
   const pg = await ctx.newPage();
   pg.on('pageerror', (e) => { errors.push(`${name}: ${e}`); console.log('[pageerror]', String(e).slice(0, 300)); });
-  await pg.goto(`http://localhost:${PORT}/#new=${BIOME}&model=1`, { waitUntil: 'load' });
+  await pg.goto(`${BASE}/#new=${BIOME}&model=1`, { waitUntil: 'load' });
   await pg.waitForFunction('window.__loaded === true', null, { timeout: 240000 });
   await pg.waitForTimeout(2500);
   // focus the target so it is big on screen, then tap it
@@ -91,12 +89,7 @@ async function run(name, ctxOpts, phone) {
   await browser.close();
 }
 
-try {
-  await up();
-  await run('desktop', { viewport: { width: 1440, height: 900 } }, false);
-  await run('phone', { ...devices['iPhone 13'], deviceScaleFactor: 2 }, true);
-  console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'no page errors');
-} finally {
-  vite.kill('SIGKILL');
-}
-process.exit(0);
+await run('desktop', { viewport: { width: 1440, height: 900 } }, false);
+await run('phone', { ...devices['iPhone 13'], deviceScaleFactor: 2 }, true);
+console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'no page errors');
+process.exit(errors.length ? 1 : 0);

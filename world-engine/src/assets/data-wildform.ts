@@ -53,7 +53,7 @@ export const WILDFORM_AUG: Record<string, Aug> = {
   'emperor-scorpion': ['🦂', 'Arachnida', 'carnivore', 'rainforest desert', 'crawl', 'insect spider', 'spider'],
   'giant-centipede': ['🐛', 'Chilopoda', 'carnivore', 'rainforest forest', 'crawl', 'insect spider small-mammal', 'insect'],
   honeybee: ['🐝', 'Insecta', 'nectarivore', 'garden grassland forest headland', 'fly', 'nectar', 'insect'],
-  dragonfly: ['🪰', 'Insecta', 'insectivore', 'wetland', 'fly', 'insect', 'insect'],
+  dragonfly: ['🪰', 'Insecta', 'insectivore', 'wetland forest', 'fly', 'insect', 'insect'],
   'praying-mantis': ['🦗', 'Insecta', 'carnivore', 'garden grassland rainforest', 'crawl', 'insect', 'insect'],
   'atlas-moth': ['🦋', 'Insecta', 'none', 'rainforest', 'fly', '', 'insect'],
   tarantula: ['🕷️', 'Arachnida', 'carnivore', 'desert rainforest', 'crawl', 'insect small-mammal amphibian', 'spider'],

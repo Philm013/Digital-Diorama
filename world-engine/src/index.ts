@@ -11,6 +11,8 @@
 export { World, Thing, type WorldOptions } from './world/World.ts';
 export { Scenery, type Bounds, type SceneryOptions } from './world/Scenery.ts';
 export { expose, footingOf, furnish, liftOf, wantsLevel, wearsAnew, type Footing, type Placed, type Stand } from './world/placed.ts';
+export { Transit, type Goer } from './world/Transit.ts';
+export { Traffic, onWay, type Ride, type Rider } from './motion/traffic.ts';
 export { Places, takeAlong, type Holder, type Land, type PlacesHost, type Pose, type Spot, type Stood } from './world/Places.ts';
 export { makeWorld, type WorldDoc, type WorldPlan } from './biomes/make.ts';
 export { BIOMES, BIOME_BY_ID } from './biomes/templates.ts';
@@ -28,8 +30,16 @@ export { shapeLand, type EditReport, type LandEdit, type Where } from './edit/ed
 
 /* ---------------- large lands ---------------- */
 export type { PlantsDoc, Region, RegionItem, RegionPlan } from './region/types.ts';
-export { PLACES, placeById, planFor, type Place } from './region/places.ts';
+export { PLACES, hasRail, placeById, planFor, planWithLand, planWithPlace, planWithSize, type Place } from './region/places.ts';
+export { WORKS, hinders, worksById, type Works } from './region/works.ts';
+export { LANDFORMS, LAND_SIZES, MARKS, MEASURES, PEOPLE, RIVERS, heightsOf, inWords as measureInWords, markAt, smoothLine } from './region/words.ts';
 export { makeRegion } from './region/make.ts';
+export { RegionMaker, type Made } from './region/maker.ts';
+export { laidOut, partOf, regionItems, regionNow, regionWorld, type RegionNotes } from './region/world.ts';
+export { planAround, regionUnder } from './region/around.ts';
+export { countryGardens, type CountryGardens } from './region/gardens.ts';
+export { livesIn } from './region/natives.ts';
+export { placePicture } from './region/pictures.ts';
 export { reviewRegion, type Finding, type Review } from './region/review.ts';
 
 /* ---------------- land, water, sky ---------------- */

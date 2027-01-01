@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import {
   addBeam, addBlob, addExtrusion, addLathe, addTube, addWire, assemble, BASE, bindPart, COLORWAYS, core, insetPoly,
-  MAT, METAL, NOW, rectPoly, ring, rng, skin, span, zonesFor,
+  MAT, METAL, NOW, rectPoly, ring, rng, skin, span, stout, zonesFor,
 } from './kit.mjs';
 import { Leaves } from './lib/green.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
@@ -182,11 +182,13 @@ export function createAsset(userParams = {}) {
   if (y === 'trellis') {
     for (const s of [-1, 1]) span(S, s * w2 - 0.045, s * w2 + 0.045, 0, H + 0.1, -0.045, 0.045, C.trim);
     span(S, -w2 - 0.1, w2 + 0.1, H, H + 0.08, -0.06, 0.06, C.trim);
-    const nx = Math.round(W / 0.2),
-      ny = Math.round((H - 0.3) / 0.2);
-    for (let i = 1; i < nx; i++) span(S, -w2 + (W * i) / nx - 0.012, -w2 + (W * i) / nx + 0.012, 0.25, H, 0, 0.018, C.clad);
+    const step = NOW.detail === 'low' ? 0.4 : 0.2,
+      bar = stout(0.012),
+      nx = Math.round(W / step),
+      ny = Math.round((H - 0.3) / step);
+    for (let i = 1; i < nx; i++) span(S, -w2 + (W * i) / nx - bar, -w2 + (W * i) / nx + bar, 0.25, H, 0, 0.018, C.clad);
     for (let j = 0; j <= ny; j++)
-      span(S, -w2, w2, 0.3 + ((H - 0.3) * j) / ny - 0.012, 0.3 + ((H - 0.3) * j) / ny + 0.012, -0.018, 0, C.clad);
+      span(S, -w2, w2, 0.3 + ((H - 0.3) * j) / ny - bar, 0.3 + ((H - 0.3) * j) / ny + bar, -0.018, 0, C.clad);
     span(P, -w2 + 0.05, w2 - 0.05, 0, 0.3, -0.2, 0.2, C.door);
     span(P, -w2 + 0.08, w2 - 0.08, 0.28, 0.31, -0.17, 0.17, C.soil);
   }

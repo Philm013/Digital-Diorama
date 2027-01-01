@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import {
   addBlob, addExtrusion, addLathe, addWire, assemble, BASE, bindPart, clipTo, COLORWAYS, core, EMIT, GLASS, glaze,
-  insetPoly, MAT, METAL, moved, NOW, openingPoly, place, prism, rectPoly, ring, rng, span, zonesFor,
+  insetPoly, MAT, METAL, moved, NOW, openingPoly, place, prism, rectPoly, ring, rng, span, stout, zonesFor,
 } from './kit.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
 
@@ -269,11 +269,12 @@ export function createAsset(userParams = {}) {
       ring(f, rectPoly(a, b, 0.045, H - 0.005), rectPoly(a + 0.035, b - 0.035, 0.1, H - 0.045), z - 0.016, z + 0.016, C.trim);
       span(f, a + 0.03, b - 0.03, 0.09, H - 0.04, z - 0.003, z + 0.003, C.lining3);
       span(f, a + 0.03, b - 0.03, 0.1, 0.45, z - 0.008, z + 0.008, C.door);
-      for (let k = 1; k < 4; k++)
-        span(f, a + ((b - a) * k) / 4 - 0.006, a + ((b - a) * k) / 4 + 0.006, 0.45, H - 0.04, z - 0.01, z + 0.01, C.trim);
-      for (let k = 0; k < 7; k++) {
-        const y = 0.45 + ((H - 0.5) * k) / 7;
-        span(f, a + 0.03, b - 0.03, y - 0.006, y + 0.006, z - 0.009, z + 0.009, C.trim);
+      const coarse = NOW.detail === 'low', nx = coarse ? 3 : 4, ny = coarse ? 4 : 7, t = stout(0.006);
+      for (let k = 1; k < nx; k++)
+        span(f, a + ((b - a) * k) / nx - t, a + ((b - a) * k) / nx + t, 0.45, H - 0.04, z - 0.01, z + 0.01, C.trim);
+      for (let k = 0; k < ny; k++) {
+        const y = 0.45 + ((H - 0.5) * k) / ny;
+        span(f, a + 0.03, b - 0.03, y - t, y + t, z - 0.009, z + 0.009, C.trim);
       }
       if (mv) mount(pivot('slider', [0, 0, 0], { ...rig.slider, range: [0, -pw + 0.02] }, i), f);
     }

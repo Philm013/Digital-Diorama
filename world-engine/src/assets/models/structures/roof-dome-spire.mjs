@@ -6,9 +6,9 @@
  */
 import * as THREE from 'three';
 import {
-  addBeam, addBlob, addCylinder, addExtrusion, addLathe, addTube, addWire, as, assemble, BASE, bindPart, COLORWAYS, core,
+  addBeam, addBlob, addCylinder, addExtrusion, addLathe, addRod, addTube, addWire, as, assemble, BASE, bindPart, COLORWAYS, core,
   covered, EMIT, GLASS, glaze, insetPoly, MAT, METAL, moved, NOW, openingPoly, rectPoly, ring, round, shade, SMOOTH, span,
-  zonesFor,
+  stout, zonesFor,
 } from './kit.mjs';
 import { nearest } from '../../../materials/find.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
@@ -203,7 +203,7 @@ export function createAsset(userParams = {}) {
         }
         const g = new THREE.BufferGeometry();
         g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(v), 3));
-        list.push({ g, c: Array.isArray(tone) ? tone[(i + j) % tone.length] : tone });
+        list.push({ g, c: Array.isArray(tone) ? tone[(i + j) % tone.length] : tone, keep: true });
       }
   };
   const ribs = (prof, r, c, sides = n, off = 0.5) => {
@@ -293,8 +293,8 @@ export function createAsset(userParams = {}) {
       const a = (i * Math.PI) / 4;
       addCylinder(
         Sm,
-        (0.035 * R0) / 2,
-        (0.035 * R0) / 2,
+        stout((0.035 * R0) / 2),
+        stout((0.035 * R0) / 2),
         R0 * 0.3,
         8,
         Math.cos(a) * r * 0.85,
@@ -302,11 +302,12 @@ export function createAsset(userParams = {}) {
         Math.sin(a) * r * 0.85,
         C.stone,
       );
+      Sm.at(-1).keep = true;
     }
     const ly = y0 + h + R0 * 0.3 + 0.05;
     ringBand(r * 0.9, ly - 0.03, 0.08, 0.06, C.trim);
     const cp = arc(6, q => [r * Math.cos((q * Math.PI) / 2), r * 1.1 * Math.sin((q * Math.PI) / 2)]);
-    shell(S, cp, 16, ly + 0.05, sheets[0]);
+    shell(S, cp, round(16), ly + 0.05, sheets[0]);
     top = ly + 0.05 + r * 1.1;
   }
   if (t === 'onion') {
@@ -339,11 +340,14 @@ export function createAsset(userParams = {}) {
           r = h < H * 0.14 ? R0 * (1.12 - (0.2 * h) / (H * 0.14)) : R0 * 0.92 * (1 - (h - H * 0.14) / (H * 0.86)) + 0.02;
         return [r, h];
       });
-    const turn = p.half ? [Math.PI / 2, Math.PI] : [], straw = nearest(['roof-thatch', 'roof-slate', 'roof-clay', 'roof-plain', 'roof-shake'], C.roof & 0xffffff) === 'roof-thatch';
-    if (NOW.real || straw) {
-      // one surface, thick at the eaves
+    const turn = p.half ? [Math.PI / 2, Math.PI] : [], kind = nearest(['roof-thatch', 'roof-slate', 'roof-clay', 'roof-plain', 'roof-shake', 'metal-brass', 'metal-verdigris'], C.roof & 0xffffff), straw = kind === 'roof-thatch', gilt = kind.startsWith('metal'), whole = NOW.real || straw || NOW.detail === 'far';
+    // (its colour says what covers it: straw, slates, or sheets of gilded or green copper, closed below)
+    if (gilt) addLathe(S, [[0.001, 0.02], [R0 * 1.06, 0.02], ...prof].map(([r, h]) => [r, y0 + h]), 40, 0, 0, 0, covered('metalPanel', C.roof), ...turn);
+    else if (whole) {
+      // one surface, thick at the eaves, and its lining, with as many sides as it has
       const thick = straw ? 0.26 : 0.05, out = prof.map(([r, h]) => [r + thick * 0.6, h + thick * 0.75]);
       addLathe(S, [[prof[0][0] - 0.1, 0.05], [prof[0][0], 0], ...out.slice(0, -1), [0.02, H + thick]].map(([r, h]) => [r, y0 + h]), 40, 0, 0, 0, covered(straw ? 'thatch' : 'slate', C.roof), ...turn);
+      addLathe(S, [[0.001, H - 0.03], prof[1], [prof[0][0] - 0.1, 0.05]].map(([r, h]) => [r, y0 + h]), 40, 0, 0, 0, C.roof2, ...turn);
       if (straw) addLathe(S, [[0.34, H - 0.42], [0.36, H - 0.36], [0.16, H + 0.12], [0.1, H + 0.42], [0.001, H + 0.5]].map(([r, h]) => [r, y0 + h]), 20, 0, 0, 0, covered('thatch', C.roof2), ...turn);
     } else for (let j = 0; j < rows; j++) {
       const [ra, ha] = full[j],
@@ -367,14 +371,7 @@ export function createAsset(userParams = {}) {
         S.push({ g, c: tones[(i * 7 + j * 3) % 4] });
       }
     }
-    shell(
-      S,
-      full.map(([r, h]) => [r, h]),
-      24,
-      y0,
-      C.roof2,
-      1,
-    );
+    if (!gilt && !whole) shell(S, full, 24, y0, C.roof2, 1);
     if (p.half) {
       // Keep the back half (z < 0) so the cone can close an apse against a wall.
       const kept = S.filter(q => {
@@ -385,7 +382,8 @@ export function createAsset(userParams = {}) {
       S.push(...kept);
       const y = y0 - 0.12;
       addLathe(Sm, [[R0 * 0.86, y], [R0 + 0.02, y], [R0 * 0.98 + 0.14, y + 0.07], [R0 * 0.98 + 0.14, y + 0.12], [R0 * 0.86, y + 0.12]], 24, 0, 0, 0, C.trim, Math.PI / 2, Math.PI);
-    } else ringBand(R0 * 0.98, y0 - 0.12, 0.12, 0.14, C.trim);
+    } else if (straw) for (let i = 0; i < n; i++) { const a = (2 * Math.PI * (i + 0.5)) / n, P = ([r, h]) => [r * Math.cos(a), y0 + h - 0.07, -r * Math.sin(a)], line = [[R0 * 1.07, H * 0.035 + 0.02], [R0 * 0.92, H * 0.14], [0.06, H * 0.98]].map(P); for (let j = 0; j < 2; j++) addRod(S, line[j], line[j + 1], C.beam, 0.035, 6); }
+    else if (!gilt) ringBand(R0 * 0.98, y0 - 0.12, 0.12, 0.14, C.trim);
     top = y0 + H;
   }
   if (t === 'spire') {
@@ -465,7 +463,7 @@ export function createAsset(userParams = {}) {
     for (let i = 1; i < 4; i++) void i;
     Ri.length = 0;
     base.slice(0, base.length / 4).forEach(q => {
-      for (let i = 0; i < 4; i++) Ri.push({ g: q.g.clone().rotateY((i * Math.PI) / 2), c: q.c });
+      for (let i = 0; i < 4; i++) Ri.push({ ...q, g: q.g.clone().rotateY((i * Math.PI) / 2) });
     });
     span(Dr, -sq - 0.08, sq + 0.08, y0 - 0.14, y0, -sq - 0.08, sq + 0.08, C.trim);
     top = y0 + H;
@@ -521,7 +519,7 @@ export function createAsset(userParams = {}) {
       0,
       C.metal,
     );
-    addBlob(b, s * 0.16, 1, 0, -s * 1.38, 0, C.metal);
+    addRod(b, [0, -0.1, 0], [0, -s * 1.38, 0], C.metal, 0.012, 5); addBlob(b, s * 0.16, 1, 0, -s * 1.38, 0, C.metal);
     assemble(piv, [['bell_bronze', b, METAL]], p.mergeForProduction);
     root.add(piv);
     addWire(M, [-r, h - 0.1, 0], [r, h - 0.1, 0], C.metal, 0.03);
@@ -701,13 +699,13 @@ export function createAsset(userParams = {}) {
   if (t === 'lantern') {
     // a low iron wall, storm panes in slanting bars, a great lens turning round the lamp, and a domed roof with its ventilator
     const g0 = p.drum, H = R0 * 1.5 * k, y1 = g0 + H, iron = covered('metalPanel', C.frame), at = (a, y, r = R0) => [Math.cos(a) * r, y, Math.sin(a) * r], step = (2 * Math.PI) / n;
-    Dr.length = 0; G.length = 0; Sm.length = 0; addLathe(Sm, [[R0 - 0.1, 0], [R0 + 0.06, 0], [R0 + 0.06, 0.1], [R0 + 0.01, 0.14], [R0 + 0.01, g0 - 0.1], [R0 + 0.07, g0 - 0.06], [R0 + 0.07, g0], [R0 - 0.1, g0], [R0 - 0.1, 0]], 40, 0, 0, 0, iron); for (let i = 0; i < n; i++) addBeam(S, at(i * step, 0.12, R0 + 0.02), at(i * step, g0 - 0.08, R0 + 0.02), 0.05, 0.03, C.frame);
+    Dr.length = 0; G.length = 0; Sm.length = 0; addLathe(Sm, [[R0 - 0.1, 0], [R0 + 0.06, 0], [R0 + 0.06, 0.1], [R0 + 0.01, 0.14], [R0 + 0.01, g0 - 0.1], [R0 + 0.07, g0 - 0.06], [R0 + 0.07, g0], [R0 - 0.1, g0], [R0 - 0.1, 0]], 40, 0, 0, 0, iron); addLathe(Sm, [[0.001, -0.08], [R0 - 0.04, -0.08], [R0 - 0.04, 0], [0.001, 0]], 40, 0, 0, 0, shade(iron, 0.8)); for (let i = 0; i < n; i++) addBeam(S, at(i * step, 0.12, R0 + 0.02), at(i * step, g0 - 0.08, R0 + 0.02), 0.05, 0.03, C.frame);
     for (let i = 0; i < n; i++) { const a = i * step, b = a + step; for (let j = 0; j < 2; j++) { const h0 = g0 + (H * j) / 2, h1 = g0 + (H * (j + 1)) / 2, up = (i + j) % 2; addWire(M, at(up ? a : b, h0), at(up ? b : a, h1), C.frame, 0.022, 7); const q = new THREE.BufferGeometry(), [A, B, D, E] = [at(b, h0), at(a, h0), at(a, h1), at(b, h1)]; q.setAttribute('position', new THREE.BufferAttribute(new Float32Array([...A, ...B, ...D, ...A, ...D, ...E]), 3)); G.push({ g: q, c: C.glass }); } for (const h of [g0 + 0.02, g0 + H / 2, y1 - 0.02]) addWire(M, at(a, h), at(b, h), C.frame, 0.024, 7); }
     const cap = arc(14, (q) => [R0 * 1.14 * Math.cos((q * Math.PI) / 2) ** 0.9 + 0.001, R0 * 0.72 * Math.sin((q * Math.PI) / 2)]), roof = covered('metalPanel', C.roof); addLathe(Sm, [[R0 - 0.05, y1 - 0.02], [R0 * 1.14, y1 - 0.02], [R0 * 1.17, y1 + 0.03], [R0 * 1.17, y1 + 0.1], ...cap.map(([r, h]) => [r, y1 + 0.1 + h])], 40, 0, 0, 0, roof); for (let i = 0; i < n; i++) for (let j = 0; j < 12; j++) addWire(Ri, at(i * step, y1 + 0.11 + cap[j][1], cap[j][0]), at(i * step, y1 + 0.11 + cap[j + 1][1], cap[j + 1][0]), shade(roof, 0.92), 0.022, 6);
-    const v = y1 + 0.08 + R0 * 0.72, w = R0 * 0.2; addLathe(Sm, [[w * 0.7, v - 0.1], [w * 0.7, v + w * 0.5], [w * 1.25, v + w * 0.6], [w * 1.2, v + w * 1.1], [w * 0.8, v + w * 1.75], [w * 0.2, v + w * 2.05], [0.001, v + w * 2.1]], 24, 0, 0, 0, roof); addWire(M, [0, v + w * 2, 0], [0, v + w * 2 + R0 * 0.6, 0], C.metal, 0.018, 7); addWire(M, [0, v + w * 2.4, 0], [0, v + w * 2.4, R0 * 0.42], C.metal, 0.012, 6); addExtrusion(M, [[-0.09, -0.06], [0.13, 0], [-0.09, 0.06]].map((q) => [q[0] * R0, q[1] * R0]), -0.006, 0.006, C.metal, new THREE.Matrix4().makeRotationY(-Math.PI / 2).setPosition(0, v + w * 2.4, R0 * 0.42));
+    const v = y1 + 0.08 + R0 * 0.72, w = R0 * 0.2; addLathe(Sm, [[w * 0.7, v - 0.1], [w * 0.7, v + w * 0.5], [w * 1.25, v + w * 0.6], [w * 1.2, v + w * 1.1], [w * 0.8, v + w * 1.75], [w * 0.2, v + w * 2.05], [0.001, v + w * 2.1]], 24, 0, 0, 0, roof); addRod(M, [0, v + w * 2, 0], [0, v + w * 2 + R0 * 0.6, 0], C.metal, 0.018, 7); addRod(M, [0, v + w * 2.4, 0], [0, v + w * 2.4, R0 * 0.42], C.metal, 0.012, 6); addExtrusion(M, [[-0.09, -0.06], [0.13, 0], [-0.09, 0.06]].map((q) => [q[0] * R0, q[1] * R0]), -0.006, 0.006, C.metal, new THREE.Matrix4().makeRotationY(-Math.PI / 2).setPosition(0, v + w * 2.4, R0 * 0.42));
     // the lens: a barrel of prisms with four bull's-eyes, on its iron table
-    const r = R0 * 0.5, m = g0 + H * 0.5, h = H * 0.36, prisms = [], glow = [], brass = as(0xb8923f, 'metal-brass'), ring = (y) => r * Math.sqrt(Math.max(0.16, 1 - (y / h) ** 2 * 0.72)), N = 13; for (let i = 0; i < N; i++) { const a = -h + (2 * h * i) / N, b = a + (2 * h) / N; prisms.push([ring(a), m + a], [ring((a + b) / 2) + r * 0.09, m + (a + b) / 2], [ring(b), m + b]); } const lens = pivot('lens', [0, 0, 0]), Gl = [], Bl = []; addLathe(Gl, prisms, 28, 0, 0, 0, 0xdff2ea); for (let i = 0; i < 4; i++) { const a = (i * Math.PI) / 2, disc = []; addLathe(disc, [[r * 0.34, 0], [r * 0.3, 0.05], [r * 0.2, 0.06], [r * 0.18, 0.09], [0.001, 0.12]], 20, 0, 0, 0, 0xeafaf2); Gl.push(...moved(disc, new THREE.Matrix4().makeRotationY(-a).multiply(new THREE.Matrix4().makeRotationZ(-Math.PI / 2)).setPosition(Math.cos(a) * r * 1.02, m, Math.sin(a) * r * 1.02))); for (let j = 0; j < 8; j++) { const q = (e) => at(a + Math.PI / 4, m + e, ring(e) + r * 0.12); addWire(Bl, q(-h + (2 * h * j) / 8), q(-h + (2 * h * (j + 1)) / 8), brass, 0.02, 6); } } for (const e of [-h, h]) addLathe(Bl, [[ring(e) * 0.8, m + e - 0.03], [ring(e) + 0.06, m + e - 0.03], [ring(e) + 0.06, m + e + 0.03], [ring(e) * 0.8, m + e + 0.03]], 28, 0, 0, 0, brass); addBlob(glow, r * 0.3, 2, 0, m, 0, 0xfff0c8, 0.8, 1.5, 0.8);
-    assemble(lens, [['prisms', Gl, GLASS], ['frame', Bl, METAL], ['lamp', glow, EMIT]], p.mergeForProduction); root.add(lens); addLathe(Sm, [[r * 0.9, 0.02], [r * 0.5, 0.12], [r * 0.4, m - h - 0.16], [r * 0.95, m - h - 0.06], [r * 0.95, m - h - 0.035]], 24, 0, 0, 0, as(0x47605a, 'metal-painted'));
+    const r = R0 * 0.5, m = g0 + H * 0.5, h = H * 0.36, prisms = [], glow = [], brass = as(0xb8923f, 'metal-brass'), ring = (y) => r * Math.sqrt(Math.max(0.16, 1 - (y / h) ** 2 * 0.72)), N = 13; for (let i = 0; i < N; i++) { const a = -h + (2 * h * i) / N, b = a + (2 * h) / N; prisms.push([ring(a), m + a], [ring((a + b) / 2) + r * 0.09, m + (a + b) / 2], [ring(b), m + b]); } const lens = pivot('lens', [0, 0, 0]), Gl = [], Bl = []; addLathe(Gl, prisms, 28, 0, 0, 0, 0xdff2ea); for (let i = 0; i < 4; i++) { const a = (i * Math.PI) / 2, disc = []; addLathe(disc, [[r * 0.34, 0], [r * 0.3, 0.05], [r * 0.2, 0.06], [r * 0.18, 0.09], [0.001, 0.12]], 20, 0, 0, 0, 0xeafaf2); Gl.push(...moved(disc, new THREE.Matrix4().makeRotationY(-a).multiply(new THREE.Matrix4().makeRotationZ(-Math.PI / 2)).setPosition(Math.cos(a) * r * 1.02, m, Math.sin(a) * r * 1.02))); for (let j = 0; j < 8; j++) { const q = (e) => at(a + Math.PI / 4, m + e, ring(e) + r * 0.12); addWire(Bl, q(-h + (2 * h * j) / 8), q(-h + (2 * h * (j + 1)) / 8), brass, 0.02, 6); } } for (const e of [-h, h]) addLathe(Bl, [[ring(e) * 0.8, m + e - 0.03], [ring(e) + 0.06, m + e - 0.03], [ring(e) + 0.06, m + e + 0.03], [ring(e) * 0.8, m + e + 0.03]], 28, 0, 0, 0, brass); addBlob(glow, r * 0.3, 2, 0, m, 0, 0xfff0c8, 0.8, 1.5, 0.8); addWire(Bl, [0, m - h - 0.03, 0], [0, m - r * 0.35, 0], brass, 0.03, 8);
+    assemble(lens, [['prisms', Gl, GLASS], ['frame', Bl, METAL], ['lamp', glow, EMIT]], p.mergeForProduction); root.add(lens); addLathe(Sm, [[r * 0.9, -0.01], [r * 0.5, 0.12], [r * 0.4, m - h - 0.16], [r * 0.95, m - h - 0.06], [r * 0.95, m - h - 0.03], [0.001, m - h - 0.03]], 24, 0, 0, 0, as(0x47605a, 'metal-painted'));
     top = v + w * 2;
   }
   if (p.finial && t !== 'geodesic' && t !== 'observatory' && t !== 'lantern') orb(top - 0.03, Math.max(0.6, R0 * 0.42));

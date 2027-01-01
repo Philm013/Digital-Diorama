@@ -412,7 +412,7 @@ export class EndlessWorld {
     geo.setIndex(idx);
     geo.computeBoundingSphere();
     const paint = new PaintMap(kinds, P, P, step, step);
-    const mat = createGroundMaterial({ paint, x0: gx, z0: gz, dx: step, dz: step, overlay: false });
+    const mat = createGroundMaterial({ paint, x0: gx, z0: gz, dx: step, dz: step, overlay: false, strata: this.terrain.strata, seed: this.terrain.seed });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.receiveShadow = true;
     mesh.castShadow = w.ring <= 2;

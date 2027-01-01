@@ -417,7 +417,7 @@ export function createAsset(userParams = {}) {
               i & 1 ? C.fabric : C.door,
             );
           }
-          span(E, q0 + 0.1, q1 - 0.1, top - 0.05, top - 0.03, -0.3, -0.26, C.glow);
+          span(E, q0 + 0.1, q1 - 0.1, top - 0.03, top - 0.01, -0.09, -0.03, C.glow);
         } else
           for (const [q0, q1] of [
             [-ix, a - 0.05],

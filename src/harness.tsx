@@ -96,6 +96,8 @@ engine.load(doc).then(() => {
     engine.controls.target.set(tx, engine.groundAt(tx, tz) + 1.5, tz);
     engine.controls.update();
   }
+  // ?pass=40: the trains and cars of a region have been going about for so many seconds, and stand still for the picture
+  if (params.has('pass')) { engine.goOn(0, false); for (let t = Number(params.get('pass')); t > 0; t -= 0.05) engine.goOn(0.05); engine.goOn = () => {}; }
   if (focus) {
     const a = engine.actorList.find((x) => x.def.id.includes(focus));
     if (a) { engine.ambientOff = true; engine.focusActor(a.id, 0.01); }

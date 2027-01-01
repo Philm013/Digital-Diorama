@@ -8,10 +8,12 @@ export interface StrataStyle {
   id: string; name: string; soil: [string, string]; layers: string[]; bottom: string;
   /** the photographs whose grain and relief the soil and the rock have in the realistic look */
   grain: [string, string];
+  /** for a land whose steep sides show these layers: the photograph of the bare rock. Without one they are grey rock */
+  cliff?: string;
 }
 export const STRATA: Record<string, StrataStyle> = {
   loam: { id: 'loam', name: 'Loam & limestone', soil: ['#3a2a1b', '#5e4129'], layers: ['#806043', '#94744f', '#6f5d4a', '#a08f77', '#7d7468', '#8f8a7f'], bottom: '#3d342c', grain: ['soil-forest', 'rock-strata'] },
-  desert: { id: 'desert', name: 'Sandstone', soil: ['#d8bb8a', '#c49a66'], layers: ['#c98a54', '#dba46a', '#b9764a', '#e3b47e', '#a8683f', '#cf9560'], bottom: '#7a4a2e', grain: ['sand-gravelly', 'rock-strata'] },
+  desert: { id: 'desert', name: 'Sandstone', soil: ['#d8bb8a', '#c49a66'], layers: ['#c98a54', '#dba46a', '#b9764a', '#e3b47e', '#a8683f', '#cf9560'], bottom: '#7a4a2e', grain: ['sand-gravelly', 'rock-strata'], cliff: 'rock-strata' },
   polar: { id: 'polar', name: 'Snow & permafrost', soil: ['#f0f5f8', '#cfdce5'], layers: ['#8d9399', '#6f777e', '#9ca3a8', '#5f666c', '#7c848a'], bottom: '#3e4448', grain: ['snow-crust', 'rock-strata'] },
   peat: { id: 'peat', name: 'Peat & clay', soil: ['#2a2016', '#3b2e1e'], layers: ['#5f604f', '#757260', '#565345', '#6b6a5a', '#4d4b3f'], bottom: '#2c2a24', grain: ['soil-farm', 'rock-pale'] },
   laterite: { id: 'laterite', name: 'Red laterite', soil: ['#3a2a18', '#7a4325'], layers: ['#a55a31', '#b8784a', '#8c5233', '#c48a5a', '#7a4a32'], bottom: '#4a2c1e', grain: ['soil-forest', 'rock-strata'] },
@@ -20,7 +22,8 @@ export const STRATA: Record<string, StrataStyle> = {
   basalt: { id: 'basalt', name: 'Ooze over basalt', soil: ['#6b6153', '#4d453b'], layers: ['#3d3a38', '#4a4643', '#332f2e', '#565049', '#3f3b38'], bottom: '#211e1d', grain: ['mud', 'rock-jointed'] },
   granite: { id: 'granite', name: 'Granite', soil: ['#3e3527', '#5f5545'], layers: ['#8b8a86', '#9c9890', '#7b7a76', '#a7a39b', '#6c6b68'], bottom: '#45443f', grain: ['soil-stony', 'rock-jointed'] },
 };
-const MOST = 6;
+/** the most layers a style has */
+export const MOST = 6;
 
 const VERTEX = /* glsl */ `#include <begin_vertex>
 vCut = vec3(cut.x, position.y, cut.y);

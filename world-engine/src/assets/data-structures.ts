@@ -2,11 +2,13 @@
  * Everything people build: whole buildings (by their plan in models/structures/plans/), the things that stand between
  * them, and the parts they are made of. Their sizes are in sizes.json (the engine's tools/assets.mjs measures them).
  */
+import type { AssetDef } from './types.ts';
+
 type Params = Record<string, unknown>;
 /** [id, name, emoji, params, a fact]; a building's plan is its id unless its params name another */
 type Row = [id: string, name: string, emoji: string, params: Params, fact: string];
-/** [id, name, emoji, module in models/structures, params, a fact] */
-type Thing = [id: string, name: string, emoji: string, module: string, params: Params, fact: string];
+/** [id, name, emoji, module in models/structures, params, a fact, what else its entry says] */
+type Thing = [id: string, name: string, emoji: string, module: string, params: Params, fact: string, more?: Partial<AssetDef>];
 
 /** whole buildings, by the kind of place they belong to */
 export const BUILDINGS: Record<string, Row[]> = {
@@ -199,10 +201,17 @@ export const THINGS: Record<string, Thing[]> = {
     ['boardwalk', 'Boardwalk', '🪵', 'bridge-span', { type: 'boardwalk', length: 12, width: 1.6 }, 'A boardwalk keeps feet off wet ground, where one bootprint can last for years.'],
     ['log-bridge', 'Log bridge', '🪵', 'bridge-span', { type: 'logs', length: 6, width: 1.4 }, 'Otters, martens and mice use a log across a stream just as people do.'],
     ['jetty', 'Jetty', '⚓', 'bridge-span', { type: 'pier', length: 14, width: 2.4 }, 'Young fish hide among the posts of a jetty.'],
+    ['bridge-of-lions', 'Bridge of Lions', '🦁', 'lion-bridge', { spanLength: 64, plazaLength: 6 }, 'The Bridge of Lions in St. Augustine opens for ships. Weights behind its hinges balance the two halves, so a small motor can lift them.', { spans: 1.2, heavy: true }],
+  ],
+  'Castles & history': [
+    ['star-fort', 'Star fort', '🏰', 'star-fort', {}, 'The Castillo de San Marcos in Florida is built of coquina, a soft stone of crushed shells. Cannonballs sank into it instead of shattering it.', { heavy: true }],
+    ['moated-fort', 'Star fort with a moat', '🏰', 'star-fort', { moat: true }, 'From the points of a star the guns could sweep every wall beside them, so no attacker found a place to hide.', { heavy: true }],
+    ['sentry-turret', 'Sentry turret', '🏰', 'star-fort', { type: 'turret' }, 'Sentries called to each other from turret to turret all night, to prove that no one had fallen asleep.'],
+    ['bell-tower', 'Bell tower', '🔔', 'star-fort', { type: 'bell tower' }, 'Before clocks were common, a bell told a whole town when to work, eat, pray and shut its gates.'],
   ],
   'Roads & rails': [
     ['road', 'Road', '🛣️', 'yard-props', { type: 'road', length: 12 }, 'Toads cross roads to reach the pond where they were born. In spring people carry them over in buckets.'],
-    ['rails', 'Railway track', '🛤️', 'yard-props', { type: 'rails', length: 12 }, 'Railway banks are left alone for years, so they become long corridors for wildlife.'],
+    ['rails', 'Railway track', '🛤️', 'rail-track', { length: 12 }, 'Railway banks are left alone for years, so they become long corridors for wildlife.'],
     ['buffer-stop', 'Buffer stop', '🛤️', 'yard-props', { type: 'buffer' }, 'Steel wheels roll so easily on steel rails that a fast train can need more than a kilometre to stop.'],
     ['lamp-post', 'Lamp post', '💡', 'fittings', { type: 'lampPost' }, 'Moths fly round lamps all night instead of feeding, so dark skies help wildlife.'],
     ['signpost', 'Signpost', '🪧', 'fittings', { type: 'signpost' }, 'Migrating birds need no signs: they steer by the sun, the stars and the pull of the Earth’s magnetism.'],

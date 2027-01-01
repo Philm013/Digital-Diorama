@@ -601,7 +601,7 @@ export function createAsset(userParams = {}) {
                 z * (sd / 2 - 0.08) - 0.05,
                 z * (sd / 2 - 0.08) + 0.05,
                 C.stone,
-              );
+              ), Po.at(-1).keep = true;
           span(Po, -sw / 2 - 0.08, sw / 2 + 0.08, cy + 0.28, cy + 0.35, -sd / 2 - 0.08, sd / 2 + 0.08, C.stone);
         }
       }

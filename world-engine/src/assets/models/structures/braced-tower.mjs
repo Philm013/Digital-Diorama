@@ -33,7 +33,7 @@ export function createAsset(userParams = {}) {
   // storeys about as high as they are wide
   const levels = [0.35]; while (levels.at(-1) < H - 0.4) { const y = levels.at(-1), step = Math.max(0.8, half(y) * 2.1); levels.push(y + step > H - step * 0.45 ? H : y + step); }
   for (let i = 0; i < 4; i++) {
-    const f = at(i, 0); span(K, f[0] - leg * 1.6, f[0] + leg * 1.6, -0.25, 0.28, f[2] - leg * 1.6, f[2] + leg * 1.6, C.stone);
+    const f = at(i, 0); span(K, f[0] - leg * 1.6, f[0] + leg * 1.6, -0.25, 0.28, f[2] - leg * 1.6, f[2] + leg * 1.6, C.stone); K.at(-1).keep = true;
     addBeam(L, at(i, 0.2), at(i, H), leg, leg, shade(c, 0.96 + i * 0.02));
     for (let k = 0; k < levels.length; k++) {
       const y = levels[k], out = (q) => { const l = Math.hypot(q[0], q[2]) || 1; return [q[0] + (q[0] / l) * 0.01, q[1], q[2] + (q[2] / l) * 0.01]; }; addBeam(L, at(i, y), at(i + 1, y), thin, leg * 0.9, c);

@@ -4,6 +4,7 @@ import type { Quality } from '../core/types.ts';
 import { clamp, smoothstep } from '../core/util.ts';
 import { NO_WATER } from '../land/Terrain.ts';
 import { type Basin } from './basin.ts';
+import { carried, cellsOf, type Filled } from './cells.ts';
 import { Bed } from './Bed.ts';
 import { Caustics } from './Caustics.ts';
 import { blank, W } from './field.ts';
@@ -118,6 +119,7 @@ export class RealWater {
       this.probe.reset();
       this.shape(b, large);
     } else { this.bed!.setGround(b.ground); this.bed!.setLevels(this.reach(b, level, large)); this.recast(solids); }
+    this.sheet.surface.uniforms.uDry.value = b.levels && !this.flow ? 1 : 0;
     if (b.levels && !this.flow) this.chart(b);
     W.uDeep.value = b.level - 3;
     if (!this.around) { this.deepest = 0; b.ground.data.forEach((h, k) => { this.deepest = Math.max(this.deepest, (b.levels ? b.levels[k] : b.level) - h); }); }
@@ -239,14 +241,7 @@ export class RealWater {
   /** water at many levels: its surface, foam, flow and slope as pictures, carried on a little way under the dry land beside it */
   private chart(b: Basin) {
     const { nx, nz, data } = b.ground, L = b.levels!, n = nx * nz, [x0, z0, w, d] = b.rect, dx = w / (nx - 1), dz = d / (nz - 1);
-    const a = new Uint16Array(n * 4), f = new Uint16Array(n * 4), sheet = new Float32Array(n);
-    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-      const k = j * nx + i;
-      if (L[k] > NO_WATER) { sheet[k] = L[k]; continue; }
-      let s = 0, c = 0;
-      for (let v = Math.max(0, j - 2); v <= Math.min(nz - 1, j + 2); v++) for (let u = Math.max(0, i - 2); u <= Math.min(nx - 1, i + 2); u++) { const q = L[v * nx + u]; if (q > NO_WATER) { const e = 1 / (1 + (u - i) ** 2 + (v - j) ** 2); s += q * e; c += e; } }
-      sheet[k] = c ? Math.min(s / c, data[k] - 0.015) : data[k] - 0.7;
-    }
+    const a = new Uint16Array(n * 4), f = new Uint16Array(n * 4), sheet = carried(b as Filled);
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
       const k = j * nx + i, deep = L[k] > NO_WATER ? Math.max(0, L[k] - data[k]) : 0, vx = b.flow?.[k * 2] ?? 0, vz = b.flow?.[k * 2 + 1] ?? 0, v = Math.hypot(vx, vz);
       const l = Math.max(0, i - 1), r = Math.min(nx - 1, i + 1), u = Math.max(0, j - 1), e = Math.min(nz - 1, j + 1), sx = (sheet[j * nx + r] - sheet[j * nx + l]) / ((r - l) * dx), sz = (sheet[e * nx + i] - sheet[u * nx + i]) / ((e - u) * dz);
@@ -260,7 +255,10 @@ export class RealWater {
     W.uSurfA.value = this.maps[0]; W.uSurfB.value = this.maps[1];
     W.uSurfRect.value.set(x0 - dx / 2, z0 - dz / 2, w + dx, d + dz);
     W.uSurfOn.value = 1;
+    if (this.laid(b)) this.sheet.beyondRings(cellsOf(b as Filled, this.quality === 'high' ? 3.84 : 3.2));
   }
+  /** whether its surface lies on the land's own points beyond the rings round the eye: in a large land with water at many levels */
+  private laid(b: Basin) { return !!b.levels && !this.around && Math.max(b.rect[2], b.rect[3]) > 130; }
 
   /** the surface over the land, and its cut sides */
   private shape(b: Basin, large: boolean) {
@@ -270,7 +268,8 @@ export class RealWater {
       return (data[k] * (1 - u) + data[k + 1] * u) * (1 - v) + (data[k + nx] * (1 - u) + data[k + nx + 1] * u) * v;
     };
     W.uSurfFade.value = this.around && !b.levels ? 6 : 0;
-    if (this.around || large) this.sheet.spread(high ? 0.12 : 0.2, this.around ? 9 : 7, this.around ? null : box, high ? 48 : 40);
+    const laid = this.laid(b);
+    if (this.around || large) this.sheet.spread(high ? 0.12 : 0.2, this.around ? 9 : laid ? (high ? 5 : 4) : 7, this.around ? null : box, high ? 48 : 40, laid);
     else this.sheet.fill(box, Math.max(high ? 0.14 : 0.2, Math.sqrt((w * d) / (high ? 90000 : 45000))), () => true);
     if (this.around) { this.sheet.wall([]); return; }
     const step = Math.max(0.2, Math.max(w, d) / 400), run = (sx: number, sz: number, ex: number, ez: number, ox: number, oz: number) => {
@@ -290,12 +289,12 @@ export class RealWater {
     this.tune();
   }
   private tune() {
-    const { look, clarity, see = 0 } = this.dials, c = cleared(look, clarity), thin = thinned(this.deepest), clear = 1 - 0.8 * see, w = WAVES[look.waves], [, , width, depth] = this.basin?.rect ?? [0, 0, 40, 40];
+    const { look, clarity, see = 0 } = this.dials, c = cleared(look, clarity), [, , width, depth] = this.basin?.rect ?? [0, 0, 40, 40], thin = thinned(this.deepest, Math.max(width, depth)), clear = 1 - 0.8 * see, w = WAVES[look.waves];
     AIR.weAbsorb.value.set(...c.absorb).multiplyScalar(clear * thin);
     AIR.weScatter.value.setRGB(...c.scatter).multiplyScalar(clear * clear * thin);
     AIR.weCausGain.value = look.net;
     W.uShoal.value = w.shoal;
-    this.sheet.look({ ...w.sheet, reflect: Math.min(w.sheet.reflect, Math.max(width, depth) * 0.4), shore: this.flow && !this.basin?.river ? 0.1 : w.sheet.shore, turbulence: this.flow || this.basin?.levels ? 1.8 : w.sheet.turbulence });
+    this.sheet.look({ ...w.sheet, reflect: Math.min(w.sheet.reflect, Math.max(width, depth) * 0.4), shore: (this.flow && !this.basin?.river ? 0.1 : w.sheet.shore) * (look.lap ?? 1), turbulence: this.flow || this.basin?.levels ? 1.8 : w.sheet.turbulence });
   }
 
   /** what the materials in the water read: where it stands, and its map */

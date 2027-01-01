@@ -1,6 +1,6 @@
 import { Noise2D, clamp, lerp, rng, smoothstep } from '../core/math.ts';
 import { Grid, distances, runoff } from './grid.ts';
-import { SPRINGS, awayFrom, curveThrough, type Shape } from './shape.ts';
+import { SPRINGS, awayFrom, curveThrough, freeGround, skirt, type Shape } from './shape.ts';
 import type { AreaMark, Lake, River, RegionPlan } from './types.ts';
 
 /** a vertex with no water over or near it */
@@ -34,7 +34,8 @@ export function drainLand(plan: RegionPlan, g: Grid, shape: Shape, wetness: numb
 
   // hollows for lakes: the ones asked for on the map, and a few where the land is flat and low
   const dug: AreaMark[] = plan.marks.filter((m): m is AreaMark => m.kind === 'lake');
-  dug.push(...lakeSites(plan, g, shape, R).filter((s) => dug.every((d) => Math.hypot(d.x - s.x, d.z - s.z) > (d.r + s.r) * 1.6)));
+  const kept = freeGround(plan);
+  dug.push(...lakeSites(plan, g, shape, R).filter((s) => kept.every((p) => Math.hypot(p.x - s.x, p.z - s.z) > p.r * 1.15 + s.r * 2.1) && dug.every((d) => Math.hypot(d.x - s.x, d.z - s.z) > (d.r + s.r) * 1.6)));
   for (const m of dug) {
     const around: number[] = [];
     g.each(m.x, m.z, m.r, (k) => { around.push(h[k]); });
@@ -53,15 +54,18 @@ export function drainLand(plan: RegionPlan, g: Grid, shape: Shape, wetness: numb
     });
   }
 
-  const { course } = shape, inlet = course ? course[0] : null, away = inlet ? (k: number) => Math.hypot(g.x(k) - inlet[0], g.z(k) - inlet[1]) > S * 0.12 : () => true;
+  const inlets = [...(shape.course ? [shape.course[0]] : []), ...shape.others.map((way) => way[0])], away = (k: number) => inlets.every(([x, z]) => Math.hypot(g.x(k) - x, g.z(k) - z) > S * 0.12);
   const seaAt = shape.sea ? flooded(g, h, 0) : null;
   const edge = (k: number) => { const i = k % nx, j = (k / nx) | 0; return i === 0 || j === 0 || i === nx - 1 || j === nz - 1; };
   const outlet = (k: number) => (seaAt ? seaAt[k] === 1 : false) || (edge(k) && away(k));
-  const springs: [number, number][] = inlet && plan.river > 0 ? [[g.near(...inlet), plan.width * plan.depth * SPRINGS[plan.river]]] : [];
-  const flow = runoff(g, h, outlet, { springs, luck: R });
+  // (water runs round the ground that is kept free for building, as round a hill)
+  const over = kept.length ? h.slice() : h, held: number[] = [];
+  for (const p of kept) g.each(p.x, p.z, p.r * 1.15 + 1, (k) => { if (over[k] === h[k]) { over[k] += 100; held.push(k); } });
+  const flow = runoff(g, over, outlet, { springs: shape.springs.map(([x, z, a]): [number, number] => [g.near(x, z), a]), luck: R });
+  for (const k of held) flow.filled[k] = h[k];
 
   // hollows: keep the lakes; the soil that washes in has nearly filled the other large ones
-  const seen = new Uint8Array(g.n);
+  const seen = new Uint8Array(g.n), still = new Float32Array(g.n).fill(DRY);
   for (let k = 0; k < g.n; k++) {
     if (seen[k] || flow.filled[k] - h[k] < 0.04) continue;
     const cells: number[] = [k];
@@ -78,22 +82,22 @@ export function drainLand(plan: RegionPlan, g: Grid, shape: Shape, wetness: numb
       let level = Infinity;
       for (const c of cells) level = Math.min(level, flow.filled[c]);
       lakes.push({ x, z, r: Math.sqrt(area / Math.PI), level, area });
-      for (const c of cells) keep[c] = 2;
+      for (const c of cells) { keep[c] = 2; still[c] = level; }
     } else if (cells.length > 40 || deep > 0.5) for (const c of cells) h[c] = lerp(h[c], flow.filled[c], 0.75);
   }
 
-  const rivers = findRivers(plan, g, h, flow, outlet, keep, lakes, wetness, N);
+  const rivers = findRivers(plan, g, h, flow, outlet, still, wetness, N);
   const levels = new Float32Array(g.n).fill(DRY);
   // the great river first, with its plain; then the brooks that cross that plain to reach it
-  const beds = new Uint8Array(g.n);
-  for (const r of rivers) carve(plan, g, h, levels, keep, beds, r);
+  const beds = new Uint8Array(g.n), shores = shoresOf(g, still);
+  for (const r of rivers) carve(plan, g, h, levels, keep, beds, shores, r);
   // lakes lie level, and their water reaches a little under their banks so that no gap shows
-  for (const l of lakes) for (let k = 0; k < g.n; k++) if (keep[k] === 2 && Math.abs(flow.filled[k] - l.level) < 0.3 && Math.hypot(g.x(k) - l.x, g.z(k) - l.z) < l.r * 4) levels[k] = l.level;
-  widen(g, levels, (k) => keep[k] === 2, 3);
+  for (let k = 0; k < g.n; k++) if (still[k] > DRY / 2) levels[k] = still[k];
+  widen(g, h, levels, (k) => keep[k] === 2, 3);
   if (seaAt) {
     const wet = flooded(g, h, 0);
     for (let k = 0; k < g.n; k++) if (wet[k]) levels[k] = 0;
-    widen(g, levels, (k) => wet[k] === 1, 3);
+    widen(g, h, levels, (k) => wet[k] === 1, 3);
     seaAt.set(wet);
   }
   return finish(plan, g, h, levels, null, rivers, lakes, seaAt, flow.area);
@@ -118,17 +122,30 @@ function flooded(g: Grid, h: Float32Array, level: number) {
   return wet;
 }
 
-/** carries a water level some vertices out from the water it belongs to */
-function widen(g: Grid, levels: Float32Array, from: (k: number) => boolean, by: number) {
+/** carries a water level some vertices out from the water it belongs to, under its banks (and not to lower ground behind them) */
+function widen(g: Grid, h: Float32Array, levels: Float32Array, from: (k: number) => boolean, by: number) {
   const { nx } = g;
   let front: number[] = [];
   const mine = new Uint8Array(g.n);
   for (let k = 0; k < g.n; k++) if (from(k)) { mine[k] = 1; front.push(k); }
   for (let r = 0; r < by; r++) {
     const next: number[] = [];
-    for (const k of front) { const i = k % nx; for (const m of [i > 0 ? k - 1 : -1, i < nx - 1 ? k + 1 : -1, k - nx, k + nx]) if (m >= 0 && m < g.n && !mine[m]) { mine[m] = 1; if (levels[m] < DRY / 2) levels[m] = levels[k]; next.push(m); } }
+    for (const k of front) { const i = k % nx; for (const m of [i > 0 ? k - 1 : -1, i < nx - 1 ? k + 1 : -1, k - nx, k + nx]) if (m >= 0 && m < g.n && !mine[m] && h[m] >= levels[k]) { mine[m] = 1; if (levels[m] < DRY / 2) levels[m] = levels[k]; next.push(m); } }
     front = next;
   }
+}
+
+/** how high the land round the lakes (`still`: their levels) has to stay for them to keep their water, sloping down from their shores */
+function shoresOf(g: Grid, still: Float32Array): Float32Array {
+  const least = still.map((l) => (l > DRY / 2 ? l + 0.14 : DRY));
+  let front: number[] = [];
+  for (let k = 0; k < g.n; k++) if (still[k] > DRY / 2) front.push(k);
+  for (let far = 0; far < 9; far += g.cell) {
+    const next: number[] = [], fall = far < 1.5 ? 0 : 0.35 * g.cell;
+    for (const k of front) { const i = k % g.nx; for (const m of [i > 0 ? k - 1 : -1, i < g.nx - 1 ? k + 1 : -1, k - g.nx, k + g.nx]) if (m >= 0 && m < g.n && least[m] < DRY / 2) { least[m] = least[k] - fall; next.push(m); } }
+    front = next;
+  }
+  return least;
 }
 
 /** good places for lakes: flat, low ground, on the river in the mountains and well beside it elsewhere */
@@ -155,8 +172,8 @@ function lakeSites(plan: RegionPlan, g: Grid, shape: Shape, R: () => number): Ar
 }
 
 /** follows the water down every bed that gathers enough of it */
-function findRivers(plan: RegionPlan, g: Grid, h: Float32Array, flow: ReturnType<typeof runoff>, outlet: (k: number) => boolean, keep: Uint8Array, lakes: Lake[], wetness: number, N: Noise2D): River[] {
-  const { cell } = g, S = Math.min(plan.width, plan.depth), { to, area, filled } = flow, enough = (plan.width * plan.depth * 0.055) / clamp(wetness, 0.15, 2);
+function findRivers(plan: RegionPlan, g: Grid, h: Float32Array, flow: ReturnType<typeof runoff>, outlet: (k: number) => boolean, still: Float32Array, wetness: number, N: Noise2D): River[] {
+  const { cell } = g, S = Math.min(plan.width, plan.depth), kept = freeGround(plan), { to, area } = flow, enough = (plan.width * plan.depth * 0.055) / clamp(wetness, 0.15, 2);
   const kids = new Map<number, number[]>(), roots: { k: number; into: River | null }[] = [];
   for (let k = 0; k < g.n; k++) {
     if (area[k] < enough) continue;
@@ -182,13 +199,13 @@ function findRivers(plan: RegionPlan, g: Grid, h: Float32Array, flow: ReturnType
     line = ironed(line, Math.round(8 + widthOf(area[end], 1) * 5), g, h);
     const size = (i: number, n: number) => area[cells[Math.min(cells.length - 1, Math.floor((i / Math.max(1, n - 1)) * cells.length))]];
     line = swing(g, h, line, (i) => widthOf(size(i, line.length), 1.3 * Math.max(1, cell / 0.6)), N, plan);
+    line = skirt(line, kept, 1.5 + widthOf(area[end], 1.3) * 0.6, plan);
     line = curveThrough(line, Math.max(0.5, cell * 0.8));
     const main = area[end] >= inflow && inflow > 0, r: River = { path: [], area: area[end], dry: wetness < 0.3 && !main };
     let level = Infinity;
     line.forEach(([x, z], i) => {
       const a = size(i, line.length), w = widthOf(a, 1.3 * Math.max(1, cell / 0.6)) * (1 + 0.22 * N.noise(i * cell * 0.09, q * 7.3)), dep = depthOf(w), k = g.near(x, z);
-      const lake = keep[k] === 2 ? lakes.reduce((b, l) => (Math.abs(filled[k] - l.level) < Math.abs(filled[k] - b.level) ? l : b), lakes[0]) : null;
-      level = Math.min(level, lake ? lake.level : g.at(h, x, z) - 0.16 - 0.3 * dep);
+      level = Math.min(level, still[k] > DRY / 2 ? still[k] : g.at(h, x, z) - 0.16 - 0.3 * dep);
       if (!into && outlet(end) && plan.land !== 'canyon' && (plan.land === 'coast' || plan.land === 'island')) level = Math.max(level, 0);
       r.path.push([x, z, w / 2, level, dep]);
     });
@@ -243,7 +260,7 @@ function swing(g: Grid, h: Float32Array, line: [number, number][], width: (i: nu
 }
 
 /** cuts a river's bed, shapes its banks and lays down the flat ground beside it; it leaves the beds of larger rivers alone */
-function carve(plan: RegionPlan, g: Grid, h: Float32Array, levels: Float32Array, keep: Uint8Array, beds: Uint8Array, r: River) {
+function carve(plan: RegionPlan, g: Grid, h: Float32Array, levels: Float32Array, keep: Uint8Array, beds: Uint8Array, shores: Float32Array, r: River) {
   // (a larger river may have laid its plain where this one runs: its water keeps below the ground it crosses now)
   const n = r.path.length, foot = r.path[n - 1][3];
   let run = Infinity;
@@ -264,10 +281,10 @@ function carve(plan: RegionPlan, g: Grid, h: Float32Array, levels: Float32Array,
       h[k] = lake ? Math.min(h[k], bed) : bed;
     } else if (!lake) {
       // the plain it floods, then the bank: no steeper than its soil can stand, and never lower than the water
-      const plain = 2 + hw * 7 * soft, t = smoothstep(plain, 0, q), flat = lvl + 0.28 + 0.1 * dep + q * 0.03;
+      const plain = 2 + hw * 7 * soft, t = smoothstep(plain, 0, q), flat = lvl + 0.28 + 0.1 * dep + q * 0.03, was = h[k];
       if (h[k] > flat) h[k] = lerp(h[k], flat, t * soft * 0.94);
       h[k] = Math.min(h[k], lvl + 0.16 + q * steep + Math.max(0, q - 4) * steep);
-      h[k] = Math.max(h[k], lvl + (r.dry ? 0 : 0.14 * smoothstep(0, 0.6, q)));
+      h[k] = Math.max(h[k], lvl + (r.dry ? 0 : 0.14 * smoothstep(0, 0.6, q)), Math.min(was, shores[k]));
     }
     if (!r.dry && q < g.cell * 2.6 && !lake && (q < 0 || levels[k] < DRY / 2)) levels[k] = lvl;
   }
@@ -275,15 +292,16 @@ function carve(plan: RegionPlan, g: Grid, h: Float32Array, levels: Float32Array,
 
 /** a marsh: water stands at one level all over it, in pools and channels between low islands */
 function marshland(plan: RegionPlan, g: Grid, shape: Shape, N: Noise2D): Waters {
-  const { h, course } = shape, sorted = Float32Array.from(h).sort(), level = sorted[Math.floor(sorted.length * lerp(0.3, 0.58, plan.lakes))], S = Math.min(plan.width, plan.depth), rivers: River[] = [];
+  const { h, course, others } = shape, sorted = Float32Array.from(h).sort(), level = sorted[Math.floor(sorted.length * lerp(0.3, 0.58, plan.lakes))], S = Math.min(plan.width, plan.depth), rivers: River[] = [];
   for (let k = 0; k < g.n; k++) {
     // islands stand up from the water with a short bank; pools shelve
     const v = h[k] - level + 0.35 * N.fbm(g.x(k) / (S * 0.05), g.z(k) / (S * 0.05), 3);
     h[k] = v > 0 ? 0.12 + v * 0.85 : Math.max(-1.6, v * 1.1);
   }
   for (const m of plan.marks) if (m.kind === 'lake') g.each(m.x, m.z, m.r, (k, d) => { h[k] = Math.min(h[k], -(m.h ?? 1.8) * Math.pow(1 - (d / m.r) ** 2, 0.7)); });
-  if (course && plan.river > 0) {
-    const w = [0, 4, 9, 18][plan.river] * Math.sqrt(S / 256), dep = depthOf(w) + 0.5, line = curveThrough(swing(g, new Float32Array(g.n), course.filter((_, i) => i % 2 === 0 || i === course.length - 1), () => w, N, plan), 1);
+  for (const p of freeGround(plan)) { const out = p.r * 1.3 + 6; g.each(p.x, p.z, out, (k, d) => { h[k] = lerp(h[k], 0.7, smoothstep(out, p.r * 1.15, d)); }); }
+  for (const way of course ? [course, ...others] : others) {
+    const w = [0, 4, 9, 18][plan.river] * Math.sqrt(S / 256) * (way === course ? 1 : 0.55), dep = depthOf(w) + 0.5, line = curveThrough(skirt(swing(g, new Float32Array(g.n), way.filter((_, i) => i % 2 === 0 || i === way.length - 1), () => w, N, plan), freeGround(plan), w / 2 + 3, plan), 1);
     const r: River = { path: line.map(([x, z]) => [x, z, w / 2, 0, dep]), area: 1e6, dry: false };
     for (const [x, z] of line) g.each(x, z, w / 2 + 2, (k, d) => { const t = clamp(d / (w / 2), 0, 1); h[k] = Math.min(h[k], d < w / 2 ? -dep * Math.pow(1 - t * t, 0.6) - 0.1 : 0.2 + (d - w / 2) * 0.4); });
     rivers.push(r);

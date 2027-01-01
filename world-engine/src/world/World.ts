@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildModel, type BuiltModel } from '../assets/builder.ts';
+import { buildModel, buildShell, hasShell, type BuiltModel } from '../assets/builder.ts';
 import { getDef } from '../assets/catalog.ts';
 import { readSaved } from '../assets/saved.ts';
 import { seasonParams } from '../assets/season.ts';
@@ -18,8 +18,10 @@ import type { Standing } from '../land/seat.ts';
 import type { Terrain } from '../land/Terrain.ts';
 import { Life } from '../motion/life.ts';
 import { Places, takeAlong, type Holder, type Spot, type Stood } from './Places.ts';
-import { expose, footingOf, furnish, wantsLevel, wearsAnew, type Placed } from './placed.ts';
+import { expose, draftOf, footingOf, furnish, wantsLevel, wearsAnew, type Placed } from './placed.ts';
 import { Scenery } from './Scenery.ts';
+import { Sight } from './Sight.ts';
+import { Transit } from './Transit.ts';
 
 export interface WorldOptions { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; quality?: Quality }
 
@@ -36,6 +38,13 @@ export class Thing implements Placed, Holder {
   readonly def: AssetDef;
   doc: ItemDoc;
   model: BuiltModel | null = null;
+  /** on a large land (Sight): the simple shell it is from afar, and the same in full once somebody has come near */
+  shell: BuiltModel | null = null;
+  full: BuiltModel | null = null;
+  /** the time that has passed since it was last moved */
+  owed = 0;
+  /** it goes along a road or a railway (see Transit) */
+  riding = false;
   private life: Life | null = null;
   /** where it stood when what is on it was last taken along */
   readonly stood: Stood = { p: new THREE.Vector3(), yaw: 0, s: 1 };
@@ -72,7 +81,7 @@ export class Thing implements Placed, Holder {
     if (!m) return;
     this.life!.step(dt, t, { yaw: root.rotation.y, x: root.position.x, z: root.position.z });
     const f = this.def.water === 'surface' && !this.raised ? scenery.afloat(this, root.position.x, root.position.z, clamp(m.radius * root.scale.x * 0.7, 0.15, 5)) : null;
-    if (!f) return;
+    if (!f || f.y < scenery.groundAt(root.position.x, root.position.z) + draftOf(this.def, this.height)) return;
     const s = Math.sin(root.rotation.y), c = Math.cos(root.rotation.y), k = Math.min(1, dt * 12);
     root.position.y = f.y;
     m.object.rotation.x += (-Math.atan(f.sx * s + f.sz * c) - m.object.rotation.x) * k;
@@ -100,6 +109,8 @@ export class World implements LandHost {
   readonly things = new Map<string, Thing>();
   /** where things go when they are put down: on the ground, on a table, on a wall, under a ceiling */
   readonly places: Places<Thing>;
+  /** whether its trains and cars go along their ways; while an app turns this off each of them is at its own place */
+  alive = true;
   /** the world's document; `base` and the places of things are brought up to date by toDoc() */
   doc!: WorldDoc;
   quality: Quality;
@@ -117,14 +128,21 @@ export class World implements LandHost {
   private finest = 0;
   /** goes up with every world that is opened: what was still being built for the one before is dropped */
   private run = 0;
+  private readonly camera: THREE.PerspectiveCamera;
+  private readonly sight = new Sight();
+  private readonly transit: Transit<Thing>;
+  private turn = 0;
+  private finishing = false;
 
   constructor({ quality = 'medium', ...o }: WorldOptions) {
     this.quality = quality;
     this.renderer = o.renderer;
+    this.camera = o.camera;
     this.scenery = new Scenery({ ...o, quality, staged: true });
     furnish(this.scenery, () => this.placed());
     this.scenery.onNight = (lamps) => { for (const p of this.placed()) p.model?.setNight?.(lamps); };
     this.scenery.onWeather = (weather) => { this.doc.env.weather = weather; this.changed(false); };
+    this.transit = new Transit<Thing>(this.scenery);
     this.land = new LandEditor(this);
     this.garden = new Gardener(this);
     this.strokes = new Strokes(this);
@@ -155,7 +173,7 @@ export class World implements LandHost {
   /** the world as it is now, to save */
   toDoc(): WorldDoc {
     const { terrain, plants } = this.scenery, { base } = this.doc, was = this.last?.base.kind === 'terrain' ? this.last.base : null;
-    const now: BaseDoc = !terrain ? base : { kind: 'terrain', terrain: sharing(terrain.toDoc(), was?.terrain), ...(plants.count ? { plants: sharing({ ...plants.toDoc() }, was?.plants) } : {}) };
+    const now: BaseDoc = !terrain ? base : { kind: 'terrain', terrain: sharing(terrain.toDoc(), was?.terrain), ...(plants.count ? { plants: sharing({ ...plants.toDoc() }, was?.plants) } : {}), ...(base.kind === 'terrain' && base.ways ? { ways: base.ways } : {}) };
     return (this.last = { biome: this.doc.biome, base: now, env: plain(this.env), items: this.items().map(plain) });
   }
   /** brings the world to another state of itself (a step undone, a newer version of its document): only what is different is made anew */
@@ -202,10 +220,62 @@ export class World implements LandHost {
     if (!this.doc) return;
     if (this.env.daySpeed > 0) this.env.time = (this.env.time + (dt * this.env.daySpeed) / 60) % 24;
     this.land.tick(t);
-    for (const thing of this.things.values()) thing.update(dt, t, this.scenery);
+    this.transit.step(this.things.values(), this.doc.base, dt, this.alive);
+    if (this.scenery.large) this.updateFar(dt, t); else for (const thing of this.things.values()) thing.update(dt, t, this.scenery);
     for (const thing of this.things.values()) if (thing.doc.on) { const on = this.things.get(thing.doc.on); if (on?.moved) this.carry(on); }
     this.scenery.atWork = !!this.brush.tool;
     this.scenery.update(dt, t);
+  }
+  /** the same on a land too large to see all of it closely: what looks small is moved less often, and drawn more simply */
+  private updateFar(dt: number, t: number) {
+    const { sight, scenery } = this;
+    sight.look(this.camera, t);
+    if (++this.turn % 10 === 0) this.tend(t);
+    let n = 0;
+    for (const thing of this.things.values()) {
+      const { model, root, def } = thing;
+      if (!model) continue;
+      thing.owed += dt;
+      if ((this.turn + n++) % sight.every(model, root.position, thing.radius, def.category === 'animals')) continue;
+      thing.update(Math.min(thing.owed, 0.25), t, scenery);
+      thing.owed = 0;
+    }
+  }
+  /** shows each building as its distance asks; one more that somebody is near is built in full, or the next one while the camera rests */
+  private tend(t: number) {
+    const { sight } = this;
+    let next: Thing | null = null, nearest = Infinity;
+    for (const thing of this.things.values()) {
+      const { shell, full, root: { position }, radius } = thing;
+      if (!shell) continue;
+      const near = sight.near(position, radius, this.quality, thing.model === full), d = sight.from(position, radius);
+      this.wear(thing, (near && full) || shell);
+      if (!full && (near || t - sight.moved > 1.2) && d < nearest) { nearest = d; next = thing; }
+    }
+    if (next && !this.finishing) { this.finishing = true; void this.buildFull(next).finally(() => { this.finishing = false; }); }
+  }
+  private wear(thing: Thing, model: BuiltModel) {
+    if (thing.model === model) return;
+    thing.wear(model);
+    model.setNight?.(this.scenery.lamps);
+  }
+  /** builds in full what was only a shell (a village is seen from many sides at once: its houses take one step less detail than a single one would) */
+  private async buildFull(thing: Thing) {
+    const { shell, doc } = thing, model = await this.built(thing, this.quality === 'high' ? 'medium' : 'low');
+    if (this.things.get(doc.id) !== thing || thing.shell !== shell) return;
+    if (model) { thing.full = model; expose(this.scenery, thing.def, model); } else thing.shell = null;
+  }
+  /** before a picture is taken of a large land: all that the camera is near to is there in full */
+  async closeUp() {
+    if (!this.scenery.large) return;
+    const { sight } = this;
+    this.camera.updateMatrixWorld();
+    sight.look(this.camera, this.clock);
+    for (const thing of [...this.things.values()]) {
+      if (!thing.shell || !sight.near(thing.root.position, thing.radius, this.quality)) continue;
+      if (!thing.full) await this.buildFull(thing);
+      if (thing.full) this.wear(thing, thing.full);
+    }
   }
   /** draws it on the screen, or `into` a picture for the app's own effects (see Scenery.render) */
   draw(into: THREE.WebGLRenderTarget | null = null) { this.scenery.render(into); }
@@ -321,13 +391,19 @@ export class World implements LandHost {
     await this.build(thing);
     return thing;
   }
+  /** a thing's model; without a `quality` its shell */
+  private built({ def, doc }: Thing, quality?: Quality): Promise<BuiltModel | null> {
+    const params = { ...seasonParams(def, this.env.season), ...doc.params }, { trueScale } = this.env;
+    return (quality ? buildModel(def, params, quality, trueScale) : buildShell(def, params, trueScale)).catch((e) => { console.error('Could not build', def.id, e); return null; });
+  }
   private async build(thing: Thing) {
-    const { def, doc } = thing, model = await buildModel(def, { ...seasonParams(def, this.env.season), ...doc.params }, this.quality, this.env.trueScale).catch((e) => { console.error('Could not build', def.id, e); return null; });
+    const { def, doc } = thing, far = this.scenery.large && hasShell(def), model = await this.built(thing, far ? undefined : this.quality);
     if (!model || this.things.get(doc.id) !== thing) return;
+    thing.shell = far ? model : null; thing.full = null;
     thing.wear(model);
     expose(this.scenery, def, model);
     model.setNight?.(this.scenery.lamps);
-    thing.stand(this.scenery);
+    if (!thing.riding) thing.stand(this.scenery);
   }
   private drop(id: string) {
     const thing = this.things.get(id);
@@ -338,10 +414,11 @@ export class World implements LandHost {
   }
 
   /* ================= what the land's tools ask for ================= */
-  standing(): Standing[] { return [...this.things.values()].filter((t) => t.doc.lift < 0.6 && t.def.category !== 'sky').map(({ root: r, model }) => ({ x: r.position.x, z: r.position.z, r: Math.max(0.3, (model?.radius ?? 0.5) * r.scale.x * 0.85) })); }
+  standing(): Standing[] { return [...this.things.values()].filter((t) => t.doc.lift < 0.6 && t.def.category !== 'sky' && !t.riding).map(({ root: r, model }) => ({ x: r.position.x, z: r.position.z, r: Math.max(0.3, (model?.radius ?? 0.5) * r.scale.x * 0.85) })); }
   items(): ItemDoc[] { return [...this.things.values()].map((t) => t.doc); }
   reground(area: AreaRect | null, _keep: boolean) {
     for (const t of this.things.values()) {
+      if (t.riding) continue;
       const { x, z } = t.root.position;
       if (!area || (x > area.minX && x < area.maxX && z > area.minZ && z < area.maxZ)) t.stand(this.scenery);
       this.carry(t, true);
@@ -381,6 +458,7 @@ export class World implements LandHost {
     this.scenery.plants.clear();
     this.setBiome(biome);
     const other = this.scenery.reshape(base.terrain);
+    this.doc.base = base;
     if (other) this.setLand(other);
     this.setEnv(env, false);
     if (base.plants) await this.scenery.replant(base.plants);

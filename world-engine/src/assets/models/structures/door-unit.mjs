@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import {
   addBeam, addBlob, addCylinder, addExtrusion, addText, addTube, addWire, assemble, BASE, bindPart, boundsOf, box,
-  clipTo, COLORWAYS, cut, EMIT, GLASS, glaze, insetPoly, MAT, METAL, moved, openingPoly, prism, rectPoly, ring, shade,
+  clipTo, COLORWAYS, cut, EMIT, GLASS, glaze, insetPoly, MAT, METAL, moved, openingPoly, prism, rectPoly, ring, seam, shade,
   span, sweepX, tidy, zonesFor,
 } from './kit.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
@@ -261,7 +261,7 @@ export function createAsset(userParams = {}) {
       n = Math.max(3, Math.round((b - a) / 0.15));
     prism(f, q, -0.022, 0.012, c);
     for (let i = 0; i < n; i++) {
-      const k = clipTo(q, rectPoly(a + ((b - a) * i) / n + 0.003, a + ((b - a) * (i + 1)) / n - 0.003, y0, y1));
+      const k = clipTo(q, rectPoly(a + ((b - a) * i) / n + seam(0.003), a + ((b - a) * (i + 1)) / n - seam(0.003), y0, y1));
       if (k) prism(f, k, 0.01, 0.028, c);
     }
     for (const y of [y0 + 0.28, y0 + (y1 - y0) * 0.72]) {

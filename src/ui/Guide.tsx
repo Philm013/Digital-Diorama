@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { clsx } from 'clsx';
 import { CheckCircle2, Circle } from 'lucide-react';
-import { useEngine, useEngineVersion } from './store';
+import { useEngine, useEngineVersion, useHome } from './store';
 import { Box, Meter, TabStrip } from './common';
 import { AssetThumb } from './AssetThumb';
 import { uiSound } from './feedback';
@@ -12,10 +12,10 @@ import { Stars } from './game/Hud';
 import { useProfile } from './game/useGame';
 import { SpeciesSheet } from './species/SpeciesSheet';
 import { BIOME_BY_ID } from 'world-engine/biomes/templates';
-import { CATALOG } from 'world-engine/assets/catalog';
 import type { AssetDef } from 'world-engine/assets/types';
 import { ROLE_META, roleOf, type Role } from 'world-engine/assets/foodweb';
 import { kindsHere, quests, starsFor } from '../game/ecology';
+import { speciesAt, type Home } from '../biomes/home';
 
 type Tab = 'habitat' | 'species' | 'checklist';
 const ROLES: Role[] = ['producer', 'primary', 'secondary', 'tertiary', 'decomposer'];
@@ -32,7 +32,7 @@ export function Guide() {
   useEngineVersion();
   const profile = useProfile();
   const { wide } = useLayout();
-  const b = BIOME_BY_ID[engine.doc.biome] ?? BIOME_BY_ID.blank;
+  const b = BIOME_BY_ID[engine.doc.biome] ?? BIOME_BY_ID.blank, home = useHome();
   const g = b.guide;
   const list = quests(engine);
   const done = list.filter((x) => x.done).length;
@@ -41,9 +41,9 @@ export function Guide() {
   const scroller = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   const hero = useBiomeThumb(b.env.backdrop ?? 'meadow', wide ? 1100 : 720, wide ? 260 : 240, true);
-  // the species of this habitat (the blank box: whatever lives in this diorama)
+  // the species of this habitat or country (the blank box: whatever lives in this diorama)
   const here = useMemo(() => kindsHere(engine), [engine, engine.version]); // eslint-disable-line react-hooks/exhaustive-deps
-  const species = useMemo(() => CATALOG.filter((d) => d.living !== false && d.category !== 'habitats' && (b.id === 'blank' ? here.has(d.id) : d.biomes.includes(b.id))), [b.id, here]);
+  const species = useMemo(() => speciesAt(home, here), [home, here]);
   const found = species.filter((d) => profile.discovered.includes(d.id)).length;
   const pick = (t: Tab) => {
     setTab(t);
@@ -58,10 +58,10 @@ export function Guide() {
           <div className="aspect-[16/6] max-h-[220px] min-h-[132px] w-full short:aspect-auto short:h-[104px] short:min-h-0 sm:aspect-[16/4.6] sm:short:aspect-auto">{hero ? <img src={hero} alt="" className="dd-thumb-in h-full w-full object-cover" draggable={false} /> : <div className="dd-thumb-ph h-full w-full" />}</div>
           <div className="absolute inset-x-0 bottom-0 h-2" style={{ background: KRAFT_EDGE }} />
           <div className="absolute inset-x-0 bottom-2 flex items-end gap-2.5 bg-gradient-to-t from-black/65 via-black/25 to-transparent px-3 pb-2.5 pt-14 short:pb-1.5 short:pt-8 sm:px-4">
-            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-white/95 text-[28px] leading-none shadow-md short:h-10 short:w-10 short:text-[24px]">{b.emoji}</span>
+            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-white/95 text-[28px] leading-none shadow-md short:h-10 short:w-10 short:text-[24px]">{(home ?? b).emoji}</span>
             <div className="min-w-0 flex-1 pb-0.5 text-white [text-shadow:0_1px_3px_rgba(0,0,0,.5)]">
-              <div className="truncate font-display text-[21px] font-bold leading-tight sm:text-[24px]">{b.name}</div>
-              <div className="line-clamp-2 text-[12.5px] font-semibold leading-snug text-white/90">{b.tagline}</div>
+              <div className="truncate font-display text-[21px] font-bold leading-tight sm:text-[24px]">{(home ?? b).name}</div>
+              <div className="line-clamp-2 text-[12.5px] font-semibold leading-snug text-white/90">{home?.about ?? b.tagline}</div>
             </div>
             <div className="hidden shrink-0 flex-col items-end gap-1 pb-0.5 font-display text-[12px] font-bold text-white min-[480px]:flex">
               {species.length > 0 && <span className="rounded-full bg-black/40 px-2 py-0.5 backdrop-blur-sm">📖 {found}/{species.length} found</span>}
@@ -76,8 +76,8 @@ export function Guide() {
             { id: 'checklist', label: 'Checklist', short: 'Checklist', icon: '✅', count: `${done}/${list.length}` },
           ]} />
         </div>
-        {tab === 'habitat' && <About b={b} g={g} wide={wide} />}
-        {tab === 'species' && <WhoLivesHere species={species} here={here} found={profile.discovered} onOpen={(d) => { uiSound('pop'); setOpen(d); }} blank={b.id === 'blank'} />}
+        {tab === 'habitat' && <About b={b} g={g} home={home} wide={wide} />}
+        {tab === 'species' && <WhoLivesHere species={species} here={here} found={profile.discovered} onOpen={(d) => { uiSound('pop'); setOpen(d); }} home={home} />}
         {tab === 'checklist' && <Checklist list={list} />}
       </div>
       {/* (a card of its own over the guide: Back closes just the card) */}
@@ -86,13 +86,13 @@ export function Guide() {
   );
 }
 
-function About({ b, g, wide }: { b: (typeof BIOME_BY_ID)[string]; g: (typeof BIOME_BY_ID)[string]['guide']; wide: boolean }) {
+function About({ b, g, home, wide }: { b: (typeof BIOME_BY_ID)[string]; g: (typeof BIOME_BY_ID)[string]['guide']; home: Home | null; wide: boolean }) {
   const left = (
     <>
       <p className="px-0.5 text-[15px] leading-relaxed text-ink/90 sm:text-base">{g.summary}</p>
       <div className="grid gap-2 sm:grid-cols-2">
         <div className="rounded-2xl bg-sky-50 p-3 ring-1 ring-sky-100"><div className="font-display text-[11.5px] font-bold uppercase tracking-wider text-sky-700">🌡️ Climate</div><p className="mt-1 text-[13.5px] leading-snug text-ink/85">{g.climate}</p></div>
-        <div className="rounded-2xl bg-emerald-50 p-3 ring-1 ring-emerald-100"><div className="font-display text-[11.5px] font-bold uppercase tracking-wider text-emerald-700">🗺️ Where in the world</div><p className="mt-1 text-[13.5px] leading-snug text-ink/85">{g.where}</p></div>
+        <div className="rounded-2xl bg-emerald-50 p-3 ring-1 ring-emerald-100"><div className="font-display text-[11.5px] font-bold uppercase tracking-wider text-emerald-700">🗺️ Where in the world</div><p className="mt-1 text-[13.5px] leading-snug text-ink/85">{home?.country && <><b>Here: {home.where}.</b> </>}{g.where}</p></div>
       </div>
       <Box title="🧬 Adaptations">
         <ul className="space-y-1.5">
@@ -134,14 +134,14 @@ function About({ b, g, wide }: { b: (typeof BIOME_BY_ID)[string]; g: (typeof BIO
     : <div className="mt-1.5 space-y-3">{left}{right}</div>;
 }
 
-function WhoLivesHere({ species, here, found, onOpen, blank }: { species: AssetDef[]; here: Set<string>; found: string[]; onOpen: (d: AssetDef) => void; blank: boolean }) {
+function WhoLivesHere({ species, here, found, onOpen, home }: { species: AssetDef[]; here: Set<string>; found: string[]; onOpen: (d: AssetDef) => void; home: Home | null }) {
   const inBox = species.filter((d) => here.has(d.id));
   const toFind = inBox.filter((d) => !found.includes(d.id)).length;
   if (!species.length) return <p className="py-8 text-center text-sm text-ink/55">Nothing lives here yet. Add plants and animals in Build, and they will show up here.</p>;
   return (
     <div className="mt-1.5 space-y-3">
       <p className="px-0.5 text-[13px] leading-snug text-ink/65">
-        {blank ? 'The living things in this diorama.' : 'Species that live in this habitat in the wild.'}
+        {!home ? 'The living things in this diorama.' : home.country ? `Species that live in ${home.where}.` : 'Species that live in this habitat in the wild.'}
         {' '}<b className="text-ink/80">{inBox.length}</b> {inBox.length === 1 ? 'is' : 'are'} in your diorama
         {toFind > 0 ? <> — <b className="text-[#c27c0e]">{toFind} still to discover</b>: tap {toFind === 1 ? 'it' : 'them'} in Explore.</> : '.'}
       </p>

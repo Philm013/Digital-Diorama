@@ -5,7 +5,7 @@
  * License: MIT.
  */
 import * as THREE from 'three';
-import { addBeam, addCylinder, addLathe, addTube, addWire, as, assemble, BASE, bindPart, COLORWAYS, core, EMIT, GLASS, MAT, METAL, moved, pane, PANE, prism, rng, shade, skin, SMOOTH, span, zonesFor } from './kit.mjs';
+import { addBeam, addCylinder, addLathe, addRod, addTube, addWire, as, assemble, BASE, bindPart, COLORWAYS, core, EMIT, GLASS, MAT, METAL, moved, NOW, pane, PANE, prism, rng, shade, skin, SMOOTH, span, stout, zonesFor } from './kit.mjs';
 import { addPlant, addSprigs } from './lib/green.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
 
@@ -82,7 +82,7 @@ export function createAsset(userParams = {}) {
     for (let i = 0; i < 13; i++) { const a = (i / 13) * Math.PI * 2 + 0.24, r = hw * 0.985; addWire(F, [Math.sin(a) * r, 0, Math.cos(a) * r], [-Math.sin(a) * hw * 0.25, H, -Math.cos(a) * hw * 0.25 - 0.12], pole, 0.032, 5); }
     for (const s of [-1, 1]) sheet(K, (u, v) => [s * (0.14 + 0.5 * u), top * (0.8 + 0.22 * v) + 0.1 * u, hw * 0.2 * (1 - v * 0.4) + 0.12 * u], 2, 3, () => dark);
     K.push({ g: new THREE.CircleGeometry(0.42, 18).scale(1, 1.6, 1).rotateX(-0.36).translate(0, 0.86, hw * 0.84), c: 0x3a2c22 });
-    for (let i = 0; i < 7; i++) addWire(F, [-0.12, 1.6 + i * 0.3, hw * (0.72 - i * 0.055)], [0.12, 1.6 + i * 0.3, hw * (0.72 - i * 0.055)], pole, 0.012, 4);
+    for (let i = 0; i < 7; i++) { const v = 0.38 + i * 0.06, y = 0.04 + top * v, z = hw + (r1 - hw) * v - 0.12 * v + 0.012; addWire(F, [-0.12, y, z], [0.12, y, z], pole, 0.012, 4); }
   } else if (p.type === 'yurt') {
     const wall = Math.min(1.7, H * 0.58), crown = hw * 0.2, n = 36;
     addLathe(K, [[hw + 0.02, 0], [hw + 0.05, wall], [hw + 0.1, wall + 0.03]], n, 0, 0, 0, C.fabric);
@@ -107,7 +107,7 @@ export function createAsset(userParams = {}) {
     for (const s of [-1, 1]) sheet(K, (u, v) => [s * (hw + 0.45) * (1 - v), y1 - 0.12 + rise * v - Math.sin(v * Math.PI) * 0.12, -hd - 0.3 + (D + 0.6) * u], 6, 6, (i) => (i % 2 ? C.fabric : shade(C.fabric, 1.06)));
     for (const z of [-hd + 0.05, front, hd - 0.1]) { addWire(F, [0, deck, z], [0, y1 + rise - 0.1, z], pole, 0.045, 7); for (const s of [-1, 1]) { addWire(F, [s * hw, deck, z], [s * hw, y1 - 0.05, z], pole, 0.04, 7); peg([s * (hw + 0.45), y1 - 0.12, z], [s * (hw + 1.5), 0, z * 1.05]); } }
     for (const s of [-1, 1]) for (const y of [0.5, 0.95]) addBeam(S, [s * (hw + 0.2), deck + y, front], [s * (hw + 0.2), deck + y, hd], 0.05, 0.05, C.beam);
-    E.push({ g: new THREE.SphereGeometry(0.1, 10, 8).translate(0.5, y1 - 0.35, front + 0.6), c: 0xffd9a0 });
+    { const v = 1 - 0.5 / (hw + 0.45); addRod(F, [0.5, y1 - 0.35, front + 0.6], [0.5, y1 - 0.12 + rise * v - Math.sin(v * Math.PI) * 0.12, front + 0.6], 0xe8dfc6, 0.008, 4); E.push({ g: new THREE.SphereGeometry(0.1, 10, 8).translate(0.5, y1 - 0.35, front + 0.6), c: 0xffd9a0 }); }
   } else if (p.type === 'marquee') {
     const wall = H * 0.55, peaks = Math.max(1, Math.round(D / 6)), cell = D / peaks;
     for (let k = 0; k < peaks; k++) {
@@ -118,7 +118,7 @@ export function createAsset(userParams = {}) {
     for (const [x0, z0, x1, z1] of [[-hw, hd, hw, hd], [hw, hd, hw, -hd], [hw, -hd, -hw, -hd], [-hw, -hd, -hw, hd]]) { const n = Math.round(Math.hypot(x1 - x0, z1 - z0) / 0.5); for (let i = 0; i < n; i++) { const m = (i + 0.5) / n, a = Math.atan2(x1 - x0, z1 - z0) - Math.PI / 2; K.push({ g: new THREE.CircleGeometry(0.26, 10, Math.PI, Math.PI).rotateY(a + Math.PI).translate(x0 + (x1 - x0) * m, wall + 0.01, z0 + (z1 - z0) * m), c: i % 2 ? C.trim : C.fabric }); K.push({ g: new THREE.CircleGeometry(0.26, 10, Math.PI, Math.PI).rotateY(a).translate(x0 + (x1 - x0) * m, wall + 0.01, z0 + (z1 - z0) * m), c: i % 2 ? C.trim : C.fabric }); } }
     for (const s of [-1, 1]) for (let i = 0; i <= peaks * 2; i++) { const z = -hd + (D * i) / (peaks * 2); addWire(M, [s * hw, 0, z], [s * hw, wall, z], 0xb9c0c2, 0.035, 6); peg([s * hw, wall, z], [s * (hw + 1.4), 0, z]); }
     sheet(K, (u, v) => [-hw + W * u, wall * v, -hd], 8, 1, (i) => (i % 2 ? shade(C.fabric, 0.94) : C.fabric));
-    for (const z of [-hd * 0.45, hd * 0.35]) { span(S, -hw * 0.55, hw * 0.55, 0.7, 0.75, z - 0.4, z + 0.4, 0xf4f0e6); for (const s of [-0.5, 0.5]) span(S, s * W * 0.5 - 0.04, s * W * 0.5 + 0.04, 0, 0.7, z - 0.3, z + 0.3, C.beam); for (const q of [-0.75, 0.75]) span(S, -hw * 0.5, hw * 0.5, 0.4, 0.45, z + q - 0.13, z + q + 0.13, C.floor); }
+    for (const z of [-hd * 0.45, hd * 0.35]) { span(S, -hw * 0.55, hw * 0.55, 0.7, 0.75, z - 0.4, z + 0.4, 0xf4f0e6); for (const s of [-0.48, 0.48]) { const x = s * W * 0.5; span(S, x - 0.04, x + 0.04, 0, 0.7, z - 0.3, z + 0.3, C.beam); span(S, x - 0.03, x + 0.03, 0.32, 0.4, z - 0.86, z + 0.86, C.beam); for (const q of [-0.75, 0.75]) span(S, x - 0.03, x + 0.03, 0, 0.32, z + q - 0.05, z + q + 0.05, C.beam); } for (const q of [-0.75, 0.75]) span(S, -hw * 0.5, hw * 0.5, 0.4, 0.45, z + q - 0.13, z + q + 0.13, C.floor); }
   } else if (p.type === 'desert') {
     const n = Math.max(3, Math.round(W / 3)), P = (u, v) => { const x = -hw + W * u, k = Math.abs(Math.sin(u * n * Math.PI)), lift = (1 - Math.pow(Math.abs(2 * v - 0.9), 1.6)); return [x, Math.max(0.3 + 0.9 * v, 0.7 + (H - 0.7) * Math.max(0, lift) * (0.72 + 0.28 * k)), -hd + D * v]; };
     sheet(K, P, 24, 8, (i) => (i % 6 === 0 ? C.trim : i % 2 ? C.fabric : shade(C.fabric, 1.25)));
@@ -152,12 +152,12 @@ export function createAsset(userParams = {}) {
     addCylinder(S, r * 0.99, r * 1.0, 0.05, 24, 0, 0.02, 0, shade(snow, 0.9));
     // snow banked up round the foot of the walls, a snow knife and a sledge outside
     addLathe(K, [[r + 0.42, 0], [r + 0.26, 0.09], [r + 0.08, 0.22], [r - 0.04, 0.3]], 40, 0, 0, 0, snow, 0.3, Math.PI * 2 - 0.6);
-    for (const s of [-1, 1]) { const x = r * 0.9 + 0.75 + s * 0.24, z0 = r * 0.4; addTube(S, [[x, 0.08, z0 - 0.8], [x, 0.08, z0 + 0.5], [x, 0.2, z0 + 0.78], [x, 0.42, z0 + 0.86]], 0.026, as(0x8a6b45, 'wood-old'), 20, 6); addBeam(S, [x, 0.08, z0 - 0.75], [x, 0.85, z0 - 0.95], 0.035, 0.035, as(0x8a6b45, 'wood-old')); }
+    for (const s of [-1, 1]) { const x = r * 0.9 + 0.75 + s * 0.24, z0 = r * 0.4; addTube(S, [[x, 0.08, z0 - 0.8], [x, 0.08, z0 + 0.5], [x, 0.2, z0 + 0.78], [x, 0.42, z0 + 0.86]], 0.026, as(0x8a6b45, 'wood-old'), 20, 6); addBeam(S, [x, 0.08, z0 - 0.75], [x, 0.85, z0 - 0.95], 2 * stout(0.0175), 2 * stout(0.0175), as(0x8a6b45, 'wood-old')); }
     for (let i = 0; i < 9; i++) span(S, r * 0.9 + 0.46, r * 0.9 + 1.04, 0.2, 0.225, r * 0.4 - 0.72 + i * 0.15, r * 0.4 - 0.63 + i * 0.15, as(0x9a7b52, 'wood-old')); addWire(S, [r * 0.9 + 0.5, 0.82, r * 0.4 - 0.94], [r * 0.9 + 1.0, 0.82, r * 0.4 - 0.94], as(0x8a6b45, 'wood-old'), 0.02, 7);
   } else if (p.type === 'trullo') {
-    const wall = H * 0.36, rows = Math.round((H - wall) / 0.115), top = 0.16, slab = as(0xa8a18e, 'rock-sea');
+    const wall = H * 0.36, far = NOW.detail === 'far', rows = Math.round((H - wall) / (far ? 0.34 : 0.115)), top = 0.16, slab = as(0xa8a18e, 'rock-sea');
     addLathe(K, [[hw + 0.12, 0], [hw + 0.12, 0.35], [hw, 0.4], [hw - 0.06, wall]], 26, 0, 0, 0, C.fabric);
-    for (let j = 0; j < rows; j++) { const v = j / rows, r = (hw + 0.14) * Math.pow(1 - v, 0.86) + top * v, y = wall + (H - 0.5 - wall) * v, n = Math.max(9, Math.round(r * 13)), h = (H - 0.5 - wall) / rows; for (let i = 0; i < n; i++) { const a = ((i + (j % 2) / 2) / n) * Math.PI * 2, w = (2 * Math.PI * r) / n; S.push({ g: new THREE.BoxGeometry(w * 0.95, h * 1.08, 0.24).translate(0, y + h / 2, r - 0.12 + R() * 0.03).rotateY(a), c: shade(slab, 0.82 + R() * 0.3) }); } }
+    for (let j = 0; j < rows; j++) { const v = j / rows, r = (hw + 0.14) * Math.pow(1 - v, 0.86) + top * v, y = wall + (H - 0.5 - wall) * v, n = Math.max(far ? 6 : 9, Math.round(r * (far ? 5 : 13))), h = (H - 0.5 - wall) / rows; for (let i = 0; i < n; i++) { const a = ((i + (j % 2) / 2) / n) * Math.PI * 2, w = (2 * Math.PI * r) / n; S.push({ g: new THREE.BoxGeometry(w * 0.95, h * 1.08, 0.24).translate(0, y + h / 2, r - 0.12 + R() * 0.03).rotateY(a), c: shade(slab, 0.82 + R() * 0.3) }); } }
     addLathe(K, [[0.26, H - 0.62], [0.2, H - 0.3], [0.07, H - 0.25], [0.18, H - 0.1], [0.12, H + 0.06], [0.001, H + 0.1]], 14, 0, 0, 0, C.fabric);
     const z = hw - 0.02;
     span(S, -0.75, 0.75, 0, 2.2, z - 0.3, z + 0.2, C.fabric); S.push({ g: new THREE.CylinderGeometry(0.75, 0.75, 0.5, 18, 1, false, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2).translate(0, 2.2, z - 0.05), c: C.fabric });
@@ -189,7 +189,7 @@ export function createAsset(userParams = {}) {
       span(S, x - 0.62, x + 0.62, 0.46, 0.7, face + 0.06, face + 0.34, oak); span(S, x - 0.58, x + 0.58, 0.68, 0.705, face + 0.1, face + 0.3, C.soil); for (const e of [-0.45, 0.45]) addBeam(S, [x + e, 0.47, face + 0.3], [x + e, 0.18, face + 0.04], 0.05, 0.05, oak); for (let i = 0; i < 6; i++) addPlant(K, i % 3 ? 'flower' : 'bush', x - 0.48 + i * 0.19, 0.69, face + 0.2 + (R() - 0.5) * 0.06, 0.28 + R() * 0.08, R, [C.leaf, C.leaf2, C.leaf3], [0xd8543f, 0xf0ece0, 0xe8b23a][i % 3]);
     }
     // a lantern by the door, a flagged path, and a stone chimney coming out of the grass
-    addWire(M, [1.32, 1.95, face + 0.05], [1.32, 1.95, face + 0.32], C.metal, 0.012, 6); span(M, 1.24, 1.4, 1.83, 1.86, face + 0.24, face + 0.4, C.metal); span(M, 1.24, 1.4, 1.6, 1.62, face + 0.24, face + 0.4, C.metal); E.push({ g: new THREE.BoxGeometry(0.11, 0.2, 0.11).translate(1.32, 1.725, face + 0.32), c: 0xffd9a0 });
+    addRod(M, [1.32, 1.95, face - 0.02], [1.32, 1.95, face + 0.34], C.metal, 0.012, 6); addRod(M, [1.32, 1.95, face + 0.32], [1.32, 1.84, face + 0.32], C.metal, 0.012, 6); span(M, 1.24, 1.4, 1.83, 1.83 + 2 * stout(0.015), face + 0.24, face + 0.4, C.metal); span(M, 1.24, 1.4, 1.62 - 2 * stout(0.01), 1.62, face + 0.24, face + 0.4, C.metal); E.push({ g: new THREE.BoxGeometry(0.11, 0.2, 0.11).translate(1.32, 1.725, face + 0.32), c: 0xffd9a0 });
     for (let i = 0; i < 6; i++) { const w = 0.62 + R() * 0.2, x = (R() - 0.5) * 0.25; prism(S, [[x - w, 0], [x - w * 0.3, -0.03], [x + w, 0.02], [x + w * 0.96, 0.44], [x - w * 0.95, 0.46]].map(([a, b]) => [a, b]), 0, 0.055, shade(as(C.stone, 'rock-sandstone'), 0.9 + R() * 0.16), 2); moved(S, new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(0, 0, face + 0.66 + i * 0.52), S.length - 1); }
     { const x = hw * 0.42, z = -0.2, foot = top * 0.72, h = top + 0.95, B = []; for (const [w, ry] of [[0.62, 0], [0.62, Math.PI / 2], [0.62, Math.PI], [0.62, -Math.PI / 2]]) { const b = B.length; skin(B, 'rubble', 1, w / 2 - 0.05, [[[-w / 2, foot], [w / 2, foot], [w / 2, h], [-w / 2, h]]], [], [C.stone, C.stone2, C.stone3, C.trim], 1, 4); moved(B, new THREE.Matrix4().makeRotationY(ry), b); } span(B, -0.37, 0.37, h, h + 0.09, -0.37, 0.37, C.quoin); addLathe(B, [[0.13, 0], [0.11, 0.05], [0.1, 0.3], [0.13, 0.34], [0.13, 0.38], [0.1, 0.38]], 14, 0, h + 0.09, 0, as(0xb5653f, 'plaster-clay')); S.push(...moved(B, new THREE.Matrix4().makeTranslation(x, 0, z))); }
     // long grass and flowers over the bank, bushes where it meets the ground

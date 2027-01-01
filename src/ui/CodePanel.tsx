@@ -9,6 +9,7 @@ import { codeContext } from '../code/context';
 import { RECIPES, recipeBlock } from '../code/recipes';
 import { getSchema } from 'world-engine/assets/builder';
 import { CATALOG } from 'world-engine/assets/catalog';
+import { homeFor } from '../biomes/home';
 import { useStudio, useEngineEvent, useEngineVersion } from './store';
 import { Btn } from './common';
 import { audio } from '../code/sound';
@@ -43,7 +44,8 @@ export function CodePanel({ compact }: { compact?: boolean }) {
     codeContext.species = () => {
       const seen = new Map<string, string>();
       for (const a of engine.actorList) if (!a.isClone && a.def.category !== 'habitats') seen.set(a.def.id, a.def.name);
-      for (const d of CATALOG) if (d.biomes.includes(engine.doc.biome) && (d.category === 'animals' || d.category === 'plants' || d.category === 'fungi')) seen.set(d.id, d.name);
+      const home = homeFor(engine.doc);
+      if (home) for (const d of CATALOG) if (!d.formOf && (d.category === 'animals' || d.category === 'plants' || d.category === 'fungi') && home.lives(d)) seen.set(d.id, d.name);
       return [...seen.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
     };
   }, [engine]);

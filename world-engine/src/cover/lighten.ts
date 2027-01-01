@@ -102,6 +102,45 @@ export function crownOf(sprays: THREE.BufferGeometry[]): Crown {
   for (const { attributes: { position: p }, userData: { card } } of sprays) for (let k = card >> 1; k < p.count; k += card) { out.push(Math.hypot(p.getX(k), p.getZ(k))); up.push(p.getY(k)); }
   return crownIn(out, up, up.reduce((a, y) => Math.max(a, y), 0.1), Math.min(0.55, out.length / 160));
 }
+/**
+ * The shade inside a plant, for where it is drawn without shadows: a copy of a part of it, its colours darker the less of
+ * the sky shows from there. Its leaves are taken as a haze that thins the light on its way in, from above and from four
+ * sides, in a grid as tall as the plant. `whole`: how much of their light the leaves that are seen keep between them.
+ */
+export function shadeIn(parts: THREE.BufferGeometry[], { r, y0, y1 }: { r: number; y0: number; y1: number }, whole: number): (g: THREE.BufferGeometry) => THREE.BufferGeometry {
+  const cell = Math.max(y1 - y0, 2 * r, 0.1) / 44, nx = Math.ceil((2 * r) / cell) + 3, ny = Math.ceil((y1 - y0) / cell) + 3, flat = nx * nx, leaf = new Float32Array(flat * ny), sky = new Float32Array(flat * ny);
+  const at = (v: number, from: number, n: number) => Math.max(1, Math.min(n - 2, Math.floor((v - from) / cell) + 1)), spot = (x: number, y: number, z: number) => at(y, y0, ny) * flat + at(z, -r, nx) * nx + at(x, -r, nx);
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), mid = new THREE.Vector3();
+  for (const { index: ix, attributes: { position: p }, userData: { card } } of parts) for (let t = 0, n = ix ? ix.count : p.count; t < n; t += 3) {
+    a.fromBufferAttribute(p, ix ? ix.getX(t) : t); b.fromBufferAttribute(p, ix ? ix.getX(t + 1) : t + 1); c.fromBufferAttribute(p, ix ? ix.getX(t + 2) : t + 2);
+    mid.copy(a).add(b).add(c).divideScalar(3);
+    // (half of what it covers lies across the light, and half of a card with leaves on it is open)
+    leaf[spot(mid.x, mid.y, mid.z)] += (b.sub(a).cross(c.sub(a)).length() / 2) * (card ? 0.25 : 0.5) / (cell * cell);
+  }
+  for (const [dx, dz, share] of [[0, 0, 0.28], [1, 0, 0.18], [-1, 0, 0.18], [0, 1, 0.18], [0, -1, 0.18]]) {
+    const step = dz * nx + dx, long = dx || dz ? Math.SQRT2 : 1;
+    let over = new Float32Array(flat).fill(1), here = new Float32Array(flat).fill(1);
+    for (let j = ny - 1; j >= 0; j--) {
+      for (let k = 1; k < nx - 1; k++) for (let i = 1; i < nx - 1; i++) { const q = k * nx + i, o = j * flat + q; here[q] = j < ny - 1 ? over[q + step] * Math.exp(-leaf[o + flat + step] * long) : 1; sky[o] += share * here[q] * Math.exp(-leaf[o] * long * 0.5); }
+      [over, here] = [here, over];
+    }
+  }
+  // (the more of the sky a leaf sees, the more often it is seen itself)
+  let seen = 0, light = 0;
+  for (let q = 0; q < leaf.length; q++) if (leaf[q]) { const w = leaf[q] * sky[q]; seen += w; light += w * (DIM + (1 - DIM) * sky[q]); }
+  const gain = light ? (whole * seen) / light : 1;
+  return (g) => {
+    const { position: p, color: was } = g.attributes, out = new THREE.BufferGeometry(), col = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) { const s = gain * (DIM + (1 - DIM) * sky[spot(p.getX(i), p.getY(i), p.getZ(i))]); col[i * 3] = s * (was ? was.getX(i) : 1); col[i * 3 + 1] = s * (was ? was.getY(i) : 1); col[i * 3 + 2] = s * (was ? was.getZ(i) : 1); }
+    out.setIndex(g.index);
+    for (const [name, v] of Object.entries(g.attributes)) out.setAttribute(name, v);
+    out.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    out.userData = g.userData;
+    return out;
+  };
+}
+/** what a leaf has of the light where no sky shows at all, next to one in the open */
+const DIM = 0.4;
 /** at most so many of the sprays, each as one flat square, and so much larger that they cover about as much as all of them do */
 export function fewer(g: THREE.BufferGeometry, most: number): THREE.BufferGeometry {
   const { position: p, normal: n, color: c, uv } = g.attributes, card = g.userData.card as number, count = p.count / card, keep = Math.min(count, most), grow = Math.min(2.1, Math.sqrt(count / keep) * 0.97), four = [0, 2, card - 1, card - 3];

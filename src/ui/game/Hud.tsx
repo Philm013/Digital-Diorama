@@ -496,7 +496,7 @@ export function ExpeditionStrip({ game, big }: { game: GameState; big?: boolean 
   const profile = useProfile();
   if (!game.quests.length) return null;
   if (!game.expedition.counts) {
-    return <div className={clsx('rounded-2xl bg-white/[0.06] px-3 py-2 text-white/70', big ? 'text-[13px]' : 'text-[11.5px] leading-snug')}>📚 A finished example to explore and learn from. Start your own expedition to move along the ranger path.</div>;
+    return <div className={clsx('rounded-2xl bg-white/[0.06] px-3 py-2 text-white/70', big ? 'text-[13px]' : 'text-[11.5px] leading-snug')}>{game.expedition.planned ? '🌍 A land from the world builder: explore it, and add what is yours.' : '📚 A finished example to explore and learn from.'} Start your own expedition to move along the ranger path.</div>;
   }
   const goal = starGoals(game.quests)[1];
   const next = nextStage(profile);

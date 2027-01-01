@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { clsx } from 'clsx';
 import { ArrowRight, ChevronDown, ChevronUp, Crosshair, Plus, Skull, X } from 'lucide-react';
-import { useEngine, useEngineVersion } from './store';
+import { useEngine, useEngineVersion, useHome } from './store';
 import { Box, Chip } from './common';
 import { AssetThumb } from './AssetThumb';
 import { useLayout } from './shell';
@@ -447,13 +447,13 @@ function Details({ web, node, whatIf, setWhatIf, impact, onPick, onClose, onVisi
   const d = node.def;
   const rm = ROLE_META[node.role];
   const water = hasWater(engine) || !!engine.env.underwater;
-  const biome = engine.doc.biome;
+  const home = useHome();
   const present = useMemo(() => web.nodes.filter((n) => n.def).map((n) => n.def!), [web]);
   const suggestions = useMemo(() => {
     if (!d || !node.hungry) return [];
-    const allowed = (x: AssetDef) => isUnlocked('lib-all') || !homeOf(x).length || homeOf(x).some((b) => b === biome || habitatUnlocked(b));
-    return foodSuggestions(d, biome, present, { water, allowed });
-  }, [d, node.hungry, biome, present, water, profileKey]); // eslint-disable-line react-hooks/exhaustive-deps
+    const allowed = (x: AssetDef) => isUnlocked('lib-all') || !homeOf(x).length || !!home?.lives(x) || homeOf(x).some((b) => habitatUnlocked(b));
+    return foodSuggestions(d, home ? (x) => !x.formOf && home.lives(x) : 'blank', present, { water, allowed });
+  }, [d, node.hungry, home, present, water, profileKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const [adding, setAdding] = useState<string | null>(null);
   const add = async (x: AssetDef) => {
     setAdding(x.id);
