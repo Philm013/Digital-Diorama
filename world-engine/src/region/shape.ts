@@ -1,6 +1,6 @@
 import { Noise2D, clamp, lerp, rng, smoothstep } from '../core/math.ts';
 import { AROUND, Grid, blur, distances, refine, runoff } from './grid.ts';
-import type { Landform, LineMark, RegionPlan } from './types.ts';
+import type { AreaMark, Landform, LineMark, RegionPlan } from './types.ts';
 
 /**
  * The land of a region. Its broad form (where the valley runs, where the mountains stand, where the sea begins) is laid
@@ -119,6 +119,30 @@ function offLine([x, z]: [number, number], [ax, az]: [number, number], [bx, bz]:
   const dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
   return Math.hypot(x - ax - dx * t, z - az - dz * t);
 }
+/** the ground that is kept free for somebody to build on */
+export const freeGround = ({ marks }: Pick<RegionPlan, 'marks'>) => marks.filter((m): m is AreaMark => m.kind === 'plot');
+/** leads a stream round the ground that is kept free, `off` metres clear of its corners: on the side where it runs already, unless the map ends there */
+export function skirt(way: [number, number][], plots: AreaMark[], off: number, { width, depth }: Pick<RegionPlan, 'width' | 'depth'>): [number, number][] {
+  for (const p of plots) {
+    const R = p.r * 1.15 + off, long = R * 1.9, far = way.map(([x, z]) => Math.hypot(x - p.x, z - p.z)), near = far.reduce((b, d, i) => (d < far[b] ? i : b), 0);
+    if (!way.length || far[near] >= R) continue;
+    let a = near, b = near;
+    while (a > 0 && far[a] < long) a--;
+    while (b < way.length - 1 && far[b] < long) b++;
+    const l = Math.hypot(way[b][0] - way[a][0], way[b][1] - way[a][1]) || 1, dx = (way[b][0] - way[a][0]) / l, dz = (way[b][1] - way[a][1]) / l, across = (x: number, z: number) => (z - p.z) * dx - (x - p.x) * dz;
+    const fits = (s: number) => Math.abs(p.x - dz * R * s) < width / 2 && Math.abs(p.z + dx * R * s) < depth / 2;
+    let side = across(...way[near]) < 0 ? -1 : 1;
+    if (!fits(side) && fits(-side)) side = -side;
+    way = way.map(([x, z], i): [number, number] => {
+      const t = (x - p.x) * dx + (z - p.z) * dz, u = t / long;
+      if (i < a || i > b || Math.abs(u) >= 1) return [x, z];
+      const s = across(x, z) * side, more = Math.max(0, R * (1 - u * u) ** 2 - s) * side;
+      return [x - dz * more, z + dx * more];
+    });
+  }
+  return way;
+}
+
 /**
  * All of a river of which a part was drawn on the map. A stroke may begin and end anywhere; a river comes from somewhere and
  * goes somewhere. So its lower end is led on, the way it was heading, to the sea, to the `main` river or to the edge of the
@@ -157,7 +181,7 @@ function wholeRiver(path: [number, number][], plan: RegionPlan, g: Grid, N: Nois
 /** the broad form: a height in metres for every vertex, the main river's way, and how far from the shore each point lies */
 function lay(plan: RegionPlan, g: Grid): Layout {
   const { width: W, depth: D, height: H, land } = plan, S = Math.min(W, D), N = new Noise2D(plan.seed * 7 + 1), R = rng(plan.seed * 31 + 5);
-  const side = R() < 0.5 ? -1 : 1, M = new Float32Array(g.n), drawn = plan.marks.filter((m): m is LineMark => m.kind === 'river').map((m) => m.path);
+  const side = R() < 0.5 ? -1 : 1, M = new Float32Array(g.n), drawn = plan.marks.filter((m): m is LineMark => m.kind === 'river').map((m) => m.path), kept = freeGround(plan);
   let course: [number, number][] | null = null, sea: Float32Array | null = null, cliff: Float32Array | null = null;
   const stacks: Layout['stacks'] = [];
   // (its way is laid out even where it is not wanted, so that the mountains stay where they are when it goes)
@@ -194,6 +218,7 @@ function lay(plan: RegionPlan, g: Grid): Layout {
       stacks.push([x, z, r * 1.5, R()]);
       g.each(x, z, r * 1.5, (k, e, vx, vz) => { if (e < r * (1 + 0.5 * N.fbm(vx / (r * 1.2), vz / (r * 1.2), 2))) { wet[k] = 0; off[k] = 0; } });
     }
+    for (const p of kept) g.each(p.x, p.z, p.r * 1.3 + S * 0.05, (k, d, x, z) => { if (d < p.r * 1.3 + S * 0.02 * (1 + N.noise(x / 14, z / 14))) wet[k] = 0; });
     const inland = distances((k) => wet[k] === 1, g.nx, g.nz), out = distances((k) => wet[k] === 0, g.nx, g.nz);
     sea = new Float32Array(g.n);
     for (let k = 0; k < g.n; k++) sea[k] = (wet[k] ? 0.5 - out[k] : inland[k] - 0.5) * g.cell;
@@ -206,6 +231,8 @@ function lay(plan: RegionPlan, g: Grid): Layout {
   }
   const others: [number, number][][] = [];
   drawn.forEach((path, i) => { const way = wholeRiver(path, plan, g, N, sea, i ? course : null, i > 0 || plan.river < 2); if (i) others.push(way); else course = way; });
+  // (the rivers go round the ground that is kept free; a canyon needs more room than a river in the open)
+  if (kept.length) { const off = land === 'canyon' ? S * 0.13 : 4 + 3 * plan.river * Math.sqrt(S / 256); if (course) course = skirt(course, kept, off, plan); others.forEach((way, i) => { others[i] = skirt(way, kept, off, plan); }); }
   const away = course && !sea ? awayFrom(g, course) : null, all = plan.width * plan.depth;
   const springs = [...(course && plan.river > 0 ? [course] : []), ...others].map((way, i): [number, number, number] => [...way[0], all * (i ? Math.max(0.3, SPRINGS[plan.river] * 0.25) : SPRINGS[plan.river])]);
   const peaks: [number, number, number, number][] = [];
@@ -242,6 +269,13 @@ function lay(plan: RegionPlan, g: Grid): Layout {
   for (const m of plan.marks) if (m.kind === 'mountain' || m.kind === 'hill' || m.kind === 'hollow') {
     const tall = m.h ?? (m.kind === 'mountain' ? Math.max(H * 0.8, m.r * 0.7) : m.kind === 'hill' ? m.r * 0.3 : -m.r * 0.18);
     g.each(m.x, m.z, m.r * 1.1, (k, d, x, z) => { const q = d + m.r * 0.12 * N.noise(x / (m.r * 0.5), z / (m.r * 0.5)); M[k] = Math.max(0, M[k] + tall * (m.kind === 'mountain' ? Math.pow(Math.max(0, 1 - q / m.r), 1.15) : swell(q, m.r))); });
+  }
+  // (the land is gentle all round the ground that is kept free, so that what is built there stands neither on a ledge nor in a pit)
+  for (const p of kept) {
+    const out = p.r * 2.4 + S * 0.05, there: number[] = [];
+    g.each(p.x, p.z, out, (k) => { if (!sea || sea[k] > 0) there.push(M[k]); });
+    const flat = there.sort((a, b) => a - b)[Math.floor(there.length * 0.3)] ?? 0;
+    g.each(p.x, p.z, out, (k, d) => { M[k] = lerp(M[k], flat, smoothstep(out, p.r * 1.1, d)); });
   }
   return { M, course, others, springs, sea, cliff, stacks };
 }
@@ -298,6 +332,13 @@ export function shapeLand(plan: RegionPlan, fine: Grid, coarse: number, reef: bo
   for (const m of plan.marks) if (m.kind === 'plateau') {
     const lvl = m.h ?? g.at(h, m.x, m.z);
     g.each(m.x, m.z, m.r * 1.35, (k, d) => { h[k] = lerp(h[k], lvl, smoothstep(m.r * 1.35, m.r * 0.8, d)); });
+  }
+  // (a plot to build on lies a little above the land round it, so that water keeps off it)
+  for (const m of freeGround(plan)) {
+    let sum = 0, n = 0;
+    g.each(m.x, m.z, m.r, (k) => { sum += h[k]; n++; });
+    const lvl = Math.max(n ? sum / n : g.at(h, m.x, m.z), sea ? 1.2 : -Infinity) + 0.8, out = m.r * 1.4 + 6;
+    g.each(m.x, m.z, out, (k, d) => { h[k] = lerp(h[k], lvl, smoothstep(out, m.r, d)); });
   }
   return { h: roughen(plan, g, h, fine, coast), course, others, springs, sea: !!sea, gathers: (x, z) => area[g.near(x, z)] };
 }

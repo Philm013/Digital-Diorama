@@ -6,6 +6,7 @@ import { NUMBER } from '../materials/find.mjs';
 import { photosOf } from '../materials/photos.mjs';
 import { weathered } from '../sky/surface.ts';
 import { GROUND_TYPES, groundColours } from './groundTypes.ts';
+import { MOST, type StrataStyle } from './strata.ts';
 
 export { GROUND_INDEX, GROUND_TYPES, groundColours, type GroundType } from './groundTypes.ts';
 
@@ -57,7 +58,6 @@ export class PaintMap {
       data[k * 4] = own; data[k * 4 + 1] = next; data[k * 4 + 2] = next === own ? 0 : Math.round(255 * Math.min(0.42, much[next] / sum)); data[k * 4 + 3] = 255;
     }
     this.photos.clear();
-    this.photos.add(CRAG);
     const seen = new Set<number>(paint);
     for (const t of seen) this.photos.add(NUMBER[GROUND_TYPES[t]?.photo ?? ''] ?? 0);
     this.texture.needsUpdate = true;
@@ -115,12 +115,12 @@ export function dominantGround(g: PaintGrid, x: number, z: number, chance?: numb
 /* ======================= shared uniforms ======================= */
 /** (stands in while no free-form area is selected) */
 export const EMPTY_SELECTION = createSelectionTexture(new Float32Array([1e3]), 1, 1);
-/** what the bare rock of a steep side shows in the realistic look */
+/** the photograph of bare grey rock: what the steep sides of a land show in the realistic look, unless they show its layers */
 const CRAG = NUMBER['rock-jointed'] ?? 0;
 /**
  * What the shader knows of the kinds of ground, one column of texels for each: its colour and speckle; its other colour and
- * how much it ripples under water; its photograph's number, how far that is tinted, 1 for a kind of sea floor, and the
- * photograph of its steep sides; and how sharply it parts from others.
+ * how much it ripples under water; its photograph's number, how far that is tinted, and 1 for a kind of sea floor (its steep
+ * sides are made of it too, those of a land are bare rock); and how sharply it parts from others.
  */
 function kindTable(season: Season) {
   const n = GROUND_TYPES.length, d = new Float32Array(n * 4 * 4), c = new THREE.Color();
@@ -129,7 +129,7 @@ function kindTable(season: Season) {
     d.set([...c.set(one).toArray(), g.grain ?? 0.12], i * 4);
     d.set([...c.set(two).toArray(), g.ripple ?? 0], (n + i) * 4);
     // (the photograph of green grass takes on more of a colour that is not its own)
-    d.set([photo, turned ? 0.9 : g.tint ?? 0.5, g.sea ? 1 : 0, g.sea ? photo : CRAG], (n * 2 + i) * 4);
+    d.set([photo, turned ? 0.9 : g.tint ?? 0.5, g.sea ? 1 : 0, 0], (n * 2 + i) * 4);
     d.set([parts(i), 0, 0, 0], (n * 3 + i) * 4);
   });
   return d;
@@ -185,6 +185,8 @@ uniform highp sampler2DArray phMaps;
 uniform vec2 phDeep;
 uniform float phReal;
 uniform vec3 uRockTint;
+uniform vec3 uBeds[${MOST}];
+uniform vec3 uStone;
 uniform vec4 uSelRect;
 uniform vec4 uSelOpt;
 uniform sampler2D uSelTex;
@@ -212,10 +214,20 @@ void ddRead(vec2 layer, vec2 p, vec2 dx, vec2 dy, float w) {
   vec2 n = m.xy * 2.0 - 1.0;
   ddC += textureGrad(phColour, at, dx, dy) * w; ddM += m * w; ddS += n / max(sqrt(max(0.0, 1.0 - dot(n, n))), 0.4) * w;
 }
-// a photograph on one plane: twice, turned and at another size, so that it never shows itself repeating
+// the rock of a land in its beds: thick ones, each of a colour, with thin ones in them. uStone says how many colours they have
+// (0: the rock is grey, whatever the land is made of), where they begin, and which photograph the rock wears
+float ddOne(float n) { return fract(sin(n * 91.7 + uStone.y) * 437.5); }
+vec3 ddBed(float i) { return uBeds[int(ddOne(i) * uStone.x)] * (0.84 + 0.28 * ddOne(i + 31.0)); }
+vec3 ddBeds(float y, float thick, float px) {
+  float b = y / thick, i = floor(b), w = clamp(px / thick, 0.02, 0.14);
+  return mix(ddBed(i - 1.0), ddBed(i), smoothstep(-w, w, b - i - 0.15 - 0.7 * ddOne(i + 7.0)));
+}
+// a photograph on one plane: twice, turned (or mirrored, where its layers have to lie level) and at another size, so that it
+// never shows itself repeating
+bool ddLevel = false;
 void ddSpread(vec2 layer, vec2 p, vec2 dx, vec2 dy, float w, float other) {
   if (other > 0.02 && phDeep.x > 0.5) {
-    const mat2 turn = mat2(0.7986, 0.6018, -0.6018, 0.7986);
+    mat2 turn = ddLevel ? mat2(-1.0, 0.0, 0.0, 1.0) : mat2(0.7986, 0.6018, -0.6018, 0.7986);
     vec2 keep = ddS; ddS = vec2(0.0);
     ddRead(layer, turn * p * 0.61 + 17.3, turn * dx * 0.61, turn * dy * 0.61, w * other);
     ddS = keep + ddS * turn;
@@ -302,25 +314,35 @@ vec3 ddLineCol = vec3(0.0);
   float grain = mix(a0.a, a1.a, over), ripple = mix(b0.a, b1.a, over), sea = mix(k0.b, k1.b, over);
   float dw = weLevelAt(p) - vGW.y, steep = smoothstep(0.92, 0.6, up), shown = 0.0;
   col *= 1.0 + (nh.a - 0.5) * grain * 2.0 + (nh.b - 0.5) * 0.06;
+  vec3 stone = uRockTint;
+  if (uStone.x > 0.5) {
+    // (what runs down over the edges has darkened the beds in streaks)
+    float y = vGW.y + (nl.g - 0.5) * 3.0 + (nm.g - 0.5) * 0.7, px = fwidth(vGW.y);
+    stone = mix(ddBeds(y, 4.6, px), ddBeds(y, 0.8, px), 0.4 * smoothstep(0.4, 0.12, px)) * (1.0 - 0.4 * smoothstep(0.54, 0.72, nj.r));
+  }
   // bare rock shows through on steep slopes; a reef's own sides are reef, uneven in its light and dark
-  col = mix(mix(col, uRockTint * (0.85 + 0.3 * nm.a), steep * 0.55), col * mix(1.0, 0.66 + 0.68 * nm.a, steep), sea);
+  col = mix(mix(col, stone * (0.85 + 0.3 * nm.a), (uStone.x > 0.5 ? smoothstep(0.92, 0.74, up) * 0.95 : steep * 0.55)), col * mix(1.0, 0.66 + 0.68 * nm.a, steep), sea);
   if (phReal > 0.5) {
     // the photographs of the two kinds that count most here; the one whose surface stands higher shows
     vec3 dx = dFdx(vGW), dy = dFdy(vGW), way = normalize(vGN), lean, lean1;
-    float side = smoothstep(0.78, 0.58, abs(up)), other = smoothstep(0.38, 0.62, nm.g * 0.7 + nj.b * 0.3);
+    // (rock in beds breaks off in ledges: it shows where grey rock would still lie under soil)
+    float side = uStone.x > 0.5 ? smoothstep(0.9, 0.74, abs(up)) : smoothstep(0.78, 0.58, abs(up)), other = smoothstep(0.38, 0.62, nm.g * 0.7 + nj.b * 0.3);
     vec4 c0, c1 = vec4(0.0); vec2 r0, r1 = vec2(0.96, 1.0);
-    float number = side > 0.5 ? k0.a : k0.r;
+    bool bare0 = side > 0.5 && k0.b < 0.5, bare1 = side > 0.5 && k1.b < 0.5, beds = uStone.x > 0.5;
+    float number = bare0 ? uStone.z : k0.r;
+    ddLevel = bare0 && beds;
     vec4 row = texelFetch(phTable, ivec2(int(number + 0.5), 1), 0);
     if (number > 0.5 && texelFetch(phTable, ivec2(int(number + 0.5), 0), 0).x >= 0.0) {
       ddPhoto(number, dx, dy, other, side, way, c0, lean, r0);
-      c0.rgb *= mix(vec3(1.0), clamp(want0 / max(row.rgb, vec3(0.02)), 0.25, 3.0), side > 0.5 && k0.b < 0.5 ? 0.0 : k0.g);
+      c0.rgb *= mix(vec3(1.0), clamp((bare0 ? stone : want0) / max(row.rgb, vec3(0.02)), 0.25, 3.0), bare0 ? (beds ? 1.0 : 0.0) : k0.g);
       shown = 1.0;
       if (near > 0.08) {
-        float n1 = side > 0.5 ? k1.a : k1.r;
+        float n1 = bare1 ? uStone.z : k1.r;
+        ddLevel = bare1 && beds;
         vec4 row1 = texelFetch(phTable, ivec2(int(n1 + 0.5), 1), 0);
         if (n1 > 0.5 && n1 != number && texelFetch(phTable, ivec2(int(n1 + 0.5), 0), 0).x >= 0.0) {
           ddPhoto(n1, dx, dy, other, side, way, c1, lean1, r1);
-          c1.rgb *= mix(vec3(1.0), clamp(want1 / max(row1.rgb, vec3(0.02)), 0.25, 3.0), side > 0.5 && k1.b < 0.5 ? 0.0 : k1.g);
+          c1.rgb *= mix(vec3(1.0), clamp((bare1 ? stone : want1) / max(row1.rgb, vec3(0.02)), 0.25, 3.0), bare1 ? (beds ? 1.0 : 0.0) : k1.g);
           float a = c0.a * 0.6 + 1.0 / (1.0 + near), b = c1.a * 0.6 + near / (1.0 + near), top = max(a, b) - 0.16, wa = max(a - top, 0.0), wb = max(b - top, 0.0), k2 = wb / (wa + wb);
           c0 = mix(c0, c1, k2); lean = mix(lean, lean1, k2); r0 = mix(r0, r1, k2);
         }
@@ -389,12 +411,14 @@ vec3 ddLineCol = vec3(0.0);
 }
 `;
 
-export interface GroundMaterialOpts { paint: PaintMap; x0: number; z0: number; dx: number; dz: number; overlay?: boolean }
+export interface GroundMaterialOpts { paint: PaintMap; x0: number; z0: number; dx: number; dz: number; overlay?: boolean; /** what the land is made of */ strata?: StrataStyle; seed?: number }
 export interface GroundLocalUniforms {
   uPaint: { value: THREE.Texture };
   uGrid: { value: THREE.Vector4 };
   uGridN: { value: THREE.Vector2 };
   uOverlay: { value: number };
+  uBeds: { value: THREE.Color[] };
+  uStone: { value: THREE.Vector3 };
 }
 
 /**
@@ -404,11 +428,14 @@ export interface GroundLocalUniforms {
  */
 export function createGroundMaterial(o: GroundMaterialOpts) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
+  const layers = o.strata?.cliff ? o.strata.layers : [], rock = NUMBER[o.strata?.cliff ?? ''] ?? CRAG, photos = [rock];
   const local: GroundLocalUniforms = {
     uPaint: { value: o.paint.texture },
     uGrid: { value: new THREE.Vector4(o.x0, o.z0, 1 / o.dx, 1 / o.dz) },
     uGridN: { value: new THREE.Vector2(o.paint.nx, o.paint.nz) },
     uOverlay: { value: o.overlay === false ? 0 : 1 },
+    uBeds: { value: Array.from({ length: MOST }, (_, i) => new THREE.Color(layers[i] ?? '#ffffff')) },
+    uStone: { value: new THREE.Vector3(layers.length, (o.seed ?? 1) % 50, rock) },
   };
   mat.userData.ground = local;
   mat.onBeforeCompile = (sh, renderer) => {
@@ -426,7 +453,7 @@ export function createGroundMaterial(o: GroundMaterialOpts) {
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += ddLineCol * ddLine * 0.55;');
   };
   mat.customProgramCacheKey = () => 'we-ground';
-  mat.onBeforeRender = (renderer) => { if (LOOK.value > 0) photosOf(renderer).want(o.paint.photos); };
+  mat.onBeforeRender = (renderer) => { if (LOOK.value > 0) { photosOf(renderer).want(o.paint.photos); photosOf(renderer).want(photos); } };
   weathered(mat, 'ground');
   return mat;
 }

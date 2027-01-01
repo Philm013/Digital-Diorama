@@ -2,7 +2,7 @@ import { Noise2D, clamp, lerp, rng, smoothstep } from '../core/math.ts';
 import { boxOf } from '../assets/sizes.ts';
 import { Grid, Heap, blur } from './grid.ts';
 import { DRY, type Waters } from './drainage.ts';
-import { curveThrough } from './shape.ts';
+import { curveThrough, freeGround } from './shape.ts';
 import type { Built, Outpost, Place } from './places.ts';
 import { layBelongings } from './belongings.ts';
 import { layWorks, type Ground } from './siting.ts';
@@ -12,7 +12,7 @@ import type { AreaMark, LineMark, PlaceMark, RegionItem, RegionPlan, Road, RoadK
 export const FREE = 0, ROAD = 1, YARD = 2, FIELD = 3, PIT = 4;
 
 /** the ground a building stands on: its middle, half its width and depth, the way it faces, its height */
-export interface Plot { x: number; z: number; w: number; d: number; turn: number; y: number; role: RegionItem['role'] }
+export interface Plot { x: number; z: number; w: number; d: number; turn: number; y: number; /** `free`: kept for what somebody wants to build there */ role: RegionItem['role'] | 'free' }
 /** a field: its middle, half its sides, its turn, what grows in it */
 export interface Field { x: number; z: number; w: number; d: number; turn: number; kind: Place['fields'][number]; y: number }
 /** a stretch of fence, wall or hedge */
@@ -62,11 +62,12 @@ export function pickOne<T>(list: T[], R: () => number, share: (t: T) => number =
 }
 
 /** Lays out roads, a settlement, farms with their fields, and the buildings that stand alone; and shapes the ground for them. */
-export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Array, waters: Waters): Settled {
+export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Array, waters: Waters, /** where its village is not to stand */ avoid: [number, number][] = []): Settled {
   const R = rng(plan.seed * 41 + 13), N = new Noise2D(plan.seed * 43 + 1), S = Math.min(plan.width, plan.depth), W = plan.width / 2, D = plan.depth / 2, { deep } = waters;
   const out: Settled = { items: [], roads: [], plots: [], fields: [], fences: [], use: new Uint8Array(g.n), field: new Uint8Array(g.n), floor: new Uint8Array(g.n), sites: [], missing: [], woods: [], sights: [], heart: null }, { use } = out;
   const marked = plan.marks.filter((m): m is PlaceMark => m.kind === 'village' || m.kind === 'farm' || m.kind === 'landmark' || m.kind === 'site'), drawn = plan.marks.filter((m): m is LineMark => m.kind === 'road');
-  if (plan.people < 1 && !marked.length && !drawn.length && !plan.works?.length) return out;
+  const kept = freeGround(plan), nobody = plan.people < 1 && !marked.length && !drawn.length && !plan.works?.length;
+  if (nobody && !kept.length) return out;
 
   // ---- the lie of the land, on a grid as coarse as a road is wide
   const c = Grid.over(plan.width, plan.depth, clamp(Math.round(S / 2.2), 96, 190)), ch = new Float32Array(c.n), cw = new Uint8Array(c.n), cs = new Float32Array(c.n), taken = new Uint8Array(c.n);
@@ -327,7 +328,20 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
     return () => { h.set(was.h); use.set(was.use); taken.set(was.taken); network.length = was.ways; out.roads.length = was.roads; out.items.length = was.items; out.plots.length = was.plots; };
   };
 
+  /** levels the ground that is kept free for somebody to build on (`r` round its middle), well above any water beside it */
+  const keep = (claim?: (p: Plot, reach: number) => void) => {
+    for (const { x, z, r } of kept) {
+      const p: Plot = { x, z, w: r * 0.8, d: r * 0.8, turn: 0, y: 0, role: 'free' };
+      let sum = 0, n = 0, wet = -Infinity;
+      g.each(x, z, r * 1.3, (k, d) => { if (deep[k] > 0.02) wet = Math.max(wet, h[k] + deep[k]); else if (d < r) { sum += h[k]; n++; } });
+      p.y = Math.max(n ? sum / n : g.at(h, x, z), wet + 0.6);
+      level(p, p.y);
+      if (claim) claim(p, 8); else out.plots.push(p);
+    }
+  };
+
   // ---- the settlement
+  if (nobody) { keep(); return out; }
   const village = marked.find((m) => m.kind === 'village'), size = settlement(plan), town = plan.people > 1 ? size : village ? settlement({ ...plan, people: 2 }) : null, green = town ? Math.min(24 + 2 * (town.homes + town.heart), S * 0.22) : 0;
   const slope14 = new Float32Array(c.n), water14 = around(wetness, 12), high30 = new Float32Array(c.n);
   /** how a village as wide as `r` would sit there: how much of it is water, and the gentle plane (its height, and how it falls) that takes the least digging */
@@ -350,7 +364,7 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
   };
   const good = (x: number, z: number, wide: number) => {
     const k = c.near(x, z), fresh = waters.toFresh[g.near(x, z)], sea = waters.toSea ? waters.toSea[g.near(x, z)] : 1e5, near = Math.min(fresh, place.outposts.some((o) => o[1] === 'shore') ? sea : 1e5);
-    if (cw[k] === 2 || islet[k] || wetAt(x, z) > -0.7) return -Infinity;
+    if (cw[k] === 2 || islet[k] || wetAt(x, z) > -0.7 || avoid.some((p) => Math.hypot(p[0] - x, p[1] - z) < green * 1.1) || kept.some((p) => Math.hypot(p.x - x, p.z - z) < p.r * 1.15 + Math.max(10, wide * 0.7))) return -Infinity;
     const s = wide ? seat(x, z, wide) : null;
     return (s ? -s.wet * 9 - s.earth * 0.6 : -slope14[k] * 7 - water14[k] * 5) - altOf(x, z) * 1.6 + smoothstep(12, 26, near) * smoothstep(110, 50, near) * 0.9 - (Math.hypot(x / W, (z - D * 0.08) / D) ** 2) * 1.1 + 0.2 * N.noise(x / 40, z / 40);
   };
@@ -363,7 +377,7 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
   if (!heart && drawn.length) { const p = drawn[0].path, m = curveThrough(p, 6); heart = m.reduce((b, q) => (good(q[0], q[1], green) > good(b[0], b[1], green) ? q : b), m[Math.floor(m.length / 2)]); }
   slope14.set(around(cs, 12));
   heart ??= search((x, z) => good(x, z, green), S * 0.17);
-  if (!heart) return out;
+  if (!heart) { keep(); return out; }
   out.heart = heart;
   // a village stands on gentle ground: where the land has none to offer, on a terrace between the slope above and the one below
   if (town) {
@@ -405,7 +419,15 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
     out.sites.push(...sites); out.missing.push(...missing); out.woods.push(...woods);
     return gates;
   };
+  keep(ground.claim);
   const gates = works(false);
+  const fare = kept.length ? flood([c.near(...heart)], 'lane').cost : null;
+  for (const { x, z, r } of kept) {
+    // (the way to a plot comes to the side that is easiest to reach from the village)
+    const sides = [[0, 1], [1, 0], [0, -1], [-1, 0]].map(([a, b]): [number, number, number] => { const o = r * 0.8 + 3.4, px = x + a * o, pz = z + b * o; return [px, pz, g.inside(px, pz, 4) && wetAt(px, pz) < -0.3 ? fare![c.near(px, pz)] : Infinity]; });
+    const [px, pz] = sides.reduce((a, b) => (b[2] < a[2] ? b : a));
+    gates.push([px, pz, 'lane']);
+  }
 
   // the way in, and (for anything larger than a farm) the way out on another side
   if (drawn.length) for (const m of drawn) lay('road', curveThrough(m.path, 4));
@@ -631,6 +653,7 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
         if (spot === 'summit') v = a < 0.5 ? -Infinity : flat * 0.6 + a * 2 + clamp(top, -2, 6) * 0.35;
         else if (spot === 'height') v = a < 0.25 ? -Infinity : flat + clamp(top, -2, 3) * 0.4 - Math.abs(a - 0.55) - Math.abs(far - S * 0.32) * 0.006;
         else if (spot === 'headland') { const e = Math.min(sea(x, z), plan.land === 'canyon' ? 30 : 1e4); v = e > 40 || a < 0.05 ? -Infinity : flat + clamp(top, -2, 4) * 0.3 + oceanRound(x, z) * 2.4 - Math.abs(e - 16) * 0.03; }
+        else if (spot === 'snow') v = a < (place.snow ?? 2) + 0.1 ? -Infinity : flat * 1.4 - Math.abs(far - S * 0.28) * 0.012 - a;
         else if (spot === 'wood') v = flat - Math.abs(far - S * 0.3) * 0.01 + N.fbm(x / 50, z / 50, 2);
         else if (spot === 'village') v = far > 90 ? -Infinity : flat - Math.abs(far - 38) * 0.03 + clamp(top, -2, 3) * 0.2;
         if (v > -50) spots.push({ v, x, z, face: null });
@@ -664,7 +687,7 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
     const lvl = face ? shoreLevel(x, z, face) : -Infinity, y = face && lvl > -900 ? clamp(g.at(h, x, z), lvl + 0.35, lvl + (id === 'quay' ? 1.25 : id === 'watermill' ? 0.9 : 1.6)) : footing(p, dry(face))!.y;
     if (id === 'quay') quay(x, z, turn, lvl);
     build([asset, 1, params], x, z, turn, role, p, y);
-    const door = box[5] + 2.2, front = face ? -1 : 1, kind: RoadKind = spot === 'summit' || spot === 'wood' || spot === 'marsh' || spot === 'height' ? 'path' : 'lane', back = face ? -box[2] + 2 : door;
+    const door = box[5] + 2.2, front = face ? -1 : 1, kind: RoadKind = spot === 'summit' || spot === 'wood' || spot === 'marsh' || spot === 'height' || spot === 'snow' ? 'path' : 'lane', back = face ? -box[2] + 2 : door;
     const to = [x + Math.sin(turn) * back * front, z + Math.cos(turn) * back * front] as const;
     // (where no cart can go, people walk)
     if (!connect(...to, kind, WORTH * 1.25, kind === 'path') && kind !== 'path') connect(...to, 'path', WORTH * 1.25);

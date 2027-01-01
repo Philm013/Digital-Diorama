@@ -5,7 +5,8 @@ export type Landform = 'valley' | 'hills' | 'mountains' | 'plains' | 'canyon' | 
 
 /** something put on the map by hand: the land, the rivers and the people keep to it */
 export type Mark = AreaMark | LineMark | PlaceMark;
-export interface AreaMark { kind: 'mountain' | 'hill' | 'hollow' | 'plateau' | 'lake' | 'wood' | 'clearing'; x: number; z: number; r: number; h?: number }
+/** (a `plot` is level, dry ground with a way to it, kept free for what somebody wants to build there) */
+export interface AreaMark { kind: 'mountain' | 'hill' | 'hollow' | 'plateau' | 'lake' | 'wood' | 'clearing' | 'plot'; x: number; z: number; r: number; h?: number }
 export interface LineMark { kind: 'river' | 'road'; path: [number, number][] }
 export interface PlaceMark { kind: 'village' | 'farm' | 'landmark' | 'site'; x: number; z: number; /** a landmark's building, or which place of work a site is (works.ts) */ asset?: string }
 

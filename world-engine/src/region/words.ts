@@ -52,7 +52,7 @@ type MarkKind = Mark['kind'];
 export const MARKS: Record<MarkKind, { name: string; emoji: string; about: string; draw: 'area' | 'line' | 'place'; r?: [number, number, number]; h?: { name: string; of: (r: number) => number; from: number; to: number } }> = {
   mountain: { name: 'Mountain', emoji: '🏔️', about: 'A peak of its own', draw: 'area', r: [55, 25, 130], h: { name: 'Height', of: (r) => r * 0.75, from: 10, to: 110 } },
   hill: { name: 'Hill', emoji: '⛰️', about: 'A rounded rise', draw: 'area', r: [34, 12, 80], h: { name: 'Height', of: (r) => r * 0.3, from: 2, to: 30 } },
-  plateau: { name: 'Level ground', emoji: '🟫', about: 'A flat place, to build on or to look out from', draw: 'area', r: [30, 10, 80] },
+  plateau: { name: 'Level ground', emoji: '🟫', about: 'A flat place high up, to look out from', draw: 'area', r: [30, 10, 80] },
   hollow: { name: 'Hollow', emoji: '🥣', about: 'A dip in the land, where water gathers', draw: 'area', r: [30, 12, 70] },
   lake: { name: 'Lake', emoji: '💧', about: 'Still water, fed by the streams round it', draw: 'area', r: [20, 7, 60], h: { name: 'Depth', of: () => 1.8, from: 0.8, to: 6 } },
   river: { name: 'River', emoji: '🌊', about: 'Draw its course with your finger', draw: 'line' },
@@ -63,6 +63,7 @@ export const MARKS: Record<MarkKind, { name: string; emoji: string; about: strin
   road: { name: 'Road', emoji: '🛣️', about: 'Draw the way it should take', draw: 'line' },
   landmark: { name: 'Building', emoji: '🏛️', about: 'One building of your choice', draw: 'place' },
   site: { name: 'Place of work', emoji: '🏗️', about: 'A quarry, a harbour, a camp site …', draw: 'place' },
+  plot: { name: 'Building plot', emoji: '📐', about: 'Level ground with a lane to it, kept free for what you build there yourself', draw: 'area', r: [18, 8, 60] },
 };
 
 /** a mark of a kind at a point of the map (or along a line), as it is when it is first put there, in a land of this size */

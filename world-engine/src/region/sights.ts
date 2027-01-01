@@ -49,7 +49,7 @@ export function laySights(plan: RegionPlan, place: Place, g: Grid, h: Float32Arr
       if (fit && (!best || fit.v - (times.get(sight[0] + sight[2]) ?? 0) * 0.5 > best.v)) best = { sight, x, z, turn: fit.turn, v: fit.v - (times.get(sight[0] + sight[2]) ?? 0) * 0.5 };
     }
     if (!best) continue;
-    const { sight: [asset, where, name, scale, params], x, z, turn } = best, box = boxOf(asset) ?? [-1, 0, -1, 1, 1, 1], r = (Math.max(box[3] - box[0], box[5] - box[2]) / 2) * (scale ?? 1), k = g.near(x, z);
+    const { sight: [asset, where, name, scale, own], x, z, turn } = best, params = asset.startsWith('rock/') && place.stone ? { ...place.stone, ...own } : own, box = boxOf(asset) ?? [-1, 0, -1, 1, 1, 1], r = (Math.max(box[3] - box[0], box[5] - box[2]) / 2) * (scale ?? 1), k = g.near(x, z);
     const item: RegionItem = { asset, x, z, rotY: turn, role: 'find', ...(name ? { name } : {}), ...(scale ? { scale } : {}), ...(params ? { params } : {}), ...(where === 'sea' ? { y: h[k] + deep[k] } : {}) };
     people.items.push(item);
     people.sights.push({ x, z, r: asset.startsWith('tree/') ? Math.min(r, 2.4) : r });

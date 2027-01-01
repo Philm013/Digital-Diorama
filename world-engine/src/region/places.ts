@@ -59,7 +59,7 @@ export type Beast = [asset: string, share: number, herd: [number, number], where
 /** something people built: how likely, and settings of its own */
 export type Built = [asset: string, share: number, params?: Record<string, unknown>];
 /** a building that stands by itself, and what kind of spot it needs (`share` above 1: what the country is known by, which chooses first; of those with the same number, one) */
-export type Outpost = [asset: string, spot: 'stream' | 'height' | 'summit' | 'lake' | 'headland' | 'shore' | 'marsh' | 'open' | 'wood' | 'river' | 'village', share: number, params?: Record<string, unknown>];
+export type Outpost = [asset: string, spot: 'stream' | 'height' | 'summit' | 'lake' | 'headland' | 'shore' | 'marsh' | 'open' | 'wood' | 'river' | 'village' | 'snow', share: number, params?: Record<string, unknown>];
 
 /** something to come upon far from any house: what it is, where it stands (`bank`: by fresh water; `sea`: afloat on it), and its own name, size and settings */
 export type Sight = [asset: string, where: 'way' | 'height' | 'wood' | 'open' | 'shore' | 'bank' | 'sea', name?: string, scale?: number, params?: Record<string, unknown>];
@@ -105,8 +105,12 @@ export interface Place {
   shore: Stand[];
   afloat: Stand[];
   rocks: Stand[];
+  /** the settings of its boulders and crags, where its stone is not grey */
+  stone?: Record<string, unknown>;
   wildlife: Beast[];
   homes: Built[];
+  /** what a thing is called here, where that is not its name in the library */
+  called?: Record<string, string>;
   /** what stands at the heart of a settlement, the first ones first */
   heart: Built[];
   /** a farm: its house, then its other buildings, the first ones first */
@@ -306,6 +310,7 @@ export const PLACES: Place[] = [
     ],
     seas: [SAND_FLOOR, SEAGRASS('Neptune grass meadow', 9, 8), WRACK, bed('rocks', 'Rocks under water', '#8d8a72', { deep: [1, 2, 9, 10], steep: [0.14, 0.26, 9, 9], w: 1 }, [['rock', 3], ['algae', 2], ['coralline', 1]], [['plant/red-seaweed', 3, { clump: 0.6 }], ['plant/sea-lettuce', 1, { clump: 0.6 }]])],
     shore: [['plant/reeds', 4, { s: [0.4, 0.7], clump: 0.8 }], ['tree/shrub', 1]], afloat: [], rocks: rocks(1.8),
+    stone: { stone: '#cdc5b2', shadow: '#a09885', iron: '#b08a66', mossy: 0.12 },
     wildlife: [['mammal/porcupine', 0.8, [1, 2], 'open'], ['mammal/genet', 0.7, [1, 1], 'wood'], ['mammal/rabbit', 2.4, [2, 4], 'open'], ['mammal/hare', 1, [1, 1], 'open'], ['mammal/fox', 1.2, [1, 1], 'open'], ['mammal/boar', 1.4, [2, 4], 'wood'], ['mammal/fallowDeer', 1.4, [2, 4], 'wood'], ['mammal/hedgehog', 1, [1, 1], 'home'], ['mammal/badger', 0.6, [1, 1], 'wood'], ['bird/falcon', 1, [1, 1], 'sky'], ['wild/barn-owl', 0.9, [1, 1], 'farm'], ['bird/sparrow', 1.2, [2, 4], 'home'], ['bird/pigeon', 1.2, [3, 5], 'home'], ['bird/crow', 0.8, [2, 3], 'farm'], ['bird/kingfisher', 0.7, [1, 1], 'bank'], ['bird/flamingo', 0.8, [4, 7], 'bank'], ['wild/sand-lizard', 1, [1, 2], 'rock'], ['wild/honeybee', 1, [2, 3], 'flower'], ['wild/praying-mantis', 0.7, [1, 1], 'flower'], ['wild/field-cricket', 0.7, [1, 2], 'open'], ['mammal/cat', 1, [1, 2], 'home'], ['bird/seagull', 1, [2, 4], 'beach'], ['wild/bottlenose-dolphin', 0.8, [2, 3], 'sea'], ['water/fish-school', 0.8, [2, 3], 'reef'], ['wild/cuttlefish', 0.3, [1, 2], 'reef']],
     homes: [['building/villa', 3], ['building/trulli', 1.6], ['building/courtyard-house', 1.2, { colorway: 'mediterranean' }], ['building/terrace', 0.8, { colorway: 'mediterranean' }], ['building/farmhouse', 1, { walls: 'rubble', colorway: 'mediterranean' }]],
     heart: [['building/mission', 1, { colorway: 'mediterranean' }], ['building/market-square', 1], ['building/fountain-plaza', 0.8], ['building/clock-tower', 0.6, { colorway: 'mediterranean' }], ['building/hotel', 0.4, { colorway: 'mediterranean' }], ['building/shop', 0.8, { colorway: 'mediterranean' }]],
@@ -418,14 +423,15 @@ export const PLACES: Place[] = [
     id: 'sonora', name: 'Canyon desert', emoji: '🌵', biome: 'desert', where: 'Arizona and Sonora', about: 'Giant saguaros and red cliffs above a green thread of river.',
     realms: ['north-america', 'american-west'], habitats: ['desert'],
     plan: { land: 'canyon', height: 36, rugged: 0.6, river: 1, lakes: 0, woods: 0.35, flowers: 0.4, rocks: 0.8, wildlife: 0.5, people: 1, farming: 0.1 }, lands: ['canyon', 'hills', 'plains', 'mountains'],
-    rain: 0.18, rock: 'clay', scree: 'redsand', bank: 'sand', bed: 'gravel', road: 'track', strata: 'desert', env: { water: 'silt', backdrop: 'desert', season: 'summer', time: 17.3 },
+    rain: 0.18, rock: 'redsand', scree: 'redsand', bank: 'sand', bed: 'gravel', road: 'track', strata: 'desert', env: { water: 'silt', backdrop: 'desert', season: 'summer', time: 15.8 },
     communities: [
       zone('oasis', 'River cottonwoods', '#7f9d52', { wet: DAMP }, [['grass', 2.4], ['sand', 1.6], ['meadow', 1]], [['tree/broadleaf', 0.9, { s: [0.7, 1] }], ['tree/willow', 0.6, { s: T }], ['tree/shrub', 1.8, { clump: 0.5 }], ['plant/fountain-grass', 2, { clump: 0.5 }]]),
-      zone('saguaro', 'Saguaro slopes', '#b98a52', { steep: [0.02, 0.06, 0.55, 0.8], wet: DRY }, [['redsand', 3], ['clay', 1.6], ['gravel', 1]], [['tree/saguaro', 0.7, { s: [0.45, 1.1] }], ['tree/creosote', 1.4, { clump: 0.2 }], ['plant/prickly-pear', 1.8, { clump: 0.6, s: [0.8, 1.4] }], ['plant/barrel-cactus', 1, { clump: 0.4, s: [0.7, 1.3] }], ['plant/agave', 0.7, { clump: 0.5, s: [0.8, 1.4] }]]),
-      zone('creosote-flat', 'Creosote flat', '#d0a266', { steep: [0, 0, 0.14, 0.26], wet: DRY }, [['redsand', 5], ['gravel', 0.8], ['dry', 0.6]], [['tree/creosote', 2.6, { clump: 0.05 }], ['plant/prickly-pear', 0.5, { clump: 0.6 }], ['tree/saguaro', 0.08, { s: [0.6, 1.1] }], ['plant/fountain-grass', 0.6, { clump: 0.6 }]]),
-      zone('joshua', 'Joshua tree upland', '#c2a068', { alt: [0.55, 0.72, 1, 1.2], wet: DRY }, [['redsand', 3], ['dry', 2], ['clay', 1]], [['tree/joshua-tree', 0.5, { s: [0.6, 1.1] }], ['tree/creosote', 1, { clump: 0.2 }], ['plant/agave', 1, { clump: 0.6, s: [0.8, 1.3] }], ['plant/fountain-grass', 1.4, { clump: 0.6 }]]),
+      zone('saguaro', 'Saguaro slopes', '#b98a52', { steep: [0.02, 0.06, 0.55, 0.8], wet: DRY }, [['redsand', 5], ['sand', 0.8], ['dry', 0.7]], [['tree/saguaro', 0.7, { s: [0.45, 1.1] }], ['tree/creosote', 1.4, { clump: 0.2 }], ['plant/prickly-pear', 1.8, { clump: 0.6, s: [0.8, 1.4] }], ['plant/barrel-cactus', 1, { clump: 0.4, s: [0.7, 1.3] }], ['plant/agave', 0.7, { clump: 0.5, s: [0.8, 1.4] }]]),
+      zone('creosote-flat', 'Creosote flat', '#d0a266', { steep: [0, 0, 0.14, 0.26], wet: DRY }, [['redsand', 5], ['sand', 0.8], ['dry', 0.6]], [['tree/creosote', 2.6, { clump: 0.05 }], ['plant/prickly-pear', 0.5, { clump: 0.6 }], ['tree/saguaro', 0.08, { s: [0.6, 1.1] }], ['plant/fountain-grass', 0.6, { clump: 0.6 }]]),
+      zone('joshua', 'Joshua tree upland', '#c2a068', { alt: [0.55, 0.72, 1, 1.2], wet: DRY }, [['redsand', 4], ['dry', 1.6], ['sand', 0.6]], [['tree/joshua-tree', 0.5, { s: [0.6, 1.1] }], ['tree/creosote', 1, { clump: 0.2 }], ['plant/agave', 1, { clump: 0.6, s: [0.8, 1.3] }], ['plant/fountain-grass', 1.4, { clump: 0.6 }]]),
     ],
     shore: [['plant/reeds', 3, { s: [0.4, 0.7], clump: 0.85 }], ['tree/shrub', 1.2]], afloat: [], rocks: [['rock/boulder', 1.4, { s: [0.12, 0.6], clump: 0.6 }], ['rock/bluff', 0.3, { s: [0.3, 0.8], clump: 0.6 }], ['rock/cluster', 0.4, { s: [0.2, 0.6], clump: 0.6 }]],
+    stone: { stone: '#c48e66', shadow: '#94603f', iron: '#7d3f27', mossy: 0 },
     wildlife: [['mammal/kangarooRat', 1.2, [1, 3], 'open'], ['mammal/muleDeer', 2, [2, 4], 'bank'], ['mammal/bighorn', 2, [3, 5], 'rock'], ['wild/coyote', 1.4, [1, 2], 'open'], ['mammal/cougar', 0.6, [1, 1], 'rock'], ['mammal/grayFox', 1, [1, 1], 'open'], ['mammal/skunk', 0.7, [1, 1], 'open'], ['wild/pronghorn', 1.2, [3, 4], 'open'], ['mammal/coati', 0.8, [2, 4], 'bank'], ['bird/owl', 1, [1, 1], 'tree'], ['bird/falcon', 0.9, [1, 1], 'sky'], ['wild/mourning-dove', 1.4, [2, 4], 'open'], ['bird/turkey', 0.7, [2, 4], 'bank'], ['reptile/sidewinder', 1, [1, 1], 'open'], ['wild/tarantula', 1, [1, 1], 'rock'], ['mammal/mouse', 1, [1, 2], 'open'], ['wild/eastern-cottontail', 1.4, [1, 2], 'open', { name: 'Desert cottontail' }], ['mammal/donkey', 0.6, [2, 3], 'open', { name: 'Burro' }]],
     homes: [['building/pueblo', 3], ['building/courtyard-house', 1, { colorway: 'desert-adobe' }]],
     heart: [['building/mission', 1], ['building/market-square', 0.6], ['building/shop', 0.5, { colorway: 'desert-adobe' }]],
@@ -485,10 +491,10 @@ export const PLACES: Place[] = [
     seas: [bed('mud', 'Muddy sea floor', '#8f9488', { w: 0.6 }, [['ooze', 3], ['gravel', 1.5], ['shells', 0.6]]), KELP(3, [['plant/red-seaweed', 1, { clump: 0.7 }]]), bed('mussels', 'Mussel bed', '#5f6a78', { deep: [-1, -1, 1.4, 2.2], steep: [0.06, 0.12, 9, 9], w: 0.9 }, [['mussels', 3], ['rock', 2]], [['plant/rockweed', 3, { clump: 0.7 }]])],
     shore: [['plant/moss', 2.4]], afloat: [], rocks: rocks(3),
     wildlife: [['mammal/muskOx', 2, [4, 7], 'open'], ['mammal/stoat', 0.7, [1, 1], 'rock'], ['mammal/polarBear', 1, [1, 2], 'beach'], ['mammal/reindeer', 2.6, [4, 8], 'open'], ['wild/arctic-fox', 1.6, [1, 2], 'open'], ['mammal/wolf', 0.7, [2, 4], 'high'], ['wild/harp-seal', 2, [3, 5], 'beach'], ['bird/puffin', 2, [5, 9], 'beach'], ['bird/seagull', 1.6, [3, 6], 'beach'], ['bird/falcon', 1, [1, 1], 'sky'], ['bug/arctic-bumblebee', 0.8, [1, 2], 'flower'], ['water/whale', 0.9, [1, 1], 'sea'], ['bird/duck', 0.8, [3, 6], 'water', { name: 'Duck' }]],
-    homes: [['building/igloos', 1.4], ['building/turf-house', 1], ['building/log-cabin', 1, { colorway: 'nordic-timber' }]],
+    homes: [['building/turf-house', 1], ['building/log-cabin', 1.4, { colorway: 'nordic-timber' }]],
     heart: [['building/polar-station', 1], ['building/camp', 0.7]],
     farm: [['building/camp', 1]],
-    outposts: [['building/camp', 'open', 0.7], ['building/igloos', 'shore', 0.8], ['building/polar-station', 'height', 0.7]],
+    outposts: [['building/camp', 'open', 0.7], ['building/igloos', 'snow', 2], ['building/polar-station', 'height', 0.7]],
     yard: [['thing/barrels', 1.4], ['thing/drying-rack', 1.2], ['thing/crates', 1]],
     street: [['thing/signpost', 1], ['thing/flagpole', 1], ['thing/barrels', 1]],
     farmyard: [['thing/barrels', 1]],
@@ -513,6 +519,7 @@ export const PLACES: Place[] = [
       zone('kopje', 'Rocky kopje', '#a39272', { alt: [0.62, 0.8, 1, 1.2] }, [['rock', 1.6], ['dry', 3], ['soil', 0.8]], [['tree/acacia', 0.12, { s: YOUNG }], ['plant/aloe-vera', 1.4, { clump: 0.6 }], ['tree/shrub', 0.8, { s: [0.4, 0.8], clump: 0.6 }], ['rock/boulder', 1.1, { s: [0.4, 1.1], clump: 0.7 }], ['plant/red-oat-grass', 2, { clump: 0.6 }]]),
     ],
     shore: [['plant/papyrus', 2, { s: [0.7, 1.1], clump: 0.8 }], ['plant/reeds', 3, { s: [0.4, 0.7], clump: 0.8 }], ['tree/shrub', 0.8]], afloat: [['plant/water-lilies', 0.8, { s: [0.4, 0.7], clump: 0.85 }]], rocks: rocks(0.8),
+    stone: { stone: '#b3a28c', shadow: '#857462', iron: '#96694a', mossy: 0.05 },
     wildlife: [['mammal/warthog', 1.6, [2, 4], 'open'], ['mammal/baboon', 1.4, [3, 6], 'open'], ['mammal/serval', 0.5, [1, 1], 'open'], ['mammal/aardvark', 0.4, [1, 1], 'open'], ['mammal/zebra', 3, [4, 8], 'open'], ['mammal/wildebeest', 3.4, [6, 12], 'open'], ['mammal/impala', 2, [4, 7], 'open'], ['mammal/gazelle', 1.8, [3, 6], 'open'], ['mammal/giraffe', 1.6, [2, 4], 'wood'], ['mammal/elephant', 1.6, [3, 5], 'open', { kin: ['mammal/elephant', 'mammal/elephantCalf'] }], ['mammal/buffalo', 1.4, [3, 6], 'bank'], ['mammal/eland', 0.9, [2, 4], 'open'], ['mammal/rhino', 0.7, [1, 2], 'open'], ['mammal/hippo', 1.2, [2, 4], 'water'], ['mammal/lion', 1, [3, 5], 'open', { kin: ['mammal/lioness'] }], ['mammal/cheetah', 0.5, [1, 2], 'open'], ['mammal/leopard', 0.4, [1, 1], 'tree'], ['mammal/hyena', 0.8, [2, 3], 'open'], ['mammal/wildDog', 0.5, [3, 4], 'open'], ['wild/golden-jackal', 0.8, [1, 2], 'open'], ['mammal/dikdik', 0.9, [2, 2], 'wood'], ['reptile/nile-crocodile', 0.9, [1, 2], 'bank'], ['bird/ostrich', 1, [2, 4], 'open'], ['bird/fish-eagle', 0.8, [1, 1], 'sky'], ['bird/flamingo', 0.8, [5, 9], 'bank'], ['bird/stilt', 0.6, [2, 3], 'bank', { name: 'Black-winged stilt' }]],
     homes: [['building/hut', 3], ['building/homestead', 2]],
     heart: [['building/homestead', 1], ['building/school', 0.4], ['building/ranger-station', 0.6]],
@@ -541,6 +548,7 @@ export const PLACES: Place[] = [
       zone('wadi', 'Stony hollows', '#cfae78', { alt: [-1, -1, 0.16, 0.3], steep: [0, 0, 0.12, 0.24], wet: DRY }, [['redsand', 2.4], ['sand', 2.4], ['gravel', 1.4]], [['tree/acacia', 0.12, { s: [0.45, 0.8], clump: 0.6 }], ['tree/shrub', 0.35, { s: [0.4, 0.7], clump: 0.6 }], ['plant/fountain-grass', 0.8, { clump: 0.7, s: [0.6, 1] }]]),
     ],
     shore: [['plant/papyrus', 2.4, { s: [0.7, 1.1], clump: 0.7 }], ['plant/reeds', 3, { s: [0.4, 0.7], clump: 0.7 }], ['tree/date-palm', 1.8, { s: [0.8, 1.15] }]], afloat: [['plant/water-lilies', 0.6, { s: [0.35, 0.6], clump: 0.85 }]], rocks: rocks(0.4),
+    stone: { stone: '#cbab7c', shadow: '#a07c54', iron: '#9a6238', mossy: 0 },
     wildlife: [['mammal/jerboa', 1.6, [1, 3], 'open'], ['mammal/caracal', 0.5, [1, 1], 'rock'], ['mammal/camel', 3, [3, 6], 'open'], ['wild/fennec-fox', 2, [1, 3], 'open'], ['mammal/stripedHyena', 0.7, [1, 1], 'open'], ['wild/golden-jackal', 0.9, [1, 2], 'open'], ['bird/ostrich', 1, [2, 4], 'open'], ['bird/falcon', 1, [1, 1], 'sky'], ['mammal/mouse', 1.6, [1, 3], 'open', { name: 'Desert mouse' }], ['mammal/donkey', 1, [1, 2], 'home'], ['mammal/hare', 1.2, [1, 2], 'open', { name: 'Cape hare' }], ['bird/stilt', 0.9, [2, 3], 'bank', { name: 'Black-winged stilt' }], ['bird/heron', 0.7, [1, 1], 'bank'], ['bird/duck', 0.7, [2, 3], 'water'], ['mammal/cat', 0.5, [1, 1], 'home']],
     homes: [['building/courtyard-house', 4, { colorway: 'desert-adobe' }], ['building/desert-camp', 1]],
     heart: [['building/mosque', 1], ['building/market-square', 1], ['building/desert-camp', 0.7]],
@@ -620,7 +628,7 @@ export const PLACES: Place[] = [
     fields: [{ id: 'paddy', ground: 'marsh', share: 4 }, { id: 'orchard', ground: 'jungle', share: 1.4, plants: [['tree/banana', 5, { s: [0.7, 1] }]] }, { id: 'rows', ground: 'soil', share: 1, plants: [['thing/vegetable-rows', 2.4]] }],
   },
   {
-    id: 'bamboo', name: 'Panda mountains', emoji: '🐼', biome: 'forest', where: 'Sichuan, China', about: 'Misty bamboo slopes and pine crags, a courtyard village and a pagoda over the gorge.',
+    id: 'bamboo', name: 'Panda mountains', emoji: '🐼', biome: 'forest', where: 'Sichuan, China', about: 'Misty bamboo slopes and pine crags, a timbered village and a pagoda over the gorge.',
     realms: ['east-asia', 'china'], habitats: ['forest', 'mountain', 'wetland', 'garden'],
     plan: { land: 'mountains', height: 74, rugged: 0.65, river: 2, lakes: 0.35, woods: 0.72, flowers: 0.4, rocks: 0.5, wildlife: 0.45, people: 2, farming: 0.25 }, lands: ['mountains', 'valley', 'hills'],
     rain: 1.2, snow: 0.9, rock: 'cliff', scree: 'moss', bank: 'gravel', bed: 'gravel', road: 'track', strata: 'granite', env: { water: 'clear', backdrop: 'mountains', season: 'spring', time: 8.5, weather: 'fog' },
@@ -633,9 +641,9 @@ export const PLACES: Place[] = [
     ],
     shore: [['plant/moss', 2], ['tree/shrub', 1, { clump: 0.5 }]], afloat: [['plant/lotus', 2.6, { clump: 0.75 }]], rocks: rocks(2),
     wildlife: [['mammal/redPanda', 1.4, [1, 2], 'wood'], ['mammal/macaque', 1.2, [3, 5], 'wood'], ['mammal/panda', 3, [1, 2], 'wood'], ['mammal/leopard', 0.6, [1, 1], 'rock'], ['wild/snow-leopard', 0.6, [1, 1], 'high'], ['mammal/boar', 1.6, [2, 4], 'wood'], ['mammal/blackRat', 1, [1, 2], 'farm'], ['reptile/chinese-giant-salamander', 1.2, [1, 1], 'bank'], ['bird/heron', 1.2, [1, 2], 'bank'], ['bird/kingfisher', 1, [1, 1], 'bank'], ['bird/duck', 1, [2, 4], 'water'], ['bird/falcon', 0.8, [1, 1], 'sky'], ['mammal/fox', 1, [1, 1], 'open'], ['mammal/hare', 1.2, [1, 2], 'open', { name: 'Hare' }], ['bird/crow', 0.9, [2, 3], 'open'], ['wild/praying-mantis', 0.8, [1, 1], 'flower'], ['wild/honeybee', 0.7, [1, 2], 'flower'], ['bird/rooster', 0.8, [2, 4], 'farm']],
-    homes: [['building/courtyard-house', 3, { colorway: 'limestone' }], ['building/stilt-house', 1, { roof: 'shingle' }]],
+    homes: [['building/japanese-house', 3, { covering: 'pantile' }], ['building/stilt-house', 1.4, { roof: 'shingle' }]], called: { 'building/japanese-house': 'Timber house' },
     heart: [['building/pagoda', 1], ['building/market-square', 0.7], ['building/tea-pavilion', 0.8]],
-    farm: [['building/courtyard-house', 1, { colorway: 'limestone' }], ['building/granary', 0.7], ['building/shed', 0.6]],
+    farm: [['building/japanese-house', 1, { covering: 'pantile' }], ['building/granary', 0.7], ['building/shed', 0.6]],
     outposts: [['building/pagoda', 'height', 1], ['building/tea-pavilion', 'lake', 1], ['building/watchtower', 'summit', 0.6], ['building/ranger-station', 'wood', 0.6]],
     yard: [['thing/plant-pots', 1.6], ['thing/stone-lantern', 1], ['thing/raised-bed', 0.8], ['thing/garden-pond', 0.6]],
     street: [['thing/stone-lantern', 1.6], ['thing/moon-gate', 0.5], ['thing/bench', 1]],
@@ -667,7 +675,7 @@ export const PLACES: Place[] = [
     homes: [['building/japanese-house', 1]],
     heart: [['building/shrine', 1], ['building/tea-pavilion', 0.8], ['building/pagoda', 0.7], ['building/railway-station', 0.4]],
     farm: [['building/japanese-house', 1], ['building/granary', 0.7], ['building/shed', 0.6]],
-    outposts: [['building/shrine', 'height', 1], ['building/pagoda', 'height', 0.7], ['building/tea-pavilion', 'lake', 0.9], ['building/watermill', 'stream', 0.7], ['building/fishing-pier', 'shore', 0.6], ['building/light-station', 'headland', 0.6]],
+    outposts: [['building/shrine', 'height', 1], ['building/pagoda', 'height', 0.7], ['building/tea-pavilion', 'lake', 0.9], ['building/fishing-pier', 'shore', 0.6], ['building/light-station', 'headland', 0.6]],
     yard: [['thing/stone-lantern', 1.6], ['thing/garden-pond', 1], ['thing/topiary', 1], ['thing/plant-pots', 1]],
     street: [['thing/stone-lantern', 1.6], ['thing/torii', 0.6], ['thing/bench', 1], ['thing/signpost', 0.6]],
     farmyard: [['thing/sacks', 1.2], ['thing/farm-cart', 1], ['thing/log-pile', 1], ['thing/drying-rack', 1]],
@@ -747,6 +755,8 @@ export const PLACES: Place[] = [
   },
 ];
 
+/** a stand of plants or rocks as it is in a country: its rocks are of the country's stone */
+export const rockOf = (place: Place, [asset, n, how]: Stand): Stand => (place.stone && asset.startsWith('rock/') ? [asset, n, { ...how, params: { ...place.stone, ...how?.params } }] : [asset, n, how]);
 export const placeById = (id: string) => PLACES.find((p) => p.id === id) ?? PLACES[0];
 
 const PLAN: RegionPlan = { place: 'vale', seed: 1, width: 256, depth: 256, land: 'valley', height: 34, rugged: 0.4, river: 2, lakes: 0.4, woods: 0.45, flowers: 0.5, rocks: 0.4, wildlife: 0.5, people: 2, farming: 0.4, marks: [] };

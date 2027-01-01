@@ -231,7 +231,7 @@ export function PeopleStep(q: StepProps) {
           {others.length > 0 && <button type="button" onClick={() => setMore(!more)} className="flex h-9 w-full items-center justify-center gap-1 rounded-xl text-[12.5px] font-bold text-ink/60 hover:bg-black/5"><ChevronDown size={16} className={clsx('transition-transform', more && 'rotate-180')} />{more ? 'Only what is at home here' : `${others.length} more, from other countries`}</button>}
         </div>
       </Group>
-      <MapTools {...q} kinds={['village', 'farm', 'road', 'landmark', 'site']}>
+      <MapTools {...q} kinds={['village', 'farm', 'road', 'plot', 'landmark', 'site']}>
         <button type="button" aria-expanded={choosing} onClick={() => { setChoosing(!choosing); uiSound('tick'); }} className={clsx('flex h-[58px] flex-col items-center justify-center rounded-xl ring-1 transition', tool?.kind === 'landmark' ? 'bg-[#ffd75e] ring-[#c99a12]' : choosing ? 'bg-black/[0.06] ring-black/15' : 'bg-white ring-black/10 hover:bg-black/[0.03]')}>
           <span className="text-[20px] leading-none">{MARKS.landmark.emoji}</span><span className="mt-1 flex items-center gap-0.5 font-display text-[12.5px] font-bold leading-none">Building<ChevronDown size={13} className={clsx('transition-transform', choosing && 'rotate-180')} /></span>
         </button>

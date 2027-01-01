@@ -82,7 +82,7 @@ export class Terrain {
 
     // --- surface ---
     const n = this.nx * this.nz;
-    this.surfaceMat = createGroundMaterial({ paint: this.paintMap, x0: -this.width / 2, z0: -this.depth / 2, dx: this.dx, dz: this.dz });
+    this.surfaceMat = createGroundMaterial({ paint: this.paintMap, x0: -this.width / 2, z0: -this.depth / 2, dx: this.dx, dz: this.dz, strata: this.strata, seed: this.seed });
     this.surface = new LandMesh(this, this.surfaceMat);
     this.surface.name = 'terrain-surface';
     for (let j = 0; j < this.nz; j++) for (let i = 0; i < this.nx; i++) this.surface.position3.setXYZ(j * this.nx + i, this.xOf(i), 0, this.zOf(j));

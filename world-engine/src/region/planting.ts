@@ -3,7 +3,7 @@ import { boxOf } from '../assets/sizes.ts';
 import type { Grid } from './grid.ts';
 import { packPlants, type Plant } from './plants.ts';
 import type { Waters } from './drainage.ts';
-import type { Place, Stand } from './places.ts';
+import { rockOf, type Place, type Stand } from './places.ts';
 import { FIELD, FREE, ROAD, YARD, type Settled } from './settle.ts';
 import type { Survey } from './zones.ts';
 import type { PlantsDoc, RegionPlan } from './types.ts';
@@ -36,8 +36,9 @@ export function plantLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Arr
   const size = (asset: string) => { const b = boxOf(asset); return b ? { wide: Math.max(b[3] - b[0], b[5] - b[2]), tall: b[4] } : { wide: 1, tall: 1 }; };
   const beds: Bed[] = [], dial = { wood: 0.35 + 1.1 * plan.woods, flower: plan.flowers * 1.7, rock: plan.rocks * 1.8 };
   const share = (asset: string) => (canopy(asset, size(asset).tall) ? dial.wood * 1.7 : asset.startsWith('rock/') ? dial.rock : /daisies|poppies|lupines|foxglove|coneflower|milkweed|goldenrod|bluebells|dandelions|clover|edelweiss|saxifrage|sunflower|lavender|heliconia|hydrangea/.test(asset) ? dial.flower : 1);
-  s.list.forEach((c, i) => { for (const stand of c.plants) beds.push({ stand: [stand[0], stand[1] * share(stand[0]), stand[2]], sea: !!c.deep, at: c.deep ? (x, z) => (deep[g.near(x, z)] > 0.35 && zoneAt(x, z) === i ? 1 : 0) : (x, z) => (zoneAt(x, z) === i ? 1 : 0) }); });
-  for (const stand of place.rocks) beds.push({ stand: [stand[0], stand[1] * dial.rock, stand[2]], at: (x, z) => { const v = s.g.at(s.steep, x, z); return 0.1 + 0.9 * smoothstep(0.18, 0.7, v) * smoothstep(1.5, 0.9, v); } });
+  const asHere = (stand: Stand) => rockOf(place, stand);
+  s.list.forEach((c, i) => { for (const stand of c.plants.map(asHere)) beds.push({ stand: [stand[0], stand[1] * share(stand[0]), stand[2]], sea: !!c.deep, at: c.deep ? (x, z) => (deep[g.near(x, z)] > 0.35 && zoneAt(x, z) === i ? 1 : 0) : (x, z) => (zoneAt(x, z) === i ? 1 : 0) }); });
+  for (const stand of place.rocks.map(asHere)) beds.push({ stand: [stand[0], stand[1] * dial.rock, stand[2]], at: (x, z) => { const v = s.g.at(s.steep, x, z); return 0.1 + 0.9 * smoothstep(0.18, 0.7, v) * smoothstep(1.5, 0.9, v); } });
   const fresh = (x: number, z: number) => waters.toFresh[g.near(x, z)];
   for (const stand of place.shore) beds.push({ stand, at: (x, z) => { const d = deep[g.near(x, z)], f = fresh(x, z); return stand[0] === 'plant/reeds' || stand[0] === 'plant/papyrus' ? (f < 2.2 && d < 0.35 ? (N.fbm(x / 12, z / 12, 2) > -0.1 ? 1 : 0) : 0) : d < -0.25 && f < 7 ? smoothstep(7, 2, f) : 0; } });
   // still water only: a river would carry them off

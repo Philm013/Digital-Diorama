@@ -91,7 +91,8 @@ export function layWorks(q: Ground, roadside: boolean): { sites: SiteArea[]; mis
     const far = Math.hypot(x - heart[0], z - heart[1]), need = Math.min(w.from, S * 0.36), hx = heart[0] - x, hz = heart[1] - z;
     // (the village has to have room to stand: how near to its middle the edge of the yard comes)
     const near = Math.hypot(Math.max(0, Math.abs(hx * co - hz * si) - w.w), Math.max(0, Math.abs(hx * si + hz * co) - w.d));
-    const lonely = -Math.max(0, need - far) * 0.06 - Math.max(0, far - need - 50) * 0.008 - Math.max(0, Math.min(q.green, w.from * 0.5) - near) * 0.25;
+    if (near < Math.min(q.green, w.from * 0.5) * 0.4) return null;
+    const lonely = -Math.max(0, need - far) * 0.06 - Math.max(0, far - need - 50) * 0.008 - Math.max(0, Math.min(q.green * 1.6, w.from * 0.5) - near) * 0.25;
     if (w.basin) return ashore(w, x, z, turn, by, lonely);
     const land: number[] = [], where: [number, number][] = [];
     for (let a = -4; a <= 4; a++) for (let b = -4; b <= 4; b++) {

@@ -5,7 +5,7 @@ import { DRY, drainLand, type Waters } from './drainage.ts';
 import { Grid } from './grid.ts';
 import { placeById, type Place } from './places.ts';
 import { plantLand } from './planting.ts';
-import { FIELD, ROAD, YARD, settleLand, type Settled } from './settle.ts';
+import { FIELD, ROAD, YARD, settleLand, settlement, type Settled } from './settle.ts';
 import { shapeLand } from './shape.ts';
 import { laySights } from './sights.ts';
 import { populateRegion } from './wildlife.ts';
@@ -33,7 +33,7 @@ export interface MakeOptions {
 export interface KeptLand { key: string; h: Float32Array; waters: Waters }
 /** everything a land and its waters follow from */
 const landKey = (p: RegionPlan, { rain, reef }: Place) => JSON.stringify([rain, reef, p.seed, p.width, p.depth, p.land, p.height, p.rugged, p.river, p.lakes, p.marks.filter((m) => m.kind in SHAPES)]);
-const SHAPES = { mountain: 1, hill: 1, hollow: 1, plateau: 1, lake: 1, river: 1 };
+const SHAPES = { mountain: 1, hill: 1, hollow: 1, plateau: 1, lake: 1, river: 1, plot: 1 };
 
 /** metres between the vertices of a region's land */
 export const regionCell = (width: number, depth: number) => { const m = Math.max(width, depth); return m <= 256 ? 0.5 : m <= 384 ? 0.75 : m / 640; };
@@ -54,14 +54,27 @@ export function bareLand(plan: RegionPlan, { say, kept = {} }: MakeOptions = {})
   return { g, h: kept.h!.slice(), waters: structuredClone(kept.waters!) };
 }
 
+/** A land with its people. Brooks can cut the ground at a village's middle into strips too narrow for its houses: when most of them find no room there, it looks for another spot. */
+function settled(plan: RegionPlan, place: Place, opts: MakeOptions) {
+  const choice = plan.people > 1 && !plan.marks.some((m) => m.kind === 'village' || m.kind === 'road'), least = choice ? settlement(plan).homes * 0.65 : 0, avoid: [number, number][] = [];
+  let best: ReturnType<typeof bareLand> & { people: Settled } | null = null, most = -1;
+  for (let t = 0; t < 3; t++) {
+    const land = bareLand(plan, opts);
+    opts.say?.('Laying out roads and homes', 0.55 + 0.03 * t);
+    const people = settleLand(plan, place, land.g, land.h, land.waters, avoid), homes = people.items.filter((i) => i.role === 'home').length;
+    if (homes > most) { best = { ...land, people }; most = homes; }
+    if (homes >= least || !people.heart) break;
+    avoid.push(people.heart);
+  }
+  return best!;
+}
+
 /** Makes a large environment from its plan: the land, its waters, its people, its plants and its animals, in that order,
  *  each one shaped by those before it. The same plan always makes the same region. */
 export function makeRegion(plan: RegionPlan, opts: MakeOptions = {}): { region: Region; draft: Draft } {
   // (whoever draws a river wants water in it)
   if (plan.river < 1 && plan.marks.some((m) => m.kind === 'river')) plan = { ...plan, river: 1 };
-  const { say } = opts, place = placeById(plan.place), { g, h, waters } = bareLand(plan, opts);
-  say?.('Laying out roads and homes', 0.55);
-  const people = settleLand(plan, place, g, h, waters);
+  const { say } = opts, place = placeById(plan.place), { g, h, waters, people } = settled(plan, place, { ...opts, kept: opts.kept ?? {} });
   say?.('Finding what grows where', 0.68);
   let low = Infinity, high = -Infinity;
   for (let k = 0; k < g.n; k++) if (waters.deep[k] < 0.02) { low = Math.min(low, h[k]); high = Math.max(high, h[k]); }
@@ -72,6 +85,7 @@ export function makeRegion(plan: RegionPlan, opts: MakeOptions = {}): { region: 
   const plants = plantLand(plan, place, g, h, waters, survey, people, 6500 + Math.round(9500 * Math.min(1, (plan.width * plan.depth) / 262144)));
   say?.('Letting the animals in', 0.9);
   const items = [...people.items, ...populateRegion(plan, place, g, h, waters, survey, people)];
+  for (const i of items) if (place.called?.[i.asset]) i.name ??= place.called[i.asset];
   // where the land ends, the scene does not look into a cut-away: the sea is the only water that may reach its edge
   const terrain: TerrainDoc = {
     width: plan.width, depth: plan.depth, nx: g.nx, nz: g.nz, heights: packHeights(h), paint: bytesToB64(paint), strata: place.strata, seed: plan.seed,
@@ -90,7 +104,7 @@ function paintPeople(place: Place, g: Grid, waters: Waters, people: Settled, pai
     if (people.floor[k]) { paint[k] = people.floor[k] - 1; if (people.use[k] !== ROAD) continue; }
     if (waters.deep[k] > 0.02 && people.use[k] !== FIELD) continue;
     if (people.use[k] === ROAD) paint[k] = road;
-    else if (people.use[k] === YARD) paint[k] = yard;
+    else if (people.use[k] === YARD) { if (paint[k] !== GROUND_INDEX.snow) paint[k] = yard; }
     else if (people.use[k] === FIELD) paint[k] = grounds[people.field[k] - 1];
   }
 }
