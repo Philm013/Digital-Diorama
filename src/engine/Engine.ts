@@ -28,6 +28,7 @@ import { seasonParams } from 'world-engine/assets/season';
 import type { AssetDef } from 'world-engine/assets/types';
 import { clamp, lerp, nextFrame, uid, disposeObject } from 'world-engine/core/util';
 import { BACKDROPS } from 'world-engine/backdrop/backdrops';
+import { gardensFor } from '../biomes/home';
 
 export type EngineEvent =
   | { type: 'change' }
@@ -113,6 +114,8 @@ export class Engine implements LandHost {
   land: LandEditor;
   /** what is planted: the planting brush, and single plants picked by hand */
   garden: Gardener;
+  /** what grows at each spot of a large environment, and the kinds of place it has */
+  get gardens() { return gardensFor(this.doc); }
   /** where objects go that are put down, and what they carry */
   placing: Placing;
   /** Build mode's map-like view straight down */

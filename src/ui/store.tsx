@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useRef, useSyncExternalStore } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { homeFor } from '../biomes/home';
 import type { Engine, EngineEvent } from '../engine/Engine';
 import type { ScriptRuntime } from '../code/runtime';
 import type { Ambience } from '../code/sound';
@@ -22,6 +23,12 @@ export function useEngine() { return useStudio().engine; }
 export function useEngineVersion() {
   const e = useEngine();
   return useSyncExternalStore(e.subscribe, e.getVersion);
+}
+/** where the diorama lies: its habitat, or the country of a large environment (null: a blank one) */
+export function useHome() {
+  const { doc } = useEngine();
+  useEngineVersion();
+  return useMemo(() => homeFor(doc), [doc?.biome, doc?.region, doc?.base.kind]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 export function useEngineEvent(fn: (ev: EngineEvent) => void) {
   const e = useEngine();

@@ -1,7 +1,7 @@
 import type { Engine } from '../engine/Engine';
 import { buildFoodWeb, dietText, roleOf, type FoodWeb, type Role } from 'world-engine/assets/foodweb';
 import { speciesOf } from 'world-engine/assets/catalog';
-import { BIOME_BY_ID } from 'world-engine/biomes/templates';
+import { homeFor } from '../biomes/home';
 import { waterFor } from 'world-engine/water/looks';
 import { isDiscovered } from './progress';
 import { isUnlocked } from './unlocks';
@@ -115,7 +115,7 @@ export function quests(e: Engine, health?: Health): Quest[] {
   const acts = e.actorList.filter((a) => !a.isClone);
   const h = health ?? ecosystemHealth(e);
   const r = h.roles;
-  const biome = BIOME_BY_ID[e.doc.biome];
+  const home = homeFor(e.doc);
   const labelled = acts.filter((a) => (a.doc.label?.text ?? '').trim()).length;
   const notes = acts.filter((a) => (a.doc.note ?? '').trim().length > 10).length;
   const coded = acts.some((a) => JSON.stringify(a.doc.scripts ?? '').includes('dd_when')) || JSON.stringify(e.doc.worldScripts ?? '').includes('dd_when');
@@ -123,7 +123,7 @@ export function quests(e: Engine, health?: Health): Quest[] {
   const abiotic = hasWater(e) || acts.some((a) => a.def.category === 'land') || e.planted.some((p) => p.def.category === 'land');
   const Q = (id: string, emoji: string, title: string, hint: string, cur: number, need: number, xp = 30): Quest => ({ id, emoji, title, hint, cur: Math.min(cur, need), need, done: cur >= need, xp });
   return [
-    Q('title', '✏️', 'Name your diorama', 'Tap the title in the top bar and give it your own name.', e.doc.title.trim() && e.doc.title.trim() !== biome?.name ? 1 : 0, 1, 20),
+    Q('title', '✏️', 'Name your diorama', 'Tap the title in the top bar and give it your own name.', e.doc.title.trim() && e.doc.title.trim() !== home?.name ? 1 : 0, 1, 20),
     Q('discover', '🔎', 'Discover 5 species', 'Explore mode: tap living things to read their field card.', seen, 5, 40),
     Q('producers', '🌱', 'Plant 3 producers', `${inTheDark(e) ? 'No sunlight reaches the deep sea: giant tube worms make food from the chemicals of a vent.' : 'Plants and algae make food from sunlight.'} Add them one by one, or plant many with Build → Land tools → Plant.`, r.producer, 3),
     Q('herbivores', '🐇', 'Add 2 plant-eaters', 'Herbivores are primary consumers.', r.primary, 2),

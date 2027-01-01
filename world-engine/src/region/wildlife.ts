@@ -118,7 +118,7 @@ export function populateRegion(plan: RegionPlan, place: Place, g: Grid, h: Float
       const k = g.near(x, z), wet = deep[k], salt = where === 'sea' || where === 'reef', swims = where === 'water' || where === 'deep' || salt;
       if (swims ? wet < 0.3 + (salt ? 0.7 : 0) : wet > -0.1 || g.slope(h, x, z, 1) > (where === 'rock' || where === 'high' ? 0.95 : 0.6) || (use[k] !== FREE && where !== 'farm')) continue;
       // a herd grazes its own way, more or less together; swimmers and birds in trees keep to their height
-      place1(id, x, z, { ...more, rotY: turn + (R() - 0.5) * 1.8, ...(where === 'tree' && d.loco === 'fly' ? { lift: 3.4 + R() * 3 } : {}), ...(d.loco === 'fly' && where === 'flower' ? { lift: 0.6 + R() * 0.8 } : {}) });
+      place1(q && how.kin ? how.kin[(q - 1) % how.kin.length] : id, x, z, { ...more, rotY: turn + (R() - 0.5) * 1.8, ...(where === 'tree' && d.loco === 'fly' ? { lift: 3.4 + R() * 3 } : {}), ...(d.loco === 'fly' && where === 'flower' ? { lift: 0.6 + R() * 0.8 } : {}) });
       break;
     }
   }
@@ -137,7 +137,7 @@ export function populateRegion(plan: RegionPlan, place: Place, g: Grid, h: Float
   // whoever finds no food among those that did find a place goes as well
   for (let t = 0; t < 3; t++) {
     const here = new Set(out.map((i) => i.asset)), left = place.wildlife.filter((b) => here.has(b[0])), tame = stock.filter((d) => here.has(d.id));
-    for (const b of left) if (!fed(byId.get(b[0])!, left, tame)) { for (let i = out.length - 1; i >= 0; i--) if (out[i].asset === b[0]) out.splice(i, 1); here.delete(b[0]); }
+    for (const b of left) if (!fed(byId.get(b[0])!, left, tame)) { for (let i = out.length - 1; i >= 0; i--) if (out[i].asset === b[0] || b[4]?.kin?.includes(out[i].asset)) out.splice(i, 1); here.delete(b[0]); }
   }
   return out;
 }

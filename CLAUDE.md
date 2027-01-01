@@ -75,7 +75,8 @@ src/engine/            the app's three.js side: Engine (renderer, camera, actors
                        what), Nearby (far buildings and animals drawn simply), walk, XR, roam
 src/library.ts         what the library offers here: the engine's assets but those that are `armed`
 src/biomes/            the factory that turns a habitat template into a diorama document (labels, notes, scripts); region.ts does
-                       the same for a large environment, and lays its land out again when its plan changes
+                       the same for a large environment, and lays its land out again when its plan changes; home.ts tells
+                       who is at home in a diorama: in its habitat, or in the country of a large environment
 src/code/              Blockly blocks, compiler, runtime, sound
 src/game/ src/learn/   progress, quests, unlocks; Ranger training lessons
 src/foodfight/         Food Fight: deck, the turn engine, Wild Cards, bots, recap pacing (all plain TypeScript, no DOM),

@@ -123,7 +123,7 @@ function PlaceTile({ place: p, on, locked, onClick }: { place: Place; on: boolea
       </span>
       <span className="flex min-w-0 items-center gap-1.5 px-2 py-1.5">
         <span className="text-[18px] leading-none">{p.emoji}</span>
-        <span className="min-w-0"><span className="block truncate font-display text-[13.5px] font-bold leading-tight">{p.name}</span><span className="block truncate text-[11px] font-semibold text-ink/50">{p.where}</span></span>
+        <span className="min-w-0"><span className="block truncate font-display text-[13.5px] font-bold leading-tight">{p.name}</span><span className="block truncate text-[11px] font-semibold text-ink/50 first-letter:uppercase">{p.where}</span></span>
       </span>
     </button>
   );

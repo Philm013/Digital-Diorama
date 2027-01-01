@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { clsx } from 'clsx';
 import { Map as MapIcon, X, Crosshair, Volume2, Footprints, Earth, Tag, Network, BookOpen, Presentation, Clock, CloudSun, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Pause, Play, Video, Maximize2, Glasses, Smartphone, Move, Library, Swords } from 'lucide-react';
 import { XRMode } from '../engine/XRMode';
-import { useEngine, useEngineEvent, useEngineVersion } from './store';
+import { useEngine, useEngineEvent, useEngineVersion, useHome } from './store';
 import { Btn, Chip, Fact, Segmented, Slider, ToneContext, statusColor, timeLabel } from './common';
 import { useBackLayer } from './backStack';
 import { Modal } from './Modal';
@@ -39,7 +39,7 @@ export function ExploreLayer({ wide, landscape, panel, webAt, onPanel, onClosePa
   panel: PanelId | null; webAt: string | null; onPanel: (p: PanelId, at?: string) => void; onClosePanel: (p: PanelId) => void;
   onFoodFight?: () => void;
 }) {
-  const engine = useEngine();
+  const engine = useEngine(), home = useHome();
   useEngineVersion();
   useProfile();
   // (something planted goes by its kind, and by the one of them that was tapped)
@@ -165,7 +165,7 @@ export function ExploreLayer({ wide, landscape, panel, webAt, onPanel, onClosePa
       <Modal open={panel === 'web'} onClose={() => onClosePanel('web')} wide="xl" fill icon="🕸️" accent="#3d85c6" title="Food web" subtitle="Who eats whom in this diorama">
         <FoodWebView initial={webAt} onVisit={(id) => { onClosePanel('web'); visit(id); }} />
       </Modal>
-      <Modal open={panel === 'guide'} onClose={() => onClosePanel('guide')} wide fill icon={BIOME_BY_ID[engine.doc.biome]?.emoji ?? '📦'} accent={BIOME_BY_ID[engine.doc.biome]?.accent} title="Habitat guide" subtitle={BIOME_BY_ID[engine.doc.biome]?.name}><Guide /></Modal>
+      <Modal open={panel === 'guide'} onClose={() => onClosePanel('guide')} wide fill icon={home?.emoji ?? '📦'} accent={BIOME_BY_ID[engine.doc.biome]?.accent} title="Habitat guide" subtitle={home?.name ?? BIOME_BY_ID.blank.name}><Guide /></Modal>
     </>
   );
 }

@@ -7,6 +7,7 @@ import type { AssetDef } from '../assets/types.ts';
 import { GROUND_INDEX as G } from '../land/groundTypes.ts';
 import { Parts } from './grid.ts';
 import { openLand } from './map.ts';
+import { livesIn } from './natives.ts';
 import { placeById, type Place } from './places.ts';
 import { unpackPlants } from './plants.ts';
 import { levelOf } from './wildlife.ts';
@@ -43,7 +44,6 @@ const byId = new Map(CATALOG.map((d) => [d.id, d]));
 const WET = /pier|quay|boat|jetty|dinghy|mill|stilt|hide|bridge|canoe|raft|buoy|dock|lighthouse|swamp|duck/;
 /** everything built that is at home in a country */
 const builtIn = (p: Place) => new Set([...p.homes, ...p.heart, ...p.farm, ...p.outposts, ...p.yard, ...p.street, ...p.farmyard, ...p.works.flatMap((id) => worksById(id)?.things ?? [])].map((q) => q[0] as string));
-const grownIn = (p: Place) => new Set([...[...p.communities, ...(p.seas ?? [])].flatMap((c) => c.plants), ...p.shore, ...p.afloat, ...p.rocks, ...p.fields.flatMap((f) => f.plants ?? [])].map((q) => q[0]));
 const has = (list: Place['wildlife'], id: string, where: string) => list.some((q) => q[0] === id && q[3] === where);
 const several = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
 
@@ -123,8 +123,7 @@ export function reviewRegion(region: Region): Review {
   if (grown) mark('realism', 1.5, 1 - (misplaced / grown) * 12, 'Plants grow where their roots get what they need', { text: `${several(misplaced, 'plant stands', 'plants stand')} where it could not live: too wet or too dry` }, 0.9);
 
   // ---- accuracy: does everything belong here?
-  const nativePlants = grownIn(place), nativeBuilt = builtIn(place), nativeAnimals = new Set([...place.wildlife, ...place.stock].map((q) => q[0] as string));
-  const alienPlants = [...new Set(kinds.filter((d): d is AssetDef => !!d && !!d.living && !nativePlants.has(d.id) && !place.biome.split(' ').some((b) => d.biomes.includes(b))))], aliens = [...new Set(animals.map((a) => a.d).filter((d) => !nativeAnimals.has(d.id) && !d.biomes.includes(place.biome)))], foreign = built.filter((i) => i.asset.startsWith('building/') && !nativeBuilt.has(i.asset));
+  const nativeBuilt = builtIn(place), alienPlants = [...new Set(kinds.filter((d): d is AssetDef => !!d && !!d.living && !livesIn(place, d)))], aliens = [...new Set(animals.map((a) => a.d).filter((d) => !livesIn(place, d)))], foreign = built.filter((i) => i.asset.startsWith('building/') && !nativeBuilt.has(i.asset));
   const names = (list: AssetDef[]) => { const q = list.slice(0, 3).map((d) => d.name); return q.length > 1 ? `${q.slice(0, -1).join(', ')} and ${q[q.length - 1]}` : q[0]; };
   mark('accuracy', 2, 1 - alienPlants.length / 3, grown ? `All plants are native to ${place.where}` : null, { text: `${names(alienPlants)} ${alienPlants.length === 1 ? 'does' : 'do'} not grow wild in ${place.where}` }, 0.99);
   if (animals.length) mark('accuracy', 2, 1 - aliens.length / 3, `All animals live in ${place.where}`, { text: `${names(aliens)} ${aliens.length === 1 ? 'does' : 'do'} not live in ${place.where}` }, 0.99);

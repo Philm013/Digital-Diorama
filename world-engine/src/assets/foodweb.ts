@@ -388,16 +388,16 @@ export function removalImpact(web: FoodWeb, id: string) {
 }
 
 /**
- * Species of a habitat that would feed a hungry organism, best first: ones that are producers or
+ * Species of a habitat (or of whatever `home` lets in) that would feed a hungry organism, best first: ones that are producers or
  * would themselves find food among what is already there.
  */
-export function foodSuggestions(hungry: AssetDef, biome: string, present: AssetDef[], opts: { water?: boolean; allowed?: (d: AssetDef) => boolean } = {}) {
+export function foodSuggestions(hungry: AssetDef, home: string | ((d: AssetDef) => boolean), present: AssetDef[], opts: { water?: boolean; allowed?: (d: AssetDef) => boolean } = {}) {
   const have = new Set(present.map(speciesOf));
   const r = roleOf(hungry);
   const meat = r === 'secondary' || r === 'tertiary';
   const fed = (d: AssetDef) => roleOf(d) === 'producer' || present.some((p) => eats(d, p)) || (opts.water && (d.info.eats ?? []).some((w) => w === 'plankton' || w === 'algae')) || (d.info.eats ?? []).includes('detritus');
   return CATALOG
-    .filter((d) => d.living !== false && !have.has(d.id) && (biome === 'blank' || d.biomes.includes(biome)) && (opts.allowed?.(d) ?? true))
+    .filter((d) => d.living !== false && !have.has(d.id) && (typeof home === 'string' ? home === 'blank' || d.biomes.includes(home) : home(d)) && (opts.allowed?.(d) ?? true))
     .filter((d) => feedsOn(hungry, d)?.kind === 'eats')
     // a meat-eater is offered prey first (that would itself find food), a plant-eater plants
     .map((d) => ({ d, score: (fed(d) ? 2 : 0) + (meat ? (d.category === 'animals' ? 3 : 0) : roleOf(d) === 'producer' ? 1 : 0) }))

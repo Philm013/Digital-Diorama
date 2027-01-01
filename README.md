@@ -88,6 +88,7 @@ Whole countries, from a farm and its surroundings (128 m) to half a kilometre, p
 - **Put it on the map yourself:** mountains, hills, hollows, lakes, woods and clearings by a tap; rivers and roads by drawing them; the village, farms, castles, places of work where you want them. What the land has laid out by itself can be dragged by its pin. Everything can be undone.
 - **A review with fixes.** The land is checked for realism, accuracy, cohesion, balance and variety, the way someone who knows the country would look at it. What could be better comes with *Show me* and a button that puts it right.
 - **In the studio** a large environment has a **World map** (*Explore → Map*, or `M`): where you are, where you could go (a tap goes there), what grows where, and the review of the land as it stands now. *Change the plan* goes back to the world builder and lays the land out again; what you placed yourself stays, and a copy of what was is kept.
+- **Everything else knows the country too.** The inventory shows the species that really live there (red deer and pine martens in the Scottish Highlands, pandas in Sichuan but not in Japan), the Plant tool has the country’s own woods, meadows and bogs, each growing where it belongs, and the food web and the habitat guide go by the same list.
 
 ### 🏆 Play
 - **Ranger profile:** pick an avatar and name; XP raises your level through ranks from *Seedling* to *Planet Keeper*. XP comes from discovering species, placing things and finishing quests.
