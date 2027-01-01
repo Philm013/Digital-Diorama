@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildModel, type BuiltModel } from '../assets/builder.ts';
+import { buildModel, buildShell, hasShell, type BuiltModel } from '../assets/builder.ts';
 import { getDef } from '../assets/catalog.ts';
 import { readSaved } from '../assets/saved.ts';
 import { seasonParams } from '../assets/season.ts';
@@ -20,6 +20,7 @@ import { Life } from '../motion/life.ts';
 import { Places, takeAlong, type Holder, type Spot, type Stood } from './Places.ts';
 import { expose, draftOf, footingOf, furnish, wantsLevel, wearsAnew, type Placed } from './placed.ts';
 import { Scenery } from './Scenery.ts';
+import { Sight } from './Sight.ts';
 
 export interface WorldOptions { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; quality?: Quality }
 
@@ -36,6 +37,11 @@ export class Thing implements Placed, Holder {
   readonly def: AssetDef;
   doc: ItemDoc;
   model: BuiltModel | null = null;
+  /** on a large land (Sight): the simple shell it is from afar, and the same in full once somebody has come near */
+  shell: BuiltModel | null = null;
+  full: BuiltModel | null = null;
+  /** the time that has passed since it was last moved */
+  owed = 0;
   private life: Life | null = null;
   /** where it stood when what is on it was last taken along */
   readonly stood: Stood = { p: new THREE.Vector3(), yaw: 0, s: 1 };
@@ -117,10 +123,15 @@ export class World implements LandHost {
   private finest = 0;
   /** goes up with every world that is opened: what was still being built for the one before is dropped */
   private run = 0;
+  private readonly camera: THREE.PerspectiveCamera;
+  private readonly sight = new Sight();
+  private turn = 0;
+  private finishing = false;
 
   constructor({ quality = 'medium', ...o }: WorldOptions) {
     this.quality = quality;
     this.renderer = o.renderer;
+    this.camera = o.camera;
     this.scenery = new Scenery({ ...o, quality, staged: true });
     furnish(this.scenery, () => this.placed());
     this.scenery.onNight = (lamps) => { for (const p of this.placed()) p.model?.setNight?.(lamps); };
@@ -202,10 +213,61 @@ export class World implements LandHost {
     if (!this.doc) return;
     if (this.env.daySpeed > 0) this.env.time = (this.env.time + (dt * this.env.daySpeed) / 60) % 24;
     this.land.tick(t);
-    for (const thing of this.things.values()) thing.update(dt, t, this.scenery);
+    if (this.scenery.large) this.updateFar(dt, t); else for (const thing of this.things.values()) thing.update(dt, t, this.scenery);
     for (const thing of this.things.values()) if (thing.doc.on) { const on = this.things.get(thing.doc.on); if (on?.moved) this.carry(on); }
     this.scenery.atWork = !!this.brush.tool;
     this.scenery.update(dt, t);
+  }
+  /** the same on a land too large to see all of it closely: what looks small is moved less often, and drawn more simply */
+  private updateFar(dt: number, t: number) {
+    const { sight, scenery } = this;
+    sight.look(this.camera, t);
+    if (++this.turn % 10 === 0) this.tend(t);
+    let n = 0;
+    for (const thing of this.things.values()) {
+      const { model, root, def } = thing;
+      if (!model) continue;
+      thing.owed += dt;
+      if ((this.turn + n++) % sight.every(model, root.position, thing.radius, def.category === 'animals')) continue;
+      thing.update(Math.min(thing.owed, 0.25), t, scenery);
+      thing.owed = 0;
+    }
+  }
+  /** shows each building as its distance asks; one more that somebody is near is built in full, or the next one while the camera rests */
+  private tend(t: number) {
+    const { sight } = this;
+    let next: Thing | null = null, nearest = Infinity;
+    for (const thing of this.things.values()) {
+      const { shell, full, root: { position }, radius } = thing;
+      if (!shell) continue;
+      const near = sight.near(position, radius, this.quality, thing.model === full), d = sight.from(position, radius);
+      this.wear(thing, (near && full) || shell);
+      if (!full && (near || t - sight.moved > 1.2) && d < nearest) { nearest = d; next = thing; }
+    }
+    if (next && !this.finishing) { this.finishing = true; void this.buildFull(next).finally(() => { this.finishing = false; }); }
+  }
+  private wear(thing: Thing, model: BuiltModel) {
+    if (thing.model === model) return;
+    thing.wear(model);
+    model.setNight?.(this.scenery.lamps);
+  }
+  /** builds in full what was only a shell (a village is seen from many sides at once: its houses take one step less detail than a single one would) */
+  private async buildFull(thing: Thing) {
+    const { shell, doc } = thing, model = await this.built(thing, this.quality === 'high' ? 'medium' : 'low');
+    if (this.things.get(doc.id) !== thing || thing.shell !== shell) return;
+    if (model) { thing.full = model; expose(this.scenery, thing.def, model); } else thing.shell = null;
+  }
+  /** before a picture is taken of a large land: all that the camera is near to is there in full */
+  async closeUp() {
+    if (!this.scenery.large) return;
+    const { sight } = this;
+    this.camera.updateMatrixWorld();
+    sight.look(this.camera, this.clock);
+    for (const thing of [...this.things.values()]) {
+      if (!thing.shell || !sight.near(thing.root.position, thing.radius, this.quality)) continue;
+      if (!thing.full) await this.buildFull(thing);
+      if (thing.full) this.wear(thing, thing.full);
+    }
   }
   /** draws it on the screen, or `into` a picture for the app's own effects (see Scenery.render) */
   draw(into: THREE.WebGLRenderTarget | null = null) { this.scenery.render(into); }
@@ -321,9 +383,15 @@ export class World implements LandHost {
     await this.build(thing);
     return thing;
   }
+  /** a thing's model; without a `quality` its shell */
+  private built({ def, doc }: Thing, quality?: Quality): Promise<BuiltModel | null> {
+    const params = { ...seasonParams(def, this.env.season), ...doc.params }, { trueScale } = this.env;
+    return (quality ? buildModel(def, params, quality, trueScale) : buildShell(def, params, trueScale)).catch((e) => { console.error('Could not build', def.id, e); return null; });
+  }
   private async build(thing: Thing) {
-    const { def, doc } = thing, model = await buildModel(def, { ...seasonParams(def, this.env.season), ...doc.params }, this.quality, this.env.trueScale).catch((e) => { console.error('Could not build', def.id, e); return null; });
+    const { def, doc } = thing, far = this.scenery.large && hasShell(def), model = await this.built(thing, far ? undefined : this.quality);
     if (!model || this.things.get(doc.id) !== thing) return;
+    thing.shell = far ? model : null; thing.full = null;
     thing.wear(model);
     expose(this.scenery, def, model);
     model.setNight?.(this.scenery.lamps);

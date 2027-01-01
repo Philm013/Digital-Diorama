@@ -82,6 +82,13 @@ export function layWorks(q: Ground, roadside: boolean): { sites: SiteArea[]; mis
     return n > 3 && l > 1.5 ? [sx / l, sz / l, n / 48] : null;
   }
 
+  /** whether the water there is a lake's or the sea's, not that of a river or a brook */
+  function still(k: number): boolean {
+    if (waters.toSea?.[k] === 0) return true;
+    const x = g.x(k), z = g.z(k), top = h[k] + deep[k];
+    return waters.lakes.some((l) => Math.abs(top - l.level) < 0.05 && Math.hypot(l.x - x, l.z - z) < l.r * 1.8);
+  }
+
   /** the ground under a place of work, looked over: null when it cannot be there */
   function trial(w: Works, x: number, z: number, turn: number, by: number): Spot | null {
     const co = Math.cos(turn), si = Math.sin(turn), at = (u: number, v: number): [number, number] => [x + u * co + v * si, z - u * si + v * co];
@@ -95,9 +102,12 @@ export function layWorks(q: Ground, roadside: boolean): { sites: SiteArea[]; mis
     const lonely = -Math.max(0, need - far) * 0.06 - Math.max(0, far - need - 50) * 0.008 - Math.max(0, Math.min(q.green * 1.6, w.from * 0.5) - near) * 0.25;
     if (w.basin) return ashore(w, x, z, turn, by, lonely);
     const land: number[] = [], where: [number, number][] = [];
+    // (a yard may reach out into the shallows of a lake or the sea: up to a fifth of it is laid on fill)
+    let filled = 0, sea = -Infinity;
     for (let a = -4; a <= 4; a++) for (let b = -4; b <= 4; b++) {
       const u = (a / 4) * (w.w + 1), v = (b / 4) * (w.d + 1), [px, pz] = at(u, v), k = g.near(px, pz);
-      if (deep[k] > -0.3 || use[k] !== FREE) return null;
+      if (use[k] !== FREE) return null;
+      if (deep[k] > -0.3) { if (!w.floor || w.on === 'hillside' || deep[k] > 1.6 || !still(k) || ++filled > 16) return null; sea = Math.max(sea, h[k] + deep[k]); }
       land.push(q.land(px, pz)); where.push([u, v]);
     }
     const mean = (list: number[]) => list.reduce((s, v) => s + v, 0) / Math.max(1, list.length);
@@ -111,12 +121,12 @@ export function layWorks(q: Ground, roadside: boolean): { sites: SiteArea[]; mis
       where.forEach(([u, v], i) => { const e = land[i] - y - terrace(w, u, v); cost += e < 0 ? -e * 1.5 : Math.max(0, e - (v < 0 ? 16 : 5)) * 0.8; });
       return { x, z, turn, y, level: -Infinity, score: lonely + Math.min(rise, 20) * 0.16 - cost / land.length - Math.max(0, rise - 26) * 0.2 - q.alt(x, z) * 0.8 };
     }
-    const y = mean(land), off = land.map((v) => Math.abs(v - y)), worst = Math.max(...off), alt = q.alt(x, z);
+    const y = Math.max(mean(land), sea + 1.4), off = land.map((v) => Math.abs(v - y)), worst = Math.max(...off), alt = q.alt(x, z);
     const own = w.floor === undefined, flat = -mean(off) * (own ? 0.5 : 1.5) - Math.max(0, worst - 1.5) * (own ? 0.15 : 0.5);
     if (worst > (own ? 20 : w.on === 'wood' ? 9.5 : 7)) return null;
-    let score = lonely + flat;
+    let score = lonely + flat - filled * 0.1;
     if (w.on === 'height') score += alt * 7 - (alt < 0.35 ? 6 : 0) - lonely * 0.5;
-    else if (w.on === 'headland') { const sea = waters.toSea ? waters.toSea[g.near(x, z)] : 1e5; if (waters.toSea && sea > w.d + 46) return null; score += waters.toSea ? -Math.abs(sea - w.d - 12) * 0.04 + alt * 1.5 : alt * 3; }
+    else if (w.on === 'headland') { const off = waters.toSea ? waters.toSea[g.near(x, z)] : 1e5; if (waters.toSea && off > w.d + 46) return null; score += waters.toSea ? -Math.abs(off - w.d - 12) * 0.04 + alt * 1.5 : alt * 3; }
     else if (w.on === 'wood') score += N.fbm(x / 50, z / 50, 2) * 0.6 - alt * 0.5;
     else score += -alt * 1.2;
     return { x, z, turn, y, level: -Infinity, score };
@@ -177,20 +187,28 @@ export function layWorks(q: Ground, roadside: boolean): { sites: SiteArea[]; mis
       }
       return best ?? spare;
     }
-    const main = q.roads[0];
+    const main = q.roads[0], roadside = w.on === 'roadside' && main && !mark;
+    /** a yard at the main road, at the i-th point of it */
+    const beside = (i: number, side: number) => {
+      const [px, pz] = main.path[i], a = main.path[Math.max(0, i - 5)], b = main.path[Math.min(main.path.length - 1, i + 5)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = (-(b[1] - a[1]) / l) * side, nz = ((b[0] - a[0]) / l) * side, away = main.width / 2 + 3 + w.d;
+      consider(trial(w, px + nx * away, pz + nz * away, Math.atan2(-nx, -nz), 0));
+    };
+    /** one that looks down the slope; on the flat, towards the nearest way */
+    const facing = (x: number, z: number, off: number) => {
+      const e = 16, gx = q.land(x + e, z) - q.land(x - e, z), gz = q.land(x, z + e) - q.land(x, z - e);
+      let turn = Math.atan2(-gx, -gz);
+      if (Math.hypot(gx, gz) <= 1.6 && w.on !== 'hillside') { let d = Infinity, to: [number, number] = heart; for (const r of q.roads) for (let i = 0; i < r.path.length; i += 6) { const m = Math.hypot(r.path[i][0] - x, r.path[i][1] - z); if (m < d) { d = m; to = [r.path[i][0], r.path[i][1]]; } } turn = Math.atan2(to[0] - x, to[1] - z); }
+      consider(trial(w, x, z, turn + off, 0));
+    };
     for (let t = 0; t < 620; t++) {
-      let [x, z] = point(t), turn: number;
-      if (w.on === 'roadside' && main && !mark) {
-        const i = 6 + Math.floor(R() * Math.max(1, main.path.length - 12)), [px, pz] = main.path[i], a = main.path[Math.max(0, i - 5)], b = main.path[Math.min(main.path.length - 1, i + 5)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, side = R() < 0.5 ? 1 : -1, nx = (-(b[1] - a[1]) / l) * side, nz = ((b[0] - a[0]) / l) * side, away = main.width / 2 + 3 + w.d;
-        x = px + nx * away; z = pz + nz * away; turn = Math.atan2(-nx, -nz);
-      } else {
-        const e = 16, gx = q.land(x + e, z) - q.land(x - e, z), gz = q.land(x, z + e) - q.land(x, z - e), tilt = Math.hypot(gx, gz);
-        // it looks down the slope; on the flat, towards the nearest way
-        if (tilt > 1.6 || w.on === 'hillside') turn = Math.atan2(-gx, -gz);
-        else { let d = Infinity, to: [number, number] = heart; for (const r of q.roads) for (let i = 0; i < r.path.length; i += 6) { const m = Math.hypot(r.path[i][0] - x, r.path[i][1] - z); if (m < d) { d = m; to = [r.path[i][0], r.path[i][1]]; } } turn = Math.atan2(to[0] - x, to[1] - z); }
-        turn += (R() - 0.5) * 0.5;
-      }
-      consider(trial(w, x, z, turn, 0));
+      const [x, z] = point(t);
+      if (roadside) beside(6 + Math.floor(R() * Math.max(1, main.path.length - 12)), R() < 0.5 ? 1 : -1); else facing(x, z, (R() - 0.5) * 0.5);
+    }
+    // (where chance finds no room, the land is gone over step by step)
+    if (!best && !spare && !mark) {
+      const m = Math.min(w.w, w.d) + 5;
+      if (roadside) for (let i = 6; i < main.path.length - 6; i += 2) { beside(i, 1); beside(i, -1); }
+      else for (let z = m - D; z <= D - m; z += 6) for (let x = m - W; x <= W - m; x += 6) for (const off of [0, 0.4, -0.4]) facing(x, z, off);
     }
     // (where brooks are everywhere, one of them runs under the yard)
     return best ?? spare;
@@ -228,6 +246,12 @@ export function layWorks(q: Ground, roadside: boolean): { sites: SiteArea[]; mis
           return;
         }
         if (out > reach || use[k] !== FREE) return;
+        if (deep[k] > -0.02 && !w.basin && still(k)) {
+          // what is laid on fill ends in a bank of stones, down to the bed
+          const foot = y - 0.1 - 0.56 * out;
+          if (foot > h[k]) { deep[k] += h[k] - foot; h[k] = foot; floor[k] = loose; }
+          return;
+        }
         if (deep[k] > -0.02 && (!w.basin || Math.abs(h[k] + deep[k] - level) > 0.1)) return;
         // beyond its edge the land comes back: cut in steps where there is rock, sloped where there is soil
         const t = Math.max(0, out + (cliff ? 2.6 : 0.8) * N.fbm(vx / 9, vz / 9, 2) * smoothstep(0, 3, out)), own = y + terrace(w, clamp(u, -w.w, w.w), clamp(v, -w.d, w.d)), face = cliff && v < w.d * 0.7, top = own + (face ? benches(t) : 0.15 + 0.5 * t), foot = own - 0.1 - 0.56 * t, was = h[k];

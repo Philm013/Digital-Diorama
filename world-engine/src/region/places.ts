@@ -352,7 +352,7 @@ export const PLACES: Place[] = [
     farmyard: [['thing/hay-bales', 1], ['thing/trough', 1.4], ['thing/log-pile', 1]],
     stock: [['mammal/palomino', 0.8, [1, 2]], ['mammal/horse', 2, [3, 5]]],
     bounds: RAILS, bridge: { road: { type: 'truss' }, path: { type: 'logs' } },
-    works: ['timber', 'camp', 'landing', 'quarry', 'airfield', 'marina', 'wind', 'stone-works', 'relief', 'forward-base'],
+    works: ['timber', 'camp', 'landing', 'quarry', 'airfield', 'marina', 'wind', 'stone-works', 'relief'],
     cars: [['vehicle/pickup', 2], ['vehicle/suv', 1.2], ['vehicle/trail-4x4', 1.2], ['vehicle/mountain-bike', 0.7], ['vehicle/dirt-bike', 0.4], ['vehicle/apex-sxs', 0.4]], parked: 0.7,
     boats: [['thing/dinghy', 2], ['human/kayak', 1]],
     finds: ['geology/amethyst', 'geology/granite', 'geology/pyrite', 'geology/galena', 'geology/fluorite', 'geology/gneiss', 'geology/quartz-geode'],

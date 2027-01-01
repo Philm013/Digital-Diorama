@@ -233,6 +233,8 @@ void ddSpread(vec2 layer, vec2 p, vec2 dx, vec2 dy, float w, float other) {
     ddS = keep + ddS * turn;
     w *= 1.0 - other;
   }
+  // (read only once, on a slow device, it would show itself repeating across a hillside: with the distance it blurs into its own colour)
+  if (phDeep.x < 0.5) { float blur = max(1.0, 0.2 * smoothstep(12.0, 70.0, distance(vGW, cameraPosition)) / max(max(length(dx), length(dy)) * layer.y, 1e-5)); dx *= blur; dy *= blur; }
   if (w > 0.0) ddRead(layer, p, dx, dy, w);
 }
 /**

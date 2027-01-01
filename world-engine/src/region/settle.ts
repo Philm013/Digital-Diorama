@@ -737,7 +737,8 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
         if (use[k] !== FREE || deep[k] > -0.4 || c.slope(ch, x, z, 5) > 0.28) continue;
         ok++; s += y; least = Math.min(least, y); most = Math.max(most, y);
       }
-      if (ok < n * 0.8) continue;
+      // (nobody ploughs between the tents of a camp site)
+      if (ok < n * 0.8 || out.sites.some((q) => clash({ ...p, y: 0, role: 'farm' }, { ...q, y: 0, role: 'work' }, 2))) continue;
       const list = place.fields.filter((f) => f.id !== last), kind = pickOne(list.length ? list : place.fields, R, (f) => f.share), y = s / ok, id = out.fields.length + 1, wet = kind.id === 'paddy' && (waters.levels !== null) && most - least < 2.6;
       last = kind.id;
       out.fields.push({ ...p, kind, y });

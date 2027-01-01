@@ -98,7 +98,7 @@ export function reviewRegion(region: Region): Review {
   // ---- realism: does the land behave like land?
   mark('realism', 2, 1 - (cliffs ? soft / cliffs : 0) * Math.min(1, cliffs / n / 0.02), cliffs / n > 0.004 ? 'Steep ground is bare rock, as it is in nature' : null, { text: 'Soil lies on slopes too steep to hold it', fix: { label: 'Soften the slopes', plan: { rugged: clamp(plan.rugged - 0.2, 0, 1) } } });
   const wild = plan.land === 'mountains' || plan.land === 'canyon' ? 0.4 : plan.land === 'dunes' || plan.land === 'wetland' || plan.land === 'plains' ? 0.04 : 0.16;
-  mark('realism', 1, 1 - Math.max(0, cliffs / n - wild) / 0.2, null, { text: 'Much of the land is too steep to walk on', fix: { label: 'Lower the land', plan: { height: Math.round(plan.height * 0.75), rugged: clamp(plan.rugged - 0.1, 0, 1) } } });
+  mark('realism', 1, 1 - Math.max(0, cliffs / n - wild) / 0.2, null, { text: 'Much of the land is too steep to walk on', fix: { label: 'Lower the land', plan: { height: Math.round(plan.height * clamp(0.85 - (cliffs / n - wild) * 1.6, 0.5, 0.8)), rugged: clamp(plan.rugged - 0.1, 0, 1) } } });
   let steepest = 0, where: [number, number] | undefined;
   for (const r of roads) {
     // (ten metres at a time, measured along the way)
@@ -209,8 +209,9 @@ export function reviewRegion(region: Region): Review {
   const rich = (bare ? 0.6 : 1) * clamp(Math.sqrt(t.width * t.depth) / 200, 0.7, 1);
   mark('variety', 2, count.plantKinds / (14 * rich), `${count.plantKinds} kinds of plants in ${several(count.communities, 'community', 'communities')}`, { text: `Only ${several(count.plantKinds, 'kind of plant grows', 'kinds of plants grow')} here`, fix: { label: 'More flowers', plan: { flowers: clamp(plan.flowers + 0.3, 0, 1) } } });
   mark('variety', 2, count.animalKinds / (8 * rich), `${count.animalKinds} species of animals`, { text: `Only ${several(count.animalKinds, 'species of animal lives', 'species of animals live')} here`, fix: { label: 'More wildlife', plan: { wildlife: clamp(plan.wildlife + 0.25, 0, 1) } } });
-  mark('variety', 1, (high - low) / (plan.land === 'wetland' ? 0.8 : Math.max(4, Math.min(S * 0.06, plan.land === 'plains' || plan.land === 'dunes' ? 5 : 14))), null, { text: 'The land is almost flat', fix: { label: 'Raise the hills', plan: { height: Math.round(plan.height * 1.35 + 2) } } });
-  if (plan.people > 1) mark('variety', 1, count.buildingKinds / Math.min(5, Math.max(2, count.buildings * 0.7)), `${count.buildingKinds} different buildings`, { text: 'The buildings are all alike', fix: { label: 'A larger place', plan: { people: Math.min(4, plan.people + 1) } } });
+  // (an island is as high as it is wide: what lies under the sea does not count)
+  mark('variety', 1, (high - low) / (plan.land === 'wetland' ? 0.8 : Math.max(4, Math.min(Math.sqrt((1 - share.water) * t.width * t.depth) * 0.06, plan.land === 'plains' || plan.land === 'dunes' ? 5 : 14))), null, { text: 'The land is almost flat', fix: { label: 'Raise the hills', plan: { height: Math.round(plan.height * 1.35 + 2) } } });
+  if (plan.people > 1 && lived > planned / 2) mark('variety', 1, count.buildingKinds / Math.min(5, Math.max(2, count.buildings * 0.7)), `${count.buildingKinds} different buildings`, { text: 'The buildings are all alike', fix: { label: 'A larger place', plan: { people: Math.min(4, plan.people + 1) } } });
   mark('variety', 1, patches / 6, null, null);
 
   const aspects = Object.fromEntries((Object.keys(points) as Aspect[]).map((a) => [a, points[a][1] ? Math.round((points[a][0] / points[a][1]) * 100) : 100])) as Record<Aspect, number>;
