@@ -10,7 +10,7 @@ import { leavesOf } from './leaves.mjs';
  * faces most, and the pictures are the usual ones: colour, normals, and shade, roughness and metal in one. A picture holds
  * how much lighter and darker than its mean each spot is, and the colour stays in the material, or in the points where
  * they differ, so one picture does for a brick in all its colours. What only the shader can do stays behind: worn
- * edges, splashes of dirt, a relief one can look into.
+ * edges, splashes of dirt, a relief one can look into, the patterns in a stone.
  */
 
 const AXES = ['x', 'y', 'z'], SIDES = 8;
@@ -128,10 +128,52 @@ function taken(attribute, from) {
 
 /** A mesh without photographs, and without what a building's pieces say of theirs. */
 function bare(geometry) {
-  if (!geometry.attributes.surf) return null;
   const g = new THREE.BufferGeometry();
   for (const [key, attribute] of Object.entries(geometry.attributes)) if (key !== 'face' && key !== 'surf') g.setAttribute(key, attribute);
-  return { geometry: Object.assign(g, { name: geometry.name, index: geometry.index, groups: geometry.groups, morphAttributes: geometry.morphAttributes, morphTargetsRelative: geometry.morphTargetsRelative }) };
+  return Object.assign(g, { name: geometry.name, index: geometry.index, groups: geometry.groups, morphAttributes: geometry.morphAttributes, morphTargetsRelative: geometry.morphTargetsRelative });
+}
+/**
+ * What a machine's points say of their surface (models/surfaces.mjs), for a file: one picture for all of them, with a
+ * texel for each finish there is (its clear coat, how rough and how metallic it is), and one with the light it gives.
+ * A lamp shines as it does by day.
+ */
+class Finishes {
+  constructor() { this.texels = new Map(); this.meshes = []; this.materials = new Map(); this.brightest = 2.2; }
+  /** a mesh's { geometry, material }; its texture coordinates come with the pictures */
+  of({ geometry, material: source }) {
+    const { surf, color } = geometry.attributes, g = bare(geometry), cells = new Uint16Array(surf.count), tones = color.clone();
+    for (let i = 0; i < surf.count; i++) {
+      const light = surf.getW(i), rgb = [color.getX(i), color.getY(i), color.getZ(i)], screen = light > 0.9;
+      const glow = screen ? rgb.map((x) => 1.35 * x ** 1.35) : rgb.map((x) => (light > 0.1 ? x * (light >= 0.6 ? 2.2 : 0.3) : 0));
+      if (screen) tones.setXYZ(i, ...rgb.map((x) => x * 0.12));
+      const texel = [surf.getZ(i), surf.getX(i), surf.getY(i)].map((x) => Math.round(x * 255)).concat(glow.map((x) => byteOf(x / this.brightest))), key = texel.join();
+      if (!this.texels.has(key)) this.texels.set(key, { at: this.texels.size, texel });
+      cells[i] = this.texels.get(key).at;
+    }
+    g.setAttribute('color', tones);
+    if (!this.materials.has(source)) this.materials.set(source, Object.assign(source.clone(), { roughness: 1, metalness: 1 }));
+    this.meshes.push({ g, cells });
+    return { geometry: g, material: this.materials.get(source) };
+  }
+  paint() {
+    if (!this.meshes.length) return;
+    const list = [...this.texels.values()].map(({ texel }) => texel), wide = Math.min(1024, 2 ** Math.ceil(Math.log2(list.length))), high = 2 ** Math.ceil(Math.log2(Math.max(1, list.length / wide)));
+    const sheet = (from) => {
+      const t = picture(wide, high, (to) => { for (let i = 0; i < wide * high; i++) { const texel = list[Math.min(i, list.length - 1)]; for (let k = 0; k < 3; k++) to[i * 4 + k] = texel[from + k]; to[i * 4 + 3] = 255; } });
+      return Object.assign(t, { magFilter: THREE.NearestFilter, minFilter: THREE.NearestFilter, generateMipmaps: false, userData: { mimeType: 'image/png' } });
+    };
+    const finish = sheet(0), glow = list.some((texel) => texel[3] + texel[4] + texel[5]) ? Object.assign(sheet(3), { colorSpace: THREE.SRGBColorSpace }) : null;
+    for (const m of this.materials.values()) {
+      m.roughnessMap = m.metalnessMap = finish;
+      if (m.clearcoat > 0) m.clearcoatMap = finish;
+      if (glow) { m.emissiveMap = glow; m.emissive.setRGB(1, 1, 1); m.emissiveIntensity = this.brightest; }
+    }
+    for (const { g, cells } of this.meshes) {
+      const uv = new Float32Array(cells.length * 2);
+      cells.forEach((at, i) => { uv[i * 2] = ((at % wide) + 0.5) / wide; uv[i * 2 + 1] = (Math.floor(at / wide) + 0.5) / high; });
+      g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    }
+  }
 }
 /** A mesh's { geometry, material } with texture coordinates; `materialFor` makes a material from a bucket. */
 function relaid(mesh, buckets, materialFor) {
@@ -218,7 +260,7 @@ const TILE = 512, tile = ({ data, width }, col, row) => (x, y) => data[((y + row
  */
 export async function asTextures(root) {
   root.updateMatrixWorld(true);
-  const made = new Map(), wanted = new Map(), missing = [];
+  const made = new Map(), wanted = new Map(), missing = [], finishes = new Finishes();
   const materialFor = (b) => {
     const { source, m, leaf, near, gain, colour, relief, fit } = b;
     const metal = !leaf && fit?.own ? source.metalness : null, rough = leaf ? 0 : Math.round(((fit?.rough ?? 0) + (fit?.own ? source.roughness - m.rough : 0)) * 50) / 50;
@@ -241,9 +283,13 @@ export async function asTextures(root) {
   for (const mesh of meshes) {
     // (what is drawn many times, equally large, stays one shape in the file)
     const key = [mesh.geometry.uuid, ...[mesh.material].flat().map((m) => m?.uuid), ...S.setFromMatrixScale(mesh.matrixWorld).toArray().map((x) => x.toFixed(4)), mesh.isInstancedMesh].join('|');
-    if (!laid.has(key)) { const buckets = bucketsOf(mesh); laid.set(key, buckets ? relaid(mesh, buckets, materialFor) : bare(mesh.geometry)); }
+    if (!laid.has(key)) {
+      const buckets = bucketsOf(mesh), { face, surf, color } = mesh.geometry.attributes;
+      laid.set(key, buckets ? relaid(mesh, buckets, materialFor) : surf && !face && color && !Array.isArray(mesh.material) ? finishes.of(mesh) : surf ? { geometry: bare(mesh.geometry) } : null);
+    }
     Object.assign(mesh, laid.get(key));
   }
+  finishes.paint();
 
   for (const [url, { m, leaf, wear }] of wanted) {
     try {
