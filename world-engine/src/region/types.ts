@@ -1,4 +1,4 @@
-import type { TerrainDoc } from '../core/types.ts';
+import type { TerrainDoc, WayDoc } from '../core/types.ts';
 
 /** the form of a region's land */
 export type Landform = 'valley' | 'hills' | 'mountains' | 'plains' | 'canyon' | 'dunes' | 'coast' | 'island' | 'wetland';
@@ -7,7 +7,7 @@ export type Landform = 'valley' | 'hills' | 'mountains' | 'plains' | 'canyon' | 
 export type Mark = AreaMark | LineMark | PlaceMark;
 /** (a `plot` is level, dry ground with a way to it, kept free for what somebody wants to build there) */
 export interface AreaMark { kind: 'mountain' | 'hill' | 'hollow' | 'plateau' | 'lake' | 'wood' | 'clearing' | 'plot'; x: number; z: number; r: number; h?: number }
-export interface LineMark { kind: 'river' | 'road'; path: [number, number][] }
+export interface LineMark { kind: 'river' | 'road' | 'rail'; path: [number, number][] }
 export interface PlaceMark { kind: 'village' | 'farm' | 'landmark' | 'site'; x: number; z: number; /** a landmark's building, or which place of work a site is (works.ts) */ asset?: string }
 
 /** What a large environment is made from. Everything in it follows from these few choices, the same way every time. */
@@ -35,6 +35,8 @@ export interface RegionPlan {
   people: number;
   /** 0..1 how much of the good ground is farmed */
   farming: number;
+  /** a railway crosses the land and stops at the village */
+  rail?: boolean;
   /** places of work and of leisure: a quarry, a harbour, a camp site (their ids in works.ts) */
   works?: string[];
   marks: Mark[];
@@ -51,10 +53,12 @@ export interface River {
 }
 export interface Lake { x: number; z: number; /** about how far its shore is from there */ r: number; level: number; area: number }
 
-export type RoadKind = 'road' | 'lane' | 'path';
+/** the ways people make for themselves; and a railway, which goes its own */
+export type WayKind = 'road' | 'lane' | 'path';
+export type RoadKind = WayKind | 'rail';
 export interface Road {
   kind: RoadKind;
-  /** x, z and the height of its surface */
+  /** x, z and the height of its surface (of a railway: of the bed its track lies on) */
   path: [number, number, number][];
   width: number;
   bridges: { x: number; z: number; y: number; turn: number; span: number; drop: number }[];
@@ -80,7 +84,9 @@ export interface RegionItem {
   scale?: number;
   lift?: number;
   /** what part it plays, for the review: a home, a landmark, a farm building, an animal … */
-  role: 'home' | 'landmark' | 'farm' | 'work' | 'yard' | 'bridge' | 'animal' | 'rock' | 'vehicle' | 'find';
+  role: 'home' | 'landmark' | 'farm' | 'work' | 'yard' | 'bridge' | 'track' | 'animal' | 'rock' | 'vehicle' | 'find';
+  /** it goes along the way it stands on */
+  ambient?: boolean;
 }
 
 /** what each point of a region is like, on a coarser grid than its land */
@@ -107,6 +113,8 @@ export interface Region {
   zones: ZoneMap;
   items: RegionItem[];
   roads: Road[];
+  /** the railway and the road that its trains and cars go along */
+  ways: WayDoc[];
   fields: FieldArea[];
   sites: SiteArea[];
   /** the places of work that found no room on this land */

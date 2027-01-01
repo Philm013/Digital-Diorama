@@ -123,6 +123,8 @@ export interface Place {
   /** the fence, wall or hedge round its fields and gardens */
   bounds: Record<string, unknown>;
   bridge: { road: Record<string, unknown>; path: Record<string, unknown> };
+  /** the trains that run there, on how large a land there is a railway from the start (m; `wild`: also where there is no village), and how steeply it climbs (left out: 2.5 in 100). Without it, no railway belongs there. */
+  rail?: { from: number; wild?: boolean; train: Built; climb?: number };
   /** animals its people keep: how likely, and how many together */
   stock: [asset: string, share: number, herd: [number, number], name?: string][];
   /** the ground round its houses (left out: grass) */
@@ -132,6 +134,9 @@ export interface Place {
   /** what its people drive, and the share of homes that have one standing beside them */
   cars: Built[];
   parked: number;
+  /** what else passes on its main road; and whether people drive on the left */
+  through?: Built[];
+  left?: boolean;
   /** what they go out on the water with */
   boats: Built[];
   /** minerals, rocks and things of the beach that are really found here */
@@ -142,6 +147,7 @@ export interface Place {
   fields: { id: 'pasture' | 'hay' | 'crop' | 'plough' | 'orchard' | 'rows' | 'paddy'; ground: string; share: number; plants?: Stand[] }[];
 }
 
+const VAN: Built = ['vehicle/delivery-van', 0.4], LORRY: Built = ['vehicle/box-truck', 0.5], MOTORHOME: Built = ['vehicle/motorhome', 0.3], BUS: Built = ['vehicle/city-bus', 0.8];
 /* ---------- communities that many countries share, with their own species ---------- */
 type Where = Pick<Community, 'alt' | 'wet' | 'steep' | 'sea' | 'wood' | 'sun' | 'deep' | 'w'>;
 const zone = (id: string, name: string, colour: string, where: Where, ground: [string, number][], plants: Stand[]): Community => ({ id, name, colour, ...where, ground, plants });
@@ -188,7 +194,7 @@ export const PLACES: Place[] = [
     shore: [...REEDS, ['tree/willow', 0.9, { s: T, clump: 0.4 }], ['plant/moss', 1]], afloat: LILIES, rocks: rocks(0.5),
     wildlife: [['mammal/stoat', 0.7, [1, 1], 'open'], ['mammal/fallowDeer', 3, [3, 6], 'open'], ['mammal/rabbit', 3, [2, 4], 'open'], ['mammal/hare', 1.5, [1, 2], 'open'], ['mammal/fox', 1.4, [1, 1], 'wood'], ['mammal/badger', 1.2, [1, 2], 'wood'], ['mammal/boar', 1, [2, 3], 'wood'], ['mammal/squirrel', 1.4, [1, 2], 'wood'], ['mammal/hedgehog', 1, [1, 1], 'home'], ['mammal/otter', 1, [1, 2], 'bank', { name: 'Otter' }], ['bird/heron', 1.4, [1, 1], 'bank'], ['bird/kingfisher', 1, [1, 1], 'bank'], ['bird/swan', 1.4, [2, 2], 'water'], ['bird/duck', 1.6, [2, 4], 'water'], ['wild/barn-owl', 1, [1, 1], 'farm'], ['bird/robin', 1.2, [1, 2], 'home'], ['bird/sparrow', 1.4, [2, 4], 'home'], ['bird/crow', 1.2, [2, 4], 'farm'], ['bird/woodpecker', 1, [1, 1], 'tree'], ['wild/honeybee', 0.8, [1, 2], 'flower'], ['wild/bumblebee', 0.7, [1, 2], 'flower'], ['wild/stag-beetle', 0.6, [1, 1], 'log'], ['wild/common-toad', 0.7, [1, 1], 'bank'], ['mammal/cat', 0.7, [1, 1], 'home'], ['mammal/dog', 0.6, [1, 1], 'home'], ['mammal/mouse', 0.8, [1, 2], 'farm'], ['wild/seven-spot-ladybird', 0.5, [1, 2], 'flower'], ['water/duck-family', 0.6, [1, 1], 'water']],
     homes: [['building/cottage', 4], ['building/tudor-house', 2], ['building/house', 2], ['building/terrace', 1.2], ['building/semi', 0.6], ['building/farmhouse', 0.8, { walls: 'rubble' }]],
-    heart: [['building/church', 1], ['building/pub', 1], ['building/market-square', 0.8], ['building/shop', 1], ['building/school', 0.6], ['building/market-hall', 0.5], ['building/railway-station', 0.4], ['building/playground', 0.5]],
+    heart: [['building/church', 1], ['building/pub', 1], ['building/market-square', 0.8], ['building/shop', 1], ['building/school', 0.6], ['building/market-hall', 0.5], ['building/playground', 0.5]],
     farm: [['building/farmhouse', 1, { walls: 'brick' }], ['building/barn', 1], ['building/hay-barn', 0.8], ['building/stable', 0.6], ['building/granary', 0.5], ['building/dovecote', 0.4], ['building/oast-house', 0.3]],
     outposts: [['building/watermill', 'stream', 1], ['building/smock-mill', 'height', 0.7], ['building/ruined-abbey', 'river', 0.5], ['building/castle', 'summit', 0.55], ['building/stone-circle', 'height', 0.5], ['building/boathouse', 'lake', 0.6], ['building/bird-hide', 'lake', 0.6], ['building/sheepfold', 'height', 0.5], ['building/folly', 'wood', 0.3]],
     yard: [['thing/flower-bed', 2], ['thing/bird-bath', 1], ['thing/log-pile', 1], ['thing/planter', 1], ['thing/garden-pond', 0.6], ['thing/raised-bed', 1.2], ['thing/insect-hotel', 0.7], ['thing/beehives', 0.6]],
@@ -196,8 +202,10 @@ export const PLACES: Place[] = [
     farmyard: [['thing/haystack', 1.4], ['thing/hay-bales', 1.6], ['thing/farm-cart', 1], ['thing/trough', 1.2], ['thing/hen-coop', 0.8], ['thing/sacks', 0.6], ['thing/log-pile', 0.7]],
     stock: [['mammal/draftHorse', 0.6, [1, 2]], ['mammal/sheep', 3, [5, 9]], ['mammal/cow', 2.4, [3, 6]], ['mammal/horse', 0.9, [1, 3]], ['mammal/pig', 0.6, [2, 4]], ['bird/rooster', 0.8, [2, 5]]],
     bounds: HEDGE, bridge: { road: { type: 'arches', masonry: 'rubble' }, path: { type: 'timber' } },
+    rail: { from: 256, train: ['vehicle/regional-train', 1] },
     works: ['camp', 'quarry', 'solar', 'wind', 'marina', 'landing', 'airfield', 'depot', 'stone-works', 'robot-farm', 'fort', 'relief', 'forward-base'],
     cars: [['vehicle/crossover', 2], ['vehicle/strada', 1.6], ['vehicle/pulse', 1.4], ['vehicle/sedan', 1], ['vehicle/linea', 1], ['vehicle/bicycle', 0.8], ['vehicle/city-bike', 0.8], ['vehicle/delivery-van', 0.5], ['vehicle/motorcycle', 0.3]], parked: 0.6,
+    through: [VAN, LORRY, MOTORHOME, BUS],
     boats: [['thing/dinghy', 2], ['human/kayak', 1], ['vehicle/houseboat', 0.8]],
     finds: ['geology/chalk', 'geology/chert', 'geology/limestone', 'geology/coquina', 'geology/calcite', 'geology/pyrite', 'geology/sandstone'],
     sights: [old('tree/oak', 'Old oak'), ['thing/standing-stone', 'height'], VIEW, SIGN, LOGS, HIVES, TABLE],
@@ -219,7 +227,7 @@ export const PLACES: Place[] = [
     shore: [...REEDS, ['tree/shrub', 1.4, { clump: 0.5 }], ['tree/birch', 0.7, { s: T }]], afloat: LILIES, rocks: rocks(1.2),
     wildlife: [['mammal/groundhog', 1, [1, 2], 'open'], ['mammal/moose', 0.6, [1, 1], 'bank'], ['mammal/deer', 3, [2, 4], 'wood'], ['mammal/blackBear', 1, [1, 2], 'wood'], ['mammal/raccoon', 1.4, [1, 2], 'bank'], ['mammal/fox', 1.2, [1, 1], 'open'], ['mammal/beaver', 1.4, [2, 2], 'bank'], ['mammal/otter', 1, [1, 2], 'bank'], ['mammal/skunk', 1, [1, 1], 'open'], ['wild/virginia-opossum', 0.8, [1, 1], 'wood'], ['wild/eastern-cottontail', 2.4, [1, 3], 'open'], ['wild/eastern-chipmunk', 1.4, [1, 2], 'wood'], ['wild/eastern-gray-squirrel', 1.4, [1, 2], 'wood'], ['bird/turkey', 1.4, [3, 5], 'open'], ['bird/owl', 0.9, [1, 1], 'tree'], ['bird/cardinal', 1, [1, 2], 'home'], ['wild/blue-jay', 1.2, [1, 2], 'tree'], ['wild/downy-woodpecker', 0.9, [1, 1], 'tree'], ['wild/american-robin', 1.1, [1, 2], 'home'], ['bird/duck', 1.2, [2, 4], 'water'], ['bird/eagle', 0.7, [1, 1], 'sky'], ['wild/eastern-box-turtle', 0.8, [1, 1], 'wood'], ['reptile/american-bullfrog', 0.8, [1, 1], 'bank'], ['wild/common-garter-snake', 0.7, [1, 1], 'open'], ['wild/monarch-butterfly', 0.9, [2, 3], 'flower'], ['wild/firefly', 0.4, [2, 3], 'open'], ['wild/pill-bug', 0.4, [1, 1], 'log']],
     homes: [['building/house', 3, { colorway: 'coastal' }], ['building/victorian', 1.6], ['building/farmhouse', 2, { walls: 'clapboard' }], ['building/bungalow', 1.2], ['building/log-cabin', 0.8]],
-    heart: [['building/chapel', 1], ['building/school', 0.8], ['building/shop', 1], ['building/bandstand', 0.8], ['building/library', 0.5], ['building/fire-station', 0.5], ['building/railway-station', 0.4]],
+    heart: [['building/chapel', 1], ['building/school', 0.8], ['building/shop', 1], ['building/bandstand', 0.8], ['building/library', 0.5], ['building/fire-station', 0.5]],
     farm: [['building/farmhouse', 1, { walls: 'clapboard' }], ['building/barn', 1], ['building/silos', 0.8], ['building/stable', 0.6], ['building/hen-house', 0.6], ['building/shed', 0.6]],
     outposts: [['building/watermill', 'stream', 0.8], ['building/boathouse', 'lake', 0.9], ['building/log-cabin', 'lake', 0.9], ['building/fire-lookout', 'summit', 0.8], ['building/treehouse', 'wood', 0.5], ['building/sawmill', 'river', 0.6], ['building/picnic-shelter', 'open', 0.5], ['building/light-station', 'headland', 1]],
     yard: [['thing/log-pile', 1.6], ['thing/swings', 0.8], ['thing/picnic-table', 1], ['thing/flower-bed', 1], ['thing/bird-bath', 0.8], ['thing/raised-bed', 0.8]],
@@ -227,8 +235,10 @@ export const PLACES: Place[] = [
     farmyard: [['thing/hay-bales', 1.6], ['thing/trough', 1], ['thing/farm-cart', 0.8], ['thing/log-pile', 1], ['thing/crates', 0.8]],
     stock: [['mammal/cow', 2.4, [3, 6]], ['mammal/horse', 1.4, [2, 3]], ['mammal/sheep', 1.2, [4, 6]], ['bird/rooster', 1, [3, 5]], ['mammal/pig', 0.6, [2, 4]]],
     bounds: RAILS, bridge: { road: { type: 'covered' }, path: { type: 'logs' } },
+    rail: { from: 256, train: ['vehicle/regional-train', 1, { colorway: 'Overland Expedition' }] },
     works: ['timber', 'camp', 'landing', 'quarry', 'harbour', 'marina', 'wind', 'solar', 'airfield', 'depot', 'stone-works', 'relief', 'forward-base'],
     cars: [['vehicle/suv', 2], ['vehicle/strada', 1.8], ['vehicle/pickup', 1.4], ['vehicle/crossover', 1.2], ['vehicle/mountain-bike', 0.6], ['vehicle/convertible', 0.3], ['vehicle/delivery-van', 0.4]], parked: 0.7,
+    through: [VAN, LORRY, MOTORHOME, BUS],
     boats: [['thing/dinghy', 1.4], ['vehicle/sailboat', 1], ['vehicle/speedboat', 0.5]],
     finds: ['geology/granite', 'geology/garnet', 'geology/mica', 'geology/schist', 'geology/marble', 'geology/beryl', 'geology/slate'],
     sights: [old('tree/maple', 'Old maple'), ['rock/cluster', 'wood', 'Glacial boulders', 1.2], VIEW, SIGN, LOGS, FIRE, TABLE],
@@ -259,8 +269,10 @@ export const PLACES: Place[] = [
     farmyard: [['thing/trough', 1.4], ['thing/haystack', 1.2], ['thing/log-pile', 1], ['thing/sacks', 0.6]],
     stock: [['mammal/sheep', 4, [6, 11]], ['mammal/highlandCow', 1.6, [2, 4]], ['mammal/horse', 0.5, [1, 2]]],
     bounds: DRY_STONE, bridge: { road: { type: 'arches', masonry: 'rubble', rise: 1.3 }, path: { type: 'stones' } },
+    rail: { from: 384, wild: true, train: ['vehicle/regional-train', 1, { colorway: 'Signal Blue' }], climb: 0.03 },
     works: ['camp', 'landing', 'wind', 'harbour', 'quarry', 'timber', 'marina', 'relief'],
     cars: [['vehicle/bastion-110', 1.6], ['vehicle/strada', 1.4], ['vehicle/crossover', 1], ['vehicle/mountain-bike', 0.6], ['vehicle/ridge-quad', 0.8], ['vehicle/motorcycle', 0.4]], parked: 0.6,
+    through: [VAN, LORRY, MOTORHOME, BUS], left: true,
     boats: [['thing/dinghy', 2], ['weather/fishing-boat', 1], ['human/kayak', 0.8]],
     finds: ['geology/gneiss', 'geology/schist', 'geology/quartzite', 'geology/garnet', 'geology/granite', 'geology/smoky-quartz', 'geology/agate'],
     sights: [old('tree/pine', 'Old Scots pine'), ['thing/standing-stone', 'height'], CRAG, ERRATIC, VIEW, SIGN],
@@ -290,8 +302,10 @@ export const PLACES: Place[] = [
     farmyard: [['thing/hay-bales', 1.4], ['thing/trough', 1.2], ['thing/farm-cart', 0.8], ['thing/log-pile', 1.4]],
     stock: [['mammal/domesticGoat', 1, [3, 5]], ['mammal/cow', 4, [4, 7]], ['mammal/sheep', 1.2, [4, 8]], ['mammal/horse', 0.6, [1, 3]]],
     bounds: { style: 'ranch', height: 1.1 }, bridge: { road: { type: 'arches', masonry: 'ashlar' }, path: { type: 'timber' } },
+    rail: { from: 256, train: ['vehicle/regional-train', 1], climb: 0.06 },
     works: ['camp', 'timber', 'landing', 'quarry', 'solar', 'marina', 'airfield', 'relief', 'stone-works'],
     cars: [['vehicle/strada', 1.8], ['vehicle/crossover', 1.4], ['vehicle/trail-4x4', 0.7], ['vehicle/mountain-bike', 1], ['vehicle/conversion-van', 0.5], ['vehicle/motorcycle', 0.5]], parked: 0.6,
+    through: [VAN, LORRY, MOTORHOME, BUS],
     boats: [['thing/dinghy', 2], ['vehicle/sailboat', 0.8]],
     finds: ['geology/gneiss', 'geology/quartz', 'geology/smoky-quartz', 'geology/marble', 'geology/serpentinite', 'geology/fluorite', 'geology/mica'],
     sights: [old('tree/larch', 'Old larch'), VIEW, ['thing/trough', 'way', 'Water trough'], CRAG, LOGS, SIGN, HIVES],
@@ -321,8 +335,10 @@ export const PLACES: Place[] = [
     farmyard: [['thing/barrels', 1.4], ['thing/farm-cart', 1], ['thing/crates', 1], ['thing/beehives', 1]],
     stock: [['mammal/domesticGoat', 1.6, [4, 7]], ['mammal/sheep', 2.4, [5, 9]], ['mammal/donkey', 1.2, [1, 2]], ['bird/rooster', 1, [2, 5]], ['mammal/pig', 0.6, [2, 3]]], green: 'dry',
     bounds: DRY_STONE, bridge: { road: { type: 'arches', masonry: 'ashlar' }, path: { type: 'stones' } },
+    rail: { from: 384, train: ['vehicle/regional-train', 1, { colorway: 'Showroom Platinum' }] },
     works: ['harbour', 'marina', 'solar', 'camp', 'quarry', 'fort', 'stone-works', 'wind', 'airfield', 'depot', 'relief'],
     cars: [['vehicle/pulse', 2], ['vehicle/convertible', 1], ['vehicle/solara', 0.8], ['vehicle/sedan', 0.8], ['vehicle/cruiser', 0.5], ['vehicle/e-scooter', 0.8], ['vehicle/delivery-van', 0.5]], parked: 0.6,
+    through: [VAN, LORRY, MOTORHOME, BUS],
     boats: [['vehicle/sailboat', 1.6], ['weather/fishing-boat', 1.4], ['vehicle/motor-yacht', 0.6], ['thing/dinghy', 1]],
     finds: ['geology/marble', 'geology/limestone', 'geology/travertine', 'geology/sulfur', 'geology/pumice', 'geology/calcite', 'geology/gypsum', 'find/scallop', 'find/cuttlebone', 'find/sea-glass'],
     sights: [old('tree/pine', 'Old stone pine'), ['thing/stone-well', 'way'], ['thing/trilithon', 'height', 'Dolmen', 0.65], HIVES, VIEW, CRAG, old('tree/cedar', 'Old cedar')],
@@ -352,8 +368,10 @@ export const PLACES: Place[] = [
     farmyard: [['thing/hay-bales', 1], ['thing/trough', 1.4], ['thing/log-pile', 1]],
     stock: [['mammal/palomino', 0.8, [1, 2]], ['mammal/horse', 2, [3, 5]]],
     bounds: RAILS, bridge: { road: { type: 'truss' }, path: { type: 'logs' } },
+    rail: { from: 384, wild: true, train: ['vehicle/regional-train', 1, { colorway: 'Showroom Platinum' }], climb: 0.04 },
     works: ['timber', 'camp', 'landing', 'quarry', 'airfield', 'marina', 'wind', 'stone-works', 'relief'],
     cars: [['vehicle/pickup', 2], ['vehicle/suv', 1.2], ['vehicle/trail-4x4', 1.2], ['vehicle/mountain-bike', 0.7], ['vehicle/dirt-bike', 0.4], ['vehicle/apex-sxs', 0.4]], parked: 0.7,
+    through: [VAN, LORRY, MOTORHOME],
     boats: [['thing/dinghy', 2], ['human/kayak', 1]],
     finds: ['geology/amethyst', 'geology/granite', 'geology/pyrite', 'geology/galena', 'geology/fluorite', 'geology/gneiss', 'geology/quartz-geode'],
     sights: [old('tree/fir', 'Old fir', 'open', 1.35), ERRATIC, CRAG, FIRE, LOGS, SIGN, ['thing/tent', 'bank']],
@@ -382,8 +400,10 @@ export const PLACES: Place[] = [
     farmyard: [['thing/log-pile', 1.6], ['thing/trough', 0.8]],
     stock: [['mammal/husky', 1, [3, 5], 'Sled dog']], green: 'soil',
     bounds: { style: 'palisade', height: 1.2 }, bridge: { road: { type: 'timber' }, path: { type: 'logs' } },
+    rail: { from: 384, wild: true, train: ['vehicle/regional-train', 1, { colorway: 'Signal Blue' }] },
     works: ['timber', 'landing', 'airfield', 'camp', 'marina', 'base', 'quarry', 'wind', 'relief'],
     cars: [['vehicle/pickup', 2], ['vehicle/snowmobile', 1.2], ['vehicle/ridge-quad', 1], ['vehicle/suv', 0.8], ['vehicle/trail-4x4', 0.8]], parked: 0.7,
+    through: [VAN, LORRY, MOTORHOME],
     boats: [['thing/dinghy', 2], ['vehicle/seaplane', 0.9], ['human/kayak', 0.6]],
     finds: ['geology/gneiss', 'geology/granite', 'geology/pegmatite', 'geology/feldspar', 'geology/magnetite', 'geology/ironstone', 'geology/graphite'],
     sights: [old('tree/spruce', 'Old spruce', 'open', 1.35), ['rock/cluster', 'bank', 'Glacial boulders', 1.1], FIRE, LOGS, ['thing/dinghy', 'bank', 'Boat on the shore'], SIGN, ['thing/tent', 'bank']],
@@ -404,7 +424,7 @@ export const PLACES: Place[] = [
     shore: [...REEDS, ['tree/shrub', 0.8]], afloat: [], rocks: rocks(0.3),
     wildlife: [['mammal/prairieDog', 2.4, [4, 7], 'open'], ['mammal/bison', 4, [6, 12], 'open'], ['wild/pronghorn', 2.4, [3, 6], 'open'], ['mammal/deer', 1.2, [2, 3], 'bank'], ['wild/coyote', 1.2, [1, 2], 'open'], ['wild/eastern-cottontail', 2, [1, 3], 'open'], ['mammal/grayFox', 0.7, [1, 1], 'open'], ['mammal/skunk', 0.7, [1, 1], 'open'], ['mammal/raccoon', 0.7, [1, 1], 'bank'], ['bird/crane', 1.2, [3, 6], 'bank'], ['bird/turkey', 1.2, [3, 5], 'open'], ['bird/owl', 0.8, [1, 1], 'tree'], ['bird/falcon', 0.9, [1, 1], 'sky'], ['wild/mourning-dove', 1, [2, 3], 'farm'], ['bird/duck', 0.8, [2, 4], 'water'], ['wild/monarch-butterfly', 1, [2, 4], 'flower'], ['wild/bumblebee', 0.8, [1, 2], 'flower'], ['wild/field-cricket', 0.7, [1, 2], 'open'], ['wild/common-garter-snake', 0.6, [1, 1], 'open'], ['wild/eastern-box-turtle', 0.7, [1, 1], 'open']],
     homes: [['building/farmhouse', 3, { walls: 'clapboard' }], ['building/house', 1.4], ['building/bungalow', 1.4]],
-    heart: [['building/chapel', 1], ['building/railway-station', 0.8], ['building/shop', 0.8], ['building/school', 0.6], ['building/steel-water-tower', 0.8]],
+    heart: [['building/chapel', 1], ['building/shop', 0.8], ['building/school', 0.6], ['building/steel-water-tower', 0.8]],
     farm: [['building/farmhouse', 1, { walls: 'clapboard' }], ['building/barn', 1], ['building/silos', 1], ['building/wind-pump', 1], ['building/hen-house', 0.6], ['building/stable', 0.5]],
     outposts: [['building/wind-pump', 'open', 2], ['building/tipi-camp', 'river', 1], ['building/hillside-house', 'height', 0.6], ['building/bird-hide', 'lake', 0.5]],
     yard: [['thing/raised-bed', 1], ['thing/swings', 0.7], ['thing/flower-bed', 0.8], ['thing/log-pile', 1]],
@@ -412,8 +432,10 @@ export const PLACES: Place[] = [
     farmyard: [['thing/hay-bales', 2], ['thing/trough', 1.2], ['thing/farm-cart', 1], ['thing/grain-bin', 0.8], ['thing/scarecrow', 0.6]],
     stock: [['mammal/angus', 2, [4, 8], 'Angus cattle'], ['mammal/cow', 1.4, [4, 7]], ['mammal/longhorn', 0.8, [3, 5]], ['mammal/horse', 1.4, [2, 4]], ['bird/rooster', 0.8, [3, 5]]],
     bounds: WIRE, bridge: { road: { type: 'truss' }, path: { type: 'timber' } },
+    rail: { from: 256, wild: true, train: ['vehicle/regional-train', 1, { colorway: 'Showroom Platinum' }] },
     works: ['wind', 'airfield', 'robot-farm', 'camp', 'solar', 'depot', 'relief', 'stone-works', 'quarry', 'forward-base'],
     cars: [['vehicle/farm-pickup', 2], ['vehicle/pickup', 1.6], ['vehicle/suv', 0.8], ['vehicle/ridge-quad', 0.6], ['vehicle/livestock-trailer', 0.5], ['vehicle/flatbed-trailer', 0.4]], parked: 0.9,
+    through: [VAN, LORRY, MOTORHOME],
     boats: [['thing/dinghy', 1]],
     finds: ['geology/limestone', 'geology/shale', 'geology/gypsum', 'geology/halite', 'geology/coal', 'geology/septarian-nodule', 'geology/celestite-geode'],
     sights: [old('tree/broadleaf', 'Lone cottonwood'), ['rock/boulder', 'open', 'Buffalo rubbing stone', 1.3], ['thing/farm-cart', 'way', 'Old wagon'], ['thing/hay-bales', 'open'], ['thing/stone-well', 'way'], SIGN],
@@ -442,8 +464,10 @@ export const PLACES: Place[] = [
     farmyard: [['thing/trough', 1.6], ['thing/farm-cart', 1], ['thing/crates', 0.6]],
     stock: [['mammal/longhorn', 1.2, [3, 5]], ['mammal/horse', 1.2, [2, 4]], ['mammal/sheep', 1.4, [4, 7]], ['mammal/donkey', 0.8, [1, 2]]], green: 'redsand',
     bounds: RAILS, bridge: { road: { type: 'truss' }, path: { type: 'suspension' } },
+    rail: { from: 384, train: ['vehicle/regional-train', 1, { colorway: 'Heritage Racing' }] },
     works: ['quarry', 'solar', 'camp', 'airfield', 'stone-works', 'depot', 'relief', 'forward-base'],
     cars: [['vehicle/pickup', 1.6], ['vehicle/trail-4x4', 1.2], ['vehicle/apex-sxs', 0.8], ['vehicle/dirt-bike', 0.6], ['vehicle/basecamp-pod', 0.4], ['vehicle/cruiser', 0.5]], parked: 0.8,
+    through: [VAN, LORRY, MOTORHOME],
     boats: [],
     finds: ['geology/copper-ore', 'geology/malachite', 'geology/azurite', 'geology/amethyst-geode', 'geology/thunder-egg', 'geology/sandstone', 'geology/rhyolite', 'geology/obsidian'],
     sights: [old('tree/saguaro', 'Giant saguaro', 'open', 1.25), old('tree/joshua-tree', 'Old Joshua tree', 'open', 1.3), CRAG, ['rock/cluster', 'height', 'Red boulders', 1.3], ['thing/trough', 'way', 'Water trough'], SIGN],
@@ -471,8 +495,10 @@ export const PLACES: Place[] = [
     farmyard: [['thing/barrels', 1], ['thing/crates', 1]],
     stock: [['bird/rooster', 1, [2, 5]], ['mammal/dog', 0.5, [1, 1]]], green: 'grass',
     bounds: WIRE, bridge: { road: { type: 'timber' }, path: { type: 'boardwalk' } },
+    rail: { from: 512, train: ['vehicle/regional-train', 1, { colorway: 'Showroom Platinum' }] },
     works: ['landing', 'camp', 'marina', 'relief', 'airfield', 'depot', 'solar'],
     cars: [['vehicle/pickup', 1.8], ['vehicle/ridge-quad', 1], ['vehicle/boat-trailer', 0.7], ['vehicle/suv', 0.6]], parked: 0.6,
+    through: [VAN, LORRY, MOTORHOME],
     boats: [['vehicle/airboat', 2], ['vehicle/pontoon', 1.2], ['thing/dinghy', 1], ['vehicle/houseboat', 0.7]],
     finds: ['geology/halite', 'geology/sulfur', 'geology/mudstone', 'geology/kaolinite', 'geology/coal'],
     sights: [old('tree/bald-cypress', 'Old cypress', 'bank', 1.3), ['thing/lobster-pots', 'bank', 'Crab traps'], ['thing/dinghy', 'bank', 'Boat on the bank'], ['thing/drying-rack', 'way'], LOGS, VIEW],
@@ -530,8 +556,10 @@ export const PLACES: Place[] = [
     farmyard: [['thing/trough', 1.2], ['thing/sacks', 1], ['thing/log-pile', 1]],
     stock: [['mammal/brahman', 2, [4, 7], 'Zebu'], ['mammal/domesticGoat', 1.2, [3, 6]], ['mammal/donkey', 0.6, [1, 2]], ['bird/rooster', 0.6, [2, 4]]], green: 'soil',
     bounds: WATTLE, bridge: { road: { type: 'timber' }, path: { type: 'logs' } },
+    rail: { from: 384, train: ['vehicle/regional-train', 1, { colorway: 'Site-Work Heavy' }] },
     works: ['camp', 'airfield', 'solar', 'quarry', 'relief', 'marina'],
     cars: [['vehicle/safari-110', 2], ['vehicle/bastion-110', 1], ['vehicle/motorcycle', 1], ['vehicle/bicycle', 0.8]], parked: 0.5,
+    through: [LORRY], left: true,
     boats: [['thing/dinghy', 1.4]],
     finds: ['geology/obsidian', 'geology/basalt', 'geology/volcanic-tuff', 'geology/gneiss', 'geology/ruby', 'geology/scoria', 'geology/graphite'],
     sights: [old('tree/baobab', 'Old baobab', 'open', 1.25), ['rock/cluster', 'open', 'Kopje', 1.8], old('tree/acacia', 'Old acacia', 'open', 1.3), ['rock/boulder', 'open', 'Lookout rock', 1.5], ['thing/stone-well', 'way'], SIGN],
@@ -561,6 +589,7 @@ export const PLACES: Place[] = [
     bounds: { style: 'wattle', height: 1.3 }, bridge: { road: { type: 'arches' }, path: { type: 'logs' } },
     works: ['solar', 'airfield', 'quarry', 'relief', 'camp'],
     cars: [['vehicle/bastion-110', 1.4], ['vehicle/pickup', 1], ['vehicle/motorcycle', 1]], parked: 0.35,
+    through: [LORRY],
     boats: [],
     finds: ['geology/desert-rose', 'geology/sandstone', 'geology/gypsum', 'geology/halite', 'geology/ironstone', 'geology/limestone', 'geology/coquina'],
     sights: [['thing/stone-well', 'way', 'Desert well'], ['rock/cluster', 'height', 'Wind-worn rocks', 1.4], CRAG, old('tree/acacia', 'Lone acacia', 'open', 0.9), old('tree/date-palm', 'Old date palm', 'bank', 1.2), ['thing/tent', 'open', 'Traveller’s tent']],
@@ -589,6 +618,7 @@ export const PLACES: Place[] = [
     bounds: WATTLE, bridge: { road: { type: 'timber' }, path: { type: 'suspension' } },
     works: ['airfield', 'landing', 'timber', 'marina', 'relief', 'base'],
     cars: [['vehicle/dirt-bike', 1.4], ['vehicle/motorcycle', 1], ['vehicle/ridge-quad', 0.6]], parked: 0.35,
+    through: [LORRY],
     boats: [['thing/dinghy', 3], ['vehicle/houseboat', 0.9], ['vehicle/seaplane', 0.6]],
     finds: ['geology/bauxite', 'geology/kaolinite', 'geology/ironstone', 'geology/manganese-ore', 'geology/mudstone', 'geology/quartz'],
     sights: [old('tree/jungle', 'Kapok tree', 'wood', 1.35), ['thing/dinghy', 'bank', 'Boat on the bank'], ['rock/cluster', 'bank', 'River boulders'], ['thing/drying-rack', 'way'], old('tree/palm', 'Old palm', 'open', 1.2)],
@@ -620,8 +650,10 @@ export const PLACES: Place[] = [
     farmyard: [['thing/farm-cart', 1.2], ['thing/sacks', 1.2], ['thing/hen-coop', 0.8]],
     stock: [['mammal/waterBuffalo', 1.8, [2, 4]], ['mammal/brahman', 0.6, [1, 3], 'Zebu'], ['bird/rooster', 1.2, [3, 6]], ['mammal/pig', 0.8, [2, 4]]], green: 'soil',
     bounds: BAMBOO, bridge: { road: { type: 'timber' }, path: { type: 'suspension' } },
+    rail: { from: 384, train: ['vehicle/regional-train', 1, { colorway: 'Signal Blue' }] },
     works: ['harbour', 'quarry', 'landing', 'timber', 'camp', 'solar', 'marina', 'relief', 'stone-works'],
     cars: [['vehicle/motorcycle', 2], ['vehicle/city-bike', 1.2], ['vehicle/cruiser', 0.6], ['vehicle/farm-pickup', 0.6]], parked: 0.6,
+    through: [LORRY], left: true,
     boats: [['thing/dinghy', 2], ['weather/fishing-boat', 1]],
     finds: ['geology/ruby', 'geology/sapphire', 'geology/limestone', 'geology/bauxite', 'geology/marble', 'geology/calcite', 'find/cowrie', 'find/conch'],
     sights: [old('tree/jungle', 'Strangler fig', 'wood', 1.3), ['thing/stone-lantern', 'way'], ['rock/cluster', 'wood', 'Mossy boulders', 1.1], ['thing/stone-well', 'way'], CRAG, ['thing/garden-obelisk', 'wood', 'Forgotten spire', 0.8]],
@@ -650,8 +682,10 @@ export const PLACES: Place[] = [
     farmyard: [['thing/farm-cart', 1], ['thing/sacks', 1], ['thing/hen-coop', 0.8]],
     stock: [['mammal/waterBuffalo', 1, [1, 2]], ['mammal/pig', 1.2, [2, 4]], ['bird/rooster', 1.2, [3, 6]], ['bird/duck', 0.8, [3, 5]]],
     bounds: BAMBOO, bridge: { road: { type: 'arches', masonry: 'ashlar' }, path: { type: 'moon' } },
+    rail: { from: 384, train: ['vehicle/regional-train', 1, { colorway: 'Overland Expedition' }], climb: 0.04 },
     works: ['quarry', 'solar', 'camp', 'stone-works', 'wind', 'relief', 'robot-farm'],
     cars: [['vehicle/e-bike', 2], ['vehicle/e-scooter', 1], ['vehicle/crossover', 0.8], ['vehicle/kestrel-ev', 0.7], ['vehicle/farm-pickup', 0.6]], parked: 0.5,
+    through: [VAN, LORRY, MOTORHOME, BUS],
     boats: [['thing/dinghy', 1]],
     finds: ['geology/limestone', 'geology/cinnabar', 'geology/slate', 'geology/talc', 'geology/fluorite', 'geology/mixed-sulfide', 'geology/coal'],
     sights: [old('tree/small-pine', 'Crag pine', 'height', 1.4), ['thing/stone-lantern', 'way'], CRAG, VIEW, ['rock/cluster', 'bank', 'Stream boulders'], old('tree/cherry', 'Old cherry tree')],
@@ -673,7 +707,7 @@ export const PLACES: Place[] = [
     shore: [['plant/reeds', 3, { s: [0.4, 0.65], clump: 0.85 }], ['tree/cherry', 0.8, { s: T }], ['plant/moss', 1.4]], afloat: [['plant/lotus', 2.6, { clump: 0.7 }], ['plant/water-lilies', 0.8, { s: [0.35, 0.6], clump: 0.8 }]], rocks: rocks(1.2),
     wildlife: [['mammal/macaque', 1.6, [3, 6], 'wood', { name: 'Macaque' }], ['mammal/fox', 1.6, [1, 2], 'wood'], ['mammal/boar', 1.6, [2, 4], 'wood'], ['mammal/bear', 0.6, [1, 1], 'wood'], ['mammal/squirrel', 1.4, [1, 2], 'wood'], ['mammal/hare', 1.6, [1, 2], 'open', { name: 'Hare' }], ['mammal/fallowDeer', 2.4, [2, 5], 'open', { name: 'Deer' }], ['mammal/badger', 0.8, [1, 1], 'wood', { name: 'Badger' }], ['mammal/otter', 0.6, [1, 1], 'bank', { name: 'Otter' }], ['bird/heron', 1.4, [1, 2], 'bank'], ['bird/kingfisher', 1, [1, 1], 'bank'], ['bird/duck', 1.4, [2, 4], 'water'], ['bird/swan', 0.9, [2, 2], 'water'], ['bird/crow', 1, [2, 3], 'farm'], ['bird/falcon', 0.8, [1, 1], 'sky'], ['bird/pigeon', 0.8, [2, 4], 'home'], ['wild/honeybee', 0.7, [1, 2], 'flower'], ['wild/praying-mantis', 0.6, [1, 1], 'flower'], ['wild/stag-beetle', 0.8, [1, 1], 'log'], ['mammal/cat', 0.8, [1, 2], 'home'], ['water/fish-school', 0.6, [2, 3], 'reef']],
     homes: [['building/japanese-house', 1]],
-    heart: [['building/shrine', 1], ['building/tea-pavilion', 0.8], ['building/pagoda', 0.7], ['building/railway-station', 0.4]],
+    heart: [['building/shrine', 1], ['building/tea-pavilion', 0.8], ['building/pagoda', 0.7]],
     farm: [['building/japanese-house', 1], ['building/granary', 0.7], ['building/shed', 0.6]],
     outposts: [['building/shrine', 'height', 1], ['building/pagoda', 'height', 0.7], ['building/tea-pavilion', 'lake', 0.9], ['building/fishing-pier', 'shore', 0.6], ['building/light-station', 'headland', 0.6]],
     yard: [['thing/stone-lantern', 1.6], ['thing/garden-pond', 1], ['thing/topiary', 1], ['thing/plant-pots', 1]],
@@ -681,8 +715,10 @@ export const PLACES: Place[] = [
     farmyard: [['thing/sacks', 1.2], ['thing/farm-cart', 1], ['thing/log-pile', 1], ['thing/drying-rack', 1]],
     stock: [['mammal/cow', 1, [2, 3]], ['bird/rooster', 1, [3, 5]]],
     bounds: BAMBOO, bridge: { road: { type: 'moon', rise: 1.2 }, path: { type: 'moon' } },
+    rail: { from: 256, train: ['vehicle/regional-train', 1, { colorway: 'Heritage Racing' }], climb: 0.04 },
     works: ['harbour', 'solar', 'camp', 'landing', 'robot-farm', 'timber', 'marina', 'quarry', 'relief'],
     cars: [['vehicle/pulse', 2], ['vehicle/kestrel-ev', 1], ['vehicle/linea', 1], ['vehicle/city-bike', 1.2], ['vehicle/farm-pickup', 0.6], ['vehicle/e-scooter', 0.5]], parked: 0.55,
+    through: [VAN, LORRY, MOTORHOME, BUS], left: true,
     boats: [['weather/fishing-boat', 1.4], ['thing/dinghy', 1]],
     finds: ['geology/andesite', 'geology/obsidian', 'geology/sulfur', 'geology/scoria', 'geology/chalcedony', 'geology/volcanic-tuff', 'geology/serpentinite'],
     sights: [old('tree/cherry', 'Old cherry tree'), ['thing/stone-lantern', 'way'], ['thing/torii', 'way'], VIEW, ['rock/cluster', 'bank', 'Stream boulders'], old('tree/cedar', 'Old cedar', 'wood', 1.3)],
@@ -713,8 +749,10 @@ export const PLACES: Place[] = [
     farmyard: [['thing/hay-bales', 1.2], ['thing/trough', 1.2], ['thing/log-pile', 0.8]],
     stock: [['mammal/shetlandPony', 0.7, [2, 4]], ['mammal/sheep', 4, [6, 10]], ['mammal/cow', 1.4, [3, 5]], ['mammal/horse', 0.5, [1, 2]], ['bird/rooster', 0.6, [2, 4]]],
     bounds: DRY_STONE, bridge: { road: { type: 'arches', masonry: 'rubble' }, path: { type: 'timber' } },
+    rail: { from: 384, train: ['vehicle/regional-train', 1, { colorway: 'Overland Expedition' }] },
     works: ['harbour', 'fort', 'camp', 'marina', 'wind', 'quarry', 'solar', 'airfield', 'relief', 'stone-works'],
     cars: [['vehicle/crossover', 1.6], ['vehicle/strada', 1.4], ['vehicle/pulse', 1], ['vehicle/camper-van', 0.9], ['vehicle/bicycle', 0.8], ['vehicle/mountain-bike', 0.5]], parked: 0.6,
+    through: [VAN, LORRY, MOTORHOME, BUS],
     boats: [['weather/fishing-boat', 2], ['vehicle/sailboat', 1.6], ['human/kayak', 0.8], ['vehicle/sport-fisher', 0.5]],
     finds: ['geology/chalk', 'geology/chert', 'geology/limestone', 'geology/basalt', 'geology/serpentinite', 'find/scallop', 'find/mussels', 'find/mermaids-purse', 'find/cuttlebone', 'find/driftwood'],
     sights: [['thing/standing-stone', 'height'], ['thing/trilithon', 'height', 'Dolmen', 0.65], VIEW, ['thing/dinghy', 'shore', 'Boat on the beach'], ['thing/lobster-pots', 'shore'], SIGN, CRAG],
@@ -748,6 +786,7 @@ export const PLACES: Place[] = [
     bounds: PICKET, bridge: { road: { type: 'timber' }, path: { type: 'timber' } },
     works: ['marina', 'harbour', 'fort', 'camp', 'airfield', 'solar', 'wind', 'relief'],
     cars: [['vehicle/convertible', 1.4], ['vehicle/trail-4x4', 1.2], ['vehicle/city-bike', 1], ['vehicle/e-scooter', 0.7], ['vehicle/pickup', 0.6]], parked: 0.6,
+    through: [VAN, LORRY, MOTORHOME], left: true,
     boats: [['vehicle/sailboat', 2], ['vehicle/sport-fisher', 1], ['vehicle/motor-yacht', 0.8], ['weather/fishing-boat', 1], ['vehicle/jet-ski', 0.6]],
     finds: ['geology/coquina', 'geology/limestone', 'geology/bauxite', 'geology/andesite', 'find/conch', 'find/sand-dollar', 'find/cowrie', 'find/sea-glass', 'find/dried-starfish', 'find/driftwood'],
     sights: [['thing/dinghy', 'shore', 'Boat on the beach'], ['find/driftwood', 'shore', 'Driftwood', 3], old('tree/palm', 'Old palm', 'shore', 1.15), ['rock/cluster', 'height', 'Peak rocks', 1.1], ['thing/lobster-pots', 'shore'], ['thing/drying-rack', 'shore'], old('tree/jungle', 'Old kapok', 'wood', 1.1)],
@@ -767,11 +806,13 @@ export function planFor(place: string, over: Partial<RegionPlan> = {}): RegionPl
   const p = placeById(place), plan: RegionPlan = { ...PLAN, ...p.plan, ...over, place: p.id, marks: over.marks ?? [] };
   // (a country's height is that of 256 m of it)
   if (over.height === undefined) plan.height = plan.land === p.plan.land ? heightIn(p.plan.height, 256, plan) : heightsOf(plan)[2];
-  return { ...plan, works: over.works ?? startsWith(p, plan) };
+  return { ...plan, works: over.works ?? startsWith(p, plan), rail: over.rail ?? hasRail(p, plan) };
 }
-/** a plan with something changed; its places of work follow for as long as they are the ones it would start with */
+/** whether a railway runs through a land from the start */
+export const hasRail = (p: Place, plan: RegionPlan) => !!p.rail && plan.people > (p.rail.wild ? 0 : 1) && Math.min(plan.width, plan.depth) >= p.rail.from;
+/** a plan with something changed; its places of work and its railway follow for as long as they are the ones it would start with */
 function changed(plan: RegionPlan, over: Partial<RegionPlan>): RegionPlan {
-  const p = placeById(plan.place), next = { ...plan, ...over };
+  const p = placeById(plan.place), next = { ...plan, ...over, ...(!!plan.rail === hasRail(p, plan) ? { rail: hasRail(p, { ...plan, ...over }) } : {}) };
   return JSON.stringify(plan.works ?? []) === JSON.stringify(startsWith(p, plan)) ? { ...next, works: startsWith(p, next) } : next;
 }
 /** the same plan for land of another form, which rises as high as such land does */
@@ -785,5 +826,5 @@ export function planWithSize(plan: RegionPlan, width: number, depth: number): Re
 /** the same stretch of land, with what was put on its map, in another country */
 export function planWithPlace(plan: RegionPlan, place: string): RegionPlan {
   const { seed, width, depth } = plan, p = placeById(place), built = new Set([...p.homes, ...p.heart, ...p.farm, ...p.outposts].map((b) => b[0]));
-  return planFor(place, { seed, width, depth, marks: plan.marks.filter((m) => m.kind === 'landmark' ? built.has(m.asset ?? '') : m.kind === 'site' ? p.works.includes(m.asset ?? '') : true) });
+  return planFor(place, { seed, width, depth, marks: plan.marks.filter((m) => m.kind === 'rail' ? !!p.rail : m.kind === 'landmark' ? built.has(m.asset ?? '') : m.kind === 'site' ? p.works.includes(m.asset ?? '') : true) });
 }

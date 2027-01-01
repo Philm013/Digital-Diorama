@@ -26,7 +26,7 @@ export interface TerrainDoc {
 }
 
 export type BaseDoc =
-  | { kind: 'terrain'; terrain: TerrainDoc; /** woods, meadows and rocks drawn by the thousand */ plants?: PlantsDoc }
+  | { kind: 'terrain'; terrain: TerrainDoc; /** woods, meadows and rocks drawn by the thousand */ plants?: PlantsDoc; /** the ways its trains and cars go on */ ways?: WayDoc[] }
   | { kind: 'asset'; asset: string; params: Record<string, unknown> };
 
 /** Changes to the painted backdrop; every field left out keeps the preset's own choice. */
@@ -76,6 +76,18 @@ export interface EnvDoc {
   bleach?: number;
 }
 
+/** A road or a railway whose cars and trains go along it by themselves (motion/traffic.ts). */
+export interface WayDoc {
+  kind: 'road' | 'rail';
+  /** points about a metre apart: x, z, and its height where it does not lie on the ground (rails, bridges, level crossings) */
+  path: [x: number, z: number, y?: number][];
+  width: number;
+  /** people drive on the left there */
+  left?: boolean;
+  /** its trains go through without a stop */
+  passes?: boolean;
+}
+
 /** A thing placed in a world: which asset, with which settings, and where. */
 export interface ItemDoc {
   id: string;
@@ -91,6 +103,8 @@ export interface ItemDoc {
   grounded: boolean;
   /** the id of the item it stands or hangs on, which takes it along when it is moved */
   on?: string;
+  /** it goes about by itself while the world is alive: an animal does unless this is false; a car on a road and a train on its rails go along them if it is true */
+  ambient?: boolean;
   hidden?: boolean;
 }
 

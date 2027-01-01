@@ -4,7 +4,7 @@ import type { Grid } from './grid.ts';
 import { packPlants, type Plant } from './plants.ts';
 import type { Waters } from './drainage.ts';
 import { rockOf, type Place, type Stand } from './places.ts';
-import { FIELD, FREE, ROAD, YARD, type Settled } from './settle.ts';
+import { FIELD, FREE, RAIL, ROAD, UNDER, YARD, type Settled } from './settle.ts';
 import type { Survey } from './zones.ts';
 import type { PlantsDoc, RegionPlan } from './types.ts';
 
@@ -72,8 +72,8 @@ export function plantLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Arr
       if (!up && !asset.startsWith('rock/') && slope > 1.15) continue;
       const r = how.r ?? (up ? wide * size * 0.52 : Math.max(0.35, wide * size * 0.5));
       // room to stand: off the roads and clear of the walls
-      if (up && (nearUse(x, z, 1 + wide * size * 0.2, ROAD) || nearUse(x, z, 1.4 + wide * size * 0.32, YARD) || nearUse(x, z, 1.2, FIELD))) continue;
-      if (!up && wide * size > 1.2 && (nearUse(x, z, wide * size * 0.45, ROAD) || nearUse(x, z, wide * size * 0.45, YARD))) continue;
+      if (up && (nearUse(x, z, 1 + wide * size * 0.2, ROAD) || nearUse(x, z, 1.2 + wide * size * 0.5, RAIL) || nearUse(x, z, 0.5 + wide * size * 0.4, UNDER) || nearUse(x, z, 1.4 + wide * size * 0.32, YARD) || nearUse(x, z, 1.2, FIELD))) continue;
+      if (!up && wide * size > 1.2 && (nearUse(x, z, wide * size * 0.45, ROAD) || nearUse(x, z, wide * size * 0.5, RAIL) || nearUse(x, z, wide * size * 0.5, UNDER) || nearUse(x, z, wide * size * 0.45, YARD))) continue;
       if (up && deep[k] > -0.3 && !b.stand[0].match(/mangrove|cypress/)) continue;
       if (crowded(x, z, r, up) || people.sights.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + (up ? wide * size * 0.45 : wide * size * 0.3))) continue;
       put({ x, z, kind: shapes[Math.floor(R() * shapes.length)], turn: R() * Math.PI * 2, size, tone: clamp(0.5 + 0.3 * N.noise(x / 13, z / 13) + (R() - 0.5) * 0.35, 0, 1) }, r, up);

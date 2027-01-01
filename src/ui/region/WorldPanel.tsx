@@ -12,6 +12,7 @@ import { haptic, uiSound } from '../feedback';
 import { useLayout } from '../shell';
 import { useEngine } from '../store';
 import { Group, ReviewSheet } from './steps';
+import { quiet } from './usePlan';
 import { WorldMap } from './WorldMap';
 
 interface Goal { key: string; emoji: string; name: string; x: number; z: number; /** how wide it is (m) */ r: number }
@@ -30,7 +31,7 @@ export default function WorldPanel({ onGone, onPlan }: { /** it has gone somewhe
   useEffect(() => {
     const maker = new RegionMaker();
     let live = true;
-    maker.look(regionNow(doc.region!, base, doc.actors), phone ? 640 : 896).then((m) => { if (live && m) setMade(m); }, (e: Error) => { if (live) setFailed(e.message); });
+    maker.look(regionNow(doc.region!, base, doc.actors), phone ? 640 : 896).then((m) => { if (live && m) setMade(quiet(m)); }, (e: Error) => { if (live) setFailed(e.message); });
     return () => { live = false; maker.dispose(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc]);

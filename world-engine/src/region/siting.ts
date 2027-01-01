@@ -5,7 +5,7 @@ import { DRY, type Waters } from './drainage.ts';
 import type { Grid } from './grid.ts';
 import type { Place } from './places.ts';
 import { FREE, PIT, YARD, type Plot } from './settle.ts';
-import type { AreaMark, PlaceMark, RegionItem, RegionPlan, Road, RoadKind, SiteArea } from './types.ts';
+import type { AreaMark, PlaceMark, RegionItem, RegionPlan, Road, WayKind, SiteArea } from './types.ts';
 import { needs, worksById, type Works } from './works.ts';
 
 /** the land as it is so far, and what the people who settle it (settle.ts) have to work it with */
@@ -32,7 +32,7 @@ export interface Ground {
   plotOf: (asset: string, x: number, z: number, turn: number, role: RegionItem['role'], grow?: number) => Plot;
   free: (p: Plot, m: number) => boolean;
   /** how much harder than a walk over level ground a way from the settlement to there is (1: no harder) */
-  hard: (x: number, z: number, kind: RoadKind) => number;
+  hard: (x: number, z: number, kind: WayKind) => number;
   /** levels the ground under a plot and slopes it back to the land around it */
   level: (p: Plot, y: number, mark?: boolean, reach?: number) => void;
   /** takes the ground of a plot, which has been shaped as far as `reach` metres round it: nothing else is built there */
@@ -60,9 +60,9 @@ const benches = (q: number) => { const n = Math.floor(q / LEDGE); return n * BEN
 const gateOf = (w: Works): [number, number] => { const [u, v] = w.gate ?? [0, w.basin ? -w.d : w.d]; return Math.abs(v) >= w.d ? [u, v + Math.sign(v) * 1.6] : [u + Math.sign(u) * 1.6, v]; };
 
 /** Finds the ground each place of work needs (the largest first), shapes it and sets everything up; `gates` are where a way should lead. */
-export function layWorks(q: Ground, roadside: boolean): { sites: SiteArea[]; missing: string[]; woods: AreaMark[]; gates: [x: number, z: number, kind: RoadKind][] } {
+export function layWorks(q: Ground, roadside: boolean): { sites: SiteArea[]; missing: string[]; woods: AreaMark[]; gates: [x: number, z: number, kind: WayKind][] } {
   const { plan, place, g, h, waters, use, floor, heart, R } = q, { deep } = waters, S = Math.min(plan.width, plan.depth), N = new Noise2D(plan.seed * 67 + 9);
-  const sites: SiteArea[] = [], missing: string[] = [], woods: AreaMark[] = [], gates: [number, number, RoadKind][] = [];
+  const sites: SiteArea[] = [], missing: string[] = [], woods: AreaMark[] = [], gates: [number, number, WayKind][] = [];
   const marks = plan.marks.filter((m): m is PlaceMark => m.kind === 'site'), wanted: { w: Works; at?: PlaceMark }[] = [];
   for (const m of marks) { const w = worksById(m.asset ?? ''); if (w) wanted.push({ w, at: m }); }
   for (const id of plan.works ?? []) { const w = worksById(id); if (w && !marks.some((m) => m.asset === id)) wanted.push({ w }); }

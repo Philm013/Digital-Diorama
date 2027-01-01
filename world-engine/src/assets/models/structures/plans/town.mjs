@@ -4,7 +4,7 @@
  *
  * License: MIT.
  */
-import { along, at, bay, block, corners, count, dormer, hall, many, num, pick, Q, sides, solid, stack, storey, tan, tower, words, yard } from './shared.mjs';
+import { along, at, bay, block, corners, count, dormer, flag, hall, many, num, pick, Q, sides, solid, stack, storey, tan, tower, words, yard } from './shared.mjs';
 
 /** what a street of shops is made of */
 const SHOPS = [
@@ -195,14 +195,14 @@ export const TOWN = {
   },
   'railway-station': {
     name: 'Railway station', summary: 'A country station with a canopy on iron columns, a platform with benches and a signal of footbridge, clock and lamps.',
-    set: { platform: num('Platform', 20, 12, 20, 1, 'Length of the platform.') },
+    set: { platform: num('Platform', 20, 12, 20, 1, 'Length of the platform.'), track: flag('Track', true, 'Rails along the platform.') },
     plan(add, o) {
       const cw = o.colorway ?? 'heritage-brick', b = 0.95, L = o.platform, W = 12, D = 5.6, H = 3.2, base = { colorway: cw, ...BRICK }, win = { surfaceType: 'sashWindow', openingShape: 'segmentalArch', surround: 'voussoirs', openingScale: 0.42, sillHeight: 0.9, headHeight: 2.6 }, door = { surfaceType: 'entryDoor', openingShape: 'segmentalArch', doorMaterial: 'painted', doorStyle: 'halfLight', surround: 'voussoirs', headHeight: 2.6, width: 1.9 };
       add('foundation-base', { type: 'plinth', finish: 'brick', width: Math.min(20, L), depth: D + 4, height: b, steps: false, colorway: cw }, 0, 0, 2); add('floor-deck', { finish: 'flagstone', structure: 'none', width: Math.min(20, L), depth: D + 4, colorway: cw, outside: true }, 0, b + 0.03, 2);
       const top = b + H; storey(add, { W, D, H, y: b, base, trim: 'quoins', front: [win, door, win, door, win], back: [win, win, door, win, win], right: [win, win], left: [win, win] }); add('roof-pitched', { covering: 'slate', width: W, depth: D, pitch: 38, verge: 0.4, gableCladding: 'brickFlemish', colorway: cw, rafters: false }, 0, top); for (const x of [-4.2, 4.2]) stack(add, { finish: 'brick', height: 2.6, colorway: cw }, x, top + 1.2, -0.6);
       add('column-post', { order: 'castIron', height: 3, diameter: 0.2, count: 5, spacing: 3.4, colorway: 'forest-cabin', ...(o.colorway ? {} : { metal: '#2f5a4a' }) }, 0, b, D / 2 + 2.6); add('roof-pitched', { form: 'shed', covering: 'standingSeam', width: 16, depth: 3.2, pitch: 9, overhang: 0.25, gutters: false, gableInfill: false, colorway: cw }, 0, b + 3, D / 2 + 1.55); add('cornice-trim', { profile: 'bracketed', length: 16, scale: 0.7, colorway: 'coastal' }, 0, b + 2.62, D / 2 + 3.05);
       add('fittings', { type: 'clock', size: 0.7, colorway: cw }, 0, b + 2.5, D / 2 + 3.2); add('fittings', { type: 'sign', text: 'RIVERSIDE', length: 4, size: 1, colorway: cw, ...(o.colorway ? {} : { painted: '#2f5a4a' }) }, -7.9, b + 1.4, D / 2 + 3.4); for (const x of [-7.4 - 1.7, -7.4 + 1.7]) add('column-post', { order: 'timber', height: 1.5, diameter: 0.12, colorway: 'coastal' }, x, b, D / 2 + 2.36); for (const x of [-3.4, 3.4]) add('fittings', { type: 'bench' }, x, b + 0.03, D / 2 + 0.7); add('yard-props', { type: 'postBox' }, 6.6, b + 0.03, D / 2 + 0.4); add('fittings', { type: 'sacks', length: 1.6 }, 7.8, b + 0.03, D / 2 + 1);
-      add('yard-props', { type: 'rails', length: Math.min(20, L) }, 0, 0, D / 2 + 5.4, Q); add('stair-flight', { construction: 'stone', railing: 'iron', rise: b, width: 2, colorway: cw, outside: true }, 0, 0, -D / 2 - 1.05, Math.PI); if (o.grounds) for (const s of [-1, 1]) add('fittings', { type: 'lampPost' }, s * 9, b + 0.03, D / 2 + 1.4);
+      if (o.track) add('rail-track', { length: Math.min(20, L) }, 0, 0, D / 2 + 5.75, Q); add('stair-flight', { construction: 'stone', railing: 'iron', rise: b, width: 2, colorway: cw, outside: true }, 0, 0, -D / 2 - 1.05, Math.PI); if (o.grounds) for (const s of [-1, 1]) add('fittings', { type: 'lampPost' }, s * 9, b + 0.03, D / 2 + 1.4);
     },
   },
   hotel: {

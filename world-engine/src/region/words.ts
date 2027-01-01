@@ -61,6 +61,7 @@ export const MARKS: Record<MarkKind, { name: string; emoji: string; about: strin
   village: { name: 'Village', emoji: '🏘️', about: 'Its middle: the houses and roads gather round it', draw: 'place' },
   farm: { name: 'Farm', emoji: '🚜', about: 'A farmyard, with its fields beside it', draw: 'place' },
   road: { name: 'Road', emoji: '🛣️', about: 'Draw the way it should take', draw: 'line' },
+  rail: { name: 'Railway', emoji: '🚂', about: 'Draw roughly where it runs: it takes wide bends, and its station is by the village', draw: 'line' },
   landmark: { name: 'Building', emoji: '🏛️', about: 'One building of your choice', draw: 'place' },
   site: { name: 'Place of work', emoji: '🏗️', about: 'A quarry, a harbour, a camp site …', draw: 'place' },
   plot: { name: 'Building plot', emoji: '📐', about: 'Level ground with a lane to it, kept free for what you build there yourself', draw: 'area', r: [18, 8, 60] },

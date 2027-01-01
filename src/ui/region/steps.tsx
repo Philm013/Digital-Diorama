@@ -54,6 +54,19 @@ function Measures({ plan, change, keys }: { plan: RegionPlan; change: ChangePlan
     </div>
   );
 }
+/** something a land can have, to switch on and off, with what came of it and a way to see where it is */
+function SwitchCard({ emoji, name, on, barred, warn, onToggle, onShow, children }: { emoji: string; name: string; on: boolean; /** it cannot be had here */ barred?: boolean; warn?: boolean; onToggle: () => void; onShow?: () => void; children: ReactNode }) {
+  return (
+    <div className={clsx('flex items-center gap-2 rounded-2xl p-1.5 pr-2 ring-1 transition', on ? 'bg-[#ffd75e]/25 ring-[#e0a526]' : 'bg-white ring-black/10', barred && 'opacity-60')}>
+      <button type="button" role="switch" aria-checked={on} aria-label={name} disabled={barred} onClick={() => { onToggle(); uiSound('tick'); }} className="flex min-w-0 flex-1 items-center gap-2.5 text-left disabled:cursor-not-allowed">
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-black/[0.04] text-[22px]">{emoji}</span>
+        <span className="min-w-0 flex-1"><span className="block truncate font-display text-[14px] font-bold leading-tight">{name}</span><span className={clsx('line-clamp-2 text-[11.5px] font-semibold leading-snug', warn ? 'text-[#a4560a]' : 'text-ink/55')}>{children}</span></span>
+        <span className={clsx('grid h-6 w-6 shrink-0 place-items-center rounded-full ring-1', on ? 'bg-[#3bb34a] text-white ring-[#2c8a39]' : 'bg-white text-transparent ring-black/20')}><Check size={15} strokeWidth={3.2} /></span>
+      </button>
+      {on && onShow && <button type="button" title="Show it on the map" aria-label={`Show the ${name.toLowerCase()} on the map`} onClick={onShow} className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-ink/60 hover:bg-black/5"><Crosshair size={17} /></button>}
+    </div>
+  );
+}
 /** the tools that put things on the map by hand, and what has been put there with them */
 function MapTools({ kinds, plan, tool, onTool, picked, onPick, title = 'Put it on the map yourself', children }: { kinds: Mark['kind'][]; title?: string; children?: ReactNode } & Pick<StepProps, 'plan' | 'tool' | 'onTool' | 'picked' | 'onPick'>) {
   const placed = plan.marks.map((m, i) => ({ m, i })).filter(({ m }) => kinds.includes(m.kind));
@@ -205,18 +218,12 @@ export function PeopleStep(q: StepProps) {
   const site = (w: Works) => plan.marks.some((m) => m.kind === 'site' && m.asset === w.id), on = (w: Works) => !!plan.works?.includes(w.id) || site(w);
   const toggle = (w: Works) => change((p) => (on(w) ? { ...p, works: (p.works ?? []).filter((id) => id !== w.id), marks: p.marks.filter((m) => !(m.kind === 'site' && m.asset === w.id)) } : { ...p, works: [...(p.works ?? []), w.id] }));
   const tile = (w: Works) => {
-    const active = on(w), why = hinders(w, plan), at = made?.region.sites.find((s) => s.id === w.id), none = active && ready && !at;
-    return (
-      <div key={w.id} className={clsx('flex items-center gap-2 rounded-2xl p-1.5 pr-2 ring-1 transition', active ? 'bg-[#ffd75e]/25 ring-[#e0a526]' : 'bg-white ring-black/10', why && !active && 'opacity-60')}>
-        <button type="button" role="switch" aria-checked={active} aria-label={w.name} disabled={!!why && !active} onClick={() => { toggle(w); uiSound('tick'); }} className="flex min-w-0 flex-1 items-center gap-2.5 text-left disabled:cursor-not-allowed">
-          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-black/[0.04] text-[22px]">{w.emoji}</span>
-          <span className="min-w-0 flex-1"><span className="block truncate font-display text-[14px] font-bold leading-tight">{w.name}</span><span className={clsx('line-clamp-2 text-[11.5px] font-semibold leading-snug', none || (why && !active) ? 'text-[#a4560a]' : 'text-ink/55')}>{none ? 'No room was found for it on this land' : why && !active ? `It ${why}` : w.about}</span></span>
-          <span className={clsx('grid h-6 w-6 shrink-0 place-items-center rounded-full ring-1', active ? 'bg-[#3bb34a] text-white ring-[#2c8a39]' : 'bg-white text-transparent ring-black/20')}><Check size={15} strokeWidth={3.2} /></span>
-        </button>
-        {active && at && <button type="button" title="Show it on the map" aria-label={`Show the ${w.name.toLowerCase()} on the map`} onClick={() => onShow([at.x, at.z])} className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-ink/60 hover:bg-black/5"><Crosshair size={17} /></button>}
-      </div>
-    );
+    const active = on(w), why = active ? null : hinders(w, plan), at = made?.region.sites.find((s) => s.id === w.id), none = active && ready && !at;
+    return <SwitchCard key={w.id} emoji={w.emoji} name={w.name} on={active} barred={!!why} warn={none || !!why} onToggle={() => toggle(w)} onShow={at && (() => onShow([at.x, at.z]))}>{none ? 'No room was found for it on this land' : why ? `It ${why}` : w.about}</SwitchCard>;
   };
+  // its railway, as the land turned out
+  const rail = !!plan.rail || plan.marks.some((m) => m.kind === 'rail'), line = made?.region.roads.find((w) => w.kind === 'rail')?.path, station = made?.region.items.find((i) => i.asset === 'building/railway-station'), lost = rail && ready && !line;
+  const along = station ? [station.x, station.z] as const : line?.[line.length >> 1];
   return (
     <div className="space-y-4">
       <Head title="Who lives here?">A village grows where there is water, level ground and a road. Its houses, fields and paths follow from there.</Head>
@@ -224,6 +231,13 @@ export function PeopleStep(q: StepProps) {
         <div className="grid grid-cols-5 gap-1.5" role="radiogroup" aria-label="People">{PEOPLE.map((name, people) => <Choice key={name} on={plan.people === people} onClick={() => change({ people })} name={<span className="text-[11.5px]">{name}</span>} emoji={['🌿', '🛖', '🏡', '🏘️', '🏙️'][people]} />)}</div>
       </Group>
       <Measures plan={plan} change={change} keys={['farming']} />
+      {(place.rail || rail) && (
+        <Group title="Getting there">
+          <SwitchCard emoji={MARKS.rail.emoji} name={MARKS.rail.name} on={rail} warn={lost} onToggle={() => change((p) => ({ ...p, rail: !rail, marks: rail ? p.marks.filter((m) => m.kind !== 'rail') : p.marks }))} onShow={along && (() => onShow([along[0], along[1]]))}>
+            {lost ? 'It found no way through this land: gentler land would help' : rail && ready ? (station ? 'With a station, where its trains stop' : 'Its trains go through without a stop') : 'Trains on wide bends, over bridges and crossings'}
+          </SwitchCard>
+        </Group>
+      )}
       <Group title="Work and leisure">
         <div className="space-y-1.5">
           {typical.map(tile)}
@@ -231,7 +245,7 @@ export function PeopleStep(q: StepProps) {
           {others.length > 0 && <button type="button" onClick={() => setMore(!more)} className="flex h-9 w-full items-center justify-center gap-1 rounded-xl text-[12.5px] font-bold text-ink/60 hover:bg-black/5"><ChevronDown size={16} className={clsx('transition-transform', more && 'rotate-180')} />{more ? 'Only what is at home here' : `${others.length} more, from other countries`}</button>}
         </div>
       </Group>
-      <MapTools {...q} kinds={['village', 'farm', 'road', 'plot', 'landmark', 'site']}>
+      <MapTools {...q} kinds={['village', 'farm', 'road', ...(place.rail ? ['rail' as const] : []), 'plot', 'landmark', 'site']}>
         <button type="button" aria-expanded={choosing} onClick={() => { setChoosing(!choosing); uiSound('tick'); }} className={clsx('flex h-[58px] flex-col items-center justify-center rounded-xl ring-1 transition', tool?.kind === 'landmark' ? 'bg-[#ffd75e] ring-[#c99a12]' : choosing ? 'bg-black/[0.06] ring-black/15' : 'bg-white ring-black/10 hover:bg-black/[0.03]')}>
           <span className="text-[20px] leading-none">{MARKS.landmark.emoji}</span><span className="mt-1 flex items-center gap-0.5 font-display text-[12.5px] font-bold leading-none">Building<ChevronDown size={13} className={clsx('transition-transform', choosing && 'rotate-180')} /></span>
         </button>

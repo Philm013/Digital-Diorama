@@ -30,6 +30,7 @@ import { createAsset as glasshouse } from './glasshouse.mjs';
 import { createAsset as kitchen } from './kitchen-run.mjs';
 import { createAsset as mill } from './mill-works.mjs';
 import { createAsset as porch } from './porch-veranda.mjs';
+import { createAsset as track } from './rail-track.mjs';
 import { createAsset as railing } from './railing-run.mjs';
 import { createAsset as dome } from './roof-dome-spire.mjs';
 import { createAsset as dormer } from './roof-dormer.mjs';
@@ -64,7 +65,7 @@ export { PLANS } from './plans/index.mjs';
 export const PARTS = {
   'balcony-unit': balcony, 'bathroom-suite': bathroom, 'braced-tower': braced, 'hedge-maze': hedgeMaze, 'bridge-span': bridge, 'canopy-awning': canopy, 'ceiling-panel': ceiling, 'chimney-hearth': chimney, 'column-post': column,
   'configurable-wall-envelope': wall, 'cornice-trim': cornice, 'door-unit': door, 'elevator-core': elevator, fittings, 'floating-base': floating, 'floor-deck': floor, 'foundation-base': foundation, glasshouse,
-  'kitchen-run': kitchen, 'mill-works': mill, 'porch-veranda': porch, 'railing-run': railing, 'roof-dome-spire': dome, 'roof-dormer': dormer, 'roof-pitched': roof,
+  'kitchen-run': kitchen, 'mill-works': mill, 'porch-veranda': porch, 'rail-track': track, 'railing-run': railing, 'roof-dome-spire': dome, 'roof-dormer': dormer, 'roof-pitched': roof,
   'roof-temple': templeRoof, 'roof-truss': truss, shelter, 'stair-flight': stair, 'tank-silo': tank, 'wall-arcade': arcade, 'wall-battlement': battlement, 'wall-boundary': boundary, 'wall-corner-junction': corner,
   'wall-curved': curved, 'wall-facade-grid': facade, 'wall-gable-end': gable, 'wall-industrial-bay': bay, 'wall-living': living, 'wall-log': log,
   'wall-partition': partition, 'wall-perforated-screen': screen, 'wall-retaining': retaining, 'wall-ruin': ruin, 'wall-shopfront': shopfront, 'wall-timber-frame': timber, 'wall-tower': tower, 'window-unit': windowUnit, 'yard-props': yard,

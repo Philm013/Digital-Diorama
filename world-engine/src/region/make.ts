@@ -1,11 +1,11 @@
 import { median } from '../core/math.ts';
-import { bytesToB64, packLevels, type TerrainDoc } from '../core/types.ts';
+import { bytesToB64, packLevels, type TerrainDoc, type WayDoc } from '../core/types.ts';
 import { GROUND_INDEX } from '../land/groundTypes.ts';
 import { DRY, drainLand, type Waters } from './drainage.ts';
 import { Grid } from './grid.ts';
 import { placeById, type Place } from './places.ts';
 import { plantLand } from './planting.ts';
-import { FIELD, ROAD, YARD, settleLand, settlement, type Settled } from './settle.ts';
+import { FIELD, RAIL, ROAD, UNDER, YARD, settleLand, settlement, type Settled } from './settle.ts';
 import { shapeLand } from './shape.ts';
 import { laySights } from './sights.ts';
 import { populateRegion } from './wildlife.ts';
@@ -93,17 +93,22 @@ export function makeRegion(plan: RegionPlan, opts: MakeOptions = {}): { region: 
   };
   const zones: ZoneMap = { nx: survey.g.nx, nz: survey.g.nz, cell: survey.g.cell, names: survey.list.map(({ id, name, colour }) => ({ id, name, colour })), grid: bytesToB64(survey.zone) };
   say?.('Done', 1);
+  // (to the centimetre, as the land is)
+  const cm = (v: number) => Math.round(v * 100) / 100, roads = people.roads.map((r) => ({ ...r, path: r.path.map(([x, z, y]): [number, number, number] => [cm(x), cm(z), cm(y)]) }));
+  const ways = people.ways.map((w) => ({ ...w, path: w.path.map(([x, z, y]): WayDoc['path'][number] => (y === undefined ? [cm(x), cm(z)] : [cm(x), cm(z), cm(y)])) }));
   const fields = people.fields.map(({ x, z, w, d, turn, kind }) => ({ x, z, w, d, turn, kind: kind.id }));
-  return { region: { plan, terrain, plants, zones, items, roads: people.roads, fields, sites: people.sites, missing: people.missing, heart: people.heart }, draft: { plan, place, g, h, paint, waters, survey, people } };
+  return { region: { plan, terrain, plants, zones, items, roads, ways, fields, sites: people.sites, missing: people.missing, heart: people.heart }, draft: { plan, place, g, h, paint, waters, survey, people } };
 }
 
 /** the ground under roads, yards and fields, and what has been laid by hand */
 function paintPeople(place: Place, g: Grid, waters: Waters, people: Settled, paint: Uint8Array) {
-  const road = GROUND_INDEX[place.road] ?? GROUND_INDEX.track, yard = GROUND_INDEX[place.green ?? 'grass'], grounds = people.fields.map((f) => GROUND_INDEX[f.kind.ground] ?? GROUND_INDEX.grass);
+  const road = GROUND_INDEX[place.road] ?? GROUND_INDEX.track, yard = GROUND_INDEX[place.green ?? 'grass'], bare = GROUND_INDEX[place.bank], grounds = people.fields.map((f) => GROUND_INDEX[f.kind.ground] ?? GROUND_INDEX.grass);
   for (let k = 0; k < g.n; k++) {
     if (people.floor[k]) { paint[k] = people.floor[k] - 1; if (people.use[k] !== ROAD) continue; }
     if (waters.deep[k] > 0.02 && people.use[k] !== FIELD) continue;
     if (people.use[k] === ROAD) paint[k] = road;
+    else if (people.use[k] === RAIL) paint[k] = GROUND_INDEX.gravel;
+    else if (people.use[k] === UNDER) paint[k] = bare;
     else if (people.use[k] === YARD) { if (paint[k] !== GROUND_INDEX.snow) paint[k] = yard; }
     else if (people.use[k] === FIELD) paint[k] = grounds[people.field[k] - 1];
   }

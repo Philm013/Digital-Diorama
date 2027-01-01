@@ -211,7 +211,7 @@ export const THINGS: Record<string, Thing[]> = {
   ],
   'Roads & rails': [
     ['road', 'Road', '🛣️', 'yard-props', { type: 'road', length: 12 }, 'Toads cross roads to reach the pond where they were born. In spring people carry them over in buckets.'],
-    ['rails', 'Railway track', '🛤️', 'yard-props', { type: 'rails', length: 12 }, 'Railway banks are left alone for years, so they become long corridors for wildlife.'],
+    ['rails', 'Railway track', '🛤️', 'rail-track', { length: 12 }, 'Railway banks are left alone for years, so they become long corridors for wildlife.'],
     ['buffer-stop', 'Buffer stop', '🛤️', 'yard-props', { type: 'buffer' }, 'Steel wheels roll so easily on steel rails that a fast train can need more than a kilometre to stop.'],
     ['lamp-post', 'Lamp post', '💡', 'fittings', { type: 'lampPost' }, 'Moths fly round lamps all night instead of feeding, so dark skies help wildlife.'],
     ['signpost', 'Signpost', '🪧', 'fittings', { type: 'signpost' }, 'Migrating birds need no signs: they steer by the sun, the stars and the pull of the Earth’s magnetism.'],

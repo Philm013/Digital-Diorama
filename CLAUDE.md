@@ -37,16 +37,19 @@ world-engine/          this app's copy of the World Engine: everything that make
   src/sky/             sky, clouds, rain and snow, surface.ts (what weather does to every material), forecast.ts (a day of
                        weather), mist, smoke and fireflies
   src/world/           Scenery (land, water, sky, light and plants, drawn through Stage), Places and placed.ts (where and
-                       how high things stand), World (a whole world for a simple app; not used here)
+                       how high things stand), Transit (trains and cars seen going along their ways), World (a whole
+                       world for a simple app; not used here)
   src/materials/       249 photographed materials, how a surface wears one (dress.mjs), the trees' photographed leaves
   src/backdrop/        the frame styles and the painted backdrop: backdrops.ts (scenes), backdropPainter.ts (paints
                        them, in a worker)
   src/motion/          legIK.ts (plants a rigged mammal's feet and fits it to the ground), turnBlend.ts, drivers.ts
-                       (wheels, rotors, doors, what the wind turns), life.ts (what a model does by itself)
+                       (wheels, rotors, doors, what the wind turns), life.ts (what a model does by itself), traffic.ts
+                       (where the trains and cars of a large environment are on its rails and roads)
   src/biomes/          the 16 habitat templates (templates.ts), what grows on each kind of ground (gardens.ts), what lays
                        their plants and animals out (populate.ts), whole new worlds (make.ts), the habitats' pictures
   src/region/          large environments made from a plan: the land (shape.ts, drainage.ts), roads and villages (settle.ts),
-                       places of work (works.ts, siting.ts), the 19 countries (places.ts), the review (review.ts), a worker
+                       railways (railway.ts), places of work (works.ts, siting.ts), the 19 countries (places.ts), the
+                       review (review.ts), a worker
   src/assets/          what the library holds and how it is built
     catalog.ts         every library entry (AssetDef): id, module path, params, biomes, taxonomy, diet, food tags
     data-*.ts          its tables: species (mammals, birds, reptiles, Wildform, reef), structures, vehicles and robots, works
@@ -194,6 +197,7 @@ Chromium installed on the machine.
 | catalog diets, food tags, foodweb.ts | `node tools/foodweb-check.mjs`, then `node tools/foodfight-check.mjs` (Food Fight deals its hands from the food web) |
 | Food Fight rules, deck, Wild Cards, bots (`src/foodfight/`) | `node tools/foodfight-check.mjs` (≈30 s: every habitat's hands, 160 bot matches with replays, the bots' ladder); then play a match in the app (`#fight=savanna`) on a phone, a phone held sideways and a desktop; `FOOD_FIGHT_PLAN.md` gives the rules with their numbers, so change it with them |
 | backdrop painter or presets (`world-engine/src/backdrop/backdrops.ts`, `backdropPainter.ts`) | `node tools/backdrop-preview.mjs --out shots/backdrops` (seconds; `--ids`, `--season`, `--snow`, `--side`), then look in the app at a few times of day: the shader in `Frame.ts` adds the sky, the light and everything that moves |
+| large environments: the world builder, the World map, railways and traffic | `node tools/world-check.mjs --out shots/world-check` (≈2 min; `--only phone`, `--suite builder,map,ways`) |
 | UI, panels, navigation | `node tools/ui-check.mjs --out shots/ui-check`, `node tools/home-check.mjs --out shots/home-check` |
 | lessons, coach, anything a lesson drives | `node tools/learn-check.mjs --out shots/learn-check --suite first,tips,more` |
 

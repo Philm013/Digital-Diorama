@@ -1,6 +1,6 @@
 /*
  * Yard and garden things: what stands about on the ground near buildings. Pots, raised beds and beehives; wells, ovens,
- * stepping stones and stone lanterns; carts, rowing boats and rails; gravestones and standing stones; petrol pumps, post
+ * stepping stones and stone lanterns; carts, rowing boats and buffer stops; gravestones and standing stones; petrol pumps, post
  * boxes and the frames of a playground.
  *
  * License: MIT.
@@ -10,10 +10,10 @@ import { addBeam, addBlob, addCylinder, addExtrusion, addLathe, addText, addTube
 import { addPlant, addSprigs } from './lib/green.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
 
-export const meta = { id: 'yard-props', name: 'Yard & Garden', category: 'Details', summary: 'Pots, raised beds, beehives, wells, ovens, carts, boats, rails, gravestones, standing stones, pumps, post boxes and playground frames.' };
+export const meta = { id: 'yard-props', name: 'Yard & Garden', category: 'Details', summary: 'Pots, raised beds, beehives, wells, ovens, carts, boats, gravestones, standing stones, pumps, post boxes and playground frames.' };
 const TYPES = {
   pots: 'Pots of plants', rows: 'Vegetable rows', raisedBed: 'Raised bed', beehives: 'Beehives', well: 'Well', oven: 'Earth oven', steppingStones: 'Stepping stones', stoneLantern: 'Stone lantern', torii: 'Shrine gate', gravestones: 'Gravestones',
-  megalith: 'Standing stone', trilithon: 'Trilithon', wheels: 'Wheels of a wagon', cart: 'Hay cart', dinghy: 'Rowing boat', bollards: 'Mooring posts', rails: 'Railway track', buffer: 'Buffer stop', petrolPump: 'Petrol pump', postBox: 'Post box', phoneBox: 'Phone box',
+  megalith: 'Standing stone', trilithon: 'Trilithon', wheels: 'Wheels of a wagon', cart: 'Hay cart', dinghy: 'Rowing boat', bollards: 'Mooring posts', buffer: 'Buffer stop', petrolPump: 'Petrol pump', postBox: 'Post box', phoneBox: 'Phone box',
   bikeRack: 'Bike rack', bin: 'Litter bin', sundial: 'Sundial', birdBath: 'Bird bath', scarecrow: 'Scarecrow', insectHotel: 'Insect hotel', climber: 'Climbing frame', seesaw: 'Seesaw', roundabout: 'Roundabout', sandpit: 'Sandpit', container: 'Container', radome: 'Radar dome', dryingRack: 'Fish drying rack', stage: 'Stage', benches: 'Rows of benches', bales: 'Round bales', hayStack: 'Stack of hay bales', totem: 'Marker post', staddle: 'Staddle stone', auger: 'Grain auger', henHouse: 'Hen house', nestHoles: 'Nest holes', crane: 'Quay crane', sawBench: 'Saw bench', anchor: 'Anchor', solarRow: 'Row of solar panels', planter: 'Bench with planters', road: 'Road', aviary: 'Flight cage', jungle: 'Jungle planting', greatTree: 'Great oak', topiary: 'Clipped shrubs', parterre: 'Parterre', vineRows: 'Rows of vines', beam: 'Oak beam', canopyVines: 'Leaves overhead', terrace: 'Bank of earth', pond: 'Garden pond', moonGate: 'Moon gate',
 };
 export const VARIANTS = Object.fromEntries(Object.entries(TYPES).map(([type, label]) => [type, { label, params: { type } }]));
@@ -23,7 +23,7 @@ export const params = {
   colorway: { type: 'choice', default: 'cottage', options: Object.keys(COLORWAYS), label: 'Colorway', affects: 'colors', describe: 'Palette shared across the kit.' },
   type: { type: 'choice', default: 'pots', options: Object.keys(TYPES), label: 'Type', affects: 'geometry', describe: 'What it is.' },
   size: { type: 'range', default: 1, min: 0.3, max: 4, step: 0.05, label: 'Size', affects: 'geometry', describe: 'Times its usual size.' },
-  length: { type: 'range', default: 2, min: 0.6, max: 30, step: 0.1, unit: 'm', label: 'Length', affects: 'geometry', describe: 'How long a row, a bed, a track or a cart is.' },
+  length: { type: 'range', default: 2, min: 0.6, max: 30, step: 0.1, unit: 'm', label: 'Length', affects: 'geometry', describe: 'How long a row, a bed or a cart is.' },
   height: { type: 'range', default: 1, min: 0, max: 6, step: 0.1, unit: 'm', label: 'Height', affects: 'geometry', describe: 'Bank of earth only: how far it stands above the ground in front.' },
   seed: { type: 'range', default: 3, min: 1, max: 50, step: 1, label: 'Seed', affects: 'geometry', describe: 'Variation of the pieces.' },
   painted: zone('painted', 'Paint'), metal: zone('metal', 'Metal'), stone: zone('stone', 'Stone'), beam: zone('beam', 'Timber'), fabric: zone('fabric', 'Cloth'), clad: zone('clad', 'Body'),
@@ -135,10 +135,6 @@ export function createAsset(userParams = {}) {
       for (const s of [-1, 1]) { const y = 0.44 * k; addWire(S, [s * 0.24 * k, y, l * 0.36], [s * 0.3 * k, y - 0.02, -l * 0.2], C.floor2, 0.022 * k, 7); addBeam(S, [s * 0.3 * k, y - 0.02, -l * 0.2], [s * 0.33 * k, y - 0.03, -l * 0.36], 0.13 * k, 0.018, C.floor2); addWire(M, [s * at(0.55, 1)[0], 0.52 * k, l / 2 - 0.55 * l - 0.04], [s * at(0.55, 1)[0], 0.62 * k, l / 2 - 0.55 * l - 0.04], C.metal, 0.012, 5); }
     },
     bollards() { const n = Math.max(1, Math.round(L / 1.8)); row(n, 1.8, (x, i) => { if (p.seed % 2) { addLathe(M, [[0.2, 0], [0.2, 0.04], [0.14, 0.08], [0.12, 0.34], [0.2, 0.42], [0.21, 0.5], [0.12, 0.56], [0.001, 0.57]].map((q) => [q[0] * k, q[1] * k]), 18, x, 0, 0, as(0x2f3133, 'metal-iron')); } else { addCylinder(S, 0.11 * k, 0.12 * k, 1.5 * k, 12, x, 0.35 * k, 0, C.beam); addLathe(S, [[0.12, 1.08], [0.13, 1.12], [0.08, 1.18], [0.001, 1.19]].map((q) => [q[0] * k, q[1] * k]), 12, x, 0, 0, shade(C.beam, 1.15)); } if (i % 2 === 0) for (let j = 0; j < 3; j++) S.push({ g: new THREE.TorusGeometry((p.seed % 2 ? 0.15 : 0.135) * k, 0.02 * k, 5, 16).rotateX(Math.PI / 2 + jig(0.1)).translate(x, (0.16 + j * 0.042) * k, 0), c: as(0xc9b083, 'rope') }); }); },
-    rails() {
-      const bed = as(0x8e8a80, 'gravel-grey'); addExtrusion(S, [[-1.75, -0.15], [1.75, -0.15], [1.35, 0.1], [-1.35, 0.1]], -L / 2, L / 2, bed); const n = Math.max(2, Math.round(L / 0.65)); row(n, L / n, (z) => span(S, -1.28, 1.28, 0.06, 0.2, z - 0.125, z + 0.125, shade(as(0x5a4636, 'wood-old'), 0.9 + R() * 0.2)));
-      for (const s of [-1, 1]) { const x = s * 0.7575; addExtrusion(M, [[-0.07, 0], [0.07, 0], [0.07, 0.012], [0.012, 0.03], [0.01, 0.1], [0.036, 0.115], [0.034, 0.15], [-0.034, 0.15], [-0.036, 0.115], [-0.01, 0.1], [-0.012, 0.03], [-0.07, 0.012]], -L / 2, L / 2, as(0x7a5a45, 'metal-rust'), new THREE.Matrix4().makeTranslation(x, 0.215, 0)); span(M, x - 0.026, x + 0.026, 0.364, 0.367, -L / 2, L / 2, as(0xc9cdce, 'metal-steel')); row(n, L / n, (z) => { for (const q of [-1, 1]) span(M, x + q * 0.09 - 0.035, x + q * 0.09 + 0.035, 0.2, 0.245, z - 0.06, z + 0.06, as(0x4d3f36, 'metal-rust')); }); }
-    },
     buffer() { const c = as(0xb23a2a, 'wood-painted'); for (const s of [-1, 1]) { addBeam(M, [s * 0.75, 0.2, 0.9], [s * 0.75, 1.15, 0], 0.09, 0.09, C.metal); addBeam(M, [s * 0.75, 0.2, -0.7], [s * 0.75, 1.15, 0], 0.09, 0.09, C.metal); addLathe(M, [[0.05, 0], [0.05, 0.28], [0.2, 0.3], [0.2, 0.34], [0.001, 0.36]], 18, 0, 0, 0, C.metal); moved(M, new THREE.Matrix4().makeTranslation(s * 0.87, 1.05, 0.12).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2)), M.length - 1); } span(S, -1.35, 1.35, 0.9, 1.22, -0.12, 0.12, c); for (const x of [-0.9, 0, 0.9]) span(S, x - 0.16, x + 0.16, 0.9, 1.22, 0.12, 0.125, 0xf2eee2); },
     petrolPump() {
       const c = as(userParams.painted ? C.painted : 0xc4392c, 'metal-painted'), w = 0.34 * k; span(S, -w - 0.12, w + 0.12, 0, 0.14, -0.34, 0.34, C.stone); span(S, -w, w, 0.14, 1.72 * k, -0.24, 0.24, c); span(S, -w - 0.02, w + 0.02, 1.72 * k, 1.8 * k, -0.26, 0.26, 0xf3f1ea); for (const s of [-1, 1]) { span(S, -w + 0.05, w - 0.05, 1.18 * k, 1.6 * k, s > 0 ? 0.24 : -0.252, s > 0 ? 0.252 : -0.24, 0x20262a); for (let i = 0; i < 3; i++) span(E, -w + 0.09, w - 0.2, (1.48 - i * 0.12) * k, (1.55 - i * 0.12) * k, s > 0 ? 0.252 : -0.255, s > 0 ? 0.255 : -0.252, 0xe9f2d6); span(S, -w + 0.05, w - 0.05, 0.3 * k, 1.05 * k, s > 0 ? 0.24 : -0.25, s > 0 ? 0.25 : -0.24, 0xf3f1ea); }

@@ -54,7 +54,7 @@ const several = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` 
  * the finished document, so it can be asked again after every change someone makes by hand.
  */
 export function reviewRegion(region: Region): Review {
-  const { plan, terrain: t, items, roads, zones } = region, place = placeById(plan.place), { g, h, paint, level } = openLand(t), S = Math.min(plan.width, plan.depth);
+  const { plan, terrain: t, items, zones } = region, roads = region.roads.filter((r) => r.kind !== 'rail'), place = placeById(plan.place), { g, h, paint, level } = openLand(t), S = Math.min(plan.width, plan.depth);
   const findings: Finding[] = [], points: Record<Aspect, [got: number, of: number]> = { realism: [0, 0], accuracy: [0, 0], cohesion: [0, 0], balance: [0, 0], variety: [0, 0] };
   /** counts one thing toward an aspect (`share` of it is as it should be), and says so when it is worth saying */
   const mark = (aspect: Aspect, weight: number, share: number, good: string | null, bad: Omit<Finding, 'aspect' | 'good'> | null, line = 0.8) => {
@@ -107,6 +107,7 @@ export function reviewRegion(region: Region): Review {
     for (let i = 0, j = 0; j < r.path.length; j++) { while (s[j] - s[i + 1] >= 10) i++; if (s[j] - s[i] < 8) continue; const v = Math.abs(r.path[j][2] - r.path[i][2]) / (s[j] - s[i]) / (r.kind === 'path' ? 3 : r.kind === 'lane' ? 1.5 : 1); if (v > steepest) { steepest = v; where = [r.path[j][0], r.path[j][1]]; } }
   }
   if (roads.length) mark('realism', 1.5, 1 - Math.max(0, steepest - 0.165) / 0.15, 'Roads climb gently, the way real ones are laid', { text: `A road climbs ${Math.round(steepest * 100)} m in 100 m: too steep for a cart`, at: where, fix: { label: 'Gentler land', plan: { height: Math.round(plan.height * 0.8) } } });
+  if (plan.rail) { const line = region.ways.some((w) => w.kind === 'rail'); mark('cohesion', 1, line ? 1 : 0, line ? 'A railway joins it to the country around' : null, { text: 'The railway found no way through this land', fix: { label: 'Gentler land', plan: { height: Math.round(plan.height * 0.7), rugged: clamp(plan.rugged - 0.2, 0, 1) } } }); }
   let wetFeet = 0, uneven = 0, wetOne: RegionItem | undefined, unevenOne: RegionItem | undefined;
   for (const i of built) {
     if (i.asset.startsWith('thing/')) continue;

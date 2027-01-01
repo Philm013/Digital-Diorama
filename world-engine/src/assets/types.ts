@@ -78,6 +78,8 @@ export interface AssetDef {
   stripWater?: boolean;
   /** natural cruising speed in m/s (a rigged mammal without one goes by its own walk) */
   speed?: number;
+  /** it runs on rails, and nowhere else */
+  rail?: boolean;
   living?: boolean;
   /** rebuilt when the diorama's season changes (blossom, autumn colour, bare winters) */
   seasonal?: boolean;

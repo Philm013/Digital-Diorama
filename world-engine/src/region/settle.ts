@@ -1,18 +1,21 @@
 import { Noise2D, clamp, lerp, rng, smoothstep } from '../core/math.ts';
 import { boxOf } from '../assets/sizes.ts';
+import type { WayDoc } from '../core/types.ts';
+import { RAIL_TOP, laneOf } from '../motion/traffic.ts';
 import { Grid, Heap, blur } from './grid.ts';
 import { DRY, type Waters } from './drainage.ts';
-import { curveThrough, freeGround } from './shape.ts';
+import { curveThrough, freeGround, rounded } from './shape.ts';
 import type { Built, Outpost, Place } from './places.ts';
-import { layBelongings } from './belongings.ts';
+import { CLOSED, layBelongings, painted } from './belongings.ts';
 import { layWorks, type Ground } from './siting.ts';
-import type { AreaMark, LineMark, PlaceMark, RegionItem, RegionPlan, Road, RoadKind, SiteArea } from './types.ts';
+import { BED, headingAt, planRailway, type RailLine } from './railway.ts';
+import type { AreaMark, LineMark, PlaceMark, RegionItem, RegionPlan, Road, SiteArea, WayKind } from './types.ts';
 
-/** what people have made of a vertex (PIT: rock they have cut, a bank of stones they have tipped) */
-export const FREE = 0, ROAD = 1, YARD = 2, FIELD = 3, PIT = 4;
+/** what people have made of a vertex (PIT: rock they have cut, a bank of stones they have tipped; RAIL: the bed of a railway; UNDER: in the shade of a bridge) */
+export const FREE = 0, ROAD = 1, YARD = 2, FIELD = 3, PIT = 4, RAIL = 5, UNDER = 6;
 
 /** the ground a building stands on: its middle, half its width and depth, the way it faces, its height */
-export interface Plot { x: number; z: number; w: number; d: number; turn: number; y: number; /** `free`: kept for what somebody wants to build there */ role: RegionItem['role'] | 'free' }
+export interface Plot { x: number; z: number; w: number; d: number; turn: number; y: number; /** `free`: kept for what somebody wants to build there; `rail`: the railway runs there */ role: RegionItem['role'] | 'free' | 'rail' }
 /** a field: its middle, half its sides, its turn, what grows in it */
 export interface Field { x: number; z: number; w: number; d: number; turn: number; kind: Place['fields'][number]; y: number }
 /** a stretch of fence, wall or hedge */
@@ -21,10 +24,12 @@ export interface Fence { x: number; z: number; turn: number; length: number }
 export interface Settled {
   items: RegionItem[];
   roads: Road[];
+  /** the railway and the road that its trains and cars go along */
+  ways: WayDoc[];
   plots: Plot[];
   fields: Field[];
   fences: Fence[];
-  /** FREE, ROAD, YARD, FIELD or PIT for each vertex, which field (from 1), and a ground laid there by hand (its index + 1) */
+  /** FREE, ROAD, YARD, FIELD, PIT, RAIL or UNDER for each vertex, which field (from 1), and a ground laid there by hand (its index + 1) */
   use: Uint8Array;
   field: Uint8Array;
   floor: Uint8Array;
@@ -38,7 +43,7 @@ export interface Settled {
   heart: [number, number] | null;
 }
 
-const WIDTH: Record<RoadKind, number> = { road: 4.6, lane: 3.2, path: 1.6 }, STEEPEST: Record<RoadKind, number> = { road: 0.13, lane: 0.19, path: 0.42 };
+const WIDTH: Record<WayKind, number> = { road: 5.2, lane: 3.2, path: 1.6 }, STEEPEST: Record<WayKind, number> = { road: 0.13, lane: 0.19, path: 0.42 }, TIGHTEST: Record<WayKind, number> = { road: 9, lane: 6, path: 1.5 };
 /** how long and how hard a way may be that leads to a lone building; and the buildings that stand with their feet in the water */
 const WORTH = 900, WADES = /mill|quay|boat|hide|stilt|dock/;
 /** lone buildings of which a country has many */
@@ -54,6 +59,12 @@ export function settlement(plan: RegionPlan) {
 const STEPS: [number, number, number][] = [];
 for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) if ((a || b) && (Math.max(Math.abs(a), Math.abs(b)) === 1 || Math.abs(a) + Math.abs(b) === 3)) STEPS.push([a, b, Math.hypot(a, b)]);
 
+/** how long a way is, up to one of its points */
+const lengthTo = (path: readonly (readonly [number, number, ...unknown[]])[], i: number) => { let s = 0; for (let k = 1; k <= i; k++) s += Math.hypot(path[k][0] - path[k - 1][0], path[k][1] - path[k - 1][1]); return s; };
+
+/** how much higher than its banks the way over a bridge is, `v` metres from its middle (as bridge-span.mjs builds it) */
+const risesBy = (p: Record<string, unknown>, v: number) => { const l = (p.length as number) / 2, r = (p.rise as number | undefined) ?? 0.9; return p.type === 'arches' || p.type === 'timber' ? r * (0.5 + 0.5 * Math.cos((Math.PI * v) / l)) : p.type === 'moon' ? r * Math.max(0, 1 - (v / l) ** 2) : 0; };
+
 /** picks from a list by share (the second thing in each entry, unless `share` says otherwise) */
 export function pickOne<T>(list: T[], R: () => number, share: (t: T) => number = (t) => (t as unknown as number[])[1]): T {
   let v = R() * list.reduce((a, t) => a + share(t), 0);
@@ -64,9 +75,9 @@ export function pickOne<T>(list: T[], R: () => number, share: (t: T) => number =
 /** Lays out roads, a settlement, farms with their fields, and the buildings that stand alone; and shapes the ground for them. */
 export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Array, waters: Waters, /** where its village is not to stand */ avoid: [number, number][] = []): Settled {
   const R = rng(plan.seed * 41 + 13), N = new Noise2D(plan.seed * 43 + 1), S = Math.min(plan.width, plan.depth), W = plan.width / 2, D = plan.depth / 2, { deep } = waters;
-  const out: Settled = { items: [], roads: [], plots: [], fields: [], fences: [], use: new Uint8Array(g.n), field: new Uint8Array(g.n), floor: new Uint8Array(g.n), sites: [], missing: [], woods: [], sights: [], heart: null }, { use } = out;
-  const marked = plan.marks.filter((m): m is PlaceMark => m.kind === 'village' || m.kind === 'farm' || m.kind === 'landmark' || m.kind === 'site'), drawn = plan.marks.filter((m): m is LineMark => m.kind === 'road');
-  const kept = freeGround(plan), nobody = plan.people < 1 && !marked.length && !drawn.length && !plan.works?.length;
+  const out: Settled = { items: [], roads: [], ways: [], plots: [], fields: [], fences: [], use: new Uint8Array(g.n), field: new Uint8Array(g.n), floor: new Uint8Array(g.n), sites: [], missing: [], woods: [], sights: [], heart: null }, { use } = out;
+  const marked = plan.marks.filter((m): m is PlaceMark => m.kind === 'village' || m.kind === 'farm' || m.kind === 'landmark' || m.kind === 'site'), drawn = plan.marks.filter((m): m is LineMark => m.kind === 'road'), drawnRail = plan.marks.find((m): m is LineMark => m.kind === 'rail');
+  const kept = freeGround(plan), nobody = plan.people < 1 && !marked.length && !drawn.length && !drawnRail && !plan.works?.length;
   if (nobody && !kept.length) return out;
 
   // ---- the lie of the land, on a grid as coarse as a road is wide
@@ -109,8 +120,13 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
   /** where a way that was tried turned out too steep: what it costs, a metre, to go there again */
   const shun = new Float32Array(c.n);
   let steep: [number, number] | null = null;
+  /** the railway: how far each vertex is from its middle, and which point of it is the nearest; and where ways cross it (a point of it, how wide) */
+  let rail = null as (RailLine & { d: Float32Array; at: Int32Array }) | null;
+  const crossings: { i: number; wide: number; kind: WayKind }[] = [];
+  /** the ground under its bridges, where no way goes through */
+  const beneath = new Uint8Array(c.n);
   /** the cheapest ways over the land from some places to everywhere else (or only as far as one point) */
-  const flood = (from: number[], kind: RoadKind, goal = -1) => {
+  const flood = (from: number[], kind: WayKind, goal = -1) => {
     const cost = new Float32Array(c.n).fill(Infinity), back = new Int32Array(c.n).fill(-1), heap = new Heap(c.n), top = STEEPEST[kind], ease = top * 0.5, over = kind === 'path' ? 5 : 7;
     for (const k of from) { cost[k] = 0; heap.push(0, k); }
     while (heap.size) {
@@ -121,12 +137,16 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
       for (const [a, b, l] of STEPS) {
         const x = i + a, z = j + b;
         if (x < 0 || z < 0 || x >= c.nx || z >= c.nz) continue;
-        const m = z * c.nx + x, len = l * c.cell, wet = cw[k] === 2 || cw[m] === 2, grade = wet ? 0 : Math.abs(ch[m] - ch[k]) / len, rim = x < 3 || z < 3 || x > c.nx - 4 || z > c.nz - 4;
+        const m = z * c.nx + x;
+        if (beneath[m]) continue;
+        const len = l * c.cell, wet = cw[k] === 2 || cw[m] === 2, grade = wet ? 0 : Math.abs(ch[m] - ch[k]) / len, rim = x < 3 || z < 3 || x > c.nx - 4 || z > c.nz - 4;
         let v = len * (1 + (grade / ease) ** 2 * 0.7 + (grade > top ? 14 * (grade / top - 1) + 4 : 0) + (cs[m] > 0.3 ? 5 * (cs[m] - 0.3) : 0) + (wet ? (salt[m] ? over * 4 : over) : cw[m] === 1 ? 1.1 : 0) + (rim ? 2 : 0) + winding[m] + shun[m]);
         if (cw[m] === 2 && cw[k] !== 2) v += 12;
-        if (taken[m] === ROAD && taken[k] === ROAD) v *= 0.25; else if (taken[m] >= YARD) v += len * 40;
+        if (taken[m] === ROAD && taken[k] === ROAD) v *= 0.25; else if (taken[m] === RAIL) v += taken[k] === RAIL ? len * 14 : 16; else if (taken[m] >= YARD) v += len * 40;
         v = Math.max(len * 0.1, v);
-        if (cost[k] + v < cost[m]) { cost[m] = cost[k] + v; back[m] = k; heap.push(cost[m], m); }
+        // (rounded as it is stored: a sum a hair below its own rounded value would come back for ever)
+        const sum = Math.fround(cost[k] + v);
+        if (sum < cost[m]) { cost[m] = sum; back[m] = k; heap.push(sum, m); }
       }
     }
     return { cost, back };
@@ -137,10 +157,10 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
    * Makes a way along a line: bridges its waters, evens out its climb, and cuts or banks up the ground under it. One that
    * would climb more than `limit` somewhere is not made (`steep` is where).
    */
-  const lay = (kind: RoadKind, raw: [number, number][], joins: { start?: number; end?: number } = {}, limit = Infinity): Road | null => {
+  const lay = (kind: WayKind, raw: [number, number][], joins: { start?: number; end?: number } = {}, limit = Infinity): Road | null => {
     let line = raw;
     for (let t = 0; t < (kind === 'path' ? 4 : 7); t++) line = line.map((p, i): [number, number] => (i === 0 || i === line.length - 1 ? p : [(line[i - 1][0] + 2 * p[0] + line[i + 1][0]) / 4, (line[i - 1][1] + 2 * p[1] + line[i + 1][1]) / 4]));
-    line = curveThrough(line, 1);
+    line = rounded(line, TIGHTEST[kind]);
     const w = WIDTH[kind], half = w / 2, spans: [number, number][] = [];
     if (line.length < 4) return null;
     for (let i = 0; i < line.length; i++) {
@@ -184,6 +204,8 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
       road.bridges.push({ x: (ax + bx) / 2, z: (az + bz) / 2, y: deck, turn: Math.atan2(bx - ax, bz - az), span, drop: clamp(deck - bed + 0.4, 0.6, 9) });
       decking.push({ asset: 'part/bridge-span', name: 'Bridge', role: 'bridge', x: (ax + bx) / 2, z: (az + bz) / 2, y: deck, rotY: Math.atan2(bx - ax, bz - az), params: { ...how, ...(plain ? { type: 'timber' } : {}), length: Math.round(clamp(span + 1, 3, 60) * 10) / 10, width: w + (kind === 'path' ? 0.2 : 0.8), drop: Math.round(clamp(deck - bed + 0.4, 0.6, 9) * 10) / 10, seed: 1 + Math.floor(R() * 40) } });
     }
+    // where it crosses the railway it is as high as the rails are
+    if (rail) line.forEach(([x, z], i) => { const k = g.near(x, z); if (rail!.d[k] < 2.7 && !fixed[i]) { y[i] = rail!.path[rail!.at[k]][2] + 0.33; fixed[i] = 1; } });
     if (joins.start !== undefined) { y[0] = joins.start; fixed[0] = 1; }
     if (joins.end !== undefined) { y[n - 1] = joins.end; fixed[n - 1] = 1; }
     // (the most it may climb from one point to the next: they stand closer together in a bend)
@@ -210,13 +232,23 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
       for (let i = 0, j = 0; j < n; j++) { while (s[j] - s[i + 1] >= 10) i++; if (s[j] - s[i] < Math.min(8, s[n - 1] * 0.9)) continue; const v = Math.abs(y[j] - y[i]) / (s[j] - s[i]); if (v > most) { most = v; steep = line[(i + j) >> 1]; } }
       if (steep) return null;
     }
-    out.items.push(...decking);
+    decking.forEach(bridge);
+    if (rail) for (let i = 1, from = -1; i < n - 1; i++) {
+      const k = g.near(...line[i]), on = rail.d[k] < 1.7;
+      if (on) taken[c.near(...line[i])] = ROAD;
+      if (on && from < 0) from = i;
+      if (from < 0 || (on && i < n - 2)) continue;
+      const mid = (from + i) >> 1, q = rail.at[g.near(...line[mid])], [ax, az] = line[Math.max(0, mid - 2)], [bx, bz] = line[Math.min(n - 1, mid + 2)], p = rail.path[Math.max(0, q - 2)], e = rail.path[Math.min(rail.path.length - 1, q + 2)];
+      const turn = Math.atan2(bx - ax, bz - az) - Math.atan2(e[0] - p[0], e[1] - p[1]), sin = Math.max(0.3, Math.abs(Math.sin(turn)));
+      crossings.push({ i: q, wide: clamp((w + 0.9 + 3 * Math.abs(Math.cos(turn))) / sin, w + 0.9, 14), kind });
+      from = -1;
+    }
     const spanned = new Uint8Array(n);
     for (const [a, b] of spans) for (let i = a + 1; i < b; i++) spanned[i] = 1;
     const near = new Map<number, [number, number]>();
     line.forEach(([x, z], i) => { if (!spanned[i]) g.each(x, z, half + 7, (k, d) => { const was = near.get(k); if (!was || d < was[0]) near.set(k, [d, i]); }); });
     for (const [k, [d, i]] of near) {
-      if (deep[k] > -0.02 || (use[k] === YARD) || (use[k] === ROAD && d > half * 0.7)) continue;
+      if (deep[k] > -0.02 || (use[k] === YARD) || (use[k] === ROAD && d > half * 0.7) || (use[k] === RAIL && (rail!.d[k] < 1.95 || d > half))) continue;
       const q = d - half, gap = Math.abs(h[k] - y[i]), verge = clamp(gap * (kind === 'path' ? 1 : 1.7), 0.7, 6.5);
       if (q < 0) { h[k] = lerp(h[k], y[i] - 0.05, kind === 'path' ? 0.85 : 1); use[k] = ROAD; }
       else if (q < verge) h[k] = lerp(h[k], y[i], smoothstep(verge, 0, q));
@@ -227,7 +259,7 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
   };
   const heightOfWay = (k: number) => { const x = c.x(k), z = c.z(k); let best = Infinity, y = g.at(h, x, z); for (const r of out.roads) for (const p of r.path) { const d = Math.hypot(p[0] - x, p[1] - z); if (d < best) { best = d; y = p[2]; } } return best < 4 ? y : g.at(h, x, z); };
   /** joins a place to the nearest way there is, without a climb too steep for it; where there is no such way, by the nearest (if it `must` have one) */
-  const connect = (x: number, z: number, kind: RoadKind, worth: number, must = true): Road | null => {
+  const connect = (x: number, z: number, kind: WayKind, worth: number, must = true): Road | null => {
     if (!network.length) return null;
     const k = c.near(x, z), shunned: number[] = [];
     let way: Road | null = null, first: [number, number][] | null = null, end = 0;
@@ -324,8 +356,8 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
   };
   /** remembers how things stand; calling what it gives back undoes everything done since */
   const keepsake = () => {
-    const was = { h: h.slice(), use: use.slice(), taken: taken.slice(), ways: network.length, roads: out.roads.length, items: out.items.length, plots: out.plots.length };
-    return () => { h.set(was.h); use.set(was.use); taken.set(was.taken); network.length = was.ways; out.roads.length = was.roads; out.items.length = was.items; out.plots.length = was.plots; };
+    const was = { h: h.slice(), use: use.slice(), taken: taken.slice(), ways: network.length, roads: out.roads.length, items: out.items.length, plots: out.plots.length, over: crossings.length };
+    return () => { h.set(was.h); use.set(was.use); taken.set(was.taken); network.length = was.ways; out.roads.length = was.roads; out.items.length = was.items; out.plots.length = was.plots; crossings.length = was.over; };
   };
 
   /** levels the ground that is kept free for somebody to build on (`r` round its middle), well above any water beside it */
@@ -396,7 +428,7 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
 
   // ---- places of work and of leisure: they need the ground they need, so they choose first, and the roads go round them
   /** lays out the places of work at the roadside, or all the others: the ways that should lead to them */
-  const fares = new Map<RoadKind, Float32Array>();
+  const fares = new Map<WayKind, Float32Array>();
   const ground: Ground = {
     plan, place, g, h, waters, use, floor: out.floor, heart, green: green || plan.people * 16, roads: out.roads, plots: out.plots, items: out.items, R, toPlot, plotOf, free, level, land: (x, z) => c.at(ch, x, z), alt: altOf,
     hard: (x, z, kind) => {
@@ -413,14 +445,15 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
       c.each(p.x, p.z, Math.hypot(p.w, p.d) + reach, (k, _d, x, z) => { cs[k] = c.slope(ch, x, z, c.cell); });
     },
   };
-  const works = (roadside: boolean): [number, number, RoadKind][] => {
+  const works = (roadside: boolean): [number, number, WayKind][] => {
     if (!plan.works?.length && !marked.some((m) => m.kind === 'site')) return [];
     const { sites, missing, woods, gates } = layWorks(ground, roadside);
     out.sites.push(...sites); out.missing.push(...missing); out.woods.push(...woods);
     return gates;
   };
   keep(ground.claim);
-  const gates = works(false);
+  const halt = plan.rail || drawnRail ? layRailway() : null, gates = works(false);
+  if (halt) gates.push(halt);
   const fare = kept.length ? flood([c.near(...heart)], 'lane').cost : null;
   for (const { x, z, r } of kept) {
     // (the way to a plot comes to the side that is easiest to reach from the village)
@@ -432,7 +465,7 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
   // the way in, and (for anything larger than a farm) the way out on another side
   if (drawn.length) for (const m of drawn) lay('road', curveThrough(m.path, 4));
   else {
-    const kind: RoadKind = plan.people > 1 || village ? 'road' : 'lane', { cost, back } = flood([c.near(...heart)], kind), rim: { k: number; a: number; v: number }[] = [];
+    const kind: WayKind = plan.people > 1 || village ? 'road' : 'lane', { cost, back } = flood([c.near(...heart)], kind), rim: { k: number; a: number; v: number }[] = [];
     for (let k = 0; k < c.n; k++) { const i = k % c.nx, j = (k / c.nx) | 0; if ((i === 0 || j === 0 || i === c.nx - 1 || j === c.nz - 1) && cw[k] === 0 && cost[k] < 1e6) rim.push({ k, a: Math.atan2(c.z(k) - heart[1], c.x(k) - heart[0]), v: cost[k] + (j === c.nz - 1 ? -10 : 0) }); }
     rim.sort((a, b) => a.v - b.v);
     const one = rim[0], two = one && kind === 'road' ? rim.slice(1).map((r) => { const d = Math.abs(((r.a - one.a + Math.PI * 3) % (Math.PI * 2)) - Math.PI); return { r, v: r.v + (d < 1.7 ? 400 * (1.7 - d) : 0) }; }).sort((a, b) => a.v - b.v)[0]?.r : null;
@@ -575,11 +608,13 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
   const berth = waters.lakes.filter((l) => l.r > 9).sort((a, b) => b.area - a.area)[0];
   if (berth && plan.people > 0 && plan.land !== 'wetland') jetty(berth.x, berth.z, berth.r);
 
+  if (rail) layTrack(rail);
   layBelongings(ground, out.sites);
+  if (rail) { out.ways.push({ kind: 'rail', path: rail.path, width: BED * 2, ...(rail.stop < 0 ? { passes: true } : {}) }); out.roads.push({ kind: 'rail', path: rail.path, width: BED * 2, bridges: [] }); }
 
   // cut and banked ground settles: beside ways and yards nothing stands steeper than earth will lie
   const loose: number[] = [], seen = new Uint8Array(g.n);
-  for (let k = 0; k < g.n; k++) if (use[k] === ROAD || use[k] === YARD) g.each(g.x(k), g.z(k), 1.5 * g.cell, (m) => { if (use[m] === FREE && !seen[m]) { seen[m] = 1; loose.push(m); } });
+  for (let k = 0; k < g.n; k++) if (use[k] === ROAD || use[k] === YARD || use[k] === RAIL) g.each(g.x(k), g.z(k), 1.5 * g.cell, (m) => { if (use[m] === FREE && !seen[m]) { seen[m] = 1; loose.push(m); } });
   for (let from = 0, ring = 1; ring < Math.ceil(7 / g.cell); ring++) { const to = loose.length; for (let i = from; i < to; i++) { const k = loose[i]; for (const m of [k - 1, k + 1, k - g.nx, k + g.nx]) if (m >= 0 && m < g.n && !seen[m] && use[m] === FREE && deep[m] < -0.05) { seen[m] = 1; loose.push(m); } } from = to; }
   const lies = 0.5 * g.cell;
   for (let t = 0; t < 30; t++) for (const k of loose) {
@@ -588,7 +623,125 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
     const l = h[k - 1], r = h[k + 1], u = h[k - g.nx], d = h[k + g.nx], least = Math.min(l, r, u, d), most = Math.max(l, r, u, d);
     if (h[k] - least > lies || most - h[k] > lies) h[k] = lerp(h[k], (l + r + u + d) / 4, 0.6);
   }
+
+  // ---- who drives through on the road that crosses the land: along the ground as it lies now, over bridges and rails, each on
+  // its own side and well apart from the others
+  const rim = ([x, z]: number[]) => Math.min(plan.width / 2 - Math.abs(x), plan.depth / 2 - Math.abs(z)) < 3, through = out.roads.find((r) => r.kind === 'road' && rim(r.path[0]) && rim(r.path[r.path.length - 1]));
+  if (through && plan.people >= 1 && through.path.length > 40) {
+    const decks = out.items.filter((i) => i.asset === 'part/bridge-span' && i.name === 'Bridge'), path = through.path.map(([x, z, y]): WayDoc['path'][number] => {
+      for (const b of decks) { const dx = x - b.x, dz = z - b.z, u = dx * Math.cos(b.rotY) - dz * Math.sin(b.rotY), v = dx * Math.sin(b.rotY) + dz * Math.cos(b.rotY); if (Math.abs(u) < 2 && Math.abs(v) < (b.params!.length as number) / 2) return [x, z, y + risesBy(b.params!, v)]; }
+      return rail && rail.d[g.near(x, z)] < 2.4 ? [x, z, y] : [x, z];
+    }), L = lengthTo(path, path.length - 1), left = !!place.left;
+    out.ways.push({ kind: 'road', path, width: through.width, ...(left ? { left } : {}) });
+    const cars = [...place.cars.filter((b) => CLOSED.test(b[0])), ...(place.through ?? [])], many = cars.length ? clamp(Math.round(L / [300, 300, 190, 115, 85][clamp(Math.round(plan.people), 0, 4)]), 1, 7) : 0;
+    // (not right at the border, nor close to a crossing)
+    const spots = path.map((_, i) => i).filter((i) => i > 12 && i < path.length - 13 && !(rail && rail.d[g.near(path[i][0], path[i][1])] < 13));
+    let back = R() < 0.5;
+    for (let q = 0; q < many && spots.length > many * 12; q++, back = !back) {
+      const car = pickOne(cars, R), box = boxOf(car[0]), params = painted(car, R), i = spots[Math.floor(((q + 0.25 + 0.5 * R()) / many) * spots.length)];
+      const [x, z, y = g.at(h, x, z)] = path[i], t = headingAt(path, i, 2) + (back ? Math.PI : 0), aside = (left ? 1 : -1) * laneOf(through.width, box ? (box[3] - box[0]) / 2 : 1.1);
+      out.items.push({ asset: car[0], ...(car[0] === 'vehicle/city-bus' ? { name: 'Bus' } : {}), role: 'vehicle', x: x + Math.cos(t) * aside, z: z - Math.sin(t) * aside, y, rotY: t, ...(params ? { params } : {}), ambient: true });
+    }
+  }
   return out;
+
+  /** the bed of a railway, its bridges and its station: where the way to that begins */
+  function layRailway(): [number, number, WayKind] | null {
+    /** the ground of a station on one side of the track, if there is room: its platform lies along it */
+    const beside = (x: number, z: number, t: number, y: number, s: number): Plot | null => {
+      const ex = Math.cos(t) * s, ez = -Math.sin(t) * s, p: Plot = { x: x + ex * 7.15, z: z + ez * 7.15, w: 10.6, d: 5.7, turn: Math.atan2(-ex, -ez), y, role: 'landmark' }, f = footing(p);
+      return !f || f.rough > 5 || Math.abs(f.y - y) > 3.5 || out.plots.some((o) => o.role !== 'rail' && clash(p, o, 2)) ? null : p;
+    };
+    const line = planRailway({ c, ch, cw, taken, seats: (x, z, t, y) => !!(beside(x, z, t, y, 1) ?? beside(x, z, t, y, -1)), barred: (k) => salt[k] === 1 || islet[k] === 1, g, h, deep, heart: heart!, green: green || 30, climb: place.rail?.climb ?? 0.025, shun: marked.filter((m) => m.kind !== 'village').map((m) => [m.x, m.z, m.kind === 'site' ? 44 : 28]), drawn: drawnRail?.path });
+    if (!line) return null;
+    const { path, spans, stop } = line, n = path.length, d = new Float32Array(g.n).fill(99), at = new Int32Array(g.n), bridged = new Uint8Array(n);
+    for (const v of spans) bridged.fill(1, v.a, v.b + 1);
+    for (const v of spans) { if (v.a && !spans.some((o) => o.b === v.a)) bridged[v.a] = 0; if (v.b < n - 1 && !spans.some((o) => o.a === v.b)) bridged[v.b] = 0; }
+    path.forEach(([x, z], i) => g.each(x, z, 13.5, (k, q) => { if (q < d[k]) { d[k] = q; at[k] = i; } }));
+    for (let k = 0; k < g.n; k++) {
+      if (d[k] > 13.4 || use[k] !== FREE) continue;
+      // (a bridge only keeps the land from rising through it; an embankment stands in the shallows at the edge of a lake)
+      const over = bridged[at[k]], wet = deep[k] > -0.02, was = h[k], y = path[at[k]][2] - (over ? 0.35 : 0.06), q = d[k] - BED, bank = wet ? 1.8 : clamp(Math.abs(was - y) * 1.7, 0.8, 10.8);
+      if (q >= bank || (over && (wet || was < y))) continue;
+      const v = lerp(was, y, smoothstep(bank, 0, q));
+      h[k] = wet ? Math.max(was, v) : v;
+      if (deep[k] > -49) deep[k] += was - h[k];
+      if (q < 0 && !over) use[k] = RAIL;
+    }
+    path.forEach(([x, z, y], i) => {
+      if (i % 9 === 4) out.plots.push({ x, z, w: 4.2, d: 5.4, turn: headingAt(path, i), y, role: 'rail' });
+      c.each(x, z, 3.2, (k) => { if (bridged[i]) { taken[k] = YARD; beneath[k] = 1; } else if (!taken[k]) taken[k] = RAIL; });
+      c.each(x, z, 14, (k, _d, cx, cz) => { ch[k] = g.at(h, cx, cz); });
+    });
+    for (let k = 0; k < c.n; k++) cs[k] = c.slope(ch, c.x(k), c.z(k), c.cell);
+    for (const { a, b, drop } of spans) {
+      // (its ends rest on the banks; at the border it is cut off with the land)
+      const [ax, az, ay] = path[a], [bx, bz, by] = path[b], turn = Math.atan2(bx - ax, bz - az), road = place.bridge.road, stone = road.type === 'arches', on = a ? 0.3 : 0, off = b < n - 1 ? 0.3 : 0, more = (off - on) / 2;
+      bridge({ asset: 'part/bridge-span', name: 'Railway bridge', role: 'bridge', x: (ax + bx) / 2 + Math.sin(turn) * more, z: (az + bz) / 2 + Math.cos(turn) * more, y: (ay + by) / 2, rotY: turn, params: { ...(stone ? { ...road, rise: 0 } : { type: 'girder' }), length: Math.round((Math.hypot(bx - ax, bz - az) + on + off) * 10) / 10, width: 4.6, drop: Math.round(drop * 10) / 10, seed: 1 + (a % 40) } });
+    }
+    rail = { ...line, d, at };
+    if (stop < 0) return null;
+    // its station, on the side of the village if there is room, with the platform along the track
+    const [x, z, y] = path[stop], t = headingAt(path, stop), side = Math.cos(t) * (heart![0] - x) - Math.sin(t) * (heart![1] - z) > 0 ? 1 : -1, p = beside(x, z, t, y, side) ?? beside(x, z, t, y, -side);
+    if (!p) { rail.stop = -1; return null; }
+    const ex = -Math.sin(p.turn), ez = -Math.cos(p.turn);
+    level(p, y); out.plots.push(p);
+    out.items.push({ asset: 'building/railway-station', role: 'landmark', x: x + ex * 8.55, z: z + ez * 8.55, y, rotY: p.turn, params: { track: false } });
+    return [x + ex * 15.6, z + ez * 15.6, 'lane'];
+  }
+
+  /** the track on its bed, in pieces as long as it bends evenly, with boards where ways cross it; the box its signaller sits in; and the train at the platform */
+  function layTrack({ path, spans, stop }: RailLine) {
+    const n = path.length, way = (i: number) => headingAt(path, i, 2), round = (v: number, k: number) => Math.round(v * k) / k, wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+    // (ways that cross close together share their boards)
+    const over: { a: number; b: number; kind: WayKind }[] = [];
+    for (const { i, wide, kind } of crossings.slice().sort((a, b) => a.i - b.i)) { const a = i - wide / 2, b = i + wide / 2, last = over[over.length - 1]; if (last && a - last.b < 1.5) { last.b = Math.max(last.b, b); if (kind === 'road') last.kind = kind; } else over.push({ a, b, kind }); }
+    const cuts = [0, ...spans.flatMap((v) => [v.a, v.b]), n - 1];
+    for (let q = 0; q + 1 < cuts.length; q++) {
+      const deck = q % 2 === 1, end = cuts[q + 1];
+      for (let a = cuts[q]; a < end;) {
+        let b = end - a < 34 ? (end - a < 25 ? end : a + Math.round((end - a) / 2)) : a + 24;
+        const hit = over.find((o) => o.a - 1.2 < b && o.b + 1.2 > b);
+        if (hit && b < end) b = Math.ceil(hit.b + 1.3) >= end - 3 ? end : Math.ceil(hit.b + 1.3);
+        const [ax, az, ay] = path[a], [bx, bz, by] = path[b], turn = Math.atan2(bx - ax, bz - az), on = over.find((o) => o.a > a && o.b < b), chord = Math.hypot(bx - ax, bz - az);
+        out.items.push({ asset: 'thing/rails', name: 'Railway track', role: 'track', x: (ax + bx) / 2, z: (az + bz) / 2, y: (ay + by) / 2, rotY: turn, params: {
+          length: round(chord, 100), from: round((wrap(way(a) - turn) * 180) / Math.PI, 10), to: round((wrap(way(b) - turn) * 180) / Math.PI, 10), climb: round(by - ay, 100), ...(deck ? { bed: false } : {}),
+          ...(on ? { crossing: round(on.b - on.a, 10), crossAt: round((((on.a + on.b) / 2 - a) / (b - a) - 0.5) * chord, 10) } : {}),
+        } });
+        a = b;
+      }
+    }
+    // beside the crossing of the widest road
+    const chief = over.filter((o) => o.kind === 'road')[0] ?? over[0];
+    if (chief) for (const [i, s] of [[chief.b + 8, 1], [chief.a - 8, 1], [chief.b + 8, -1], [chief.a - 8, -1]]) {
+      const k = Math.round(i);
+      if (k < 12 || k > n - 12 || (stop >= 0 && Math.abs(k - stop) < 20)) continue;
+      const [x, z, y] = path[k], t = way(k), ex = Math.cos(t) * s, ez = -Math.sin(t) * s, turn = Math.atan2(-ex, -ez), p: Plot = { x: x + ex * 6.4, z: z + ez * 6.4, w: 4.6, d: 3.6, turn, y, role: 'work' }, f = footing(p);
+      if (!f || f.rough > 2.6 || Math.abs(f.y - y) > 2 || out.plots.some((o) => o.role !== 'rail' && clash(p, o, 1))) continue;
+      level(p, y - 0.06); out.plots.push(p);
+      out.items.push({ asset: 'building/signal-box', role: 'work', x: x + ex * 6.4, z: z + ez * 6.4, y: y - 0.06, rotY: turn, params: { track: false } });
+      break;
+    }
+    // two cars back to back, so that it can go either way: at the platform, or else on even track somewhere near the middle
+    const even = (i: number) => !spans.some((v) => i > v.a - 23 && i < v.b + 23) && !over.some((o) => i > o.a - 23 && i < o.b + 23) && Math.abs(wrap(way(i + 18) - way(i - 18))) < 0.3;
+    const rests = stop >= 0 ? stop : Array.from({ length: Math.max(0, n - 60) }, (_, i) => i + 30).filter(even).sort((a, b) => Math.abs(a - n / 2) - Math.abs(b - n / 2))[0];
+    if (rests === undefined || !place.rail) return;
+    const [asset, , params] = place.rail.train, box = boxOf(asset) ?? [-1.6, 0, -9.8, 1.6, 4.6, 9.8], s = lengthTo(path, rests);
+    for (const back of [false, true]) {
+      const at = s + (back ? 1 : -1) * (box[2] - 0.08);
+      let i = 1, run = lengthTo(path, 0);
+      while (i < n - 1) { const l = Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]); if (run + l >= at) break; run += l; i++; }
+      const p = path[i - 1], q = path[i], t = clamp((at - run) / Math.max(1e-6, Math.hypot(q[0] - p[0], q[1] - p[1])), 0, 1);
+      out.items.push({ asset, role: 'vehicle', x: lerp(p[0], q[0], t), z: lerp(p[1], q[1], t), y: lerp(p[2], q[2], t) + RAIL_TOP, rotY: way(i) + (back ? Math.PI : 0), ...(params ? { params } : {}), ambient: true });
+    }
+  }
+
+  /** puts up a bridge; nothing grows in its shade, or stands there */
+  function bridge(b: RegionItem) {
+    const w = (b.params!.width as number) / 2, d = (b.params!.length as number) / 2;
+    out.items.push(b);
+    g.each(b.x, b.z, Math.hypot(w, d) + 1, (k, _d, x, z) => { if (use[k] === FREE && toPlot({ x: b.x, z: b.z, w, d, turn: b.rotY }, x, z) < 0.3) use[k] = UNDER; });
+  }
 
   /** a jetty from a lake's shore, with a boat beside it */
   function jetty(lx: number, lz: number, r: number) {
@@ -598,7 +751,8 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
       for (let s = r * 0.4; s < r * 2.2; s += 0.6) {
         const x = lx + dx * s, z = lz + dz * s;
         if (!g.inside(x, z, 4)) break;
-        if (wetAt(x, z) < -0.05) { const way = heart ? Math.hypot(x - heart[0], z - heart[1]) : 0; if (way < d && wetAt(x - dx * 6, z - dz * 6) > 0.35) { d = way; best = [x, z, dx, dz]; } break; }
+        // (and nothing crosses the water there)
+        if (wetAt(x, z) < -0.05) { const way = heart ? Math.hypot(x - heart[0], z - heart[1]) : 0; if (way < d && wetAt(x - dx * 6, z - dz * 6) > 0.35 && [-2, 0, 2, 4, 6, 8, 10, 12].every((e) => [-2.6, 0, 2.6].every((w) => { const k = g.near(x - dx * e - dz * w, z - dz * e + dx * w); return use[k] === FREE || use[k] === FIELD; }))) { d = way; best = [x, z, dx, dz]; } break; }
       }
     }
     if (!best) return;
@@ -687,7 +841,7 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
     const lvl = face ? shoreLevel(x, z, face) : -Infinity, y = face && lvl > -900 ? clamp(g.at(h, x, z), lvl + 0.35, lvl + (id === 'quay' ? 1.25 : id === 'watermill' ? 0.9 : 1.6)) : footing(p, dry(face))!.y;
     if (id === 'quay') quay(x, z, turn, lvl);
     build([asset, 1, params], x, z, turn, role, p, y);
-    const door = box[5] + 2.2, front = face ? -1 : 1, kind: RoadKind = spot === 'summit' || spot === 'wood' || spot === 'marsh' || spot === 'height' || spot === 'snow' ? 'path' : 'lane', back = face ? -box[2] + 2 : door;
+    const door = box[5] + 2.2, front = face ? -1 : 1, kind: WayKind = spot === 'summit' || spot === 'wood' || spot === 'marsh' || spot === 'height' || spot === 'snow' ? 'path' : 'lane', back = face ? -box[2] + 2 : door;
     const to = [x + Math.sin(turn) * back * front, z + Math.cos(turn) * back * front] as const;
     // (where no cart can go, people walk)
     if (!connect(...to, kind, WORTH * 1.25, kind === 'path') && kind !== 'path') connect(...to, 'path', WORTH * 1.25);
@@ -762,12 +916,16 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
         const pieces = Math.max(1, Math.round((half * 2) / 5)), len = (half * 2) / pieces;
         for (let q = 0; q < pieces; q++) {
           if (i === gate && q === pieces >> 1) continue;
-          const o = -half + (q + 0.5) * len, u = a ? a * (p.w + 0.2) : o, v = b ? b * (p.d + 0.2) : o, x = p.x + u * co + v * si, z = p.z - u * si + v * co, turn = p.turn + t;
-          if (!g.inside(x, z, 1.5)) continue;
-          const k = g.near(x, z);
-          if (use[k] === ROAD || use[k] === YARD || deep[k] > -0.25 || c.slope(ch, x, z, 3) > 0.34) continue;
+          const o = -half + (q + 0.5) * len, u = a ? a * (p.w + 0.2) : o, v = b ? b * (p.d + 0.2) : o, turn = p.turn + t, ex = Math.cos(turn), ez = -Math.sin(turn);
+          let x = p.x + u * co + v * si, z = p.z - u * si + v * co, long = len;
+          if (!g.inside(x, z, 1.5) || deep[g.near(x, z)] > -0.25 || c.slope(ch, x, z, 3) > 0.34) continue;
+          // (it ends where a way or a track begins: a wall is built in whole pieces, a hedge is grown as long as it fits)
+          let from = 0, to = 0, run = 0;
+          const steps = Math.round(len / 0.5), free = (i: number) => { const s = ((i + 0.5) / steps - 0.5) * len; for (const w of [0, -1, 1]) { const px = x + ex * s - ez * w, pz = z + ez * s + ex * w; if (g.inside(px, pz)) { const k = use[g.near(px, pz)]; if (k !== FREE && k !== FIELD) return false; } } return true; };
+          for (let i = 0; i <= steps; i++) { if (i < steps && free(i)) { if (++run > to - from) { from = i + 1 - run; to = i + 1; } } else run = 0; }
+          if (to - from < steps) { long = ((to - from) / steps) * len; if (long < (place.bounds.style === 'hedge' ? 1 : 3.4)) continue; const s = ((from + to) / steps / 2 - 0.5) * len; x += ex * s; z += ez * s; }
           if (out.fences.some((f) => Math.hypot(f.x - x, f.z - z) < 2.6 && Math.abs(Math.sin(f.turn - turn)) < 0.4)) continue;
-          out.fences.push({ x, z, turn, length: len });
+          out.fences.push({ x, z, turn, length: long });
         }
       });
     }

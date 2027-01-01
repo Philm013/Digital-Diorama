@@ -21,6 +21,7 @@ import { Places, takeAlong, type Holder, type Spot, type Stood } from './Places.
 import { expose, draftOf, footingOf, furnish, wantsLevel, wearsAnew, type Placed } from './placed.ts';
 import { Scenery } from './Scenery.ts';
 import { Sight } from './Sight.ts';
+import { Transit } from './Transit.ts';
 
 export interface WorldOptions { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera; quality?: Quality }
 
@@ -42,6 +43,8 @@ export class Thing implements Placed, Holder {
   full: BuiltModel | null = null;
   /** the time that has passed since it was last moved */
   owed = 0;
+  /** it goes along a road or a railway (see Transit) */
+  riding = false;
   private life: Life | null = null;
   /** where it stood when what is on it was last taken along */
   readonly stood: Stood = { p: new THREE.Vector3(), yaw: 0, s: 1 };
@@ -106,6 +109,8 @@ export class World implements LandHost {
   readonly things = new Map<string, Thing>();
   /** where things go when they are put down: on the ground, on a table, on a wall, under a ceiling */
   readonly places: Places<Thing>;
+  /** whether its trains and cars go along their ways; while an app turns this off each of them is at its own place */
+  alive = true;
   /** the world's document; `base` and the places of things are brought up to date by toDoc() */
   doc!: WorldDoc;
   quality: Quality;
@@ -125,6 +130,7 @@ export class World implements LandHost {
   private run = 0;
   private readonly camera: THREE.PerspectiveCamera;
   private readonly sight = new Sight();
+  private readonly transit: Transit<Thing>;
   private turn = 0;
   private finishing = false;
 
@@ -136,6 +142,7 @@ export class World implements LandHost {
     furnish(this.scenery, () => this.placed());
     this.scenery.onNight = (lamps) => { for (const p of this.placed()) p.model?.setNight?.(lamps); };
     this.scenery.onWeather = (weather) => { this.doc.env.weather = weather; this.changed(false); };
+    this.transit = new Transit<Thing>(this.scenery);
     this.land = new LandEditor(this);
     this.garden = new Gardener(this);
     this.strokes = new Strokes(this);
@@ -166,7 +173,7 @@ export class World implements LandHost {
   /** the world as it is now, to save */
   toDoc(): WorldDoc {
     const { terrain, plants } = this.scenery, { base } = this.doc, was = this.last?.base.kind === 'terrain' ? this.last.base : null;
-    const now: BaseDoc = !terrain ? base : { kind: 'terrain', terrain: sharing(terrain.toDoc(), was?.terrain), ...(plants.count ? { plants: sharing({ ...plants.toDoc() }, was?.plants) } : {}) };
+    const now: BaseDoc = !terrain ? base : { kind: 'terrain', terrain: sharing(terrain.toDoc(), was?.terrain), ...(plants.count ? { plants: sharing({ ...plants.toDoc() }, was?.plants) } : {}), ...(base.kind === 'terrain' && base.ways ? { ways: base.ways } : {}) };
     return (this.last = { biome: this.doc.biome, base: now, env: plain(this.env), items: this.items().map(plain) });
   }
   /** brings the world to another state of itself (a step undone, a newer version of its document): only what is different is made anew */
@@ -213,6 +220,7 @@ export class World implements LandHost {
     if (!this.doc) return;
     if (this.env.daySpeed > 0) this.env.time = (this.env.time + (dt * this.env.daySpeed) / 60) % 24;
     this.land.tick(t);
+    this.transit.step(this.things.values(), this.doc.base, dt, this.alive);
     if (this.scenery.large) this.updateFar(dt, t); else for (const thing of this.things.values()) thing.update(dt, t, this.scenery);
     for (const thing of this.things.values()) if (thing.doc.on) { const on = this.things.get(thing.doc.on); if (on?.moved) this.carry(on); }
     this.scenery.atWork = !!this.brush.tool;
@@ -395,7 +403,7 @@ export class World implements LandHost {
     thing.wear(model);
     expose(this.scenery, def, model);
     model.setNight?.(this.scenery.lamps);
-    thing.stand(this.scenery);
+    if (!thing.riding) thing.stand(this.scenery);
   }
   private drop(id: string) {
     const thing = this.things.get(id);
@@ -406,10 +414,11 @@ export class World implements LandHost {
   }
 
   /* ================= what the land's tools ask for ================= */
-  standing(): Standing[] { return [...this.things.values()].filter((t) => t.doc.lift < 0.6 && t.def.category !== 'sky').map(({ root: r, model }) => ({ x: r.position.x, z: r.position.z, r: Math.max(0.3, (model?.radius ?? 0.5) * r.scale.x * 0.85) })); }
+  standing(): Standing[] { return [...this.things.values()].filter((t) => t.doc.lift < 0.6 && t.def.category !== 'sky' && !t.riding).map(({ root: r, model }) => ({ x: r.position.x, z: r.position.z, r: Math.max(0.3, (model?.radius ?? 0.5) * r.scale.x * 0.85) })); }
   items(): ItemDoc[] { return [...this.things.values()].map((t) => t.doc); }
   reground(area: AreaRect | null, _keep: boolean) {
     for (const t of this.things.values()) {
+      if (t.riding) continue;
       const { x, z } = t.root.position;
       if (!area || (x > area.minX && x < area.maxX && z > area.minZ && z < area.maxZ)) t.stand(this.scenery);
       this.carry(t, true);
@@ -449,6 +458,7 @@ export class World implements LandHost {
     this.scenery.plants.clear();
     this.setBiome(biome);
     const other = this.scenery.reshape(base.terrain);
+    this.doc.base = base;
     if (other) this.setLand(other);
     this.setEnv(env, false);
     if (base.plants) await this.scenery.replant(base.plants);

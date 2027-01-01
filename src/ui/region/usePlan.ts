@@ -19,6 +19,10 @@ export function usePlan(initial: RegionPlan) {
   return { plan, change, undo: past.length ? () => go('undo') : undefined, redo: next.length ? () => go('redo') : undefined };
 }
 
+/** a made land as components get it: its parts are not listed when somebody loops over them. React's development build lists
+ *  what has changed in the props of every component, and would go through each pixel of the map. */
+export const quiet = (made: Made): Made => Object.defineProperties({}, Object.fromEntries(Object.entries(made).map(([name, value]) => [name, { value }]))) as Made;
+
 export interface Busy { what: string; share: number }
 /** the land of a plan, made again a moment after the plan has last changed; the last one stays in view until the new one is there */
 export function useLand(plan: RegionPlan, pixels: number) {
@@ -32,7 +36,7 @@ export function useLand(plan: RegionPlan, pixels: number) {
       setFailed('');
       setBusy({ what: 'Starting', share: 0 });
       maker.current?.make(plan, (what, share) => { if (live) setBusy({ what, share }); }, pixels).then(
-        (made) => { if (made) setLand({ made, plan }); if (live) setBusy(null); },
+        (made) => { if (made) setLand({ made: quiet(made), plan }); if (live) setBusy(null); },
         (e: Error) => { if (live) { setBusy(null); setFailed(e.message); } },
       );
     }, first.current ? 0 : 320);

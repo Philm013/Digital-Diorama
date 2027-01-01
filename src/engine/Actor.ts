@@ -96,6 +96,8 @@ export class Actor {
   private relFast = 0;
   /** true while a script is steering this actor (ambient life pauses) */
   scripted = false;
+  /** it goes along a road or a railway: the engine's Transit moves it */
+  riding = false;
   ambientEnabled = true;
   ambient: AmbientState = 'idle';
   private ambientTimer = 1 + Math.random() * 3;
@@ -471,13 +473,13 @@ export class Actor {
     const m = this.model;
     if (!m) return;
     // ambient life (only when nothing else steers us)
-    if (live && this.ambientEnabled && !this.scripted) {
+    if (live && this.ambientEnabled && !this.scripted && !this.riding) {
       if (this.roams) this.runAmbient(dt, world);
       else if (!this.moves && this.doc.ambient !== false) this.runSessile(dt);
     }
     if (this.scripted && this.resting) this.resting = 0;
     // ground following
-    this.followGround(world);
+    if (!this.riding) this.followGround(world);
     // velocity estimate → automatic gait
     _v.subVectors(this.root.position, this.lastPos);
     _v.y = 0;
@@ -526,7 +528,7 @@ export class Actor {
       if (this.turnBones.length) this.bendIntoTurn(dt, this.speedSmoothed / Math.max(0.2, scale));
       if (this.feet) this.placeFeet(dt, world);
     }
-    if (!this.feet) this.lieAlongGround(dt, world);
+    if (!this.feet && !this.riding) this.lieAlongGround(dt, world);
     if (m.rig.length) this.animateRig(dt, t, rel, world);
     m.update?.(t);
     if (this.glowAtNight && world.night !== undefined) {
@@ -998,6 +1000,10 @@ export class Actor {
     this.lift = p.y + (clamp(y, low, Math.max(low, top)) - p.y) * Math.min(1, dt * 1.2) - g;
   }
 
+  /** somebody on the road waits for it: where it stands and idles, it gets up and goes elsewhere */
+  makeWay() { if (this.ambient === 'idle' && !this.scripted) this.inTheWay = true; }
+  private inTheWay = false;
+
   private runAmbient(dt: number, world: WorldQuery) {
     const p = this.root.position;
     const loco = this.def.loco;
@@ -1026,6 +1032,11 @@ export class Actor {
     this.ambientTimer -= dt;
     if (this.ambient === 'idle') {
       this.turnV = 0;
+      if (this.inTheWay && this.resting !== 2) {
+        this.inTheWay = false;
+        if (this.resting) this.getUp(); else if (this.pickTarget(world, 3 + this.radius * 4)) { this.ambient = 'move'; this.ambientTimer = 12; }
+        return;
+      }
       // now and then it glances aside for a moment, every few seconds on average: the head turns, the body stays put
       if (this.glance > 0) this.glance -= dt;
       else if (!this.resting && this.turnBones.length && this.R() < dt * 0.2) {

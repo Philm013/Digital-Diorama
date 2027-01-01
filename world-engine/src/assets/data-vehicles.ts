@@ -99,10 +99,10 @@ export const VEHICLES: Record<string, VehicleRow[]> = {
   'Buses & trains': [
     ['city-bus', 'Electric city bus', '🚌', 'transit-bus', {}, 3.5, 'One full bus can take the place of about forty cars.'],
     ['airport-bus', 'Airport bus', '🚌', 'transit-bus', { route: 'Airport', colorway: 'Showroom Platinum' }, 3.5, 'The more people share a ride, the less energy each of them needs.'],
-    ['high-speed-train', 'High-speed train', '🚄', 'rail-high-speed', {}, 8, 'Steel wheels on steel rails hardly squash, so a train rolls with a fraction of the push that rubber tyres need.'],
-    ['regional-train', 'Regional train', '🚆', 'rail-high-speed', { service: 'Regional', colorway: 'Heritage Racing' }, 6, 'For each passenger an electric train needs much less energy than a car or a plane.'],
-    ['shunter', 'Shunting locomotive', '🚂', 'industry/shunter-locomotive', {}, 3, 'It pushes single wagons together until they make a train. Its engine only makes electricity: motors on the axles turn the wheels.', { words: 'diesel engine switcher railway goods yard' }],
-    ['hopper-wagon', 'Hopper wagon', '🚃', 'industry/hopper-railcar', {}, 3, 'One wagon holds as much as four large trucks, and a single train can pull a hundred of them.', { words: 'railcar goods freight train ore gravel railway' }],
+    ['high-speed-train', 'High-speed train', '🚄', 'rail-high-speed', {}, 8, 'Steel wheels on steel rails hardly squash, so a train rolls with a fraction of the push that rubber tyres need.', { rail: true }],
+    ['regional-train', 'Regional train', '🚆', 'rail-high-speed', { service: 'Regional', colorway: 'Heritage Racing' }, 6, 'For each passenger an electric train needs much less energy than a car or a plane.', { rail: true }],
+    ['shunter', 'Shunting locomotive', '🚂', 'industry/shunter-locomotive', {}, 3, 'It pushes single wagons together until they make a train. Its engine only makes electricity: motors on the axles turn the wheels.', { rail: true, words: 'diesel engine switcher railway goods yard' }],
+    ['hopper-wagon', 'Hopper wagon', '🚃', 'industry/hopper-railcar', {}, 3, 'One wagon holds as much as four large trucks, and a single train can pull a hundred of them.', { rail: true, words: 'railcar goods freight train ore gravel railway' }],
   ],
   'Aircraft & drones': [
     ['light-aeroplane', 'Light aeroplane', '🛩️', 'studio/light-aeroplane', {}, 9, 'Its wing sits above the cabin, so whoever counts herds or looks for fires from the air can see straight down.', { ...FLIES, words: 'airplane plane cessna' }],

@@ -1,5 +1,5 @@
 import { clamp } from '../core/math.ts';
-import { b64ToBytes, bytesToB64, packLevels, unpackLevels, type TerrainDoc } from '../core/types.ts';
+import { b64ToBytes, bytesToB64, packLevels, unpackLevels, type TerrainDoc, type WayDoc } from '../core/types.ts';
 import type { Standing } from '../land/seat.ts';
 import { openLand } from './map.ts';
 import type { AreaMark, Region, RegionPlan } from './types.ts';
@@ -29,6 +29,7 @@ export function regionUnder(region: Region, around: Standing[]): Region {
   return {
     ...region, terrain: lifted(region.terrain, by),
     items: region.items.map((i) => (i.y === undefined ? i : { ...i, y: i.y + by })),
+    ways: region.ways.map((w) => ({ ...w, path: w.path.map(([x, z, y]): WayDoc['path'][number] => (y === undefined ? [x, z] : [x, z, y + by])) })),
     roads: region.roads.map((r) => ({ ...r, path: r.path.map(([x, z, y]): [number, number, number] => [x, z, y + by]), bridges: r.bridges.map((b) => ({ ...b, y: b.y + by })) })),
   };
 }

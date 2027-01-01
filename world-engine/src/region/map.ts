@@ -45,14 +45,17 @@ export function drawMap(region: Region, size: number): { width: number; height: 
     }
   };
   // ---- roads, then everything that stands on the land
-  for (const r of roads) for (const [x, z] of r.path) dot(x, z, r.width / 2, r.kind === 'path' ? [172, 148, 112] : [196, 172, 134], r.kind === 'path' ? 0.55 : 0.8, false);
+  for (const r of roads) if (r.kind !== 'rail') for (const [x, z] of r.path) dot(x, z, r.width / 2, r.kind === 'path' ? [172, 148, 112] : [196, 172, 134], r.kind === 'path' ? 0.55 : 0.8, false);
   const look = (asset: string): { tree: boolean; r: number; c: [number, number, number] } => { const box = boxOf(asset); return { tree: asset.startsWith('tree/'), r: box ? Math.max(box[3] - box[0], box[5] - box[2]) / 2 : 0.5, c: asset.startsWith('rock/') ? [140, 136, 128] : asset === 'feature/iceberg' ? [232, 240, 244] : asset.startsWith('part/') ? [74, 84, 46] : CROWN.find(([re]) => re.test(asset))![1] }; }, kinds = plants.kinds.map((k) => look(k.asset));
   for (const p of unpackPlants(b64ToBytes(plants.data), t.width, t.depth)) {
     const k = kinds[p.kind];
     if (!k || (!k.tree && k.r < 1)) continue;
     dot(p.x, p.z, k.r * p.size * (k.tree ? 0.8 : 0.6), k.c, k.tree ? 0.9 : 0.55);
   }
+  // (a railway as maps show one: a dark line, light between its marks)
+  for (const r of roads) if (r.kind === 'rail') { for (const [x, z] of r.path) dot(x, z, Math.max(1.7, 1.3 / scale), [66, 62, 60], 0.95, false); r.path.forEach(([x, z], i) => { if (i % 10 < 5) dot(x, z, Math.max(0.9, 0.7 / scale), [240, 235, 222], 0.95, false); }); }
   for (const it of items) {
+    if (it.role === 'track') continue;
     if (it.role === 'animal') { dot(it.x, it.z, 1.6 / Math.max(0.6, scale), [250, 246, 236], 0.95, false); dot(it.x, it.z, 1.1 / Math.max(0.6, scale), [196, 74, 42], 1, false); continue; }
     // (a lone tree or a group of rocks looks like any other)
     if (/^(tree|rock|feature)\//.test(it.asset)) { const { tree, r, c } = look(it.asset); dot(it.x, it.z, r * (it.scale ?? 1) * (tree ? 0.8 : 0.7), c, 0.95); continue; }

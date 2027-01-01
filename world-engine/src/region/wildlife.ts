@@ -6,7 +6,7 @@ import type { AssetDef } from '../assets/types.ts';
 import { Parts, type Grid } from './grid.ts';
 import type { Waters } from './drainage.ts';
 import type { Beast, Haunt, Place } from './places.ts';
-import { FIELD, FREE, PIT, ROAD, YARD, pickOne, type Plot, type Settled } from './settle.ts';
+import { FIELD, FREE, PIT, RAIL, ROAD, YARD, pickOne, type Plot, type Settled } from './settle.ts';
 import type { Survey } from './zones.ts';
 import type { RegionItem, RegionPlan } from './types.ts';
 
@@ -36,7 +36,7 @@ export function populateRegion(plan: RegionPlan, place: Place, g: Grid, h: Float
       else { if (d > 0.35) add('water', k); if (d > 0.9) add('deep', k); }
       continue;
     }
-    if (use[f] === ROAD) continue;
+    if (use[f] === ROAD || use[f] === RAIL) continue;
     if (use[f] === FIELD) { add('farm', k); continue; }
     if (use[f] === YARD || use[f] === PIT || people.sites.some((p) => edgeOf(p, x, z) < 8)) continue;
     const near = people.plots.some((p) => p.role !== 'work' && Math.hypot(p.x - x, p.z - z) < p.w + p.d + 5);
@@ -128,7 +128,7 @@ export function populateRegion(plan: RegionPlan, place: Place, g: Grid, h: Float
     const [id, , herd, name] = pickOne(place.stock, R), pen = pens[q], n = herd[0] + Math.floor(R() * (herd[1] - herd[0] + 1)), farm = people.plots.find((p) => p.role === 'farm') ?? people.plots[0], small = (boxOf(id)?.[4] ?? 1) < 0.9 || !pen, [x0, z0, w, d] = small && farm ? [farm.x, farm.z, farm.w + 5, farm.d + 5] : pen ? [pen.x, pen.z, pen.w - 2, pen.d - 2] : [0, 0, 1, 1], t = small && farm ? farm.turn : pen?.turn ?? 0, co = Math.cos(t), si = Math.sin(t);
     for (let i = 0; i < n; i++) for (let tr = 0; tr < 20; tr++) {
       const u = (R() * 2 - 1) * w, v = (R() * 2 - 1) * d, x = x0 + u * co + v * si, z = z0 - u * si + v * co, k = g.near(x, z);
-      if (!g.inside(x, z, 2) || deep[k] > -0.1 || use[k] === ROAD || !taken.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + 0.9)) continue;
+      if (!g.inside(x, z, 2) || deep[k] > -0.1 || use[k] === ROAD || use[k] === RAIL || !taken.every((o) => Math.hypot(o.x - x, o.z - z) > o.r + 0.9)) continue;
       if (small ? people.plots.some((p) => Math.abs((x - p.x) * Math.cos(p.turn) - (z - p.z) * Math.sin(p.turn)) < p.w && Math.abs((x - p.x) * Math.sin(p.turn) + (z - p.z) * Math.cos(p.turn)) < p.d) : use[k] !== FIELD) continue;
       place1(id, x, z, name ? { name } : {});
       break;

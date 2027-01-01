@@ -1,7 +1,7 @@
 /*
  * Bridge: carries a path or road over water. A humpback of stone arches, a timber trestle, a covered bridge, a steel truss,
- * a suspension footbridge, a garden moon bridge, stepping stones, a boardwalk, a bridge of logs, a pier on iron piles and
- * a planted bridge for wildlife. The way over runs
+ * a suspension footbridge, a garden moon bridge, stepping stones, a boardwalk, a bridge of logs, a pier on iron piles,
+ * plate girders for a railway and a planted bridge for wildlife. The way over runs
  * along z; the land it joins is at y = 0, and piers reach down below it by `drop`.
  *
  * License: MIT.
@@ -14,7 +14,7 @@ import {
 import { addPlant } from './lib/green.mjs';
 export { COLORWAYS, pose } from './kit.mjs';
 
-export const meta = { id: 'bridge-span', name: 'Bridge', category: 'Crossings', summary: 'Stone arches, a timber trestle, a covered bridge, a steel truss, a suspension footbridge, a moon bridge, stepping stones, a boardwalk, logs, a pier and a planted bridge for wildlife.' };
+export const meta = { id: 'bridge-span', name: 'Bridge', category: 'Crossings', summary: 'Stone arches, a timber trestle, a covered bridge, a steel truss, a suspension footbridge, a moon bridge, stepping stones, a boardwalk, logs, a pier, plate girders and a planted bridge for wildlife.' };
 export const VARIANTS = {
   'stone-arches': { label: 'Stone bridge', params: {} },
   trestle: { label: 'Timber bridge', params: { type: 'timber', length: 12, width: 3, colorway: 'forest-cabin' } },
@@ -26,13 +26,14 @@ export const VARIANTS = {
   boardwalk: { label: 'Boardwalk', params: { type: 'boardwalk', length: 14, width: 1.8, colorway: 'cottage' } },
   pier: { label: 'Pier deck', params: { type: 'pier', length: 18, width: 4, drop: 4, colorway: 'coastal' } },
   green: { label: 'Wildlife bridge', params: { type: 'green', length: 24, width: 12, rise: 1.2, drop: 5.4, spans: 2, colorway: 'monochrome' } },
+  girder: { label: 'Railway bridge', params: { type: 'girder', length: 24, width: 4.6, drop: 4, colorway: 'forest-cabin' } },
   plank: { label: 'Log bridge', params: { type: 'logs', length: 6, width: 1.2, colorway: 'forest-cabin' } },
 };
 const zone = (key, label) => ({ type: 'color', default: BASE[key], label, affects: 'colors', describe: `${label} colour. Leave unset to follow the colorway.` });
 export const params = {
   mergeForProduction: { type: 'toggle', default: true, label: 'Merge for Production', affects: 'geometry', describe: 'On: one mesh per material. Off: named layers.' },
   colorway: { type: 'choice', default: 'limestone', options: Object.keys(COLORWAYS), label: 'Colorway', affects: 'colors', describe: 'Palette shared across the kit.' },
-  type: { type: 'choice', default: 'arches', options: ['arches', 'timber', 'covered', 'truss', 'suspension', 'moon', 'stones', 'boardwalk', 'logs', 'pier', 'green'], label: 'Type', affects: 'geometry', describe: 'What it is.' },
+  type: { type: 'choice', default: 'arches', options: ['arches', 'timber', 'covered', 'truss', 'suspension', 'moon', 'stones', 'boardwalk', 'logs', 'pier', 'girder', 'green'], label: 'Type', affects: 'geometry', describe: 'What it is.' },
   length: { type: 'range', default: 16, min: 3, max: 60, step: 0.5, unit: 'm', label: 'Length', affects: 'geometry', describe: 'From bank to bank.' },
   width: { type: 'range', default: 4, min: 0.8, max: 16, step: 0.1, unit: 'm', label: 'Width', affects: 'geometry', describe: 'Of the way over it.' },
   rise: { type: 'range', default: 0.9, min: 0, max: 4, step: 0.1, unit: 'm', label: 'Rise', affects: 'geometry', describe: 'How much higher the middle stands than the banks.' },
@@ -85,6 +86,7 @@ export function createAsset(userParams = {}) {
   } else if (p.type === 'green') arches();
   else if (p.type === 'covered') coveredWay();
   else if (p.type === 'truss') truss();
+  else if (p.type === 'girder') girders();
   else if (p.type === 'suspension') {
     const sag = 0.045 * L, top = (z) => 0.05 - sag * (1 - (z / hl) ** 2), T = 2.2, main = (z) => T - (T - 1.05 + sag) * (1 - (z / hl) ** 2), rope = as(HEMP, 'rope');
     boards(top, planks, hw, 0.045, 0.24);
@@ -194,6 +196,29 @@ export function createAsset(userParams = {}) {
     for (const z of [-hl + 0.6, ...(L > 14 ? [0] : []), hl - 0.6]) abutment(z - 0.6, z + 0.6, hw + 0.45, -0.58);
   }
 
+  /** two deep girders of riveted plates with the way between them, on masonry piers where it is long */
+  function girders() {
+    const n = p.spans || Math.ceil(L / 24), deep = Math.min(2.4, Math.max(1.15, L / n / 10)), top = 0.62, c = C.painted, x0 = hw + 0.2, low = NOW.detail === 'low' || NOW.detail === 'far';
+    for (const s of [-1, 1]) {
+      const x = s * x0;
+      span(M, x - 0.012, x + 0.012, top - deep, top, -hl, hl, c);
+      for (const y of [top, top - deep]) { span(M, x - 0.2, x + 0.2, y - 0.02, y + 0.02, -hl, hl, c); span(M, x - 0.15, x + 0.15, y - 0.045, y + 0.045, -hl + 0.8, hl - 0.8, c); }
+      // stiffeners, each between two angles, with a row of rivets along the flanges
+      const m = Math.max(3, Math.round(L / 1.25));
+      for (let i = 0; i <= m; i++) {
+        const z = -hl + 0.06 + ((L - 0.12) * i) / m;
+        span(M, x - 0.13, x + 0.13, top - deep + 0.03, top - 0.03, z - 0.012, z + 0.012, c);
+        if (!low && i < m) for (let q = 0; q < 5; q++) for (const y of [top - 0.11, top - deep + 0.11]) M.push({ g: new THREE.SphereGeometry(0.02, 5, 3).scale(0.5, 1, 1).translate(x + s * 0.014, y, z + ((q + 0.5) * (L - 0.12)) / m / 5), c });
+      }
+    }
+    // beams across from girder to girder, two under the rails, and the boards of the deck
+    const k = Math.max(2, Math.round(L / 2.5)), steel = shade(c, 0.9);
+    for (let i = 0; i <= k; i++) { const z = -hl + 0.15 + ((L - 0.3) * i) / k; span(M, -x0, x0, -0.52, -0.16, z - 0.01, z + 0.01, steel); for (const y of [-0.16, -0.52]) span(M, -x0, x0, y - 0.012, y + 0.012, z - 0.1, z + 0.1, steel); }
+    for (const x of [-0.76, 0.76]) span(M, x - 0.09, x + 0.09, -0.3, -0.06, -hl, hl, steel);
+    boards(() => 0, planks, hw, 0.02, 0.26);
+    for (const e of [-1, 1]) abutment(e > 0 ? hl - 0.55 : -hl - 0.75, e > 0 ? hl + 0.75 : -hl + 0.55, x0 + 0.35, top - deep - 0.06);
+    for (let i = 1; i < n; i++) { const z = -hl + (L * i) / n, y = top - deep - 0.06; abutment(z - 0.65, z + 0.65, x0 + 0.3, y - 0.32); span(S, -x0 - 0.5, x0 + 0.5, y - 0.32, y, z - 0.85, z + 0.85, C.stone); }
+  }
   function truss() {
     const top = () => 0, H = Math.min(5, L * 0.18 + 1), n = p.spans || Math.max(4, 2 * Math.round(L / 6)), c = C.painted, x0 = hw;
     boards(top, planks, hw - 0.16, 0.006, 0.24);

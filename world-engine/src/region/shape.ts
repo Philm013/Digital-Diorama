@@ -62,6 +62,39 @@ export function curveThrough(pts: [number, number][], step = 4): [number, number
   return out;
 }
 
+export const far = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+/** the same line with its points `gap` metres apart */
+export function even(line: [number, number][], gap: number): [number, number][] {
+  const fine = curveThrough(line, gap / 4), out: [number, number][] = [fine[0]];
+  let left = gap;
+  for (let i = 1; i < fine.length; i++) {
+    let a = fine[i - 1], d = far(a, fine[i]);
+    while (d >= left) { const t = left / d, p: [number, number] = [lerp(a[0], fine[i][0], t), lerp(a[1], fine[i][1], t)]; out.push(p); a = p; d -= left; left = gap; }
+    left -= d;
+  }
+  const end = fine[fine.length - 1];
+  if (far(out[out.length - 1], end) > gap * 0.4) out.push(end); else out[out.length - 1] = end;
+  return out;
+}
+
+/** the same line, its points a metre apart, without a bend tighter than `least` metres: each is eased until it is as wide as that. Its ends stay. */
+export function rounded(line: [number, number][], least: number): [number, number][] {
+  for (let t = 0, tight = true; t < 400 && tight; t++) {
+    // (eased points draw together, which slows the easing)
+    if (t % 25 === 0) line = even(line, 1);
+    const was = line;
+    tight = false;
+    line = was.map((p, i) => {
+      if (i < 3 || i > was.length - 4) return p;
+      const a = was[i - 3], b = was[i + 3], turn = Math.atan2(b[0] - p[0], b[1] - p[1]) - Math.atan2(p[0] - a[0], p[1] - a[1]);
+      if (Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) * least < (far(a, p) + far(p, b)) / 2) return p;
+      tight = true;
+      return [(was[i - 1][0] + p[0] + was[i + 1][0]) / 3, (was[i - 1][1] + p[1] + was[i + 1][1]) / 3];
+    });
+  }
+  return even(line, 1);
+}
+
 /** marks every vertex along a line */
 export function trace(g: Grid, path: ArrayLike<number>[], fn: (k: number) => void) {
   for (let i = 1; i < path.length; i++) {

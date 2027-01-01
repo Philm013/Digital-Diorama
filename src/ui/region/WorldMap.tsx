@@ -103,10 +103,10 @@ export function WorldMap({ plan, made, busy, failed, tool, onTool, picked, onPic
   const put = (i: number, m: Mark, step = true) => change((p) => ({ ...p, marks: p.marks.map((q, j) => (j === i ? m : q)) }), step);
   const drop = (i: number) => { change((p) => ({ ...p, marks: p.marks.filter((_, j) => j !== i) })); onPick(null); uiSound('trash'); };
   const add = (m: Mark) => {
-    // (there is one village, and one of each place of work)
-    const rest = marks.filter((q) => !(m.kind === q.kind && (m.kind === 'village' || (m.kind === 'site' && m.asset === (q as typeof m).asset))));
+    // (there is one village, one railway, and one of each place of work)
+    const rest = marks.filter((q) => !(m.kind === q.kind && (m.kind === 'village' || m.kind === 'rail' || (m.kind === 'site' && m.asset === (q as typeof m).asset))));
     // (a river that is drawn is a river, where the plan has none so far)
-    change({ marks: [...rest, m], ...(m.kind === 'river' && !plan.river ? { river: 2 } : {}) });
+    change({ marks: [...rest, m], ...(m.kind === 'river' && !plan.river ? { river: 2 } : {}), ...(m.kind === 'rail' ? { rail: true } : {}) });
     onPick(rest.length);
     onTool(null);
     uiSound('place'); haptic(8);

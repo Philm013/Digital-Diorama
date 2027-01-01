@@ -424,7 +424,7 @@ function ActorInspector({ id, onCollapse, compact }: { id: string; onCollapse?: 
             )}
             {perched && <Btn size="sm" onClick={() => setTransform(() => engine.placing.drop(a))}><ArrowDown size={14} /> Put back on the ground</Btn>}
             {!perched && engine.terrain && wantsLevel(def) && <Btn size="sm" onClick={() => { engine.levelUnder(a); bump((x) => x + 1); }}><ArrowDownToLine size={14} /> Level the ground here</Btn>}
-            {a.moves && <Toggle label="Moves around on its own" checked={a.roams} onChange={(v) => edit(() => { a.doc.ambient = v; })} hint="Ambient life in Explore mode" />}
+            {a.moves && <Toggle label="Moves around on its own" checked={a.roams} onChange={(v) => edit(() => { a.doc.ambient = v; })} hint={engine.onWay(a) ? `Goes along the ${a.def.rail ? 'rails' : 'road'} in Explore mode` : 'Ambient life in Explore mode'} />}
             {a.clipNames.length > 0 && (
               <div>
                 <div className="mb-1.5 text-[13px] font-semibold text-ink/80">Animation</div>

@@ -14,6 +14,13 @@ const OUT: Record<string, Record<string, unknown>[]> = {
 /** small enough to lean against a house or to lie on the grass beside it */
 const LIGHT = /bicycle|bike|scooter|motorcycle|cruiser|quad|snowmobile/;
 
+/** cars with a roof and doors, in which nobody has to be seen when they drive */
+export const CLOSED = /\/(sedan|pulse|linea|strada|suv|crossover|kestrel-ev|trail-4x4|bastion-110|pickup|farm-pickup|delivery-van|camper-van|conversion-van)$/;
+/** what cars are painted, about as often as one meets them */
+const PAINTS: [string, number][] = [['#e9e9e4', 5], ['#b4b8ba', 3], ['#6d7276', 3], ['#23262a', 3], ['#24405f', 2.4], ['#8f2f2b', 1.6], ['#3c5a49', 1], ['#c9b48e', 0.8], ['#c2632f', 0.5]];
+/** a car of a country with its own settings, or else in a colour of its own */
+export const painted = ([asset, , params]: Built, R: () => number): Record<string, unknown> | undefined => params ?? (CLOSED.test(asset) ? { paint: pickOne(PAINTS, R)[0] } : undefined);
+
 /** What people leave standing about, a car beside the house and a boat on the water; and what the land has for those who look: minerals where the rock is bare, shells on the beach. */
 export function layBelongings(q: Ground, sites: SiteArea[]) {
   const { plan, place, g, h, waters, use, floor, items, plots, roads, heart } = q, { deep } = waters, R = rng(plan.seed * 71 + 5), S = Math.min(plan.width, plan.depth), put: Plot[] = [], track = (GROUND_INDEX[place.road] ?? GROUND_INDEX.track) + 1;
@@ -36,7 +43,8 @@ export function layBelongings(q: Ground, sites: SiteArea[]) {
     if (y === null) return false;
     p.y = y; put.push(p);
     if (!light) { const pad = { ...p, w: p.w + 0.25, d: p.d + 0.3 }; q.level(pad, y, true, 1.6); g.each(x, z, Math.hypot(pad.w, pad.d), (k, _d, vx, vz) => { if (q.toPlot(pad, vx, vz) <= 0 && use[k] !== ROAD) floor[k] = track; }); }
-    items.push({ asset: b[0], x, z, y, rotY: turn, role: 'vehicle', ...(b[2] ? { params: b[2] } : {}), ...(name ? { name } : {}) });
+    const params = painted(b, R);
+    items.push({ asset: b[0], x, z, y, rotY: turn, role: 'vehicle', ...(params ? { params } : {}), ...(name ? { name } : {}) });
     return true;
   };
   const drivable = (x: number, z: number, r: number) => roads.some((w) => w.kind !== 'path' && w.path.some((p) => Math.hypot(p[0] - x, p[1] - z) < r));

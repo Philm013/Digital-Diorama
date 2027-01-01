@@ -5,12 +5,11 @@ export * from 'world-engine/core/types';
 
 export type Mode = 'explore' | 'build' | 'code';
 
-/** a placed asset with what a diorama adds to it: a flag, a note, code and a life of its own */
+/** a placed asset with what a diorama adds to it: a flag, a note and code */
 export interface ActorDoc extends ItemDoc {
   label?: { show: boolean; text?: string };
   note?: string;
   scripts?: unknown;
-  ambient?: boolean;
 }
 
 export interface DioramaDoc {
