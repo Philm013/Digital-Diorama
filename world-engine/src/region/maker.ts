@@ -2,7 +2,8 @@ import type { Region, RegionPlan } from './types.ts';
 import type { Review } from './review.ts';
 
 export interface RegionMap { width: number; height: number; data: Uint8ClampedArray<ArrayBuffer> }
-export interface Ask { id: number; plan: RegionPlan; /** pixels across the map (0: none) */ map: number }
+/** a plan to make, or a region to look over as it stands */
+export type Ask = { id: number; /** pixels across the map (0: none) */ map: number } & ({ plan: RegionPlan } | { region: Region });
 export interface Made { region: Region; review: Review; map: RegionMap | null }
 export type Answer = { id: number } & ({ what: string; share: number } | Made | { error: string });
 
@@ -20,10 +21,15 @@ export class RegionMaker {
   private last = 0;
 
   /** the region of a plan, what the review says about it, and its map (`map` pixels across; 0: none) */
-  make(plan: RegionPlan, say?: (what: string, share: number) => void, map = 640): Promise<Made | null> {
+  make(plan: RegionPlan, say?: (what: string, share: number) => void, map = 640): Promise<Made | null> { return this.ask({ plan, map, id: ++this.last }, say); }
+
+  /** a region that is there already, perhaps changed by hand (`regionNow`): what the review says about it as it stands, and its map */
+  look(region: Region, map = 640): Promise<Made | null> { return this.ask({ region, map, id: ++this.last }); }
+
+  private ask(ask: Ask, say?: Job['say']): Promise<Made | null> {
     return new Promise((done, fail) => {
       this.waiting?.done(null);
-      this.waiting = { ask: { plan, map, id: ++this.last }, say, done, fail };
+      this.waiting = { ask, say, done, fail };
       this.next();
     });
   }

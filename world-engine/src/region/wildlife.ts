@@ -3,7 +3,7 @@ import { CATALOG } from '../assets/catalog.ts';
 import { feedsOn, roleOf } from '../assets/foodweb.ts';
 import { boxOf } from '../assets/sizes.ts';
 import type { AssetDef } from '../assets/types.ts';
-import type { Grid } from './grid.ts';
+import { Parts, type Grid } from './grid.ts';
 import type { Waters } from './drainage.ts';
 import type { Beast, Haunt, Place } from './places.ts';
 import { FIELD, FREE, PIT, ROAD, YARD, pickOne, type Plot, type Settled } from './settle.ts';
@@ -22,7 +22,8 @@ export const levelOf = (d: AssetDef) => ({ producer: -1, abiotic: -1, decomposer
  */
 export function populateRegion(plan: RegionPlan, place: Place, g: Grid, h: Float32Array, waters: Waters, s: Survey, people: Settled): RegionItem[] {
   const R = rng(plan.seed * 61 + 17), S = Math.min(plan.width, plan.depth), out: RegionItem[] = [], { deep } = waters, { use } = people;
-  const room = Math.round(clamp((14 + 34 * plan.wildlife) * Math.sqrt(S / 256), 0, 64) * (plan.wildlife > 0.01 ? 1 : 0));
+  // (a larger land carries more of them, if not as many more as it is larger: they are what costs most to draw)
+  const room = Math.round(clamp((14 + 34 * plan.wildlife) * (S / 256) ** (S > 256 ? 1.25 : 0.5), 0, 110) * (plan.wildlife > 0.01 ? 1 : 0));
   const taken: { x: number; z: number; r: number }[] = [];
   const at = (k: number) => [s.g.x(k), s.g.z(k)] as [number, number];
   // every vertex of the survey, by what an animal would call it
@@ -53,7 +54,7 @@ export function populateRegion(plan: RegionPlan, place: Place, g: Grid, h: Float
   const land = (w: Haunt) => haunts.get(w) ?? [];
 
   // the species: the commonest first, with luck; then the food each one needs is checked
-  const pool = place.wildlife.filter(([id, , , w]) => byId.has(id) && (w === 'water' || w === 'deep' || w === 'sea' || w === 'reef' || w === 'beach' ? land(w).length > 12 : true)), chosen: Beast[] = [], many = Math.min(pool.length, Math.round(5 + 13 * plan.wildlife));
+  const pool = place.wildlife.filter(([id, , , w]) => byId.has(id) && (w === 'water' || w === 'deep' || w === 'sea' || w === 'reef' || w === 'beach' ? land(w).length > 12 : true)), chosen: Beast[] = [], many = Math.min(pool.length, Math.round((5 + 13 * plan.wildlife) * Math.max(1, Math.sqrt(S / 256))));
   const rest = pool.slice();
   while (chosen.length < many && rest.length) { const b = pickOne(rest, R); rest.splice(rest.indexOf(b), 1); chosen.push(b); }
   const plants = new Set([...s.list.flatMap((c) => c.plants.map((p) => p[0])), ...place.shore.map((p) => p[0]), ...place.afloat.map((p) => p[0])]), grown = [...plants].map((id) => byId.get(id)).filter((d): d is AssetDef => !!d && !!d.living), stock = place.stock.map((q) => byId.get(q[0])!).filter(Boolean);
@@ -75,6 +76,11 @@ export function populateRegion(plan: RegionPlan, place: Place, g: Grid, h: Float
     else if (more) { rest.splice(rest.indexOf(more), 1); groups.push(group(more)); }
     else { const many = groups.filter((q) => q.lv === 1 && q.n > 1).sort((a, b) => b.n - a.n)[0]; if (!many) break; many.n--; }
   }
+  // (on a large land the same kinds live in more than one place)
+  if (S > 300) for (let t = 0; t < 60 && all() < room * 0.94; t++) {
+    const b = pickOne(chosen, R), lv = levelOf(byId.get(b[0])!);
+    if (b[3] !== 'sky' && groups.filter((q) => q.b === b).length < 1 + Math.round(S / 256) && (lv < 1 || count((q) => q.lv === lv) < all() * (lv > 1 ? 0.1 : 0.36))) groups.push(group(b));
+  }
   for (let t = 0; t < 60 && count((q) => q.lv >= 2) > Math.max(2, all() * 0.16); t++) drop(groups.filter((q) => q.lv >= 2).sort((a, b) => b.n - a.n)[0]);
   for (let t = 0; t < 80 && all() > room; t++) drop(groups.filter((q) => q.n > q.b[2][0]).sort((a, b) => b.n / (b.lv ? 1 : 2) - a.n / (a.lv ? 1 : 2))[0] ?? groups.reduce((m, q) => (q.b[1] < m.b[1] ? q : m)));
   // (whoever lost its last prey on the way goes with it)
@@ -88,8 +94,8 @@ export function populateRegion(plan: RegionPlan, place: Place, g: Grid, h: Float
   const free = (x: number, z: number, r: number) => taken.every((t) => Math.hypot(t.x - x, t.z - z) > t.r + r + 0.3) && people.plots.every((p) => (p.role === 'work' ? edgeOf(p, x, z) > r + 1 : Math.hypot(p.x - x, p.z - z) > Math.hypot(p.w, p.d) + r));
   const heart = people.heart ?? [0, 0];
   // every part of the land gets something to come upon
-  const B = Math.max(3, Math.round(S / 64)), blocks = new Float32Array(B * B), block = (x: number, z: number) => clamp(Math.floor((z / plan.depth + 0.5) * B), 0, B - 1) * B + clamp(Math.floor((x / plan.width + 0.5) * B), 0, B - 1);
-  for (const i of people.items) blocks[block(i.x, i.z)] += i.role === 'yard' ? 0.3 : 1;
+  const parts = new Parts(plan);
+  for (const i of people.items) parts.add(i.x, i.z, i.role === 'yard' ? 0.3 : 1);
   for (const { b, d, n } of groups.sort((a, c) => (boxOf(c.d.id)?.[4] ?? 0) - (boxOf(a.d.id)?.[4] ?? 0))) {
     const [id, , , where, how = {}] = b, more: Partial<RegionItem> = { ...(how.name ? { name: how.name } : {}), ...(how.params ? { params: how.params } : {}), ...(how.scale ? { scale: how.scale } : {}) }, box = boxOf(id), r = box ? Math.max(box[3] - box[0], box[5] - box[2]) / 2 : 0.5;
     let list = land(where);
@@ -100,11 +106,11 @@ export function populateRegion(plan: RegionPlan, place: Place, g: Grid, h: Float
     let best: number | null = null, score = -Infinity;
     for (let q = 0; q < 26; q++) {
       const k = list[Math.floor(R() * list.length)], [x, z] = at(k), far = Math.hypot(x - heart[0], z - heart[1]), shy = where === 'home' || where === 'farm' || !people.plots.length ? 0 : Math.min(1, far / 45);
-      const crowd = taken.reduce((a, t) => a + (Math.hypot(t.x - x, t.z - z) < 22 ? 1 : 0), 0), v = shy - Math.hypot(x / plan.width, z / plan.depth) * 0.6 - crowd * 0.12 + R() * 0.4 + (blocks[block(x, z)] < 0.5 ? 1.1 : 0);
+      const crowd = taken.reduce((a, t) => a + (Math.hypot(t.x - x, t.z - z) < 22 ? 1 : 0), 0), v = shy - Math.hypot(x / plan.width, z / plan.depth) * 0.6 - crowd * 0.12 + R() * 0.4 + (parts.empty(x, z) ? 1.1 : 0);
       if (v > score) { score = v; best = k; }
     }
     if (best === null) continue;
-    blocks[block(...at(best))] += n;
+    parts.add(...at(best), n);
     const [cx, cz] = at(best), spread = 1.6 + r * 2.1, turn = R() * Math.PI * 2;
     for (let q = 0; q < n; q++) for (let t = 0; t < 24; t++) {
       const a = R() * 7, m = q === 0 && t === 0 ? 0 : spread * Math.sqrt(n) * Math.sqrt(R()) * (1 + t * 0.06), x = cx + Math.cos(a) * m, z = cz + Math.sin(a) * m;

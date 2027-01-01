@@ -43,6 +43,21 @@ export class Grid {
   }
 }
 
+/** A land in square parts of about 64 m, as far as one sees from one place to the next: how much there is to come upon in each. */
+export class Parts {
+  readonly across: number;
+  readonly count: Float32Array;
+  private readonly width: number;
+  private readonly depth: number;
+  constructor({ width, depth }: { width: number; depth: number }) { this.width = width; this.depth = depth; this.across = Math.max(3, Math.round(Math.min(width, depth) / 64)); this.count = new Float32Array(this.across ** 2); }
+  of(x: number, z: number) { const n = this.across; return clamp(Math.floor((z / this.depth + 0.5) * n), 0, n - 1) * n + clamp(Math.floor((x / this.width + 0.5) * n), 0, n - 1); }
+  add(x: number, z: number, much: number) { this.count[this.of(x, z)] += much; }
+  /** whether there is hardly anything in the part round a point */
+  empty(x: number, z: number) { return this.count[this.of(x, z)] < 0.5; }
+  /** a point somewhere in a part, or its middle */
+  point(q: number, R: () => number = () => 0.5): [number, number] { const n = this.across; return [(((q % n) + R()) / n - 0.5) * this.width, ((Math.floor(q / n) + R()) / n - 0.5) * this.depth]; }
+}
+
 /** a field moved onto a finer grid of the same extent, along smooth curves (Catmull–Rom) */
 export function refine(from: Grid, f: Float32Array, to: Grid) {
   const out = new Float32Array(to.n), row = new Float32Array(4), sx = (from.nx - 1) / (to.nx - 1), sz = (from.nz - 1) / (to.nz - 1);

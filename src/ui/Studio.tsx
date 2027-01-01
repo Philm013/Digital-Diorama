@@ -1,5 +1,5 @@
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ArrowLeft, Play, Square, Undo2, Redo2, Compass, Hammer, Blocks, MoreHorizontal, Save, Download, Camera, Maximize, Volume2, VolumeX, Settings2, FileImage, BookOpen, Plus, Trophy, Sparkles, Swords, GraduationCap, type LucideIcon } from 'lucide-react';
+import { Suspense, lazy, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { ArrowLeft, Map as MapIcon, Play, Square, Undo2, Redo2, Compass, Hammer, Blocks, MoreHorizontal, Save, Download, Camera, Maximize, Volume2, VolumeX, Settings2, FileImage, BookOpen, Plus, Trophy, Sparkles, Swords, GraduationCap, type LucideIcon } from 'lucide-react';
 import { clsx } from 'clsx';
 import { Engine } from '../engine/Engine';
 import type { DioramaDoc, Mode } from '../engine/types';
@@ -17,12 +17,14 @@ import { ExploreLayer } from './ExplorePanels';
 import { CodePanel } from './CodePanel';
 import { WalkMode } from '../engine/WalkMode';
 import { BIOME_BY_ID } from 'world-engine/biomes/templates';
+import { placeById } from 'world-engine/region/places';
 import { BottomSheet } from './BottomSheet';
 import { ContextBar } from './ContextBar';
 import { Celebrations } from './game/Celebrate';
 import { HealthChip, XpChip, QuestTracker, QuestLog, MobileQuestBar, MobileQuestDrawer, Popover, Stars, type QuestLearn } from './game/Hud';
 import { Journal, journalSummary } from './game/Journal';
 import { useGame, useProfile } from './game/useGame';
+import { landOf } from '../biomes/region';
 import { awardBadge } from '../game/progress';
 import { flag } from '../game/ecology';
 import { isUnlocked, showLocked } from '../game/unlocks';
@@ -38,6 +40,8 @@ import { learnSignal } from '../learn/signals';
 // the engine carries on a habitat's land (resizing, roaming) from its biome's recipe
 Engine.recipeFor = (b) => BIOME_BY_ID[b]?.unsaved ?? BIOME_BY_ID[b]?.terrain;
 
+const WorldPanel = lazy(() => import('./region/WorldPanel')), Replan = lazy(() => import('./region/Replan'));
+
 export interface Toast { id: number; text: string; kind: 'info' | 'error' | 'success' }
 /** a command of the More menu (`color`: its icon's tile in the phone panel) */
 interface MenuAction { icon: LucideIcon; label: string; hint?: string; color: string; run: () => void }
@@ -47,7 +51,7 @@ type MenuEntry = MenuAction | 'sep';
  * the tab bar (both stay usable); on wide screens the health score is a popover and More a menu.
  * Opening one puts away the one before.
  */
-export type PanelId = 'more' | 'learn' | 'settings' | 'journal' | 'quests' | 'health' | 'web' | 'guide';
+export type PanelId = 'more' | 'map' | 'learn' | 'settings' | 'journal' | 'quests' | 'health' | 'web' | 'guide';
 
 const MODES = [['explore', 'Explore', Compass], ['build', 'Build', Hammer], ['code', 'Code', Blocks]] as const;
 /** the More menu's groups, in the order of its separators */
@@ -55,11 +59,13 @@ const MENU_GROUPS = ['Play & learn', 'Save & share', 'View & sound'];
 const MODE_TABS: ShellTab<Mode>[] = MODES.map(([id, label, icon], k) => ({ id, label, icon, title: `${label} (${k + 1})` }));
 const PHONE_TABS: ShellTab<Mode | 'journal'>[] = [...MODE_TABS, { id: 'journal', label: 'Journal', icon: BookOpen, title: 'Field journal (J)' }];
 
-export function Studio({ doc, settings, setSettings, initialFoodFight, onExit }: {
+export function Studio({ doc, settings, setSettings, initialFoodFight, onReopen, onExit }: {
   doc: DioramaDoc;
   settings: Settings;
   setSettings: (s: Settings) => void;
   initialFoodFight?: { allowBiomeSwitch: boolean; joinCode?: string } | null;
+  /** opens a diorama in place of this one: its land laid out again */
+  onReopen: (doc: DioramaDoc) => void;
   onExit: () => void;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -82,6 +88,8 @@ export function Studio({ doc, settings, setSettings, initialFoodFight, onExit }:
   /** (only if it is still the open one: a panel handing over to another closes itself as the next opens) */
   const closePanel = useCallback((p: PanelId) => setPanel((cur) => (cur === p ? null : cur)), []);
   const togglePanel = useCallback((p: PanelId) => setPanel((cur) => (cur === p ? null : p)), []);
+  /** the plan of a large environment is being changed: the world builder lies over the studio */
+  const [replanning, setReplanning] = useState(false);
   const closeMore = useCallback(() => setPanel((cur) => (cur === 'more' ? null : cur)), []);
   const [hostEl, setHostEl] = useState<HTMLElement | null>(null);
   const [title, setTitle] = useState(doc.title);
@@ -214,6 +222,12 @@ export function Studio({ doc, settings, setSettings, initialFoodFight, onExit }:
     document.addEventListener('dd-mode', fn);
     return () => document.removeEventListener('dd-mode', fn);
   }, [setMode]);
+  // and the land's own panel for its map or its plan
+  useEffect(() => {
+    const fn = (e: Event) => { if ((e as CustomEvent<'map' | 'plan'>).detail === 'map') setPanel('map'); else setReplanning(true); };
+    document.addEventListener('dd-land', fn);
+    return () => document.removeEventListener('dd-land', fn);
+  }, []);
   // walking in counts towards quests and badges
   useEffect(() => {
     const fn = (e: Event) => {
@@ -270,6 +284,7 @@ export function Studio({ doc, settings, setSettings, initialFoodFight, onExit }:
       else if (e.key.toLowerCase() === 'o' && !mod) { engine.frameCamera(); learnSignal('overview'); }
       else if (e.key.toLowerCase() === 'h' && !mod) togglePanel('learn');
       else if (e.key.toLowerCase() === 'j' && !mod) togglePanel('journal');
+      else if (e.key.toLowerCase() === 'm' && !mod && landOf(engine.doc)) togglePanel('map');
       else if (e.key.toLowerCase() === 'q' && !mod && mode !== 'code') togglePanel('quests');
     };
     const up = (e: KeyboardEvent) => runtime.key(e.key === ' ' ? ' ' : e.key, false);
@@ -279,6 +294,8 @@ export function Studio({ doc, settings, setSettings, initialFoodFight, onExit }:
   }, [engine, runtime, mode, saveNow, setMode, togglePanel]);
 
   const biome = BIOME_BY_ID[engine?.doc?.biome ?? doc.biome];
+  // (a large environment goes by the name of its country)
+  const { name, emoji } = doc.region ? placeById(doc.region.plan.place) : biome ?? { name: 'your diorama', emoji: '📦' };
   // dialogs are drawn at the top of the page, outside the studio: they find the habitat's colour on the root
   useEffect(() => {
     const root = document.documentElement;
@@ -321,6 +338,7 @@ export function Studio({ doc, settings, setSettings, initialFoodFight, onExit }:
     { icon: Swords, label: 'Food Fight', color: '#b45309', run: startFoodFightInStudio },
     { icon: GraduationCap, label: 'Learn & help', hint: 'H', color: '#c98a00', run: () => openPanel('learn') },
     { icon: BookOpen, label: 'Field journal', hint: 'J', color: '#3d85c6', run: () => openPanel('journal') },
+    ...(landOf(engine.doc) ? [{ icon: MapIcon, label: 'World map', hint: 'M', color: '#2f8f83', run: () => openPanel('map') }] : []),
     { icon: Trophy, label: 'Quests', hint: 'Q', color: '#e0a800', run: () => openPanel('quests') },
     'sep',
     { icon: Save, label: 'Save now', hint: 'Ctrl+S', color: '#2fae4b', run: () => void saveNow() },
@@ -343,7 +361,7 @@ export function Studio({ doc, settings, setSettings, initialFoodFight, onExit }:
       <AppBar tall={wide} hidden={immersive}>
         <IconBtn label="Back to all dioramas" onClick={() => void exit()} className="text-white hover:bg-white/10" data-tour="back"><ArrowLeft size={21} /></IconBtn>
         <div className={clsx('flex min-w-0 items-center gap-2', phone && 'flex-1')}>
-          <span className="hidden h-10 w-10 shrink-0 place-items-center rounded-2xl text-2xl sm:grid [@media(max-height:540px)]:!hidden" style={{ background: 'color-mix(in srgb, var(--accent) 45%, transparent)', boxShadow: 'inset 0 0 0 1px rgba(255,255,255,.15)' }}>{biome?.emoji ?? '📦'}</span>
+          <span className="hidden h-10 w-10 shrink-0 place-items-center rounded-2xl text-2xl sm:grid [@media(max-height:540px)]:!hidden" style={{ background: 'color-mix(in srgb, var(--accent) 45%, transparent)', boxShadow: 'inset 0 0 0 1px rgba(255,255,255,.15)' }}>{emoji}</span>
           <div className={clsx('min-w-0 overflow-hidden', phone && 'flex-1')}>
             <input
               value={title}
@@ -441,7 +459,7 @@ export function Studio({ doc, settings, setSettings, initialFoodFight, onExit }:
               {showContext && wide && <ContextBar onCode={goCode} />}
             </StudioContext.Provider>
           )}
-          {loading && <LoadingScreen biome={biome} loading={loading} />}
+          {loading && <LoadingScreen name={name} emoji={emoji} tips={biome?.guide.adaptations} loading={loading} />}
         </div>
         {ctx && !foodFight && wide && mode === 'build' && inspOpen && (
           <StudioContext.Provider value={ctx}>
@@ -486,7 +504,7 @@ export function Studio({ doc, settings, setSettings, initialFoodFight, onExit }:
       {ctx && !foodFight && !arenaOnly && (
         <StudioContext.Provider value={ctx}>
           <Coach mode={mode} setMode={setMode} game={game} wide={wide} ready={!loading} tips={settings.tips} sound={settings.sound}
-            model={doc.kind === 'model'} biome={{ name: biome?.name ?? 'diorama', emoji: biome?.emoji ?? '📦' }} onOpenHub={() => openPanel('learn')} />
+            model={doc.kind === 'model'} biome={{ name: biome ? name : 'diorama', emoji }} onOpenHub={() => openPanel('learn')} />
         </StudioContext.Provider>
       )}
 
@@ -518,6 +536,9 @@ export function Studio({ doc, settings, setSettings, initialFoodFight, onExit }:
           ))}
         </div>
       </Modal>
+      <Modal open={panel === 'map' && !!engine && !!landOf(engine.doc)} onClose={() => closePanel('map')} wide fill icon="🗺️" accent="#2f8f83" title="World map" subtitle={`${emoji} ${name}, as it stands now`}>
+        {ctx && <StudioContext.Provider value={ctx}><Suspense fallback={null}><WorldPanel onGone={() => closePanel('map')} onPlan={() => { closePanel('map'); setReplanning(true); }} /></Suspense></StudioContext.Provider>}
+      </Modal>
       <Modal open={panel === 'learn'} onClose={() => closePanel('learn')} wide fill icon="🎓" accent="#c98a00" title="Learn & help" subtitle={`Ranger training · ${lessonsDone}/${LESSONS.length} lessons`}>
         <LearnHub onStart={(id, step) => { closePanel('learn'); startLesson(id, step); }} tips={settings.tips} onTips={(v) => { const s = { ...settings, tips: v }; setSettings(s); saveSettings(s); }} />
       </Modal>
@@ -542,7 +563,7 @@ export function Studio({ doc, settings, setSettings, initialFoodFight, onExit }:
                 <Toggle label="Tips and the guided start" checked={settings.tips} onChange={(v) => { const s = { ...settings, tips: v }; setSettings(s); saveSettings(s); }} />
               </div>
             </Box>
-            <Box title={`${biome?.emoji ?? '📦'} This diorama`}>
+            <Box title={`${emoji} This diorama`}>
               <div className="space-y-2.5">
                 <Toggle label="Show true sizes (no magnifying of small creatures)" checked={engine.env.trueScale} onChange={(v) => engine.setEnv({ trueScale: v })} />
                 <label className="block">
@@ -558,6 +579,11 @@ export function Studio({ doc, settings, setSettings, initialFoodFight, onExit }:
           </div>
         )}
       </Modal>
+      {ctx && replanning && (
+        <StudioContext.Provider value={ctx}>
+          <Suspense fallback={null}><Replan settings={settings} updateSettings={(s) => { setSettings(s); saveSettings(s); }} onExit={() => setReplanning(false)} onReopen={onReopen} /></Suspense>
+        </StudioContext.Provider>
+      )}
     </div>
     </PanelHost>
   );
@@ -586,14 +612,13 @@ function MenuItem({ icon, label, hint, onClick }: { icon: React.ReactNode; label
   );
 }
 
-function LoadingScreen({ biome, loading }: { biome?: { emoji: string; name: string; guide: { adaptations: string[] } }; loading: { done: number; total: number; label: string } }) {
+function LoadingScreen({ name, emoji, tips = ['Every habitat has producers, consumers and decomposers.'], loading }: { name: string; emoji: string; tips?: string[]; loading: { done: number; total: number; label: string } }) {
   const pct = Math.round((loading.done / Math.max(1, loading.total)) * 100);
-  const tips = biome?.guide.adaptations ?? ['Every habitat has producers, consumers and decomposers.'];
   return (
     <div className="absolute inset-0 z-40 grid place-items-center bg-[radial-gradient(120%_100%_at_50%_0%,#2f4a39,#141d18)]">
       <div className="w-[min(88vw,420px)] text-center text-white">
-        <div className="dd-bob mx-auto mb-4 grid h-24 w-24 place-items-center rounded-[30px] bg-white/10 text-6xl shadow-[inset_0_1px_0_rgba(255,255,255,.15)]">{biome?.emoji ?? '📦'}</div>
-        <div className="font-display text-2xl font-bold">Building {biome?.name ?? 'your diorama'}…</div>
+        <div className="dd-bob mx-auto mb-4 grid h-24 w-24 place-items-center rounded-[30px] bg-white/10 text-6xl shadow-[inset_0_1px_0_rgba(255,255,255,.15)]">{emoji}</div>
+        <div className="font-display text-2xl font-bold">Building {name}…</div>
         <div className="mt-1 h-5 text-sm text-white/70">{loading.label}</div>
         <div className="mx-auto mt-4 h-4 overflow-hidden rounded-full bg-black/30 p-0.5 shadow-[inset_0_2px_4px_rgba(0,0,0,.4)]">
           <div className="h-full rounded-full bg-gradient-to-r from-[#ffe066] to-[#ffb020] shadow-[0_0_12px_rgba(255,190,40,.6)] transition-all duration-300" style={{ width: `${Math.max(6, pct)}%` }} />

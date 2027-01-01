@@ -46,7 +46,7 @@ export function drawMap(region: Region, size: number): { width: number; height: 
   };
   // ---- roads, then everything that stands on the land
   for (const r of roads) for (const [x, z] of r.path) dot(x, z, r.width / 2, r.kind === 'path' ? [172, 148, 112] : [196, 172, 134], r.kind === 'path' ? 0.55 : 0.8, false);
-  const kinds = plants.kinds.map((k) => { const box = boxOf(k.asset), tree = k.asset.startsWith('tree/'); return { tree, r: box ? Math.max(box[3] - box[0], box[5] - box[2]) / 2 : 0.5, tall: box ? box[4] : 1, c: k.asset.startsWith('rock/') ? [140, 136, 128] as [number, number, number] : k.asset.startsWith('part/') ? [74, 84, 46] as [number, number, number] : CROWN.find(([re]) => re.test(k.asset))![1] }; });
+  const look = (asset: string): { tree: boolean; r: number; c: [number, number, number] } => { const box = boxOf(asset); return { tree: asset.startsWith('tree/'), r: box ? Math.max(box[3] - box[0], box[5] - box[2]) / 2 : 0.5, c: asset.startsWith('rock/') ? [140, 136, 128] : asset === 'feature/iceberg' ? [232, 240, 244] : asset.startsWith('part/') ? [74, 84, 46] : CROWN.find(([re]) => re.test(asset))![1] }; }, kinds = plants.kinds.map((k) => look(k.asset));
   for (const p of unpackPlants(b64ToBytes(plants.data), t.width, t.depth)) {
     const k = kinds[p.kind];
     if (!k || (!k.tree && k.r < 1)) continue;
@@ -54,6 +54,8 @@ export function drawMap(region: Region, size: number): { width: number; height: 
   }
   for (const it of items) {
     if (it.role === 'animal') { dot(it.x, it.z, 1.6 / Math.max(0.6, scale), [250, 246, 236], 0.95, false); dot(it.x, it.z, 1.1 / Math.max(0.6, scale), [196, 74, 42], 1, false); continue; }
+    // (a lone tree or a group of rocks looks like any other)
+    if (/^(tree|rock|feature)\//.test(it.asset)) { const { tree, r, c } = look(it.asset); dot(it.x, it.z, r * (it.scale ?? 1) * (tree ? 0.8 : 0.7), c, 0.95); continue; }
     const span = it.params as { width?: number; length?: number } | undefined, box = it.role === 'bridge' ? [-(span?.width ?? 3) / 2, 0, -(span?.length ?? 6) / 2, (span?.width ?? 3) / 2, 1, (span?.length ?? 6) / 2] : boxOf(it.asset) ?? [-0.5, 0, -0.5, 0.5, 1, 0.5], co = Math.cos(it.rotY), si = Math.sin(it.rotY), c: [number, number, number] = it.role === 'bridge' ? [150, 118, 84] : it.role === 'landmark' ? [214, 92, 62] : it.role === 'farm' ? [158, 66, 48] : it.role === 'home' ? [206, 120, 84] : it.role === 'vehicle' ? PAINTS[Math.abs(Math.round(it.x * 7 + it.z * 3)) % PAINTS.length] : [150, 130, 104];
     const w = (box[3] - box[0]) / 2, d = (box[5] - box[2]) / 2, mx = it.x + ((box[0] + box[3]) / 2) * co + ((box[2] + box[5]) / 2) * si, mz = it.z - ((box[0] + box[3]) / 2) * si + ((box[2] + box[5]) / 2) * co, r = Math.hypot(w, d);
     for (let j = Math.max(0, Math.floor((mz - r + t.depth / 2) * scale)); j <= Math.min(H - 1, Math.ceil((mz + r + t.depth / 2) * scale)); j++) for (let i = Math.max(0, Math.floor((mx - r + t.width / 2) * scale)); i <= Math.min(W - 1, Math.ceil((mx + r + t.width / 2) * scale)); i++) {

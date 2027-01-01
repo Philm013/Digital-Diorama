@@ -77,13 +77,14 @@ export function layBelongings(q: Ground, sites: SiteArea[]) {
   }
 
   // ---- things to find: near a way, so that a walker comes upon them
-  const ways = roads.flatMap((r) => r.path), found: [number, number][] = [], list = place.finds.slice(), want = Math.min(list.length, 3 + Math.round(S / 90));
+  const ways = roads.flatMap((r) => r.path), found: [number, number][] = [], list = place.finds.slice(), want = Math.round(S > 256 ? 6 * (S / 256) ** 1.5 : 3 + S / 90);
   for (let n = 0; n < want && ways.length; n++) {
+    if (!list.length) { if (S <= 256) break; list.push(...place.finds); }
     const id = list.splice(Math.floor(R() * list.length), 1)[0], shell = id.startsWith('find/');
     let best = -Infinity, at: [number, number] | null = null;
     for (let t = 0; t < 260; t++) {
       const p = ways[Math.floor(R() * ways.length)], a = R() * 7, r = 3 + R() * (shell ? 40 : 22), x = p[0] + Math.cos(a) * r, z = p[1] + Math.sin(a) * r, k = g.near(x, z);
-      if (!g.inside(x, z, 5) || use[k] !== FREE || deep[k] > -0.12 || found.some((f) => Math.hypot(f[0] - x, f[1] - z) < S * 0.09) || plots.some((o) => o.role !== 'work' && q.toPlot(o, x, z) < 2)) continue;
+      if (!g.inside(x, z, 5) || use[k] !== FREE || deep[k] > -0.12 || found.some((f) => Math.hypot(f[0] - x, f[1] - z) < Math.min(S * 0.09, 30)) || plots.some((o) => o.role !== 'work' && q.toPlot(o, x, z) < 2)) continue;
       const slope = g.slope(h, x, z, 1.2), sea = waters.toSea ? waters.toSea[k] : 1e5, fresh = waters.toFresh[k];
       if (slope > 0.75 || (shell && sea > 12)) continue;
       const v = shell ? -Math.abs(sea - 4) * 0.2 - slope : slope * 1.4 + (fresh < 5 ? 0.5 : 0) + (sites.some((s) => s.id === 'quarry' && q.toPlot(s, x, z) < 18) ? 0.7 : 0) - r * 0.02 + R() * 0.3;

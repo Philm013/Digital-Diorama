@@ -45,7 +45,8 @@ world-engine/          this app's copy of the World Engine: everything that make
                        (wheels, rotors, doors, what the wind turns), life.ts (what a model does by itself)
   src/biomes/          the 16 habitat templates (templates.ts), what grows on each kind of ground (gardens.ts), what lays
                        their plants and animals out (populate.ts), whole new worlds (make.ts), the habitats' pictures
-  src/region/          large landscapes with roads and villages, made from a plan (the app does not offer them)
+  src/region/          large environments made from a plan: the land (shape.ts, drainage.ts), roads and villages (settle.ts),
+                       places of work (works.ts, siting.ts), the 19 countries (places.ts), the review (review.ts), a worker
   src/assets/          what the library holds and how it is built
     catalog.ts         every library entry (AssetDef): id, module path, params, biomes, taxonomy, diet, food tags
     data-*.ts          its tables: species (mammals, birds, reptiles, Wildform, reef), structures, vehicles and robots, works
@@ -73,13 +74,15 @@ world-engine/          this app's copy of the World Engine: everything that make
 src/engine/            the app's three.js side: Engine (renderer, camera, actors, undo), Actor, Placing (what stands on
                        what), Nearby (far buildings and animals drawn simply), walk, XR, roam
 src/library.ts         what the library offers here: the engine's assets but those that are `armed`
-src/biomes/            the factory that turns a habitat template into a diorama document (labels, notes, scripts)
+src/biomes/            the factory that turns a habitat template into a diorama document (labels, notes, scripts); region.ts does
+                       the same for a large environment, and lays its land out again when its plan changes
 src/code/              Blockly blocks, compiler, runtime, sound
 src/game/ src/learn/   progress, quests, unlocks; Ranger training lessons
 src/foodfight/         Food Fight: deck, the turn engine, Wild Cards, bots, recap pacing (all plain TypeScript, no DOM),
                        the session hook, PeerJS rooms (net.ts) and the 3D stage (stage3d.ts)
 src/storage/           projects in IndexedDB
-src/ui/                React UI (home, studio, panels, journal, coach; foodfight/ is the match's lobby, HUD and results)
+src/ui/                React UI (home, studio, panels, journal, coach; region/ is the world builder and the studio's world map;
+                       foodfight/ is the match's lobby, HUD and results)
 src/workbench/         the animal workbench (dev only) and its Vite plugin (devServer.ts)
 src/review/            review.html, the asset review harness
 tools/                 checks and scripts

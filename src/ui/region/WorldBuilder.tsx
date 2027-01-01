@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { clsx } from 'clsx';
 import { ChevronLeft, ChevronRight, CircleCheckBig, Globe, House, Layers, LoaderCircle, Mountain, Redo2, RotateCcw, Sparkles, Trees, Type, Undo2 } from 'lucide-react';
 import { PLACES, placeById, planFor } from 'world-engine/region/places';
@@ -33,7 +33,7 @@ function keepPlan(p: RegionPlan | null) { try { if (p) localStorage.setItem(KEPT
  * opened as a diorama. Everything the steps offer changes the one plan; the map, the animals and the review follow from
  * it. What the map shows is the finished land, so what is built is exactly what was seen.
  */
-export default function WorldBuilder({ settings, updateSettings, start, title: had, verb = 'Build it', onExit, onBuild }: {
+export default function WorldBuilder({ settings, updateSettings, start, title: had, verb = 'Build it', onExit, onBuild, children }: {
   settings: Settings; updateSettings: (s: Settings) => void;
   /** what the plan starts from (left out: the one that was being worked on, or a river valley) */
   start?: RegionPlan;
@@ -42,6 +42,8 @@ export default function WorldBuilder({ settings, updateSettings, start, title: h
   verb?: string;
   onExit: () => void;
   onBuild: (region: Region, words: { title: string; author: string }) => void;
+  /** what whoever opened it has to ask before the land is built */
+  children?: ReactNode;
 }) {
   const { wide, landscape, phone } = useLayout(), profile = useProfile();
   const first = useMemo(() => { const p = start ?? keptPlan(); return p && (start || habitatUnlocked(placeById(p.place).biome, profile)) ? p : planFor('vale', { seed: 1 + Math.floor(Math.random() * 9999) }); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
@@ -143,6 +145,7 @@ export default function WorldBuilder({ settings, updateSettings, start, title: h
         </main>
         {phone && <TabBar label="Steps" tabs={STEPS} active={step} onSelect={go} />}
         <LockedNotice />
+        {children}
       </div>
     </PanelHost>
   );

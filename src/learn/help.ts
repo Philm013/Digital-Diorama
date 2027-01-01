@@ -84,6 +84,7 @@ export const KEYS: [string, string][] = [
   ['1 · 2 · 3', 'Explore · Build · Code'],
   ['H', 'Learn & help'],
   ['J · Q', 'Field journal · quests'],
+  ['M', 'World map (large environments)'],
   ['O', 'Overview (whole box)'],
   ['L', 'Labels on / off'],
   ['T', 'Top view (Build)'],

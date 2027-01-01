@@ -1,3 +1,4 @@
+import { ROOM } from './room.ts';
 import type { RegionItem, RegionPlan } from './types.ts';
 
 /**
@@ -206,8 +207,9 @@ export const WORKS: Works[] = [
 
 export const worksById = (id: string) => WORKS.find((w) => w.id === id);
 
-/** what keeps a place of work out of a land: its size or its form (null when nothing does) */
-export function hinders(w: Works, plan: Pick<RegionPlan, 'width' | 'depth' | 'land' | 'lakes' | 'river'>): string | null {
+type Land = Pick<RegionPlan, 'place' | 'width' | 'depth' | 'land' | 'lakes' | 'river'>;
+/** what a place of work needs of any land, and this one has not: size, water, rock (null when it has all of it) */
+export function needs(w: Works, plan: Land): string | null {
   // (in the mountains level ground is rare, so it takes more land to find enough)
   const coast = plan.land === 'coast' || plan.land === 'island', least = w.least >= 192 && plan.land === 'mountains' ? Math.round((w.least * 1.4) / 32) * 32 : w.least;
   if (Math.min(plan.width, plan.depth) < least) return `needs a land of ${least} m or more`;
@@ -217,3 +219,12 @@ export function hinders(w: Works, plan: Pick<RegionPlan, 'width' | 'depth' | 'la
   if (plan.land === 'wetland' && !w.basin) return 'needs dry ground';
   return null;
 }
+/** how much land it takes in this country until there is room for it, as it was measured (left out: nobody knows) */
+const room = (w: Works, plan: Land) => (ROOM[plan.place]?.land === plan.land ? ROOM[plan.place].room[w.id] : undefined);
+/** what keeps a place of work out of a land: its size or its form, or that there is no room for it there (null when nothing does) */
+export function hinders(w: Works, plan: Land): string | null {
+  const why = needs(w, plan), least = room(w, plan)?.[0];
+  return why ?? (least === undefined || (least && Math.min(plan.width, plan.depth) >= least) ? null : least ? `needs a land of ${least} m or more` : 'finds no room in this country');
+}
+/** whether every land of this size and form has room for it */
+export function fits(w: Works, plan: Land): boolean { const sure = room(w, plan)?.[1]; return !hinders(w, plan) && (sure === undefined || (sure > 0 && Math.min(plan.width, plan.depth) >= sure)); }

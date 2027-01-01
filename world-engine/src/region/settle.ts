@@ -32,6 +32,8 @@ export interface Settled {
   sites: SiteArea[];
   missing: string[];
   woods: AreaMark[];
+  /** what marks the wild stretches, and how much ground round it is kept free of plants (sights.ts) */
+  sights: { x: number; z: number; r: number }[];
   /** the middle of the settlement */
   heart: [number, number] | null;
 }
@@ -39,6 +41,8 @@ export interface Settled {
 const WIDTH: Record<RoadKind, number> = { road: 4.6, lane: 3.2, path: 1.6 }, STEEPEST: Record<RoadKind, number> = { road: 0.13, lane: 0.19, path: 0.42 };
 /** how long and how hard a way may be that leads to a lone building; and the buildings that stand with their feet in the water */
 const WORTH = 900, WADES = /mill|quay|boat|hide|stilt|dock/;
+/** lone buildings of which a country has many */
+const COMMON = /bird-hide|boathouse|sheepfold|log-cabin|camp$|picnic|mountain-hut|wind-pump|treehouse|beach-huts|fishing-pier|pavilion|shrine|stupa|hillside/;
 /** how many homes and public buildings a settlement of each size has */
 const SIZE = [{ homes: 0, heart: 0, farms: 0, posts: 0 }, { homes: 0, heart: 0, farms: 1, posts: 2 }, { homes: 5, heart: 2, farms: 1, posts: 3 }, { homes: 11, heart: 4, farms: 1, posts: 4 }, { homes: 22, heart: 7, farms: 2, posts: 5 }];
 /** the way from one coarse vertex to the next: the eight neighbours, and the knight's moves between them */
@@ -55,7 +59,7 @@ export function pickOne<T>(list: T[], R: () => number, share: (t: T) => number =
 /** Lays out roads, a settlement, farms with their fields, and the buildings that stand alone; and shapes the ground for them. */
 export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Array, waters: Waters): Settled {
   const R = rng(plan.seed * 41 + 13), N = new Noise2D(plan.seed * 43 + 1), S = Math.min(plan.width, plan.depth), W = plan.width / 2, D = plan.depth / 2, { deep } = waters;
-  const out: Settled = { items: [], roads: [], plots: [], fields: [], fences: [], use: new Uint8Array(g.n), field: new Uint8Array(g.n), floor: new Uint8Array(g.n), sites: [], missing: [], woods: [], heart: null }, { use } = out;
+  const out: Settled = { items: [], roads: [], plots: [], fields: [], fences: [], use: new Uint8Array(g.n), field: new Uint8Array(g.n), floor: new Uint8Array(g.n), sites: [], missing: [], woods: [], sights: [], heart: null }, { use } = out;
   const marked = plan.marks.filter((m): m is PlaceMark => m.kind === 'village' || m.kind === 'farm' || m.kind === 'landmark' || m.kind === 'site'), drawn = plan.marks.filter((m): m is LineMark => m.kind === 'road');
   if (plan.people < 1 && !marked.length && !drawn.length && !plan.works?.length) return out;
 
@@ -384,22 +388,22 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
 
   const nearestOn = (r: Road, x: number, z: number) => { let b = 0, d = Infinity; r.path.forEach((p, i) => { const q = Math.hypot(p[0] - x, p[1] - z); if (q < d) { d = q; b = i; } }); return b; };
   const main = out.roads[0], mid = nearestOn(main, ...heart);
+  const line = (road: Road, from: number, list: [Built, RegionItem['role']][], reach: number) => {
+    // four fronts: along both sides of the way, both ways from the middle
+    const front = [[1, 1, 0], [-1, 1, 0], [1, -1, 0], [-1, -1, 0]].map(([dir, side, s]) => ({ dir, side: side as 1 | -1, s }));
+    let turn = Math.floor(R() * 4), idle = 0;
+    while (list.length && idle < 60) {
+      const f = front[turn++ % 4], [b, role] = list[0], box = boxOf(b[0]) ?? [-4, 0, -4, 4, 4, 4], w = box[3] - box[0], at = from + f.dir * (f.s + w / 2 + 0.8);
+      if (f.s > reach || at < 6 || at > road.path.length - 6) { idle++; continue; }
+      const verge = role === 'landmark' ? 2.4 : 1.6 + R() * 2.2, p = beside(road, at, f.side, b, role, verge);
+      if (p) { list.shift(); f.s += w + 1.8 + R() * (plan.people > 3 ? 2 : 5); idle = 0; } else { f.s += 3; idle += 0.4; }
+    }
+  };
   if (plan.people > 1 || village) {
     const want = village && plan.people < 2 ? SIZE[2] : size, homes: Built[] = Array.from({ length: want.homes }, () => pickOne(place.homes, R)), public_ = place.heart.filter((b) => R() < b[1] + (b === place.heart[0] ? 1 : 0)).slice(0, want.heart);
     // the church and the inn at the middle, houses from there outward on both sides
     const queue: [Built, RegionItem['role']][] = [];
     while (public_.length || homes.length) { if (public_.length) queue.push([public_.shift()!, 'landmark']); if (homes.length) queue.push([homes.shift()!, 'home']); if (homes.length && queue.length > 3) queue.push([homes.shift()!, 'home']); }
-    const line = (road: Road, from: number, list: typeof queue, reach: number) => {
-      // four fronts: along both sides of the way, both ways from the middle
-      const front = [[1, 1, 0], [-1, 1, 0], [1, -1, 0], [-1, -1, 0]].map(([dir, side, s]) => ({ dir, side: side as 1 | -1, s }));
-      let turn = Math.floor(R() * 4), idle = 0;
-      while (list.length && idle < 60) {
-        const f = front[turn++ % 4], [b, role] = list[0], box = boxOf(b[0]) ?? [-4, 0, -4, 4, 4, 4], w = box[3] - box[0], at = from + f.dir * (f.s + w / 2 + 0.8);
-        if (f.s > reach || at < 6 || at > road.path.length - 6) { idle++; continue; }
-        const verge = role === 'landmark' ? 2.4 : 1.6 + R() * 2.2, p = beside(road, at, f.side, b, role, verge);
-        if (p) { list.shift(); f.s += w + 1.8 + R() * (plan.people > 3 ? 2 : 5); idle = 0; } else { f.s += 3; idle += 0.4; }
-      }
-    };
     const reach = 24 + want.homes * 5;
     line(main, mid, queue, reach * 0.62);
     // (on rough ground the village stretches further along its road)
@@ -432,8 +436,22 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
   // what stands at the roadside comes once there is a road
   for (const [x, z, kind] of works(true)) connect(x, z, kind, 2600);
 
+  // ---- on a large land people live in more than one place: hamlets, a few houses along a lane of their own
+  const hubs: [number, number][] = [heart], hamlets = plan.people > 1 ? Math.round((S / 256 - 1) * (plan.people - 1)) : 0;
+  for (let q = 0; q < hamlets; q++) {
+    const at = search((x, z) => (hubs.some((p) => Math.hypot(p[0] - x, p[1] - z) < 125) || out.plots.some((p) => toPlot(p, x, z) < 40) ? -Infinity : good(x, z, true) + R() * 0.2), 30);
+    if (!at) break;
+    const before = keepsake(), lane = connect(...at, 'lane', 2600), common = pickOne(place.heart, R), homes: [Built, RegionItem['role']][] = Array.from({ length: 3 + Math.round(R() * 1.6) + (plan.people > 3 ? 2 : 0) }, () => [pickOne(place.homes, R), 'home']), many = homes.length;
+    if (!lane) continue;
+    if (atEnd(lane, homes[0][0])) homes.shift();
+    if (!out.items.some((i) => i.asset === common[0])) homes.splice(1, 0, [common, 'landmark']);
+    line(lane, 12, homes, 64);
+    // (a lane on which only one house found room is not built after all)
+    if (homes.length > many - 2) before(); else hubs.push(at);
+  }
+
   // ---- farms, their yards and fields
-  const farms: { x: number; z: number; turn: number }[] = [], farmMarks = marked.filter((m) => m.kind === 'farm'), many = Math.max(farmMarks.length, plan.farming > 0.02 || plan.people === 1 ? Math.round(size.farms * (S > 330 ? 2 : 1)) : 0);
+  const farms: { x: number; z: number; turn: number }[] = [], farmMarks = marked.filter((m) => m.kind === 'farm'), many = Math.max(farmMarks.length, plan.farming > 0.02 || plan.people === 1 ? Math.round(size.farms * clamp(Math.floor(S / 160), 1, 3)) : 0);
   for (let q = 0; q < many; q++) {
     const fixed = farmMarks[q], alone = !out.plots.length;
     const spot: [number, number] | null = fixed ? [fixed.x, fixed.z] : alone && plan.people === 1 ? heart : search((x, z) => {
@@ -466,8 +484,12 @@ export function settleLand(plan: RegionPlan, place: Place, g: Grid, h: Float32Ar
   // ---- buildings that stand by themselves
   const posts: Outpost[] = [], pool = place.outposts.slice();
   for (const m of marked) if (m.kind === 'landmark') single([m.asset ?? place.heart[0][0], 'open', 1], [m.x, m.z]);
-  const room = Math.round(size.posts * clamp(Math.sqrt(S / 256), 0.7, 1.6));
-  while (posts.length < room && pool.length) { const p = pickOne(pool, R, (o) => o[2]); pool.splice(pool.indexOf(p), 1); if (single(p)) posts.push(p); }
+  const room = Math.round(size.posts * (S > 256 ? (S / 256) ** 1.25 : clamp(Math.sqrt(S / 256), 0.7, 1)));
+  // (of what is small and common a large land may have two)
+  for (let round = 0; round < (S > 300 ? 2 : 1); round++) {
+    if (round) pool.push(...posts.filter((o) => COMMON.test(o[0])));
+    while (posts.length < room && pool.length) { const p = pickOne(pool, R, (o) => o[2]); pool.splice(pool.indexOf(p), 1); if (single(p)) posts.push(p); }
+  }
 
   // boats wait at a jetty where there is water to row on
   const berth = waters.lakes.filter((l) => l.r > 9).sort((a, b) => b.area - a.area)[0];

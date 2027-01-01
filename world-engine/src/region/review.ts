@@ -5,6 +5,7 @@ import { feedsOn } from '../assets/foodweb.ts';
 import { boxOf } from '../assets/sizes.ts';
 import type { AssetDef } from '../assets/types.ts';
 import { GROUND_INDEX as G } from '../land/groundTypes.ts';
+import { Parts } from './grid.ts';
 import { openLand } from './map.ts';
 import { placeById, type Place } from './places.ts';
 import { unpackPlants } from './plants.ts';
@@ -186,11 +187,11 @@ export function reviewRegion(region: Region): Review {
   mark('balance', 1, bare || treeless ? 0.75 + even : even * 1.7, null, null);
   if (!bare && !treeless && share.woods < 0.05 && plan.woods < (place.plan.woods ?? 0.4) - 0.08) mark('balance', 1, 0.3, null, { text: 'There is hardly a tree in sight', fix: less.open });
   // (where someone walks for a minute there should be something to come upon)
-  const B = Math.max(3, Math.round(S / 64)), blocks = new Float32Array(B * B), block = (x: number, z: number) => clamp(Math.floor((z / t.depth + 0.5) * B), 0, B - 1) * B + clamp(Math.floor((x / t.width + 0.5) * B), 0, B - 1);
-  for (const i of items) blocks[block(i.x, i.z)] += i.role === 'animal' ? 0.5 : i.role === 'yard' ? 0.3 : 1;
-  for (let k = 0; k < g.n; k += step * 7) if (level(k) - h[k] > 0.05) blocks[block(g.x(k), g.z(k))] += 0.02; else if (g.slope(h, g.x(k), g.z(k), 2) > 0.8) blocks[block(g.x(k), g.z(k))] += 0.01;
-  const empty = [...blocks.keys()].filter((q) => blocks[q] < 0.5), spot = empty[0];
-  mark('balance', 2, 1 - (empty.length / blocks.length) * 1.5, 'There is something to find in every part of it', { text: `${empty.length === 1 ? 'One part' : `${empty.length} parts`} of the land ${empty.length === 1 ? 'has' : 'have'} nothing to come upon`, at: spot === undefined ? undefined : [(((spot % B) + 0.5) / B - 0.5) * t.width, ((Math.floor(spot / B) + 0.5) / B - 0.5) * t.depth], fix: plan.wildlife < 0.7 ? { label: 'More wildlife', plan: { wildlife: clamp(plan.wildlife + 0.2, 0, 1) } } : { label: 'More people', plan: { people: Math.min(4, plan.people + 1) } } }, 0.72);
+  const spots = new Parts(t);
+  for (const i of items) spots.add(i.x, i.z, i.role === 'animal' ? 0.5 : i.role === 'yard' ? 0.3 : 1);
+  for (let k = 0; k < g.n; k += step * 7) if (level(k) - h[k] > 0.05) spots.add(g.x(k), g.z(k), 0.02); else if (g.slope(h, g.x(k), g.z(k), 2) > 0.8) spots.add(g.x(k), g.z(k), 0.01);
+  const empty = [...spots.count.keys()].filter((q) => spots.count[q] < 0.5), spot = empty[0];
+  mark('balance', 2, 1 - (empty.length / spots.count.length) * 1.5, 'There is something to find in every part of it', { text: `${empty.length === 1 ? 'One part' : `${empty.length} parts`} of the land ${empty.length === 1 ? 'has' : 'have'} nothing to come upon`, at: spot === undefined ? undefined : spots.point(spot), fix: plan.wildlife < 0.7 ? { label: 'More wildlife', plan: { wildlife: clamp(plan.wildlife + 0.2, 0, 1) } } : { label: 'More people', plan: { people: Math.min(4, plan.people + 1) } } }, 0.72);
   const wildOnes = animals.filter((a) => !place.stock.some((q) => q[0] === a.d.id)), pyramid: [number, number, number] = [0, 0, 0];
   for (const { d } of wildOnes) pyramid[clamp(levelOf(d), 0, 2)]++;
   if (wildOnes.length > 3) { const top = (pyramid[1] * 0.35 + pyramid[2]) / wildOnes.length; mark('balance', 2, 1 - Math.max(0, top - 0.3) * 3, 'Many plant eaters feed few hunters, as in a real food web', { text: 'There are more hunters than the prey can feed', fix: { label: 'More wildlife', plan: { wildlife: clamp(plan.wildlife + 0.15, 0, 1) } } }); }
@@ -201,8 +202,8 @@ export function reviewRegion(region: Region): Review {
   const rich = bare ? 0.6 : 1;
   mark('variety', 2, count.plantKinds / (14 * rich), `${count.plantKinds} kinds of plants in ${several(count.communities, 'community', 'communities')}`, { text: `Only ${several(count.plantKinds, 'kind of plant grows', 'kinds of plants grow')} here`, fix: { label: 'More flowers', plan: { flowers: clamp(plan.flowers + 0.3, 0, 1) } } });
   mark('variety', 2, count.animalKinds / (8 * rich), `${count.animalKinds} species of animals`, { text: `Only ${several(count.animalKinds, 'species of animal lives', 'species of animals live')} here`, fix: { label: 'More wildlife', plan: { wildlife: clamp(plan.wildlife + 0.25, 0, 1) } } });
-  mark('variety', 1, (high - low) / Math.max(plan.land === 'wetland' ? 1.6 : 4, Math.min(S * 0.06, plan.land === 'wetland' ? 2 : plan.land === 'plains' || plan.land === 'dunes' ? 5 : 14)), null, { text: 'The land is almost flat', fix: { label: 'Raise the hills', plan: { height: Math.round(plan.height * 1.35 + 2) } } });
-  if (plan.people > 1) mark('variety', 1, count.buildingKinds / 5, `${count.buildingKinds} different buildings`, { text: 'The buildings are all alike', fix: { label: 'A larger place', plan: { people: Math.min(4, plan.people + 1) } } });
+  mark('variety', 1, (high - low) / (plan.land === 'wetland' ? 0.8 : Math.max(4, Math.min(S * 0.06, plan.land === 'plains' || plan.land === 'dunes' ? 5 : 14))), null, { text: 'The land is almost flat', fix: { label: 'Raise the hills', plan: { height: Math.round(plan.height * 1.35 + 2) } } });
+  if (plan.people > 1) mark('variety', 1, count.buildingKinds / Math.min(5, Math.max(2, count.buildings * 0.7)), `${count.buildingKinds} different buildings`, { text: 'The buildings are all alike', fix: { label: 'A larger place', plan: { people: Math.min(4, plan.people + 1) } } });
   mark('variety', 1, patches / 6, null, null);
 
   const aspects = Object.fromEntries((Object.keys(points) as Aspect[]).map((a) => [a, points[a][1] ? Math.round((points[a][0] / points[a][1]) * 100) : 100])) as Record<Aspect, number>;

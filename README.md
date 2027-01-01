@@ -30,7 +30,7 @@ npm run preview
 
 The build in `dist/` is a static site (relative paths), so it can be hosted on GitHub Pages, Netlify, a school server, or opened from any static file host.
 
-Deep links: `#new=savanna` opens a new (starter) diorama of a biome (`forest`, `taiga`, `grassland`, `savanna`, `rainforest`, `desert`, `tundra`, `wetland`, `mountain`, `reef`, `kelp`, `shore`, `headland`, `deep`, `garden`, `blank`); add `&size=small|medium|large|huge` to pick its size, or `&model=1` for the finished example instead; `#open=<project id>` reopens a saved one. A diorama opened from the home screen shows its `#open=` address, so reloading the page reopens it.
+Deep links: `#new=savanna` opens a new (starter) diorama of a biome (`forest`, `taiga`, `grassland`, `savanna`, `rainforest`, `desert`, `tundra`, `wetland`, `mountain`, `reef`, `kelp`, `shore`, `headland`, `deep`, `garden`, `blank`); add `&size=small|medium|large|huge` to pick its size, or `&model=1` for the finished example instead; `#open=<project id>` reopens a saved one; `#world=alps` opens the world builder there (`&seed=7&size=384`). A diorama opened from the home screen shows its `#open=` address, so reloading the page reopens it.
 
 ### Publishing on GitHub Pages
 
@@ -80,6 +80,14 @@ New users learn the studio inside their own first diorama, one small step at a t
 - A celebration lists everything a step unlocks. Locked tools and habitats show a padlock; tapping one explains what opens it. Quests for locked tools (code, tour) appear once they unlock.
 - **Example dioramas** — the finished, fully stocked habitats — unlock per habitat once the student has completed an expedition there, to compare with their own. They don't count towards the path.
 - **Teachers:** *Settings → Unlock everything (teacher mode)* on the home screen opens every habitat, tool and example on that device. Profiles from before the path count dioramas that already had ⭐⭐ as completed.
+
+### 🌍 The world builder
+Whole countries, from a farm and its surroundings (128 m) to half a kilometre, planned on a live map and then opened as a diorama like any other. It is on the home screen, under *Expeditions*.
+- **Five steps.** *Place*: 19 countries, from a river valley and the Alps to the Arctic coast, the Sahara, the Amazon and a tropical island, each with its own climate, plants, animals, houses and customs. *Land*: its size, its form (valley, hills, mountains, plains, canyon, dunes, coast, island, wetland), how high, how rugged, its river and lakes. *Nature*: woods, flowers, rocks, wildlife. *People*: from nobody to a small town, with farms and 16 places of work such as a quarry, a harbour, a camp site or a research station. *Check*: the land is looked over.
+- **The map is the finished land**, not a sketch of it: every change draws it again in two to four seconds, with the roads, houses, fields and animals as they will stand.
+- **Put it on the map yourself:** mountains, hills, hollows, lakes, woods and clearings by a tap; rivers and roads by drawing them; the village, farms, castles, places of work where you want them. What the land has laid out by itself can be dragged by its pin. Everything can be undone.
+- **A review with fixes.** The land is checked for realism, accuracy, cohesion, balance and variety, the way someone who knows the country would look at it. What could be better comes with *Show me* and a button that puts it right.
+- **In the studio** a large environment has a **World map** (*Explore → Map*, or `M`): where you are, where you could go (a tap goes there), what grows where, and the review of the land as it stands now. *Change the plan* goes back to the world builder and lays the land out again; what you placed yourself stays, and a copy of what was is kept.
 
 ### 🏆 Play
 - **Ranger profile:** pick an avatar and name; XP raises your level through ranks from *Seedling* to *Planet Keeper*. XP comes from discovering species, placing things and finishing quests.
@@ -236,7 +244,7 @@ world-engine/    the World Engine: everything that makes a world, shared with ot
   src/backdrop/  Frame (shoebox / museum / island + painted backdrop with a live sky shader), backdrops (the scenes, layer
                  by layer), backdropPainter (paints a scene pixel by pixel in a worker: landforms as height fields seen in
                  perspective, heaped crowns and clouds, plus a relief map the shader lights from the painted sun)
-  src/region/    large landscapes with roads, villages and fields, made from a plan
+  src/region/    large environments, made from a plan: land, rivers, coasts, roads, villages, places of work; their review
   src/motion/    legIK (plants a mammal's feet and fits it to the ground), turnBlend, drivers (wheels, rotors, doors, what the
                  wind turns), life (what a model does by itself)
   src/core/      document types, sizes (size presets), pace (fewer pixels on a slow device), and what the shaders share: air,

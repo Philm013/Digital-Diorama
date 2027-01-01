@@ -14,6 +14,7 @@ import { BIOMES } from 'world-engine/biomes/templates';
 import type { BiomeTemplate, OtherLand } from 'world-engine/biomes/types';
 import { gardenOf } from 'world-engine/biomes/gardens';
 import { plantKinds } from 'world-engine/edit/Gardener';
+import { placeById } from 'world-engine/region/places';
 import { useEngine, useEngineVersion } from './store';
 import { Btn, Section, Segmented, Slider, Toggle } from './common';
 import { haptic, uiSound } from './feedback';
@@ -542,6 +543,21 @@ function PaintTools() {
 }
 
 const SIZES = DIORAMA_SIZES;
+
+/** what a large environment has in place of a size and ready-made lands: its map, and the plan it was made from */
+export function PlanSection() {
+  const engine = useEngine(), t = engine.terrain!, place = placeById(engine.doc.region!.plan.place);
+  const ask = (detail: 'map' | 'plan') => { uiSound('tick'); document.dispatchEvent(new CustomEvent('dd-land', { detail })); };
+  return (
+    <Section title="The whole land" tour="plan-section">
+      <p className="text-[12.5px] text-ink/70">{place.emoji} <b>{place.name}</b>, {t.width} × {t.depth} m, from the world builder. Its size, its form and its places of work are in its plan.</p>
+      <div className="flex gap-1.5">
+        <Btn size="sm" className="flex-1" onClick={() => ask('map')} title="The world map (M)"><MapIcon size={15} /> World map</Btn>
+        <Btn size="sm" className="flex-1" onClick={() => ask('plan')}><Wand2 size={15} /> Change the plan</Btn>
+      </div>
+    </Section>
+  );
+}
 
 /** change the diorama's width and depth */
 export function SizeSection() {

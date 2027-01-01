@@ -33,7 +33,7 @@ export { WORKS, hinders, worksById, type Works } from './region/works.ts';
 export { LANDFORMS, LAND_SIZES, MARKS, MEASURES, PEOPLE, RIVERS, heightsOf, inWords as measureInWords, markAt, smoothLine } from './region/words.ts';
 export { makeRegion } from './region/make.ts';
 export { RegionMaker, type Made } from './region/maker.ts';
-export { regionItems, regionWorld } from './region/world.ts';
+export { laidOut, partOf, regionItems, regionNow, regionWorld, type RegionNotes } from './region/world.ts';
 export { placePicture } from './region/pictures.ts';
 export { reviewRegion, type Finding, type Review } from './region/review.ts';
 

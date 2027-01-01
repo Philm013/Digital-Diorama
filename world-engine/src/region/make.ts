@@ -7,6 +7,7 @@ import { placeById, type Place } from './places.ts';
 import { plantLand } from './planting.ts';
 import { FIELD, ROAD, YARD, settleLand, type Settled } from './settle.ts';
 import { shapeLand } from './shape.ts';
+import { laySights } from './sights.ts';
 import { populateRegion } from './wildlife.ts';
 import { paintLand, surveyLand, type Survey } from './zones.ts';
 import type { Region, RegionPlan, ZoneMap } from './types.ts';
@@ -38,13 +39,9 @@ const SHAPES = { mountain: 1, hill: 1, hollow: 1, plateau: 1, lake: 1, river: 1 
 export const regionCell = (width: number, depth: number) => { const m = Math.max(width, depth); return m <= 256 ? 0.5 : m <= 384 ? 0.75 : m / 640; };
 const packHeights = (f: Float32Array) => bytesToB64(new Uint8Array(Int16Array.from(f, (v) => Math.max(-32000, Math.min(32000, Math.round(v * 100)))).buffer));
 
-/** Makes a large environment from its plan: the land, its waters, its people, its plants and its animals, in that order,
- *  each one shaped by those before it. The same plan always makes the same region. */
-export function makeRegion(plan: RegionPlan, opts: MakeOptions = {}): { region: Region; draft: Draft } {
-  // (whoever draws a river wants water in it)
-  if (plan.river < 1 && plan.marks.some((m) => m.kind === 'river')) plan = { ...plan, river: 1 };
-  const { say, kept = {} } = opts, place = placeById(plan.place), across = Math.max(plan.width, plan.depth);
-  const g = Grid.over(plan.width, plan.depth, Math.round(across / regionCell(plan.width, plan.depth))), key = landKey(plan, place);
+/** The land of a plan and its waters, before anybody settled there. */
+export function bareLand(plan: RegionPlan, { say, kept = {} }: MakeOptions = {}): { g: Grid; h: Float32Array; waters: Waters } {
+  const place = placeById(plan.place), g = Grid.over(plan.width, plan.depth, Math.round(Math.max(plan.width, plan.depth) / regionCell(plan.width, plan.depth))), key = landKey(plan, place);
   if (kept.key !== key) {
     say?.('Raising the land', 0.02);
     const shape = shapeLand(plan, g, 200, !!place.reef, (t) => say?.('Rain and rivers shape the land', 0.02 + 0.4 * t));
@@ -54,7 +51,15 @@ export function makeRegion(plan: RegionPlan, opts: MakeOptions = {}): { region: 
     kept.key = key;
   }
   // (whoever settles there digs and banks it up, so each region gets a copy)
-  const h = kept.h!.slice(), waters = structuredClone(kept.waters!);
+  return { g, h: kept.h!.slice(), waters: structuredClone(kept.waters!) };
+}
+
+/** Makes a large environment from its plan: the land, its waters, its people, its plants and its animals, in that order,
+ *  each one shaped by those before it. The same plan always makes the same region. */
+export function makeRegion(plan: RegionPlan, opts: MakeOptions = {}): { region: Region; draft: Draft } {
+  // (whoever draws a river wants water in it)
+  if (plan.river < 1 && plan.marks.some((m) => m.kind === 'river')) plan = { ...plan, river: 1 };
+  const { say } = opts, place = placeById(plan.place), { g, h, waters } = bareLand(plan, opts);
   say?.('Laying out roads and homes', 0.55);
   const people = settleLand(plan, place, g, h, waters);
   say?.('Finding what grows where', 0.68);
@@ -62,6 +67,7 @@ export function makeRegion(plan: RegionPlan, opts: MakeOptions = {}): { region: 
   for (let k = 0; k < g.n; k++) if (waters.deep[k] < 0.02) { low = Math.min(low, h[k]); high = Math.max(high, h[k]); }
   const survey = surveyLand({ ...plan, marks: [...plan.marks, ...people.woods] }, place, g, h, waters, low, high), paint = paintLand(plan, place, g, h, waters, survey);
   paintPeople(place, g, waters, people, paint);
+  laySights(plan, place, g, h, waters, survey, people);
   say?.('Planting', 0.76);
   const plants = plantLand(plan, place, g, h, waters, survey, people, 6500 + Math.round(9500 * Math.min(1, (plan.width * plan.depth) / 262144)));
   say?.('Letting the animals in', 0.9);

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as Press, type ReactNode } from 'react';
 import { clsx } from 'clsx';
-import { Check, LoaderCircle, Minus, MoveHorizontal, Plus, Trash2, X } from 'lucide-react';
+import { Check, LoaderCircle, Minus, MoveHorizontal, Navigation2, Plus, Trash2, X } from 'lucide-react';
 import { getDef } from 'world-engine/assets/catalog';
 import { b64ToBytes } from 'world-engine/core/types';
 import type { Made } from 'world-engine/region/maker';
@@ -40,8 +40,10 @@ function tint({ zones }: Region, pen: CanvasRenderingContext2D, sheet: HTMLCanva
  * by hand: a tap with a tool places a mountain or a farm, a stroke draws a river or a road, pins are dragged to where they
  * should be. What the land has laid out by itself (its village, its places of work) has pins too: one that is dragged
  * stays where it is put. Wheel, pinch and the two buttons bring it closer; dragging moves it.
+ *
+ * In the studio it is the map of the land as it stands (`onGo`): there a tap goes to that spot, and it shows where one is.
  */
-export function WorldMap({ plan, made, busy, failed, tool, onTool, picked, onPick, change, names, nature, ping, children }: {
+export function WorldMap({ plan, made, busy, failed, tool, onTool, picked, onPick, change, names, nature, ping, here, onGo, children }: {
   plan: RegionPlan; made: Made | null; busy: Busy | null; failed: string;
   tool: Tool | null; onTool: (t: Tool | null) => void;
   /** which of the plan's marks is being worked on */
@@ -51,6 +53,10 @@ export function WorldMap({ plan, made, busy, failed, tool, onTool, picked, onPic
   names: boolean; nature: boolean;
   /** a spot to point at; `n` goes up each time */
   ping: { at: Point; n: number } | null;
+  /** where one stands in it, and which way one looks */
+  here?: { x: number; z: number; turn: number };
+  /** nothing is put on it: a tap asks to go there */
+  onGo?: (at: Point, what?: Tool) => void;
   /** controls of the screen's own, in the upper right corner */
   children?: ReactNode;
 }) {
@@ -147,7 +153,7 @@ export function WorldMap({ plan, made, busy, failed, tool, onTool, picked, onPic
       const path = smoothLine(line, 2.5), long = path.slice(1).reduce((n, p, i) => n + Math.hypot(p[0] - path[i][0], p[1] - path[i][1]), 0);
       setLine([]);
       if (path.length > 1 && long > 20) add(markAt(tool.kind, path, plan));
-    } else if (a.how === 'area' && tool && ghost) { add({ ...markAt(tool.kind, [ghost.at], plan), r: ghost.r } as Mark); setGhost(null); } else if (a.how === 'tap') { if (tool) add(markAt(tool.kind, [inside(land(e))], plan, tool.asset)); else onPick(null); }
+    } else if (a.how === 'area' && tool && ghost) { add({ ...markAt(tool.kind, [ghost.at], plan), r: ghost.r } as Mark); setGhost(null); } else if (a.how === 'tap') { if (tool) add(markAt(tool.kind, [inside(land(e))], plan, tool.asset)); else if (onGo) onGo(inside(land(e))); else onPick(null); }
   };
   const lose = (e: Press<HTMLDivElement>) => { fingers.current.delete(e.pointerId); if (!fingers.current.size) { act.current = null; setLine([]); setGhost(null); } };
 
@@ -217,7 +223,7 @@ export function WorldMap({ plan, made, busy, failed, tool, onTool, picked, onPic
   const reach = (a: NonNullable<typeof area>, at: Point) => { const [, low, high] = MARKS[a.kind].r!; return Math.round(clamp(a.r + side * (at[0] - rimOf(a)[0]) * kx, low, high)); };
   return (
     <div ref={box} data-map className={clsx('absolute inset-0 touch-none select-none overflow-hidden', tool ? 'cursor-crosshair' : view.k > 1 ? 'cursor-grab active:cursor-grabbing' : 'cursor-default')}
-      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={lose} onPointerLeave={() => { if (!act.current) setGhost(null); }} role="application" aria-label="Map of your world">
+      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={lose} onPointerLeave={() => { if (!act.current) setGhost(null); }} role="application" aria-label={onGo ? 'Map of this world: tap where you want to go' : 'Map of your world'}>
       {/* ---- the sheet */}
       <div className="pointer-events-none absolute rounded-[6px] bg-[#e9dcc0] shadow-[0_0_0_7px_#f7eedb,0_0_0_8px_rgba(60,40,10,.35),0_26px_60px_-18px_rgba(0,0,0,.75)]" style={sheet} />
       {made?.map && <Sheet of={made} style={sheet} className="rounded-[2px]" paint={(pen, c) => { const m = made.map!; c.width = m.width; c.height = m.height; pen.putImageData(new ImageData(m.data, m.width, m.height), 0, 0); }} />}
@@ -244,7 +250,8 @@ export function WorldMap({ plan, made, busy, failed, tool, onTool, picked, onPic
       {/* ---- pins */}
       {own.map(({ key, tool: t, at: p }) => (
         <Pin key={key} xy={at(key, p)} emoji={markEmoji(t)} name={markName(t)} named={names || moving?.key === key} soft busy={!!tool}
-          title={`${markName(t)}: drag it to where you want it`} {...grab(key, p, (q) => add({ kind: t.kind, x: q[0], z: q[1], ...(t.asset ? { asset: t.asset } : {}) } as Mark), () => add({ kind: t.kind, x: p[0], z: p[1], ...(t.asset ? { asset: t.asset } : {}) } as Mark))} />
+          title={onGo ? `Go to: ${markName(t)}` : `${markName(t)}: drag it to where you want it`}
+          {...(onGo ? grab(key, p, null, () => onGo(p, t)) : grab(key, p, (q) => add({ kind: t.kind, x: q[0], z: q[1], ...(t.asset ? { asset: t.asset } : {}) } as Mark), () => add({ kind: t.kind, x: p[0], z: p[1], ...(t.asset ? { asset: t.asset } : {}) } as Mark)))} />
       ))}
       {marks.map((m, i) => {
         const p = where(m), key = `m${i}`, on = i === picked;
@@ -259,6 +266,15 @@ export function WorldMap({ plan, made, busy, failed, tool, onTool, picked, onPic
         return (
           <button type="button" aria-label={`How far the ${MARKS[area.kind].name.toLowerCase()} reaches`} className="absolute z-[3] grid h-8 w-8 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize touch-none place-items-center rounded-full bg-white text-[#3d2a00] shadow-[0_2px_8px_rgba(0,0,0,.45)]" style={{ left: x, top: y }}
             {...grab('size', start, (q) => put(picked, { ...area, r: reach(area, q) }), () => {}, ([dx]) => put(picked, { ...area, r: clamp(area.r + side * dx, low, high) }), (q) => q)}><MoveHorizontal size={16} /></button>
+        );
+      })()}
+      {here && region && (() => {
+        const [x, y] = px(clamp(here.x, -W / 2, W / 2), clamp(here.z, -D / 2, D / 2));
+        return (
+          <span className="pointer-events-none absolute z-[4] -translate-x-1/2 -translate-y-1/2" style={{ left: x, top: y }} role="img" aria-label="You are here">
+            <span className="absolute -inset-2 rounded-full bg-[#2b7cff]/25" />
+            <Navigation2 size={26} strokeWidth={2.4} className="relative fill-[#2b7cff] text-white drop-shadow-[0_2px_3px_rgba(0,0,0,.5)]" style={{ rotate: `${180 - (here.turn * 180) / Math.PI}deg` }} />
+          </span>
         );
       })()}
       {ping && shown === ping.n && (() => { const [x, y] = px(ping.at[0] / kx, ping.at[1] / kz); return <span key={ping.n} className="pointer-events-none absolute z-[4]" style={{ left: x, top: y }}><span className="absolute -left-7 -top-7 h-14 w-14 animate-ping rounded-full border-4 border-[#ff5a36]" /><span className="absolute -left-3.5 -top-3.5 h-7 w-7 rounded-full border-4 border-[#ff5a36] bg-white/40 shadow-lg" /></span>; })()}

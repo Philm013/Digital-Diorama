@@ -6,7 +6,7 @@ import type { Grid } from './grid.ts';
 import type { Place } from './places.ts';
 import { FREE, PIT, YARD, type Plot } from './settle.ts';
 import type { AreaMark, PlaceMark, RegionItem, RegionPlan, Road, RoadKind, SiteArea } from './types.ts';
-import { hinders, worksById, type Works } from './works.ts';
+import { needs, worksById, type Works } from './works.ts';
 
 /** the land as it is so far, and what the people who settle it (settle.ts) have to work it with */
 export interface Ground {
@@ -67,7 +67,7 @@ export function layWorks(q: Ground, roadside: boolean): { sites: SiteArea[]; mis
   wanted.sort((a, b) => Number(!!b.at) - Number(!!a.at) || b.w.w * b.w.d - a.w.w * a.w.d);
   for (const { w, at } of wanted) {
     if ((w.on === 'roadside') !== roadside) continue;
-    const spot = at || !hinders(w, plan) ? find(w, at) : null;
+    const spot = at || !needs(w, plan) ? find(w, at) : null;
     if (spot) raise(w, spot); else missing.push(w.id);
   }
   return { sites, missing, woods, gates };
@@ -156,15 +156,18 @@ export function layWorks(q: Ground, roadside: boolean): { sites: SiteArea[]; mis
     if (w.basin) {
       const edges: number[] = [], step = Math.max(1, Math.round(1.5 / g.cell)), big = waters.lakes.filter((l) => l.r > w.w * 0.62), all = plan.land === 'wetland', stream = w.basin.out < 10 ? waters.rivers.flatMap((r) => (r.dry ? [] : r.path.filter((p) => p[2] > 4.4))) : [];
       const shore = (sea: boolean) => { for (let j = 0; j < g.nz; j += step) for (let i = 0; i < g.nx; i += step) { const k = j * g.nx + i; if (deep[k] > 0 || deep[k] < -4) continue; const x = g.x(k), z = g.z(k); if (sea ? waters.toSea && waters.toSea[k] > 0 && waters.toSea[k] < 2.2 : waters.toFresh[k] > 0 && waters.toFresh[k] < 2.2 && (all || big.some((l) => Math.hypot(l.x - x, l.z - z) < l.r * 2.3) || stream.some((p) => Math.hypot(p[0] - x, p[1] - z) < p[2] + 4))) edges.push(k); } };
-      if (w.on === 'lake') shore(false);
-      if (!edges.length) shore(true);
-      if (!edges.length) return null;
-      if (mark) { edges.sort((a, b) => Math.hypot(g.x(a) - mark.x, g.z(a) - mark.z) - Math.hypot(g.x(b) - mark.x, g.z(b) - mark.z)); edges.length = Math.min(edges.length, 400); }
-      for (let t = 0; t < 700; t++) {
-        const k = edges[Math.floor(R() * edges.length)], x = g.x(k), z = g.z(k), to = around(x, z, 12);
-        if (!to) continue;
-        const wet = g.near(x + to[0] * 9, z + to[1] * 9), level = deep[wet] > 0 ? h[wet] + deep[wet] : 0, turn = Math.atan2(to[0], to[1]) + (R() - 0.5) * 0.5, back = w.d + 1.4 + (R() - 0.5) * 8;
-        consider(trial(w, x - Math.sin(turn) * back, z - Math.cos(turn) * back, turn, level));
+      // (a marina looks for a lake first, and lies on the coast where none has room for it)
+      for (const sea of w.on === 'lake' ? [false, true] : [true]) {
+        if (best ?? spare) break;
+        edges.length = 0;
+        shore(sea);
+        if (mark) { edges.sort((a, b) => Math.hypot(g.x(a) - mark.x, g.z(a) - mark.z) - Math.hypot(g.x(b) - mark.x, g.z(b) - mark.z)); edges.length = Math.min(edges.length, 400); }
+        for (let t = 0; t < 700 && edges.length; t++) {
+          const k = edges[Math.floor(R() * edges.length)], x = g.x(k), z = g.z(k), to = around(x, z, 12);
+          if (!to) continue;
+          const wet = g.near(x + to[0] * 9, z + to[1] * 9), level = deep[wet] > 0 ? h[wet] + deep[wet] : 0, turn = Math.atan2(to[0], to[1]) + (R() - 0.5) * 0.5, back = w.d + 1.4 + (R() - 0.5) * 8;
+          consider(trial(w, x - Math.sin(turn) * back, z - Math.cos(turn) * back, turn, level));
+        }
       }
       return best ?? spare;
     }

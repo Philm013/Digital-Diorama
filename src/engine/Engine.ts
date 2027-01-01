@@ -48,6 +48,7 @@ type PlantsDoc = NonNullable<Extract<BaseDoc, { kind: 'terrain' }>['plants']>;
 interface Step { rest: string; terrain: TerrainDoc | null; plants: PlantsDoc | null }
 
 const tmpV = new THREE.Vector3();
+const tmpSpot = new THREE.Vector3();
 const tmpInset = new THREE.Vector2();
 
 export class Engine implements LandHost {
@@ -900,6 +901,23 @@ export class Engine implements LandHost {
     this.flyTo(target.clone().addScaledVector(dir, dist), target, dur, done);
   }
 
+  /** goes to a spot of the land, or something that wide (m) there: whoever walks stands before it, otherwise the camera flies there, and looks at a whole village or quarry from above */
+  goTo(x: number, z: number, radius = 9) {
+    this.follow(null);
+    if (this.topView) this.centerOn(tmpSpot.set(x, 0, z));
+    else if (this.walk?.active) this.walk.goTo(x, z + radius);
+    else if (!this.xr?.active) {
+      const at = new THREE.Vector3(x, Math.max(this.groundAt(x, z), this.waterAt(x, z) ?? -Infinity), z);
+      if (radius < 12) { this.focusOn(at, radius, 2); return; }
+      const from = this.camera.position.clone().sub(this.controls.target).setY(0);
+      if (from.lengthSq() < 0.01) from.z = 1;
+      from.setLength(radius * 1.9).add(at);
+      this.flyTo(from.setY(Math.max(at.y + radius * 1.5, this.groundAt(from.x, from.z) + 8)), at, 1.4);
+    }
+  }
+  /** where on the land one is, and which way one looks (the turn of something whose front faces that way) */
+  get here() { const d = this.camera.getWorldDirection(tmpSpot), { x, z } = this.camera.position; return { x, z, turn: Math.atan2(d.x, d.z) }; }
+
   /** glide the camera sideways (same distance and angle, no zoom) so a point sits at the centre of the view */
   centerOn(p: THREE.Vector3, dur = 0.6) {
     const delta = p.clone().sub(this.controls.target);
@@ -911,6 +929,15 @@ export class Engine implements LandHost {
 
   /* ================= top view ================= */
   private beforeTop: { pos: THREE.Vector3; target: THREE.Vector3; fov: number; minPolar: number; maxPolar: number } | null = null;
+  /**
+   * From far away the nearest thing in the picture is further off too. The fineness of its depth is worth most where the
+   * camera looks: spent on the first hand's breadth, tiles and beams flicker through each other on the far side of a large land.
+   */
+  private fitNear() {
+    const c = this.camera, near = Math.min(4, Math.max(0.05, c.position.distanceTo(this.controls.target) * 0.01));
+    if (Math.abs(near - c.near) > c.near * 0.1) { c.near = near; c.updateProjectionMatrix(); }
+  }
+
   /** Build mode's map view: straight down, drag to pan, pinch or scroll to zoom */
   setTopView(on: boolean) {
     if (on === this.topView) return;
@@ -1019,6 +1046,8 @@ export class Engine implements LandHost {
   }
 
   /* ================= loop ================= */
+  /** stands still while something else covers the whole screen */
+  rest(on: boolean) { if (!this.disposed) this.renderer.setAnimationLoop(on ? null : this.tick); }
   private tick = (_t?: number, frame?: XRFrame) => {
     if (this.disposed) return;
     if (this.xr?.active) this.xr.update(frame);
@@ -1061,7 +1090,7 @@ export class Engine implements LandHost {
       }
     }
     if (this.walk?.active) this.walk.update(dt);
-    else if (!this.xr?.active) this.controls.update();
+    else if (!this.xr?.active) { this.controls.update(); this.fitNear(); }
     this.scenery.atWork = this.mode === 'build' && (!!this.brush.tool || this.topView) && !this.playing;
     if (this.doc) this.scenery.update(dt, t);
     this.updateInset(dt);

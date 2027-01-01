@@ -6,7 +6,7 @@ import { b64ToBytes } from 'world-engine/core/types';
 import type { Made } from 'world-engine/region/maker';
 import { placePicture } from 'world-engine/region/pictures';
 import { PLACES, placeById, planWithLand, planWithPlace, planWithSize, type Place } from 'world-engine/region/places';
-import type { Aspect, Finding } from 'world-engine/region/review';
+import type { Aspect, Finding, Review } from 'world-engine/region/review';
 import type { Landform, Mark, RegionPlan } from 'world-engine/region/types';
 import { LANDFORMS, LAND_SIZES, MARKS, MEASURES, PEOPLE, RIVERS, heightsOf, inWords } from 'world-engine/region/words';
 import { WORKS, hinders, type Works } from 'world-engine/region/works';
@@ -29,7 +29,7 @@ const dice = () => 1 + Math.floor(Math.random() * 9999);
 function Head({ title, children }: { title: string; children: ReactNode }) {
   return <div><h2 className="font-display text-[21px] font-bold leading-tight">{title}</h2><p className="mt-0.5 text-[13px] leading-snug text-ink/60">{children}</p></div>;
 }
-function Group({ title, right, children }: { title: ReactNode; right?: ReactNode; children: ReactNode }) {
+export function Group({ title, right, children }: { title: ReactNode; right?: ReactNode; children: ReactNode }) {
   return <section><div className="mb-1.5 flex items-center justify-between gap-2"><Kicker>{title}</Kicker>{right}</div>{children}</section>;
 }
 /** one of a few choices that exclude each other */
@@ -269,12 +269,20 @@ const SHARES: { key: 'water' | 'woods' | 'open' | 'farmed' | 'rock' | 'built'; n
 ];
 
 export function CheckStep({ made, ready, change, onShow, children }: StepProps & { children: ReactNode }) {
-  const review = made?.review, [all, setAll] = useState(false);
-  if (!review) return <div className="space-y-4"><Head title="Look it over">As soon as your land is drawn, it is looked over here.</Head>{children}</div>;
-  const { score, aspects, findings, counts, land, pyramid, weight } = review, todo = findings.filter((f) => !f.good), good = findings.filter((f) => f.good), total = pyramid[0] + pyramid[1] + pyramid[2];
+  const review = made?.review;
   return (
-    <div className={clsx('space-y-4 transition-opacity', !ready && 'opacity-60')}>
-      <Head title="Look it over">Your land is checked against what a real one of its kind is like. What could be better comes with a way to fix it.</Head>
+    <div className={clsx('space-y-4 transition-opacity', review && !ready && 'opacity-60')}>
+      <Head title="Look it over">{review ? 'Your land is checked against what a real one of its kind is like. What could be better comes with a way to fix it.' : 'As soon as your land is drawn, it is looked over here.'}</Head>
+      {review && <ReviewSheet review={review} busy={!ready} onShow={onShow} onFix={(f) => { change((p) => ({ ...p, ...f.fix!.plan })); uiSound('pop'); }} />}
+      {children}
+    </div>
+  );
+}
+/** what the review says about a land: its score, what could be better (with a way to fix it, where the plan can still be changed), what is right, and what is in it */
+export function ReviewSheet({ review, busy = false, onShow, onFix }: { review: Review; busy?: boolean; onShow: (at: [number, number]) => void; onFix?: (f: Finding) => void }) {
+  const [all, setAll] = useState(false), { score, aspects, findings, counts, land, pyramid, weight } = review, todo = findings.filter((f) => !f.good), good = findings.filter((f) => f.good), total = pyramid[0] + pyramid[1] + pyramid[2];
+  return (
+    <>
       <div className="flex items-center gap-3.5 rounded-3xl bg-white p-3 ring-1 ring-black/[0.07]">
         <Ring value={score} />
         <div className="min-w-0 flex-1">
@@ -282,7 +290,7 @@ export function CheckStep({ made, ready, change, onShow, children }: StepProps &
           <div className="mt-1.5 space-y-1">{ASPECTS.map((a) => <div key={a.id} title={a.about} className="flex items-center gap-2 text-[11.5px] font-bold text-ink/65"><span className="w-[62px]">{a.name}</span><Meter value={aspects[a.id] / 100} color={aspects[a.id] >= 90 ? '#3bb34a' : aspects[a.id] >= 70 ? '#e0a526' : '#e0562f'} className="flex-1" /><span className="w-6 text-right tabular-nums">{aspects[a.id]}</span></div>)}</div>
         </div>
       </div>
-      {todo.length > 0 && <Group title="What could be better"><div className="space-y-1.5">{todo.map((f, i) => <FindingCard key={i} f={f} busy={!ready} onShow={onShow} onFix={() => { change((p) => ({ ...p, ...f.fix!.plan })); uiSound('pop'); }} />)}</div></Group>}
+      {todo.length > 0 && <Group title="What could be better"><div className="space-y-1.5">{todo.map((f, i) => <FindingCard key={i} f={f} busy={busy} onShow={onShow} onFix={onFix && (() => onFix(f))} />)}</div></Group>}
       {good.length > 0 && (
         <Group title="What is right" right={good.length > 3 ? <button type="button" onClick={() => setAll(!all)} className="text-[12px] font-bold text-ink/55 hover:text-ink">{all ? 'Fewer' : `All ${good.length}`}</button> : undefined}>
           <ul className="space-y-1">{(all ? good : good.slice(0, 3)).map((f, i) => <li key={i} className="flex gap-2 text-[12.5px] font-semibold leading-snug text-ink/70"><Check size={16} strokeWidth={3} className="mt-px shrink-0 text-[#3bb34a]" />{f.text}</li>)}</ul>
@@ -299,17 +307,16 @@ export function CheckStep({ made, ready, change, onShow, children }: StepProps &
         {total > 0 && <p className="mt-2 text-[12.5px] font-semibold leading-snug text-ink/65">🕸️ {pyramid[0]} plant-eaters feed {pyramid[1]} hunters{pyramid[2] > 0 ? ` and ${pyramid[2]} at the top of the food chain` : ''}.</p>}
         <p className="mt-1 text-[12.5px] font-semibold text-ink/65">{['', '🟢', '🟡', '🟠'][weight]} {WEIGHT[weight]}</p>
       </Group>
-      {children}
-    </div>
+    </>
   );
 }
-function FindingCard({ f, busy, onShow, onFix }: { f: Finding; busy: boolean; onShow: (at: [number, number]) => void; onFix: () => void }) {
+function FindingCard({ f, busy, onShow, onFix }: { f: Finding; busy: boolean; onShow: (at: [number, number]) => void; onFix?: () => void }) {
   return (
     <div className="rounded-2xl bg-amber-50 p-2.5 ring-1 ring-amber-200">
       <p className="text-[13px] font-semibold leading-snug text-ink/80">{f.text}</p>
-      {(f.fix || f.at) && (
+      {((f.fix && onFix) || f.at) && (
         <div className="mt-1.5 flex flex-wrap gap-1.5">
-          {f.fix && <Btn size="sm" variant="go" disabled={busy} onClick={onFix}><Wand2 size={14} /> {f.fix.label}</Btn>}
+          {f.fix && onFix && <Btn size="sm" variant="go" disabled={busy} onClick={onFix}><Wand2 size={14} /> {f.fix.label}</Btn>}
           {f.at && <Btn size="sm" onClick={() => onShow(f.at!)}><MapIcon size={14} /> Show me</Btn>}
         </div>
       )}

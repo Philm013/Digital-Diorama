@@ -71,6 +71,15 @@ export class WalkMode {
     }
   }
 
+  /** stands at another spot of the land (the nearest dry one, where that lies in water), looking away from the front of the diorama */
+  goTo(x: number, z: number) {
+    const b = this.engine.bounds;
+    this.pos.set(clamp(x, b.minX + 0.5, b.maxX - 0.5), 0, clamp(z, b.minZ + 0.5, b.maxZ - 0.5));
+    if (!this.flying) this.ashore();
+    this.pos.y = this.groundY(this.pos.x, this.pos.z) + this.eye;
+    this.yaw = this.vy = 0;
+  }
+
   /** see from another animal's eye height without leaving the spot */
   setEye(eye: number) {
     const wasFlying = this.flying;

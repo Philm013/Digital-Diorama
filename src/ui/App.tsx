@@ -64,7 +64,7 @@ export function App() {
   });
 
   if (doc) {
-    return <Studio key={studioKey} doc={doc} settings={settings} setSettings={setSettings} initialFoodFight={fightBoot} onExit={() => {
+    return <Studio key={studioKey} doc={doc} settings={settings} setSettings={setSettings} initialFoodFight={fightBoot} onReopen={(d) => { setStudioKey((k) => k + 1); setDoc(d); }} onExit={() => {
       setDoc(null);
       setFightBoot(null);
       // from the home screen, closing the layer steps history back to it; a deep link just drops its hash

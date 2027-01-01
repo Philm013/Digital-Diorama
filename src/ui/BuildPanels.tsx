@@ -8,11 +8,12 @@ import type { PlantHit } from 'world-engine/cover/Planting';
 import { COLOURS, getSettings, inWords, JOINTS, type Setting } from 'world-engine/assets/settings';
 import { roleOf, ROLE_META } from 'world-engine/assets/foodweb';
 import { BackdropControls } from './BackdropPanel';
-import { FeaturePicker, LandTools, ReadyLandsSection, SizeSection, readyLandNames } from './LandPanel';
+import { FeaturePicker, LandTools, PlanSection, ReadyLandsSection, SizeSection, readyLandNames } from './LandPanel';
 import type { FrameStyle, Season, Weather } from '../engine/types';
 import { BIOME_BY_ID } from 'world-engine/biomes/templates';
 import { STAMPS } from 'world-engine/land/landforms';
 import { wantsLevel } from 'world-engine/world/placed';
+import { landOf } from '../biomes/region';
 import { LIBRARY } from '../library';
 import { useEngine, useEngineVersion, useEngineEvent } from './store';
 import { Btn, Chip, IconBtn, Range, Section, Segmented, Slider, Toggle, statusColor, timeLabel, useRow } from './common';
@@ -620,9 +621,9 @@ function DioramaPanel({ onCollapse, compact }: { onCollapse?: () => void; compac
       )}
       <div className="min-h-0 flex-1 overflow-y-auto px-3">
         {t && <Section title="Land tools" tour="land-section"><LandTools /></Section>}
-        {t && <SizeSection />}
+        {t && (landOf(engine.doc) ? <PlanSection /> : <SizeSection />)}
         {engine.base && <BaseTileSection />}
-        <ReadyLandsSection />
+        {!landOf(engine.doc) && <ReadyLandsSection />}
         <Section title="Sky & weather"><EnvironmentControls /></Section>
         <Section title="Backdrop" tour="backdrop-section"><BackdropControls /></Section>
         <Section title="Display" tour="look-section">
