@@ -85,6 +85,9 @@ export class Stage {
   private mirrorTurn = new THREE.Quaternion();
   private mirrorAge = 99;
   private drops = 0;
+  /** which camera was last drawn for, where it was, and whether that was under water */
+  private by: THREE.Camera | null = null;
+  private at = new THREE.Vector3();
   private wasUnder = false;
   private ranks = new Map<THREE.Object3D, number>();
 
@@ -202,8 +205,11 @@ export class Stage {
     const eye = camera.position, deep = water.depthOf(eye), under = deep > 0, map = view.sun.shadow.map as THREE.WebGLRenderTarget | null;
     W.uShadowOn.value = map?.depthTexture && r.shadowMap.enabled ? 1 : 0;
     if (map?.depthTexture) { W.uShadowMap.value = map.depthTexture; W.uShadowMat.value = view.sun.shadow.matrix; }
-    if (under !== this.wasUnder) { this.wasUnder = under; water.touch(eye.x, eye.z, 0.5, 0.12); if (!under) this.drops = 1; }
-    this.drops = under ? 0 : this.drops * 0.985;
+    // (an eye that goes through the surface leaves rings on it and comes up with drops on its lens; not one that is suddenly elsewhere, nor another camera)
+    const went = camera === this.by && eye.distanceToSquared(this.at) < 16;
+    if (went && under !== this.wasUnder) { water.touch(eye.x, eye.z, 0.5, 0.12); if (!under) this.drops = 1; }
+    this.drops = went && !under ? this.drops * 0.985 : 0;
+    this.by = camera; this.at.copy(eye); this.wasUnder = under;
 
     const film = AIR.weFilm.value, level = water.mirrorAt(eye), mirrors = !!this.mirror && !under && level !== null;
     AIR.weFilm.value = 0;

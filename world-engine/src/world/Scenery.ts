@@ -176,7 +176,19 @@ export class Scenery {
     this.root.add(this.group, this.cover.group, this.field.group, this.plants.group, this.weather.group, this.drift.group);
     if (!this.bare) this.root.add(this.sun, this.sun.target, this.hemi, this.fill, this.frame.group, this.sky.mesh);
     this.scene.add(this.root);
+    o.renderer.domElement.addEventListener?.('webglcontextrestored', this.again);
   }
+  /**
+   * The graphics card was taken from the page and has come back empty, as happens to one that waits in the background.
+   * three.js sends its models and pictures again; what is drawn once and kept there (the maps of the water, the pictures of
+   * far plants, what lies in the lee of the rain) is drawn again here, and the materials see to themselves (photos.mjs).
+   */
+  private readonly again = () => {
+    if (!this.env) return;
+    this.dropWater(); this.fillWater(); this.apply();
+    this.shelter.touch();
+    void this.plants.again();
+  };
 
   /* ================= building the world ================= */
   /** builds the land (or habitat tile) and everything around it */
@@ -763,6 +775,7 @@ export class Scenery {
   terrainDoc(): TerrainDoc | null { return this.terrain?.toDoc() ?? null; }
 
   dispose() {
+    this.renderer.domElement.removeEventListener?.('webglcontextrestored', this.again);
     this.clear();
     this.dropWater();
     this.plants.dispose();

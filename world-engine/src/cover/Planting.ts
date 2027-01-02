@@ -295,7 +295,11 @@ export class Planting {
   async dress(season: Season) {
     const same = season === this.season && LOOK.value === this.look;
     this.season = season;
-    if (same || !this.plants.length) return;
+    if (!same) await this.again();
+  }
+  /** builds every kind again: their pictures for afar, and the leaves of their lighter models, are nowhere but on the graphics card */
+  async again() {
+    if (!this.plants.length) return;
     const kinds = this.kinds, plants = this.plants.slice(), ground = this.ground;
     this.drop();
     this.kinds = kinds; this.plants.push(...plants); this.ground = ground;
