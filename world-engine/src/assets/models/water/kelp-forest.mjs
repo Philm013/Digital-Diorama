@@ -66,6 +66,8 @@ const BASE = {
   urchin: '#4a2a5e', star: '#d05a3a', fishA: '#c8d0d8', fishB: '#f07a1e', fin: '#5a6672',
   water: '#2d7f8a', deep: '#123f4f', foam: '#eef9fa', otter: '#5a3f2a', otterFace: '#c9b39a', soil: '#5c4f3e',
 };
+/** what its zones are made of in the realistic look, beside what they usually are (see ../wear.mjs) */
+export const MADE = { rock: 'wet-sea-cliff', rockDark: 'wet-sea-cliff', sand: 'white-beach-sand', star: 'starfish-skin', otter: 'mink-dark-brown' };
 export const COLORWAYS = {
   'default': { ...BASE },
   emerald: { ...BASE, kelp: '#4f7f2f', blade: '#6a9a3a', bulb: '#7fae48', water: '#2f8a7a', deep: '#0f4a42' },

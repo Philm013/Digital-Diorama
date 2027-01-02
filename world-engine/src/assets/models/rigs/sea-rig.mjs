@@ -1052,7 +1052,7 @@ const SPECIES = {
   /* ── cephalopods ── */
   // (V: the body from the arm crown to the tip of the mantle; the arms spread about 0.7 m each)
   'giant-pacific-octopus': {
-    label: 'Giant Pacific octopus', plan: 'octopus', length: 0.8, move: 'walk', clips: ['alert', 'peck'],
+    label: 'Giant Pacific octopus', plan: 'octopus', length: 0.8, skin: ['toad-skin', 1.2], move: 'walk', clips: ['alert', 'peck'],
     T: { head: { r: 0.11, y: 0.08, z: 0.05 }, mantle: { rise: 0.2, back: 0.48, w: 1 }, eye: 0.02, armR: 0.05, armLen: 0.75, suckers: 24, web: 0.2, gloss: 0.5, gait: { lambda: 0.35, period: 3.2 } },
     palette: pal({ body: '#a14c34', back: '#7c3626', belly: '#e2b49c', pattern: '#5a241a', marking: '#ead2c0', flesh: '#d89a84', eye: '#c9a04c', pupil: '#0a0806' }),
     paint: (o) => {
@@ -1133,7 +1133,7 @@ const SPECIES = {
   },
   // (V: head to tail, crawling)
   'sea-hare': {
-    label: 'California sea hare', plan: 'slug', length: 0.3, move: 'walk', clips: ['alert', 'peck'],
+    label: 'California sea hare', plan: 'slug', length: 0.3, skin: ['toad-skin', 0.8], move: 'walk', clips: ['alert', 'peck'],
     T: {
       body: [[0, 0.05, 0.05, 0.04], [0.06, 0.08, 0.07, 0.05], [0.15, 0.1, 0.08, 0.06], [0.3, 0.15, 0.13, 0.07], [0.5, 0.17, 0.16, 0.08], [0.7, 0.14, 0.13, 0.07], [0.88, 0.08, 0.07, 0.05], [1, 0.03, 0.03, 0.03]],
       nt: 2.2, nb: 3.2, bumpy: true, rhino: { s: 0.14, len: 0.1, r: 0.02, out: 0.35, fwd: -0.15 }, oral: { len: 0.09, w: 0.06 }, parapodia: { from: 0.28, to: 0.9, h: 0.1 }, gloss: 0.55,
@@ -1260,7 +1260,7 @@ const SPECIES = {
   },
   // (V: the colony's span)
   'staghorn-coral': {
-    label: 'Staghorn coral', plan: 'coral', length: 0.5, still: true,
+    label: 'Staghorn coral', plan: 'coral', length: 0.5, skin: ['star-coral', 0.4], still: true,
     T: { form: 'branching', trunks: 7, seg: 0.15, r: 0.026, depth: 5, fork: 0.6, rise: 0.25, gloss: 0.95 },
     palette: pal({ body: '#b38b55', back: '#8c6a3c', marking: '#e6d8b8', pattern: '#6e4e2c', tip: '#f2eadb' }),
     paint: (o) => {
@@ -1272,7 +1272,7 @@ const SPECIES = {
   },
   // (V: the dome's span)
   'brain-coral': {
-    label: 'Grooved brain coral', plan: 'coral', length: 0.45, still: true,
+    label: 'Grooved brain coral', plan: 'coral', length: 0.45, skin: ['star-coral', 0.3], still: true,
     T: { form: 'brain', h: 0.5, gloss: 1, ref: 1 },
     palette: pal({ marking: '#e4cc66', body: '#cdab46', back: '#a88834', pattern: '#5a4420', belly: '#b8a070' }),
     paint: (o) => {
@@ -1286,7 +1286,7 @@ const SPECIES = {
   },
   // (V: the table's span)
   'table-coral': {
-    label: 'Table coral', plan: 'coral', length: 0.6, still: true,
+    label: 'Table coral', plan: 'coral', length: 0.6, skin: ['star-coral', 0.4], still: true,
     T: { form: 'table', stalk: 0.22, stalkR: 0.06, th: 0.035, dish: 0.06, branchlets: 300, twig: 0.035, twigR: 0.008, gloss: 0.95 },
     palette: pal({ body: '#8b8a5a', back: '#6a6a42', belly: '#b8a882', tip: '#d9e1d2', marking: '#c4c49c', pattern: '#5a5a38' }),
     paint: (o) => {
@@ -1300,7 +1300,7 @@ const SPECIES = {
   /* ── sea stars, urchins and sea cucumbers ── */
   // (V: the span from arm tip to arm tip)
   'ochre-sea-star': {
-    label: 'Ochre sea star', plan: 'star', length: 0.25, move: 'walk', clips: ['alert', 'peck'],
+    label: 'Ochre sea star', plan: 'star', length: 0.25, skin: ['starfish-skin', 1], move: 'walk', clips: ['alert', 'peck'],
     T: { arms: 5, disc: 0.14, armW0: 0.085, armW1: 0.032, flat: 0.32, arch: 1.05, armVar: 0.05, spines: { n: 220, disc: 20, len: 0.016, r: 0.007, club: true, spread: 1.0 }, feet: 18, gloss: 0.85, gait: { lambda: 0.12, period: 4 } },
     palette: pal({ body: '#c56a2c', back: '#a4521f', belly: '#e0b070', pattern: '#8a3f18', marking: '#f2e6d6', flesh: '#e8c088' }),
     paint: (o) => {
@@ -1313,7 +1313,7 @@ const SPECIES = {
     },
   },
   'crown-of-thorns-starfish': {
-    label: 'Crown-of-thorns starfish', plan: 'star', length: 0.35, move: 'walk', clips: ['alert', 'peck'],
+    label: 'Crown-of-thorns starfish', plan: 'star', length: 0.35, skin: ['starfish-skin', 1.2], move: 'walk', clips: ['alert', 'peck'],
     T: { arms: 15, disc: 0.26, armW0: 0.045, armW1: 0.012, flat: 0.3, arch: 1.1, armVar: 0.1, spines: { n: 320, disc: 60, len: 0.09, r: 0.009, taper: 0.9, club: false, spread: 1.2 }, gloss: 0.75, gait: { lambda: 0.12, period: 4 } },
     palette: pal({ body: '#6e5e86', back: '#54466a', belly: '#c8a68e', pattern: '#3a2c3e', accent: '#d24a36', marking: '#e0b47c', flesh: '#d8b898' }),
     paint: (o) => {
@@ -1337,7 +1337,7 @@ const SPECIES = {
   },
   // (V: its length, stretched out)
   'sea-cucumber': {
-    label: 'Black sea cucumber', plan: 'cucumber', length: 0.25, move: 'walk', clips: ['alert', 'peck'],
+    label: 'Black sea cucumber', plan: 'cucumber', length: 0.25, skin: ['toad-skin', 0.8], move: 'walk', clips: ['alert', 'peck'],
     T: {
       body: [[0, 0.06, 0.06, 0.04], [0.06, 0.1, 0.09, 0.05], [0.2, 0.12, 0.11, 0.055], [0.5, 0.13, 0.12, 0.06], [0.8, 0.12, 0.11, 0.055], [0.94, 0.09, 0.08, 0.05], [1, 0.05, 0.05, 0.035]],
       mouth: { n: 20, r: 0.04, len: 0.06, stalk: 0.006, mop: 0.015 }, gloss: 0.8, gait: { lambda: 0.08, period: 5 },
@@ -1357,7 +1357,7 @@ const SPECIES = {
   /* ── sponges ── */
   // (V: its height)
   'barrel-sponge': {
-    label: 'Giant barrel sponge', plan: 'sponge', length: 0.7, still: true,
+    label: 'Giant barrel sponge', plan: 'sponge', length: 0.7, skin: ['natural-sponge', 1.5], still: true,
     T: { barrel: [[0, 0, 0.01], [0.06, 0.3, 0], [0.12, 0.38, 0.04], [0.35, 0.42, 0.35], [0.58, 0.49, 0.74], [0.66, 0.5, 0.86], [0.7, 0.45, 0.9], [0.74, 0.39, 0.86], [0.85, 0.34, 0.5], [0.95, 0.26, 0.22], [1, 0, 0.2]], lipV: 0.7, ridges: 0.07, ridgeN: 20, lip: 0.025, gloss: 1 },
     palette: pal({ body: '#a65d48', back: '#8a4a38', belly: '#c98f72', pattern: '#5a2e24', marking: '#c87a5e' }),
     paint: (o) => {
@@ -1944,7 +1944,9 @@ export function createAsset(input = {}) {
   // (a film part's texels carry their opacity: clear jelly and glass, opaque canals and struts, open holes)
   const T = S.T, alpha = (z) => (z === 'hole' ? 0 : T.alpha?.[z] ?? (z === 'jelly' ? 0.3 : 0.94));
   // (`gloss` scales the coat's roughness: 1 is matt as stone or sponge, lower is shinier, as wet skin)
-  const coat = { res: COAT_RES[p.detail] ?? COAT_RES.standard, grain: p.coatGrain, grainOf: (z) => ZONE_ROLES[z] === 'body', smooth: p.shading !== 'flat', ref: S.V * (T.ref ?? 1.5), gloss: T.gloss ?? 0.55, alphaOf: alpha };
+  const coat = { res: COAT_RES[p.detail] ?? COAT_RES.standard, grain: p.coatGrain, grainOf: (z) => ZONE_ROLES[z] === 'body', smooth: p.shading !== 'flat', ref: S.V * (T.ref ?? 1.5), gloss: T.gloss ?? 0.55, alphaOf: alpha,
+    // (its skin in the realistic look: the material and how large it is laid)
+    wear: S.skin && { id: S.skin[0], scale: S.skin[1] } };
   const { root, skeleton } = finish(build, { name: `sea-${p.species}`, merge: p.mergeForProduction, skinned: p.rigMode === 'skinned', zones, pose, coat: coatOn || coat.smooth ? coat : null });
   let tris = 0; root.traverse(m => { if (m.isMesh) tris += m.geometry.attributes.position.count / 3; });
   root.userData = {

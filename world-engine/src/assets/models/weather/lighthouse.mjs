@@ -20,6 +20,8 @@ const BASE = {
   wall: '#f1ede2', band: '#c4382b', gallery: '#3a464d', rail: '#4d5a61', glass: '#a5d3e0', frame: '#2f3b43',
   interior: '#d5ccb8', roof: '#b43226', door: '#2f5f73', stone: '#8e8f88', stair: '#6d7377', lamp: '#ffe7a3'
 };
+/** what its zones are made of in the realistic look, beside what they usually are (see ../wear.mjs) */
+export const MADE = { wall: 'white-painted-wall', band: 'white-painted-wall', interior: 'white-painted-wall', gallery: 'metal-painted', roof: 'metal-painted', stair: 'metal-painted', door: 'wood-painted', stone: 'stone-ashlar' };
 export const COLORWAYS = {
   default: { ...BASE },
   harbour: { ...BASE, band: '#27506e', roof: '#27506e', door: '#c4382b' },
@@ -171,7 +173,7 @@ export function createAsset(userParams = {}) {
   for (const y of [0.35, 1.05, 1.75]) leaf.push({ g: box(lw - 0.08, 0.1, 0.03, lw / 2, y, 0.04), c: C.frame });
   addWire(leaf, [lw - 0.12, 0.95, 0.09], [lw - 0.12, 1.2, 0.09], C.lamp, 0.022);
   g.add(bone('door', A[0] + 0.08, F + 0.01, A[2] - 0.06, leaf, merge));
-  Object.assign(g.userData, { setNight, update });
+  Object.assign(g.userData, { zones: C, setNight, update });
   return g;
 }
 export default createAsset;

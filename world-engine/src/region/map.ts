@@ -8,6 +8,8 @@ import type { Region } from './types.ts';
 
 const rgb = (hex: string): [number, number, number] => { const n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
 const SHADES = GROUND_TYPES.map((t) => { const a = rgb(t.color), b = rgb(t.color2); return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2] as [number, number, number]; });
+/** (the kinds of ground that only this land has come with a colour) */
+const shadeOf = (kind: number, own: Region['terrain']['own']) => SHADES[kind] ?? (own?.[kind - 128] ? rgb(own[kind - 128][1]) : SHADES[0]);
 /** a tree's crown from above: its colour on the map */
 const CROWN: [RegExp, [number, number, number]][] = [[/spruce|fir|pine|cedar|redwood/, [38, 72, 52]], [/cherry/, [226, 160, 184]], [/maple/, [178, 96, 48]], [/aspen|larch/, [168, 172, 74]], [/birch/, [120, 152, 78]], [/jungle|broadleaf|mangrove|cypress/, [44, 92, 46]], [/palm|banana/, [92, 140, 62]], [/bamboo/, [142, 170, 72]], [/acacia|baobab|joshua|saguaro/, [122, 128, 62]], [/./, [66, 104, 50]]];
 
@@ -29,7 +31,7 @@ export function drawMap(region: Region, size: number): { width: number; height: 
     // light from the upper left, a little from above, so that both sides of a hill can be read
     const lit = clamp(0.62 + 0.62 * ((-0.62 * nx + 0.62 - 0.5 * nz) / l) - 0.32, 0.34, 1.32), w = level(k) - y, at = (j * W + i) * 4;
     shade[j * W + i] = lit;
-    let c = SHADES[paint[k]] ?? SHADES[0];
+    let c = shadeOf(paint[k], t.own);
     // (the floor shows through shallow water)
     if (w > 0.02) { const q = clamp(w / 4, 0, 1), see = 0.34 * Math.exp(-w / 3.2), r = Math.sqrt(q); c = [lerp(lerp(104, 30, r), c[0], see), lerp(lerp(164, 86, r), c[1], see), lerp(lerp(186, 128, r), c[2], see)]; const a = 0.92 + 0.08 * lit; out[at] = c[0] * a; out[at + 1] = c[1] * a; out[at + 2] = c[2] * a; }
     else { out[at] = c[0] * lit; out[at + 1] = c[1] * lit; out[at + 2] = c[2] * lit; }

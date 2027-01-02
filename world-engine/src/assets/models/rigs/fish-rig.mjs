@@ -432,7 +432,7 @@ const SPECIES = {
     },
   },
   'great-white-shark': {
-    label: 'Great white shark', plan: 'fish', length: 4.2,
+    label: 'Great white shark', plan: 'fish', length: 4.2, skin: null,
     palette: pal({ body: '#6a747c', back: '#5c666e', belly: '#f2f2ee', pattern: '#1a1d20', marking: '#e4e6e2', fin: '#5c666e', finEdge: '#1a1d20', ray: '#5c666e', eye: '#080a0c', pupil: '#020202', eyeRim: '#2a3036', lip: '#d8d4cc', gill: '#3a4046', mouth: '#5a3a3c' }),
     T: {
       // a heavy spindle, conical snout, five gill slits, a big triangular dorsal fin and a crescent tail
@@ -466,7 +466,7 @@ const SPECIES = {
     },
   },
   'manta-ray': {
-    label: 'Giant manta ray', plan: 'ray', length: 4.5,
+    label: 'Giant manta ray', plan: 'ray', length: 4.5, skin: null,
     palette: pal({ body: '#22262a', back: '#1a1d20', belly: '#eef0ec', pattern: '#2e3236', marking: '#d8dcd8', accent: '#9aa0a2', fin: '#22262a', finEdge: '#3a3e42', eye: '#1a1c1e', eyeRim: '#30363a', mouth: '#4a4c4e', gill: '#c8ccc8', lip: '#e2e4e0' }),
     T: {
       // the disc's outline as the leading and trailing edges (z × V) against the distance from the midline (0 middle, 1
@@ -493,7 +493,7 @@ const SPECIES = {
     },
   },
   seahorse: {
-    label: 'Spotted seahorse', plan: 'seahorse', length: 0.12,
+    label: 'Spotted seahorse', plan: 'seahorse', length: 0.12, skin: null,
     palette: pal({ body: '#d8a838', back: '#b8862a', belly: '#e8c260', pattern: '#5a3a14', marking: '#f2dc96', fin: '#ead6a0', finEdge: '#f0e2b8', ray: '#c8a868', eye: '#3a2a14', eyeRim: '#e0b850', mouth: '#4a3010', lip: '#c8962e', gill: '#c08c2a' }),
     T: {
       // height ≈ V when standing; head length 0.3 V with a snout a third of it; 11 trunk rings and ~36 tail rings
@@ -1113,7 +1113,9 @@ export function createAsset(input = {}) {
   info.depth = Math.max(1e-3, maxY);
   const pose = p.pose !== 'stand' ? sampleFor(info, p.pose, p.posePhase) : null;
   const T = S.T, alpha = (z) => (z === 'fin' ? T.finAlpha ?? 0.7 : z === 'ray' ? Math.min(1, (T.finAlpha ?? 0.7) + 0.3) : 0.96);
-  const coat = { res: COAT_RES[p.detail] ?? COAT_RES.standard, grain: p.coatGrain, grainOf: (z) => ZONE_ROLES[z] === 'body', smooth: p.shading !== 'flat', ref: S.V * 1.1, gloss: T.gloss ?? 0.55, alphaOf: alpha };
+  const coat = { res: COAT_RES[p.detail] ?? COAT_RES.standard, grain: p.coatGrain, grainOf: (z) => ZONE_ROLES[z] === 'body', smooth: p.shading !== 'flat', ref: S.V * 1.1, gloss: T.gloss ?? 0.55, alphaOf: alpha,
+    // (the scales it wears in the realistic look: as large as it is long, and none on a shark, a ray, a seahorse or the small fish of schools)
+    wear: S.skin === null || p.detailK ? null : { id: 'silver-fish-scales', scale: clamp(S.length * 1.6, 0.1, 3) } };
   const { root, skeleton } = finish(build, { name: `fish-${p.species}`, merge: p.mergeForProduction, skinned: p.rigMode === 'skinned', zones, pose, coat: coatOn || coat.smooth ? coat : null });
   let tris = 0; root.traverse(m => { if (m.isMesh) tris += m.geometry.attributes.position.count / 3; });
   root.userData = {

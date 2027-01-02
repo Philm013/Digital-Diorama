@@ -20,6 +20,8 @@ const BASE = {
   wall: '#e9e6dc', trim: '#c23b2c', roof: '#5b6468', glass: '#8fc3d8', frame: '#33424c', interior: '#d9cfb8',
   floor: '#8d7255', stone: '#8b8d88', iron: '#4a555c', radome: '#f4f4ef', radomeAlt: '#e2e6e4', screen: '#6fe0b0', sign: '#fbf7ea'
 };
+/** what its zones are made of in the realistic look, beside what they usually are (see ../wear.mjs) */
+export const MADE = { wall: 'white-painted-wall', interior: 'white-painted-wall', trim: 'metal-painted', roof: 'mineral-felt-roof', floor: 'european-oak-boards', stone: 'weathered-concrete' };
 export const COLORWAYS = {
   default: { ...BASE },
   arctic: { ...BASE, wall: '#d8432f', trim: '#f2efe6', roof: '#394a57', frame: '#f2efe6', floor: '#7a6a58' },
@@ -177,7 +179,7 @@ export function createAsset(userParams = {}) {
   lg.push({ g: box(lw - 0.32, lh - 1.16, 0.02, lw / 2, 1.0 + (lh - 1.16) / 2, 0), c: C.glass });
   addWire(leaf, [lw - 0.1, 0.95, 0.07], [lw - 0.1, 1.2, 0.07], C.iron, 0.02);
   g.add(bone('door', dx - doorW / 2 + 0.09, F + 0.05, d / 2 - t / 2, leaf, merge, lg));
-  Object.assign(g.userData, { setNight, update });
+  Object.assign(g.userData, { zones: C, setNight, update });
   return g;
 }
 export default createAsset;

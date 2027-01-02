@@ -69,7 +69,7 @@ export function createAsset(userParams = {}) {
   };
   const drawn = (list, outline, c, x = 0, y = 0, z0 = -half, z1 = half) => list.push({ g: new THREE.ExtrudeGeometry(new THREE.Shape(outline.map(([u, v]) => new THREE.Vector2(u + x, v + y))), { depth: z1 - z0, steps, bevelEnabled: false }).translate(0, 0, z0), c });
 
-  if (p.bed) drawn(S, [[-1.95, -0.25], [1.95, -0.25], [1.38, 0.1], [-1.38, 0.1]], as(0x8e8a80, 'gravel-grey'));
+  if (p.bed) drawn(S, [[-1.95, -0.25], [1.95, -0.25], [1.38, 0.1], [-1.38, 0.1]], as(0x8e8a80, 'railway-ballast'));
   const cross = p.crossing > 0 ? [p.crossAt - p.crossing / 2, p.crossAt + p.crossing / 2] : null, n = Math.max(2, Math.round(long / 0.65)), step = long / n, timber = p.sleepers === 'timber', wood = as(userParams.beam ?? 0x5a4636, 'wood-old'), cast = as(0xa9a69c, 'concrete');
   for (let i = 0; i < n; i++) {
     const z = -half + (i + 0.5) * step;

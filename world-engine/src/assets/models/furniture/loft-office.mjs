@@ -2,8 +2,8 @@
  * Furniture: a desk, shelves and screens.
  * After the "Hearthline" collection; each piece comes in a few finishes.
  */
-import { alloy, ball, box, ceramic, cylinder, fabric, glass, group, halfPi, lampglow, matte, pieces, plane, ring, tau,
-  texture, timber, tone } from './kit.mjs';
+import { alloy, aluminium, ball, box, ceramic, cylinder, fabric, glass, group, halfPi, lampglow, matte, pieces, plane, ring,
+  tau, texture, timber, tone } from './kit.mjs';
 
 function desk(g, s) {
   const wm = timber(s.primary, 0.48);
@@ -133,7 +133,7 @@ const filmScene = texture('tv-screen', 512, 288, (c) => {
 }, true);
 
 function laptop(g, s) {
-  const alu = matte(s.primary, 0.28, 0.78);
+  const alu = aluminium(s.primary, 0.28, 0.78);
   const keyMat = matte('#25272a', 0.65);
 
   // Base

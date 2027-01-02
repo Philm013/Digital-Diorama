@@ -1,12 +1,19 @@
-import { MATERIALS } from './library.mjs';
+import { MATERIALS, NUMBER } from './library.mjs';
 
-/** A material's number, by its id: its place in the list, counted from 1 (0 is no photograph at all). */
-export const NUMBER = Object.fromEntries(MATERIALS.map((m, i) => [m.id, i + 1]));
 export const materialById = (id) => MATERIALS[NUMBER[id] - 1];
-/** The kinds of material, in the order the list has them, with a name for each. */
+/** The kinds of material, in the order the list has them, with a name for each: what things are built of, what nature is made of, and what things are made of. */
 export const GROUPS = {
-  brick: 'Brick', stone: 'Stone walls', roof: 'Roofs', metal: 'Metal', wood: 'Wood', plaster: 'Plaster and earth', concrete: 'Concrete',
-  paving: 'Paving and roads', tile: 'Tiles and marble', ground: 'Ground', rock: 'Rock', bark: 'Bark', fabric: 'Cloth, leather, weaves', other: 'Other',
+  brick: 'Brick', stone: 'Stone walls', front: 'House fronts', roof: 'Roofs', wood: 'Wood', plaster: 'Plaster and earth', concrete: 'Concrete',
+  paving: 'Paving and roads', tile: 'Tiles and marble', metal: 'Metal', glass: 'Glass',
+  ground: 'Ground', plants: 'Grass, moss and leaves', rock: 'Rock', water: 'Water, snow and ice', bark: 'Bark', gem: 'Crystals and gems', animal: 'Fur, skin and shell',
+  fabric: 'Cloth and leather', weave: 'Rope, net and wicker', paper: 'Paper, card and cork', plastic: 'Plastic and rubber', food: 'Food', goods: 'Small goods',
+};
+/** one of each kind, whose picture shows what the kind is */
+export const SAMPLES = {
+  brick: 'flemish-bond-red-brick', stone: 'fieldstone-wall', front: 'black-and-white-half-timbering', roof: 'roof-clay', wood: 'western-red-cedar', plaster: 'fine-sand-stucco',
+  concrete: 'cracked-concrete-slab', paving: 'fan-laid-granite-setts', tile: 'fish-scale-wall-tile', metal: 'metal-corrugated', glass: 'petal-stained-glass',
+  ground: 'pea-gravel', plants: 'grass-meadow', rock: 'granite-cliff', water: 'glacier-ice', bark: 'ponderosa-pine-bark', gem: 'malachite', animal: 'leopard-fur',
+  fabric: 'buttoned-velvet-teal', weave: 'wicker', paper: 'damask-wallpaper-sage', plastic: 'tyre-tread', food: 'jelly-beans', goods: 'wood-screws',
 };
 
 const toLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
@@ -34,22 +41,33 @@ export function nearest(ids, colour) {
   return best;
 }
 
+/** words that people use for what the library calls something else */
+const ALSO = { tarmac: 'asphalt', bitumen: 'asphalt', blacktop: 'asphalt', timber: 'wood', lumber: 'wood', cement: 'concrete', lawn: 'grass', turf: 'grass', couch: 'upholstery', sofa: 'upholstery', cushion: 'upholstery', dirt: 'soil', earth: 'soil', stucco: 'render', aluminum: 'aluminium', gray: 'grey', colored: 'coloured', jeans: 'denim', fur: 'hide', plaid: 'tartan', fence: 'boards', window: 'glass', curtain: 'linen' };
+const stem = (w) => (w.length > 4 ? w.replace(/(ies|es|s)$/, '') : w), split = (text) => text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+const TEXTS = new WeakMap();
+const textOf = (m) => { let t = TEXTS.get(m); if (!t) TEXTS.set(m, (t = { name: [...split(m.id), ...split(m.name)].map(stem), called: split(m.name).map(stem), tags: [...split(m.tags), ...split(GROUPS[m.group] ?? m.group)].map(stem) })); return t; };
+/** how well a word fits a material: best if its name has it, less if one of its words only begins with or holds it, least if it is among its tags */
+function fits({ name, tags }, w) {
+  const has = (list, all, start, inside) => (list.includes(w) ? all : list.some((x) => x.startsWith(w)) ? start : list.some((x) => x.includes(w)) ? inside : 0);
+  return has(name, 4, 2.5, 1.5) || has(tags, 1, 0.8, 0.4);
+}
 /**
- * Looks for materials by words in their names, groups and tags: those that have all of them or, where none has, the most
- * of them. The best come first; with a colour, those nearest to it.
+ * Looks for materials by words in their names, kinds and tags: those that have all of them or, where none has, the most
+ * of them. The best come first, above all those that are called just that ("oak" is oak before it is an oak shingle);
+ * with a colour, those nearest to it.
  */
 export function findMaterials(words = '', { group, colour, limit = Infinity } = {}) {
-  const want = String(words).toLowerCase().split(/[\s,]+/).filter(Boolean).map((w) => (w.length > 4 ? w.replace(/(ies|es|s)$/, '') : w));
-  const hits = [];
+  const want = split(String(words)).map(stem), hits = [];
   let most = want.length ? 1 : 0;
   MATERIALS.forEach((m, i) => {
     if (group && m.group !== group) return;
-    const name = m.name.toLowerCase(), all = `${m.id} ${name} ${GROUPS[m.group] ?? m.group} ${m.tags}`.toLowerCase();
+    const text = textOf(m);
     let score = 0, found = 0;
-    for (const w of want) if (all.includes(w)) { found++; score += m.id.includes(w) ? 3 : name.includes(w) ? 2 : 1; }
+    for (const w of want) { const fit = fits(text, w) || (ALSO[w] ? fits(text, stem(ALSO[w])) * 0.8 : 0); if (fit) { found++; score += fit; } }
     if (found < most) return;
     most = found;
-    hits.push([found, score - (colour === undefined ? 0 : unlike(i + 1, colour) * 8), m]);
+    score += 2 * text.called.filter((w) => want.includes(w)).length / text.called.length;
+    hits.push([found, score - (colour === undefined ? 0 : unlike(i + 1, colour) * 10), m]);
   });
   return hits.filter((h) => h[0] === most).sort((a, b) => b[1] - a[1]).slice(0, limit).map((h) => h[2]);
 }

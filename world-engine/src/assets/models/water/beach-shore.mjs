@@ -70,6 +70,8 @@ const BASE = {
   water: '#2a8fa6', deep: '#145d7a', foam: '#fbfdff', rock: '#7b776f', wood: '#9a7b5a',
   palm: '#7a5c3c', frond: '#4f8f3f', shell: '#f1e4d0', weed: '#4b5a32', soil: '#8c6d4a',
 };
+/** what its zones are made of in the realistic look, beside what they usually are (see ../wear.mjs) */
+export const MADE = { sand: 'white-beach-sand', wood: 'wood-driftwood', frond: 'banana-leaf', weed: 'seaweed-bed', shell: 'scallop-shell' };
 export const COLORWAYS = {
   'default': { ...BASE },
   tropical: { ...BASE, sand: '#f4ead2', wetSand: '#d6c49a', dune: '#efe1bd', water: '#22b5bf', deep: '#0a7a95', grass: '#7fbf5a', frond: '#3fa04a' },

@@ -63,6 +63,8 @@ const BASE = {
   sedge: '#8a9a52', sedgeDark: '#6a7a3f', mud: '#5a4a35', mudWet: '#3f3427', water: '#4f6f5a', deep: '#2f4a3a', duckweed: '#8fbf3f', foam: '#eef2e8',
   reed: '#a8a55a', reedHead: '#5f4228', wood: '#8a6a48', post: '#5a4433', heron: '#9aa4ac', heronDark: '#4a5058', beak: '#e0a83a', soil: '#4a3a2a',
 };
+/** what its zones are made of in the realistic look, beside what they usually are (see ../wear.mjs) */
+export const MADE = { sedge: 'wild-meadow-grass', sedgeDark: 'wild-meadow-grass', wood: 'wood-old', duckweed: 'duckweed' };
 export const COLORWAYS = {
   'default': { ...BASE },
   autumn: { ...BASE, sedge: '#b0944a', sedgeDark: '#8a703a', reed: '#c8a85a', duckweed: '#a8a83a' },

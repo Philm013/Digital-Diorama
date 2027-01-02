@@ -61,6 +61,8 @@ const BASE = {
   rock: '#b8a88a', rockDark: '#8a7a62', rockLight: '#d6c8a8', flowstone: '#e0cfa6', tip: '#efe6cc', mud: '#6a5a45',
   water: '#4fb8c0', deep: '#1f6f80', foam: '#ffffff', crystal: '#d8f0ff', glowworm: '#7affd8', soil: '#5a4a38',
 };
+/** what its zones are made of in the realistic look, beside what they usually are (see ../wear.mjs) */
+export const MADE = { rock: 'karst-limestone', rockDark: 'karst-limestone', rockLight: 'karst-limestone', flowstone: 'cave-flowstone', tip: 'white-cave-curtains' };
 export const COLORWAYS = {
   'default': { ...BASE },
   iceCave: { ...BASE, rock: '#9fd0e6', rockDark: '#6fb0d0', rockLight: '#d0ecf8', flowstone: '#b8e2f2', tip: '#ffffff', water: '#3fa8d0', crystal: '#ffffff', mud: '#5a7a8a' },

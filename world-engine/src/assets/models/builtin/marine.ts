@@ -34,7 +34,8 @@ export function createSeal(params: Record<string, unknown> = {}) {
   const coat = rgb(P.coat), dark = rgb(P.markings), belly = mixc(coat, rgb('#f2f1ea'), 0.6);
   const root = new THREE.Group();
   root.name = 'harp-seal';
-  const mat = vcMaterial({ roughness: 0.55 });
+  const mat = vcMaterial({ roughness: 0.55 }), face = new Geo();
+  mat.userData.photo = { id: 'chestnut-horse-coat', tint: 1 };
   const S = (t: number, y: number, w: number, h: number, flat = 0.5) => ({ t, y: y * L, w: w * L, h: h * L, flat });
   const body = new Geo();
   const HEAD = 0.85;
@@ -62,13 +63,13 @@ export function createSeal(params: Record<string, unknown> = {}) {
   ];
   loftZ(body, st, -L * 0.5, L * 0.5, 56, 24, paint);
   // big dark eyes, nostrils and whiskers
-  for (const sx of [-1, 1]) blob(body, V(sx * 0.055 * L, 0.205 * L, 0.41 * L), 0.016 * L, 0.017 * L, 0.013 * L, () => rgb('#0b0b0c'), { w: 8, h: 6 });
-  for (const sx of [-1, 1]) blob(body, V(sx * 0.008 * L, 0.183 * L, 0.497 * L), 0.006 * L, 0.004 * L, 0.004 * L, () => rgb('#101010'), { w: 6, h: 4 });
+  for (const sx of [-1, 1]) blob(face, V(sx * 0.055 * L, 0.205 * L, 0.41 * L), 0.016 * L, 0.017 * L, 0.013 * L, () => rgb('#0b0b0c'), { w: 8, h: 6 });
+  for (const sx of [-1, 1]) blob(face, V(sx * 0.008 * L, 0.183 * L, 0.497 * L), 0.006 * L, 0.004 * L, 0.004 * L, () => rgb('#101010'), { w: 6, h: 4 });
   for (const sx of [-1, 1]) for (let k = 0; k < 6; k++) {
     const a = V(sx * 0.024 * L, (0.17 - k * 0.004) * L, 0.48 * L);
-    sweep(body, [a, a.clone().add(V(sx * 0.1 * L, (0.01 - k * 0.01) * L, -0.03 * L))], (t) => 0.0016 * L * (1 - t * 0.7), { sides: 3, color: () => rgb('#e8e2d2') });
+    sweep(face, [a, a.clone().add(V(sx * 0.1 * L, (0.01 - k * 0.01) * L, -0.03 * L))], (t) => 0.0016 * L * (1 - t * 0.7), { sides: 3, color: () => rgb('#e8e2d2') });
   }
-  root.add(meshOf(body, mat, 'body'));
+  root.add(meshOf(body, mat, 'body'), meshOf(face, vcMaterial({ roughness: 0.2 }), 'face'));
   // fore flippers: short clawed paddles under the chest, lying back along the flanks
   for (const sx of [-1, 1]) {
     const at = V(sx * 0.1 * L, 0.05 * L, 0.2 * L);

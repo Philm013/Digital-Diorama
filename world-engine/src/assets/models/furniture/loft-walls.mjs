@@ -184,7 +184,7 @@ function slattedDivider(g, s) {
 }
 
 function flutedPillar(g, s) {
-  const mat = s.variant === 1 ? timber(s.primary, 0.52) : matte(s.primary, 0.72);
+  const mat = s.variant === 1 ? timber(s.primary, 0.52) : { ...matte(s.primary, 0.72), photo: 'smooth-lime-plaster' };
   box(g, mat, 0.34, 0.12, 0.34, 0, 0.06, 0, 0.012);
   box(g, mat, 0.36, 0.12, 0.36, 0, 2.8, 0, 0.012);
   cylinder(g, mat, 0.125, 2.62, 0, 1.43, 0, 0.135, 20);

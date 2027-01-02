@@ -68,6 +68,8 @@ const BASE = {
   grass: '#7fae55', grassDark: '#5f8f40', sand: '#cdb88a', mud: '#6f5a40', water: '#3f8f8a', deep: '#1f5560', shallow: '#6fb3a0', foam: '#f2faf8',
   lily: '#4f9a3a', flower: '#f6c6d8', reed: '#9aa857', reedHead: '#6a4a2a', wood: '#8a6a48', post: '#5a4433', fish: '#c0c8b0', bark: '#5f4632', leaf: '#5f9f45', leafDark: '#3f7f38', soil: '#5a4634',
 };
+/** what its zones are made of in the realistic look, beside what they usually are (see ../wear.mjs) */
+export const MADE = { lily: ['green-leaf-macro', 2.5] };
 export const COLORWAYS = {
   'default': { ...BASE },
   alpine: { ...BASE, water: '#3fa8b8', deep: '#1a6f88', shallow: '#7fd0d0', grass: '#7f9f5f', sand: '#a9a8a0', leaf: '#2f6a45', leafDark: '#24553a' },

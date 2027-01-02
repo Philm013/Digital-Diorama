@@ -72,7 +72,7 @@ function firewoodRack(g, color) {
   }
   for (const sx of [-1, 1]) rod(g, frame, [sx * 0.26, 0.63, -0.14], [sx * 0.26, 0.63, 0.14], 0.015);
   // Stacked firewood logs with bright split wood ends
-  const bark = wood('#6b472d'), cut = '#ead4b0';
+  const bark = { ...wood('#6b472d'), photo: { id: 'oak-bark', turn: 90 } }, cut = '#ead4b0';
   const coords = [[-0.15, 0.16], [0, 0.16], [0.15, 0.16], [-0.12, 0.29], [0.03, 0.29], [0.16, 0.29], [-0.14, 0.42], [0.01, 0.42], [0.14,
     0.42], [-0.06, 0.54], [0.08, 0.54]];
   for (const [x, y] of coords) {

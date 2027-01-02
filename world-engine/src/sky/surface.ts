@@ -27,6 +27,8 @@ const POSITION = /* glsl */ `#include <project_vertex>
 /** snow, rain and passing clouds, once the surface's own colour and normal are known */
 const settle = (kind: Surface, rough: boolean) => /* glsl */ `#include <normal_fragment_maps>
 float weWetHere = 0.0, wePuddle = 0.0;
+${kind === 'ground' ? '' : `// how it really lies: a leaf is lit as the crown it is part of
+vec3 weFlat = normalize(cross(dFdx(vWe), dFdy(vWe)) + 1e-12);`}
 ${kind === 'blades' ? '' : /* glsl */ `if (weInWaters(vWe.xz)) {
   // whatever stands at the water's edge, or was just washed over, is dark and shines (deeper down the water's own colour takes over)
   vec4 weW = weWaterAt(vWe.xz); float weUp = vWe.y - (weWaterY < 1e3 ? weWaterY : weW.r);
@@ -51,7 +53,7 @@ if (weSnow > 0.0 || weWet > 0.0 || weShade > 0.0) {
   float weGrain = weA.g * 0.6 + weB.r * 0.4;
   diffuseColor.rgb *= 1.0 - 0.36 * weShade * smoothstep(0.5, 0.68, texture2D(weNoise, (vWe.xz - weDrift) * 0.006).g);
   weWetHere = weWet * weOpen${kind === 'blades' ? ' * 0.5' : ''};
-  ${kind === 'ground' ? 'wePuddle = weWetHere * smoothstep(0.975, 0.998, weN.y) * smoothstep(0.6, 0.72, weGrain);' : kind === 'solid' ? 'wePuddle = weWetHere * smoothstep(0.985, 0.999, weN.y) * smoothstep(0.62, 0.72, weGrain);' : ''}
+  ${kind === 'ground' ? 'wePuddle = weWetHere * smoothstep(0.975, 0.998, weN.y) * smoothstep(0.6, 0.72, weGrain);' : kind === 'solid' ? 'wePuddle = weWetHere * smoothstep(0.985, 0.999, weN.y) * smoothstep(0.93, 0.98, abs(weFlat.y)) * smoothstep(0.62, 0.72, weGrain);' : ''}
   diffuseColor.rgb *= mix(1.0, 0.6, weWetHere * (0.65 + 0.35 * weGrain));
   diffuseColor.rgb *= mix(1.0, 0.72, wePuddle);
   ${rough ? 'roughnessFactor = mix(mix(roughnessFactor, min(roughnessFactor, 0.55), weWetHere), 0.12, wePuddle);' : ''}
@@ -92,10 +94,10 @@ if (weBody > 0.5 && weInWaters(vWe.xz)) {
 }`;
 
 /** wet sheen, then the water over it, then the mist in front of it */
-const veil = (settles: boolean, sunk: boolean, plain: boolean) => /* glsl */ `
+const veil = (settles: Surface | null, sunk: boolean, plain: boolean) => /* glsl */ `
 ${settles ? /* glsl */ `if (weWetHere > 0.0) {
   vec3 weN2 = inverseTransformDirection(normal, viewMatrix), weV = normalize(vWe - cameraPosition);
-  float weF = pow(1.0 - max(dot(weN2, -weV), 0.0), 4.0);
+  float weF = pow(1.0 - clamp(${settles === 'ground' ? 'dot(weN2, -weV)' : 'max(dot(weN2, -weV), abs(dot(weFlat, weV)))'}, 0.0, 1.0), 4.0);
   outgoingLight += weSkyIn(reflect(weV, weN2)) * (weWetHere * weF * 0.12 + wePuddle * (0.05 + weF * 0.4));
 }` : ''}
 {
@@ -119,9 +121,12 @@ ${plain ? 'outgoingLight = weUnfilm(outgoingLight);\n' : ''}outgoingLight = weMi
 /** the land goes to the very edge of the box, which the water's own ends a little short of: its rim counts as in there (else a line of snow lies along it under water) */
 const RIM = '#define WE_RIM 0.3\n';
 
-type Patch = THREE.Material['onBeforeCompile'] & { weather?: true };
+type Patched = Pick<THREE.Material, 'onBeforeCompile' | 'customProgramCacheKey'>;
+type Patch = THREE.Material['onBeforeCompile'] & { weather?: true; before?: Patched };
 /** whether the weather was let at a material (told by the patch itself: a copy made by three's clone has neither the patch nor the mark) */
 export const isWeathered = (material: THREE.Material) => !!(material.onBeforeCompile as Patch).weather;
+/** what was let at a material's shader before the weather was: for a copy that gets the weather in its own way */
+export const beforeWeather = (material: THREE.Material): Patched => (material.onBeforeCompile as Patch).before ?? material;
 
 /**
  * Lets the weather at a material: snow, rain, cloud shadows, the water it stands in and the mist around it. A patch the
@@ -144,9 +149,9 @@ export function weathered(material: THREE.Material, kind: Surface = 'solid') {
     const land = settles && fs.includes('#include <normal_fragment_maps>'), sunk = !!lit && fs.includes('#include <lights_fragment_end>');
     if (land) fs = fs.replace('#include <normal_fragment_maps>', settle(kind, !!m.isMeshStandardMaterial));
     if (sunk) fs = fs.replace('#include <lights_fragment_end>', (m.isMeshStandardMaterial && kind !== 'ground' && kind !== 'blades' ? mirror(land) : '') + SUNK);
-    shader.fragmentShader = fs.replace('#include <opaque_fragment>', veil(land, sunk, !material.toneMapped));
+    shader.fragmentShader = fs.replace('#include <opaque_fragment>', veil(land ? kind : null, sunk, !material.toneMapped));
   };
-  patch.weather = true;
+  patch.weather = true; patch.before = { onBeforeCompile: prev, customProgramCacheKey: material.customProgramCacheKey };
   material.onBeforeCompile = patch;
   material.customProgramCacheKey = () => `${prevKey ? prevKey() : ''}|we-${kind}`;
   material.needsUpdate = true;

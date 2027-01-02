@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { Actor, type WorldQuery } from './Actor';
-import { Terrain, GROUND_TYPES } from 'world-engine/land/Terrain';
+import { Terrain } from 'world-engine/land/Terrain';
 import type { AreaRect } from 'world-engine/land/areaShape';
 import { LandEditor } from 'world-engine/edit/LandEditor';
 import { Gardener } from 'world-engine/edit/Gardener';
@@ -804,7 +804,6 @@ export class Engine implements LandHost {
   }
   /** the roads and railways that its traffic goes along */
   private setWays(ways?: WayDoc[]) { const { base } = this.doc; if (base.kind !== 'terrain') return; if (ways) base.ways = ways; else delete base.ways; }
-  get groundTypes() { return GROUND_TYPES; }
 
   /* ================= undo ================= */
   private snapshot(): Step {

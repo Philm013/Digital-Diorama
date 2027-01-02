@@ -169,10 +169,25 @@ export const both = { side: THREE.DoubleSide };
  * fragment: [[chunk, code after it, code before it], …], put(finish) → [[attribute, size, values, array type], …] }.
  */
 export const tone = (color, map, more = {}) => ({ color, map: map ?? null, roughness: 0.83, metalness: 0, ...more });
-export const metal = (color = brass) => tone(color, null, { metalness: 0.28, roughness: 0.32 });
+// (bare metals keep most of their own colour: what they mirror makes them light or dark)
+const bare = (id, tint = 0.3) => ({ id, tint }), BRASS = bare('brushed-brass'), BRONZE = bare('aged-bronze', 0.6), hsl = {};
+/** what a metal of this colour is in a realistic world: a golden one brass, a brown one bronze, a grey one steel, and any other is painted */
+function metalOf(color) {
+  const { h, s, l } = new THREE.Color(color).getHSL(hsl, THREE.SRGBColorSpace);
+  if (s > 0.2 && h > 0.05 && h < 0.15 && l < 0.75) return l > 0.36 ? BRASS : BRONZE;
+  if (s < 0.12 && l > 0.4 && l < 0.86) return bare('brushed-stainless-steel');
+  return l < 0.3 ? 'powder-coat-black' : 'powder-coat-white';
+}
+/** the case of a laptop */
+export const aluminium = (color, roughness = 0.32, metalness = 0.28) => tone(color, null, { roughness, metalness, photo: bare('satin-aluminium', 0.5) });
+export const metal = (color = brass) => tone(color, null, { metalness: 0.28, roughness: 0.32, photo: metalOf(color) });
 export const porcelain = (color = cream) => tone(color, null, { roughness: 0.31 });
 export const stone = (color, photo = 'concrete-smooth') => tone(color, null, { photo });
 export const earth = stone('#613e29', 'soil-forest');
+/** leaves so close together that they make one body: a hedge, a clipped crown */
+export const thicket = (color, photo = 'boxwood-hedge') => tone(color, null, { photo });
+/** the cloth on the boards of a book */
+export const binding = (color, roughness = 0.83) => tone(color, null, { roughness, photo: { id: 'cloth-linen', scale: 0.4 } });
 /** a lamp, a screen: brighter in the dark */
 export const glow = (color, strength = 0.32, more = {}) => tone(color, null, { emissive: color, emissiveIntensity: strength, ...both, ...more });
 /** a flame or embers, which burn by day too: its colour, and that of its light */
@@ -190,6 +205,8 @@ export function wood(hex = '#c08955', vertical = false) {
   });
   return tone(hex, map, { roughness: 0.6, photo: OAK });
 }
+/** painted joinery: window frames, mouldings */
+export const gloss = (color) => tone(color, null, { photo: { id: 'wood-painted', along: true } });
 /** linen, or a striped cotton */
 export function cloth(color, stripe) {
   const map = texture(`weave-${stripe ?? ''}`, 384, 384, (c) => {
@@ -213,9 +230,12 @@ export const fabric = (color = '#e6dfd3', roughness = 0.9, repeat = 3, photo = '
 export const matte = (color, roughness = 0.72, metalness = 0.02) => tone(color, null, { roughness, metalness });
 export const ceramic = (color = '#f4f0e8', roughness = 0.22) => tone(color, null, { roughness, metalness: 0.04 });
 export const marble = (warm = false) => tone(warm ? '#f3ece2' : '#f4f3f0', veins(warm), { roughness: 0.24, metalness: 0.04, photo: 'marble-white' });
-export const rattan = () => tone('#ffffff', cane, { roughness: 0.85, bump: 0.012, repeat: [3, 5] });
-const ALLOYS = { brass: ['#cfa55b', 0.28, 0.88], chrome: ['#d9dde2', 0.16, 0.94], bronze: ['#6f5540', 0.36, 0.78], black: ['#2b2d30', 0.42, 0.65] };
-export const alloy = (kind = 'brass') => { const [color, roughness, metalness] = ALLOYS[kind] ?? ALLOYS.black; return tone(color, null, { roughness, metalness }); };
+export const rattan = () => tone('#ffffff', cane, { roughness: 0.85, bump: 0.012, repeat: [3, 5], photo: { id: 'cane-webbing', tint: 0 } });
+const ALLOYS = {
+  brass: ['#cfa55b', 0.28, 0.88, BRASS], chrome: ['#d9dde2', 0.16, 0.94, bare('chrome')],
+  bronze: ['#6f5540', 0.36, 0.78, BRONZE], black: ['#2b2d30', 0.42, 0.65, 'powder-coat-black'],
+};
+export const alloy = (kind = 'brass') => { const [color, roughness, metalness, photo] = ALLOYS[kind] ?? ALLOYS.black; return tone(color, null, { roughness, metalness, photo }); };
 export const mirrored = () => tone('#dce5eb', null, { roughness: 0.04, metalness: 0.96 });
 export const foliage = (color = '#4f7349') => tone(color, null, { roughness: 0.56, metalness: 0.02, ...both });
 /** a shade or a bulb: its own colour, and the colour of its light */
@@ -386,7 +406,7 @@ export function bookRow(g, color) {
   for (const [i, cover] of [color, '#924a35', '#f1e4c1', '#d89b49', '#e8ca9e', '#385251', '#eddfc3', '#b45534'].entries()) {
     const h = 0.185 + rng() * 0.103, w = 0.023 + rng() * 0.032, book = group(g, x, h / 2 + 0.002, -0.012 + rng() * 0.028);
     if (i === 7) { book.rotation.z = 0.24; book.position.x += 0.035; }
-    box(book, cover, w, h, 0.18, 0, 0, 0, 0.005);
+    box(book, binding(cover), w, h, 0.18, 0, 0, 0, 0.005);
     box(book, '#f3ead9', w * 0.8, 0.005, 0.165, 0, h / 2, -0.002);
     for (const y of [h * 0.36, h * -0.33, h * -0.382]) box(book, cream, w * 0.82, 0.004, 0.002, 0, y, 0.09);
     x += w + 0.004;
@@ -395,11 +415,11 @@ export function bookRow(g, color) {
 /** three large books lying on each other */
 export function bookStack(g, color) {
   for (const [i, cover] of ['#334945', '#e1b993', color].entries()) {
-    const book = group(g, 0, 0.017 + 0.034 * i, 0), w = 0.333 - 0.016 * i, d = 0.245 - 0.012 * i;
+    const book = group(g, 0, 0.017 + 0.034 * i, 0), w = 0.333 - 0.016 * i, d = 0.245 - 0.012 * i, boards = binding(cover);
     book.rotation.y = [0, 0.12, -0.12][i];
     box(book, '#fbefd5', w - 0.009, 0.026, d - 0.006);
-    box(book, cover, w, 0.032, 0.007, 0, 0, d / 2, 0.002);
-    for (const sign of [-1, 1]) box(book, cover, w, 0.005, d, 0, sign * 0.014, 0);
+    box(book, boards, w, 0.032, 0.007, 0, 0, d / 2, 0.002);
+    for (const sign of [-1, 1]) box(book, boards, w, 0.005, d, 0, sign * 0.014, 0);
     for (const x of [-0.086, 0.099]) box(book, cream, 0.05, 0.003, 0.001, x, 0, d / 2 + 0.004);
     if (i === 2) plane(book, tone('#ffffff', texture('book-title', 288, 194, (c) => {
       c.fillStyle = '#fff8e8';
@@ -458,7 +478,7 @@ function photoOf({ photo }, geo) {
   const { min: a, max: b } = geo.boundingBox;
   return { id: photo.id, turn: b.y - a.y > max(b.x - a.x, b.z - a.z) ? 90 : 0 };
 }
-const kindOf = (f, photo) => [f.map?.key ?? '', f.map && f.bump ? f.bump : '', f.side === THREE.DoubleSide ? 'both' : '', f.transparent ? 'clear' : '', f.emissive ? 'glow' : '', f.skin?.key ?? '', photo ? [photo.id, photo.turn ?? 0, photo.scale ?? 1, photo.relief ?? 1, photo.rough ?? 0].join(',') : ''].join('|');
+const kindOf = (f, photo) => [f.map?.key ?? '', f.map && f.bump ? f.bump : '', f.side === THREE.DoubleSide ? 'both' : '', f.transparent ? 'clear' : '', f.emissive ? 'glow' : '', f.skin?.key ?? '', photo ? [photo.id, photo.turn ?? 0, photo.scale ?? 1, photo.relief ?? 1, photo.rough ?? 0, photo.tint ?? 1].join(',') : ''].join('|');
 function surface(f, photo, joined) {
   const map = f.map && pictureOf(f.map), clear = !!f.transparent, m = new THREE.MeshStandardMaterial({ map, roughness: 0.7, side: f.side ?? THREE.FrontSide, transparent: clear, depthWrite: !clear });
   m.name = clear ? 'glass' : f.emissive ? 'lamp' : f.map?.key ?? 'paint';

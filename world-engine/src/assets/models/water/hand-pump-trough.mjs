@@ -54,6 +54,8 @@ const BASE = {
   iron: '#2f5a3a', ironDark: '#1f3a28', brass: '#c8a050', plinth: '#9a948a', wood: '#8a6a45', woodDark: '#5f4632', stoneTrough: '#a8a296',
   water: '#4f8f9a', deep: '#2a5a66', foam: '#f2fafc', ground: '#8aa060', mud: '#6a5640', soil: '#5a4634',
 };
+/** what its zones are made of in the realistic look, beside what they usually are (see ../wear.mjs) */
+export const MADE = { iron: 'metal-painted', ironDark: 'metal-painted' };
 export const COLORWAYS = {
   'default': { ...BASE },
   red: { ...BASE, iron: '#8a2a20', ironDark: '#5a1a14' },

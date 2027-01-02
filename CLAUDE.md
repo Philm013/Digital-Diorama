@@ -3,8 +3,8 @@
 Digital Diorama is a browser app (React 19 + three.js + Blockly, built with Vite) where students build, explore, code
 and present 3D habitat dioramas. Every 3D model is a module of code; there are no model files. (Nearly all are
 procedural; those in `models/studio/` were made in Model Maker Studio and carry their shapes packed inside. The
-pictures in the tree are photographs of materials, leaves and species, and small pictures of the library's pieces and
-the habitats.) The README describes the features for teachers and students; this file is for working on the code.
+pictures in the tree are materials, photographed or generated, photographs of leaves and species, and small pictures of
+the library's pieces and the habitats.) The README describes the features for teachers and students; this file is for working on the code.
 
 ## Commands
 
@@ -39,7 +39,10 @@ world-engine/          this app's copy of the World Engine: everything that make
   src/world/           Scenery (land, water, sky, light and plants, drawn through Stage), Places and placed.ts (where and
                        how high things stand), Transit (trains and cars seen going along their ways), World (a whole
                        world for a simple app; not used here)
-  src/materials/       249 photographed materials, how a surface wears one (dress.mjs), the trees' photographed leaves
+  src/materials/       1,415 materials, photographed (photographs.mjs) or generated (made.mjs): how a surface wears one
+                       (dress.mjs), finding one (find.mjs), what is on the graphics card (photos.mjs, textures.mjs), the
+                       generators and the worker that runs them (generators.mjs, maker.mjs), hiding a tile's repeat
+                       (spread.mjs, untile.mjs), the trees' photographed leaves
   src/backdrop/        the frame styles and the painted backdrop: backdrops.ts (scenes), backdropPainter.ts (paints
                        them, in a worker)
   src/motion/          legIK.ts (plants a rigged mammal's feet and fits it to the ground), turnBlend.ts, drivers.ts
@@ -140,11 +143,14 @@ assets and materials and draw the library's and the habitats' pictures. Run its 
 - Asset ids (`mammal/lion`, `water/fish-school`, …) are stored in saved dioramas, journals and tuning.json: never
   rename one. Paths and file names can change freely. Kinds of ground are stored by their number: add new ones at the
   end of `GROUND_TYPES`. A setting that gets another name is translated in `saved.ts`.
-- The realistic look (`env.look`): a model names the photographs its materials wear, by `dress(material, { id }, {
-  look: LOOK })` or, in a module of its own, `material.userData.photo`; its colours are those of the drawn look, and
-  tint the photograph. A material's shader is also patched for the weather when a model joins the scenery (`weathered`
-  in `sky/surface.ts`), so a patch of its own must leave three.js's chunks for the normal maps, the end of the lights
-  and the opaque colour in place, and a material is copied with `cloneMaterial` (three.js's `clone()` drops patches).
+- The realistic look (`env.look`): a model names the materials of the library that its surfaces wear, by
+  `dress(material, { id }, { look: LOOK })` or, in a module of its own, `material.userData.photo`; a module on the water
+  or the weather kit says what its colour zones are made of (`MADE`). Its colours are those of the drawn look, and tint
+  the picture. An animal's coat goes by its body plan, or by `pelt` or `skin` in its preset; with `where`, a coat leaves
+  bare what its painter made smooth (eyes, horn, noses, bills, claws). A material's shader is also patched for the
+  weather when a model joins the scenery (`weathered` in `sky/surface.ts`), so a patch of its own must leave three.js's
+  chunks for the normal maps, the end of the lights and the opaque colour in place, and a material is copied with
+  `cloneMaterial` (three.js's `clone()` drops patches).
 - Species presets: a mammal is a line in `SPECIES` (`animals.mjs`) that says how it differs from its body plan, in
   shares of its shoulder height; the bird rig lays its species out from field-guide measurements (`M`); the herp rig
   from measured tables per body plan. A bird's `specOverride` deep-merges changes onto a preset, which is how related
@@ -229,7 +235,9 @@ tuatara, a sand lizard) and the legless snakes read 0; the saved JSON has every 
   `kit.mjs` (or keep it self-contained in beach/, aquarium/, plants/, rocks/), and add a catalog entry with its path.
   One that needs three.js alone goes in with a single command, entry, picture and size included: `node tools/assets.mjs
   add model.mjs --name "…"` in the engine's repository (its `docs/assets.md`).
-- **A photographed material:** `node tools/materials.mjs add …` in the engine's repository (its `docs/materials.md`).
+- **A material:** a photographed one by `node tools/materials.mjs add …`, a generated one in the texture app and then by
+  `node tools/made.mjs`, both in the engine's repository (its `docs/materials.md`). Rows are never renamed or taken out:
+  dioramas name the materials their ground is painted with.
 - **A biome:** a template in `world-engine/src/biomes/templates.ts` (terrain recipe, environment, garden, placements,
   guide, other lands, the size and land of its example) and its garden in `gardens.ts`.
 
@@ -275,5 +283,5 @@ Worldflora, the flora library and the robots are CC0; the water-world modules an
 `depot/`, `geology/`, garden plants, beach, aquarium and rock modules and the hypercar are MIT; the weather
 instruments, the clouds, `industry/` and the drawbridge are free to use, modify and pass on. The mammals, the
 furniture, `plants/deciduous.mjs` and the vehicles in `studio/` state none. Other code in `src/` is MIT. The
-photographed materials are CC0 but for a few (`world-engine/src/materials/CREDITS.md`); species photos and
-descriptions carry their own licences (`public/species/CREDITS.md`).
+photographed materials are CC0 but for a few (`world-engine/src/materials/CREDITS.md`); the generators of the others
+state none. Species photos and descriptions carry their own licences (`public/species/CREDITS.md`).

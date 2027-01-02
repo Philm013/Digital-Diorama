@@ -59,6 +59,8 @@ const BASE = {
   snow: '#f7fbff', ice: '#d6ecf5', blueIce: '#7cc3e0', underIce: '#5fb8c9', deepIce: '#2f7f95', sediment: '#8f8a80',
   water: '#22566e', deep: '#0d2c40', foam: '#ffffff', floe: '#e9f4f8',
 };
+/** what its zones are made of in the realistic look, beside what they usually are (see ../wear.mjs) */
+export const MADE = { sediment: 'rough-grey-boulder' };
 export const COLORWAYS = {
   'default': { ...BASE },
   glacial: { ...BASE, ice: '#c9e6f2', blueIce: '#3f9fd0', underIce: '#3fa8c0', water: '#1e4f66' },

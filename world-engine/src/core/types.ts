@@ -16,6 +16,8 @@ export interface TerrainDoc {
   heights: string;
   /** base64 Uint8 ground-type index per vertex */
   paint: string;
+  /** the materials that are kinds of ground here beside those that every land knows, each with a colour for maps (see land/ownGround.ts) */
+  own?: [material: string, colour: string][];
   waterLevel: number | null;
   /** water levels per vertex (see packLevels), for rivers and lakes at several heights */
   levels?: string;
@@ -65,7 +67,7 @@ export interface EnvDoc {
   trueScale: boolean;
   labels: boolean;
   underwater: boolean;
-  /** 'real': the ground, the rocks, the buildings, the furniture and the plants wear photographs; left out, they are drawn in plain colours */
+  /** 'real': the ground, the rocks, the buildings, the furniture, the plants and the animals wear the materials of the library; left out, they are drawn in plain colours */
   look?: 'real';
   /** the look of the water (left out: the habitat's own), its waves (0 calm, 1 as the wind makes them), how clear it is (0..1; left out: as this water is) and how fast its rivers run (0 still, 1 lively) */
   water?: WaterKind;

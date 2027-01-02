@@ -127,8 +127,8 @@ export function createAsset(userParams = {}) {
     if (!palm) { const [a, b] = line, L2 = Math.hypot(a[0], b[1] - a[1]), tilt = Math.atan2(b[1] - a[1], a[0]), w = (D / n) * 2 - 0.03, count = Math.max(1, Math.round(ridge / 1.6)); for (const s of [-1, 1]) for (let k = 0; k < count; k++) { const z = -ridge + ((k + 0.5) * 2 * ridge) / count, open = (k + (s > 0 ? 1 : 0)) % 2 ? 0.32 : 0.03, h = Math.min(0.75, L2 * 0.36), e = tilt - open, X = (q) => [s * (0.05 + Math.cos(e) * q), top + 0.07 - Math.sin(e) * q]; for (const q of [0, h]) addBeam(F, [...X(q), z - w / 2], [...X(q), z + w / 2], 0.04, 0.05, frame); for (const v of [-0.5, 0, 0.5]) addBeam(F, [...X(0), z + v * w], [...X(h), z + v * w], 0.035, 0.04, frame); pane([[...X(0), z - w / 2], [...X(0), z + w / 2], [...X(h), z + w / 2], [...X(h), z - w / 2]]); if (open > 0.1) { const q = h * 0.95; addWire(M, [...X(q), z], [s * (0.05 + Math.cos(tilt) * q), top + 0.02 - Math.sin(tilt) * q, z], C.metal, 0.008, 5); } } }
     doors(doorW, doorH, palm, room);
     // the floor inside
-    span(S, -hw + 0.1, hw - 0.1, 0, 0.03, -hd + 0.1, hd - 0.1, room ? as(0xb0603f, 'tile-terracotta') : palm ? as(0x6b5641, 'soil-forest') : as(0xa49a88, 'gravel')); if (!room) span(S, palm ? -0.95 : -0.42, palm ? 0.95 : 0.42, 0.03, 0.055, -hd + 0.1, hd - 0.1, palm ? as(0xb9ab90, 'paving-sandstone') : as(0x9a5a48, 'paving-brick'));
-    span(S, -doorW - 0.25, doorW + 0.25, -0.05, 0.06, hd - 0.1, hd + 0.75, palm ? as(0xb9ab90, 'paving-sandstone') : C.quoin);
+    span(S, -hw + 0.1, hw - 0.1, 0, 0.03, -hd + 0.1, hd - 0.1, room ? as(0xb0603f, 'terracotta-floor-tile') : palm ? as(0x6b5641, 'soil-forest') : as(0xa49a88, 'gravel')); if (!room) span(S, palm ? -0.95 : -0.42, palm ? 0.95 : 0.42, 0.03, 0.055, -hd + 0.1, hd - 0.1, palm ? as(0xb9ab90, 'york-stone-paving') : as(0x9a5a48, 'herringbone-brick-paving'));
+    span(S, -doorW - 0.25, doorW + 0.25, -0.05, 0.06, hd - 0.1, hd + 0.75, palm ? as(0xb9ab90, 'york-stone-paving') : C.quoin);
     if (p.planted) (palm ? jungle : room ? sittingRoom : benches)();
   }
 

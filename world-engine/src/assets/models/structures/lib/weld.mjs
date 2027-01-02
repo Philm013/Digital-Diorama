@@ -8,8 +8,8 @@
  * License: MIT.
  */
 import * as THREE from 'three';
-import { MATERIALS } from '../../../../materials/library.mjs';
-import { NUMBER } from '../../../../materials/find.mjs';
+import { MATERIALS, NUMBER } from '../../../../materials/library.mjs';
+import { mark } from '../../../../materials/marks.mjs';
 
 const K = 0x1000000, OPEN = 500, CREASE = Math.cos((34 * Math.PI) / 180);
 /** A tone is a colour together with its material, in one number: the colour in 24 bits, the material's number above. */
@@ -317,7 +317,7 @@ class Weld {
     for (let i = 0; i < n * 3; i++) N[i] = Math.round(this.N[i] * 32767);
     for (let i = 0; i < n; i++) {
       const w = this.W[i], t = tones[w], p = this.pieces[w]; C[i * 3] = t[0]; C[i * 3 + 1] = t[1]; C[i * 3 + 2] = t[2];
-      S[i * 4] = p.number & 255; S[i * 4 + 1] = p.seed * 255; S[i * 4 + 2] = this.shut ? this.shut[i] * 255 : 0; S[i * 4 + 3] = this.shut ? Math.min(7, Math.round(this.dirt[i] * 8.75)) + Math.min(7, Math.round(this.wet[i] * 7)) * 8 + (p.number >> 8) * 64 : (p.number >> 8) * 64;
+      if (this.shut) mark(S, i * 4, p.number, p.seed, this.shut[i], this.dirt[i] * 1.25, this.wet[i]); else mark(S, i * 4, p.number, p.seed);
     }
     g.setAttribute('position', new THREE.BufferAttribute(this.P.slice(0, n * 3), 3));
     g.setAttribute('normal', new THREE.BufferAttribute(N, 3, true));
@@ -325,7 +325,13 @@ class Weld {
     g.setAttribute('face', new THREE.BufferAttribute(this.F.slice(0, n * 4), 4));
     g.setAttribute('surf', new THREE.BufferAttribute(S, 4, true));
     g.setIndex(new THREE.BufferAttribute(n > 65535 ? this.I.slice(0, this.t) : Uint16Array.from(this.I.subarray(0, this.t)), 1));
-    used.delete(0); g.userData.photos = [...used];
+    // what it is made of, the largest surfaces first, and from where on they are small
+    const over = new Map([...used].map((number) => [number, 0])), { I, P } = this; let whole = 0;
+    for (let i = 0; i < this.t; i += 3) {
+      const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], wx = P[c] - P[a], wy = P[c + 1] - P[a + 1], wz = P[c + 2] - P[a + 2];
+      const area = Math.hypot(uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx) / 2, { number } = this.pieces[this.W[I[i]]]; over.set(number, over.get(number) + area); whole += area;
+    }
+    over.delete(0); g.userData.photos = [...over.keys()].sort((a, b) => over.get(b) - over.get(a)); g.userData.small = g.userData.photos.filter((number) => over.get(number) > Math.min(6, whole * 0.03)).length;
     return g;
   }
 }

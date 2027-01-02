@@ -7,6 +7,7 @@
  */
 import * as THREE from 'three';
 import { mesh, plain, tone } from '../furniture/kit.mjs';
+import { normalsOf } from '../normals.mjs';
 
 export const TAU = Math.PI * 2;
 export const UP = new THREE.Vector3(0, 1, 0);
@@ -40,25 +41,6 @@ export const range = (value, min, max, step, label, describe, affects = 'geometr
 export const toggle = (value, label, describe, affects = 'geometry') => ({ type: 'toggle', default: value, label, affects, describe });
 
 /* ------------------------------------------------------------------ facets */
-// normals of triangles that share a corner are joined where they turn less than this from each other (cosine)
-function normalsOf(at, crease) {
-  const n = at.length / 9, flat = new Float32Array(n * 3), size = new Float32Array(n), out = new Float32Array(at.length);
-  for (let t = 0; t < n; t++) {
-    const i = t * 9, ux = at[i + 3] - at[i], uy = at[i + 4] - at[i + 1], uz = at[i + 5] - at[i + 2], vx = at[i + 6] - at[i], vy = at[i + 7] - at[i + 1], vz = at[i + 8] - at[i + 2];
-    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, l = Math.hypot(x, y, z) || 1;
-    flat.set([x / l, y / l, z / l], t * 3); size[t] = l;
-  }
-  if (!(crease < 1)) { for (let t = 0; t < n; t++) for (let k = 0; k < 3; k++) out.set(flat.subarray(t * 3, t * 3 + 3), t * 9 + k * 3); return out; }
-  const near = new Map(), key = (i) => `${Math.round(at[i] * 2e4)},${Math.round(at[i + 1] * 2e4)},${Math.round(at[i + 2] * 2e4)}`, keys = new Array(n * 3);
-  for (let c = 0; c < n * 3; c++) { const k = (keys[c] = key(c * 3)), list = near.get(k); if (list) list.push((c / 3) | 0); else near.set(k, [(c / 3) | 0]); }
-  for (let c = 0; c < n * 3; c++) {
-    const t = (c / 3) | 0, fx = flat[t * 3], fy = flat[t * 3 + 1], fz = flat[t * 3 + 2]; let x = 0, y = 0, z = 0;
-    for (const o of near.get(keys[c])) { const ox = flat[o * 3], oy = flat[o * 3 + 1], oz = flat[o * 3 + 2]; if (ox * fx + oy * fy + oz * fz > crease) { x += ox * size[o]; y += oy * size[o]; z += oz * size[o]; } }
-    const l = Math.hypot(x, y, z) || 1; out.set([x / l, y / l, z / l], c * 3);
-  }
-  return out;
-}
-
 /** Triangles whose corners name the zone of a palette that colours them (or give the colour itself). */
 export class Facets {
   constructor(colours = {}) { this.at = []; this.shown = []; this.palette = new Map(Object.entries(colours).map(([k, v]) => [k, new THREE.Color(v)])); }

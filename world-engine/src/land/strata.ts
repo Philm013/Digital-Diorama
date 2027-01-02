@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { LOOK } from '../materials/dress.mjs';
-import { NUMBER } from '../materials/find.mjs';
+import { NUMBER } from '../materials/library.mjs';
 import { photosOf } from '../materials/photos.mjs';
 
 /** What the ground is made of where the sides of a land cut through it: the soil on top and under it, and the rock below in layers. */
@@ -12,15 +12,15 @@ export interface StrataStyle {
   cliff?: string;
 }
 export const STRATA: Record<string, StrataStyle> = {
-  loam: { id: 'loam', name: 'Loam & limestone', soil: ['#3a2a1b', '#5e4129'], layers: ['#806043', '#94744f', '#6f5d4a', '#a08f77', '#7d7468', '#8f8a7f'], bottom: '#3d342c', grain: ['soil-forest', 'rock-strata'] },
-  desert: { id: 'desert', name: 'Sandstone', soil: ['#d8bb8a', '#c49a66'], layers: ['#c98a54', '#dba46a', '#b9764a', '#e3b47e', '#a8683f', '#cf9560'], bottom: '#7a4a2e', grain: ['sand-gravelly', 'rock-strata'], cliff: 'rock-strata' },
-  polar: { id: 'polar', name: 'Snow & permafrost', soil: ['#f0f5f8', '#cfdce5'], layers: ['#8d9399', '#6f777e', '#9ca3a8', '#5f666c', '#7c848a'], bottom: '#3e4448', grain: ['snow-crust', 'rock-strata'] },
-  peat: { id: 'peat', name: 'Peat & clay', soil: ['#2a2016', '#3b2e1e'], layers: ['#5f604f', '#757260', '#565345', '#6b6a5a', '#4d4b3f'], bottom: '#2c2a24', grain: ['soil-farm', 'rock-pale'] },
-  laterite: { id: 'laterite', name: 'Red laterite', soil: ['#3a2a18', '#7a4325'], layers: ['#a55a31', '#b8784a', '#8c5233', '#c48a5a', '#7a4a32'], bottom: '#4a2c1e', grain: ['soil-forest', 'rock-strata'] },
-  coral: { id: 'coral', name: 'Sand over coral limestone', soil: ['#e8dcbc', '#d3c194'], layers: ['#cbbd9c', '#b9ab8c', '#d6cbb0', '#a99c82', '#c4b594', '#b2a68c'], bottom: '#7d735c', grain: ['sand-rough', 'rock-pale'] },
-  seabed: { id: 'seabed', name: 'Shell sand over slate', soil: ['#a59c82', '#827a66'], layers: ['#6d6f6c', '#5a5f61', '#7b7c76', '#4f5558', '#666a69'], bottom: '#33383a', grain: ['sand-rough', 'rock-strata'] },
-  basalt: { id: 'basalt', name: 'Ooze over basalt', soil: ['#6b6153', '#4d453b'], layers: ['#3d3a38', '#4a4643', '#332f2e', '#565049', '#3f3b38'], bottom: '#211e1d', grain: ['mud', 'rock-jointed'] },
-  granite: { id: 'granite', name: 'Granite', soil: ['#3e3527', '#5f5545'], layers: ['#8b8a86', '#9c9890', '#7b7a76', '#a7a39b', '#6c6b68'], bottom: '#45443f', grain: ['soil-stony', 'rock-jointed'] },
+  loam: { id: 'loam', name: 'Loam & limestone', soil: ['#3a2a1b', '#5e4129'], layers: ['#806043', '#94744f', '#6f5d4a', '#a08f77', '#7d7468', '#8f8a7f'], bottom: '#3d342c', grain: ['forest-soil', 'rock-strata'] },
+  desert: { id: 'desert', name: 'Sandstone', soil: ['#d8bb8a', '#c49a66'], layers: ['#c98a54', '#dba46a', '#b9764a', '#e3b47e', '#a8683f', '#cf9560'], bottom: '#7a4a2e', grain: ['sand-soft', 'rock-strata'], cliff: 'rock-strata' },
+  polar: { id: 'polar', name: 'Snow & permafrost', soil: ['#f0f5f8', '#cfdce5'], layers: ['#8d9399', '#6f777e', '#9ca3a8', '#5f666c', '#7c848a'], bottom: '#3e4448', grain: ['fresh-snow', 'rock-strata'] },
+  peat: { id: 'peat', name: 'Peat & clay', soil: ['#2a2016', '#3b2e1e'], layers: ['#5f604f', '#757260', '#565345', '#6b6a5a', '#4d4b3f'], bottom: '#2c2a24', grain: ['peat', 'rock-pale'] },
+  laterite: { id: 'laterite', name: 'Red laterite', soil: ['#3a2a18', '#7a4325'], layers: ['#a55a31', '#b8784a', '#8c5233', '#c48a5a', '#7a4a32'], bottom: '#4a2c1e', grain: ['red-laterite-soil', 'rock-strata'] },
+  coral: { id: 'coral', name: 'Sand over coral limestone', soil: ['#e8dcbc', '#d3c194'], layers: ['#cbbd9c', '#b9ab8c', '#d6cbb0', '#a99c82', '#c4b594', '#b2a68c'], bottom: '#7d735c', grain: ['sand-soft', 'rock-pale'] },
+  seabed: { id: 'seabed', name: 'Shell sand over slate', soil: ['#a59c82', '#827a66'], layers: ['#6d6f6c', '#5a5f61', '#7b7c76', '#4f5558', '#666a69'], bottom: '#33383a', grain: ['shell-beach', 'rock-strata'] },
+  basalt: { id: 'basalt', name: 'Ooze over basalt', soil: ['#6b6153', '#4d453b'], layers: ['#3d3a38', '#4a4643', '#332f2e', '#565049', '#3f3b38'], bottom: '#211e1d', grain: ['grey-marsh-clay', 'rock-jointed'] },
+  granite: { id: 'granite', name: 'Granite', soil: ['#3e3527', '#5f5545'], layers: ['#8b8a86', '#9c9890', '#7b7a76', '#a7a39b', '#6c6b68'], bottom: '#45443f', grain: ['compacted-dirt-path', 'rock-jointed'] },
 };
 /** the most layers a style has */
 export const MOST = 6;

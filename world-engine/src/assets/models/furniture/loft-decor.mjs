@@ -3,7 +3,7 @@
  * After the "Hearthline" collection; each piece comes in a few finishes.
  */
 import * as THREE from 'three';
-import { alloy, ball, box, ceramic, cylinder, fabric, flame, foliage, glass, group, halfPi, lathe, matte, mesh,
+import { alloy, ball, binding, box, ceramic, cylinder, fabric, flame, foliage, glass, group, halfPi, lathe, matte, mesh,
   pieces, random, ring, steps, tau, texture, timber, tone, tube } from './kit.mjs';
 
 /** a broad leaf, a little cupped */
@@ -62,8 +62,9 @@ function succulents(g, s) {
   box(g, matte('#46382b', 0.95), 0.24, 0.012, 0.085, 0, 0.056);
 
   // Cactus left
-  cylinder(g, foliage('#4f7b52'), 0.026, 0.11, -0.08, 0.11, 0, 0.028, 10);
-  ball(g, foliage('#4f7b52'), 0.026, 0.026, 0.026, -0.08, 0.165, 0, 10, 8);
+  const spiny = { ...foliage('#4f7b52'), photo: { id: 'cactus-skin', scale: 0.3 } };
+  cylinder(g, spiny, 0.026, 0.11, -0.08, 0.11, 0, 0.028, 10);
+  ball(g, spiny, 0.026, 0.026, 0.026, -0.08, 0.165, 0, 10, 8);
 
   // Rosette center
   for (let i = 0; i < 8; i++) {
@@ -152,7 +153,7 @@ function bookPile(g, s) {
     const w = 0.25 - i * 0.018;
     const d = 0.19 - i * 0.014;
     const h = 0.03;
-    box(g, matte(colors[i], 0.7), w, h, d, (i % 2 === 0 ? -1 : 1) * 0.006, y + h / 2, 0, 0.004).rotation.y = (i - 1.5) * 0.08;
+    box(g, binding(colors[i], 0.7), w, h, d, (i % 2 === 0 ? -1 : 1) * 0.006, y + h / 2, 0, 0.004).rotation.y = (i - 1.5) * 0.08;
     y += h + 0.001;
   }
   // Tiny brass decorative sphere on top

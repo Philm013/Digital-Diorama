@@ -30,7 +30,7 @@ export const COLORWAYS = {
   'imperial-neoclassical': row('#f7f4ec', '#dcd7ca', '#fbf8f1', '#eeeae0', '#c4bdac', '#e6e1d5', '#4f9c8b', '#357063', '#fdfbf6', '#d7d2c6', '#7b7a74', '#d0a63f', '#4a4741', '#e2ddd0', '#cfc9ba', '#fff0c4'),
   'gothic-fortress': row('#5c6068', '#444851', '#6d717a', '#51555d', '#33363c', '#494d55', '#3c3f46', '#292b30', '#7d818a', '#5a5e66', '#2e2f33', '#7a6a52', '#35373b', '#5f636b', '#414449', '#c46ad4'),
 };
-const BASE = COLORWAYS['heritage-sunrise'], ROAD = { asphalt: 'road-asphalt', cobblestone: 'paving-granite', planked: 'wood-decking' };
+const BASE = COLORWAYS['heritage-sunrise'], ROAD = { asphalt: 'worn-asphalt', cobblestone: 'paving-granite', planked: 'wood-decking' };
 /** what each part is made of; the road follows its kind, a roof its colour */
 const MADE = { stucco: 'plaster-stucco', stuccoShade: 'plaster-stucco', trim: 'plaster-lime', stone: 'concrete-smooth', stoneDeep: 'concrete-old', pier: 'stone-ashlar', marble: 'marble-white', marbleShade: 'marble-white', metal: 'metal-painted', brass: 'metal-brass', walk: 'concrete-slab', interior: 'plaster-rough' };
 const zone = (key, label) => ({ type: 'color', default: BASE[key], label, affects: 'colors', describe: `${label} colour. Leave unset to follow the colorway.` });
@@ -1069,7 +1069,7 @@ function buildLeaf(C, p, D) {
 // --- asset
 
 export function createAsset(userParams = {}) {
-  const p = resolve(userParams), tone = (k) => hexOf(userParams[k]) ?? hexOf((COLORWAYS[p.colorway] ?? BASE)[k]), covering = nearest(['roof-barrel', 'roof-slate', 'metal-verdigris', 'metal-lead'], tone('roof')), made = { ...MADE, roof: covering, roofDeep: covering === 'roof-barrel' ? 'plaster-clay' : covering, deck: ROAD[p.roadSurface] }, C = Object.fromEntries(ZONES.map((k) => [k, as(tone(k), made[k])])), root = new THREE.Group();
+  const p = resolve(userParams), tone = (k) => hexOf(userParams[k]) ?? hexOf((COLORWAYS[p.colorway] ?? BASE)[k]), covering = nearest(['mission-barrel-tiles', 'welsh-slate-roof', 'metal-verdigris', 'metal-lead'], tone('roof')), made = { ...MADE, roof: covering, roofDeep: covering === 'mission-barrel-tiles' ? 'plaster-clay' : covering, deck: ROAD[p.roadSurface] }, C = Object.fromEntries(ZONES.map((k) => [k, as(tone(k), made[k])])), root = new THREE.Group();
   if (p.roadSurface === 'planked') C.deck = as(0x8a7357, 'wood-decking');
   root.name = meta.id;
   // --- its measures. It is laid out along x with the feet of its piers at y = 0, and turned and set down at the end.

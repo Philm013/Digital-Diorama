@@ -4,7 +4,9 @@ export class Photos {
   renderer: WebGLRenderer; tier: PhotoTier; table: DataTexture; uniforms: Record<string, IUniform>; layerOf: Map<number, number>; capacity: number;
   /** the numbers of those on their way */
   coming: Set<number>;
-  want(numbers: Iterable<number>): void;
+  /** the numbers of those there is no room for, each with the one that stands in for it (0 for none) */
+  standIns: Map<number, number>;
+  want(numbers: Iterable<number>, small?: number, whole?: boolean): void;
   whenReady(): Promise<void>;
   setTier(tier: PhotoTier): void;
   dispose(): void;

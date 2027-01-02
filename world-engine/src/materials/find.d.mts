@@ -1,6 +1,7 @@
 import type { PhotoMaterial } from './library.mjs';
-export const NUMBER: Record<string, number>;
 export const GROUPS: Record<string, string>;
+/** one of each kind (its id), whose picture shows what the kind is */
+export const SAMPLES: Record<string, string>;
 export function materialById(id: string): PhotoMaterial | undefined;
 export function unlike(number: number, colour: number | string): number;
 export function hueApart(number: number, colour: number | string): number;

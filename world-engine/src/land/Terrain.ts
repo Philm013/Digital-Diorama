@@ -7,6 +7,7 @@ import { b64ToBytes, bytesToB64, packLevels, unpackLevels, type TerrainDoc } fro
 import { STRATA, strataMaterial, type StrataStyle } from './strata.ts';
 import type { TerrainGen } from './terrainGen.ts';
 import { GROUND_TYPES, PaintMap, createGroundMaterial, dominantGround, type GroundType, type PaintGrid } from './ground.ts';
+import { readPaint, savePaint } from './ownGround.ts';
 
 export { GROUND_TYPES, GROUND_INDEX, type GroundType } from './ground.ts';
 export { NO_WATER };
@@ -462,12 +463,12 @@ export class Terrain {
 
   /* ---------- persistence ---------- */
   toDoc(): TerrainDoc {
-    const q = new Int16Array(this.heights.length);
+    const q = new Int16Array(this.heights.length), { paint, own } = savePaint(this.paint);
     for (let k = 0; k < q.length; k++) q[k] = Math.round(clamp(this.heights[k] * 100, -32760, 32760));
     return {
       width: this.width, depth: this.depth, nx: this.nx, nz: this.nz,
       heights: bytesToB64(new Uint8Array(q.buffer)),
-      paint: bytesToB64(this.paint),
+      paint: bytesToB64(paint), ...(own ? { own } : {}),
       waterLevel: this.waterLevel, strata: this.strata.id, seed: this.seed,
       ...(this.levels ? { levels: packLevels(this.levels, NO_WATER) } : {}),
       ...(this.gen ? { gen: this.gen } : {}),
@@ -479,7 +480,7 @@ export class Terrain {
     const q = new Int16Array(hb.buffer, hb.byteOffset, Math.floor(hb.byteLength / 2));
     const heights = new Float32Array(d.nx * d.nz);
     for (let k = 0; k < heights.length && k < q.length; k++) heights[k] = q[k] / 100;
-    const paint = b64ToBytes(d.paint);
+    const paint = readPaint(b64ToBytes(d.paint), d.own);
     const t = new Terrain({ width: d.width, depth: d.depth, nx: d.nx, nz: d.nz, heights, paint: paint.length === d.nx * d.nz ? paint : undefined, waterLevel: d.waterLevel, levels: d.levels ? unpackLevels(d.levels, d.nx * d.nz, NO_WATER * 2) : null, strata: d.strata, seed: d.seed });
     t.gen = d.gen;
     return t;

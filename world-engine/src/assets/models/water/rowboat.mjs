@@ -67,6 +67,8 @@ const BASE = {
   hull: '#f2efe6', hullDark: '#e4dfd2', bottom: '#8a3b2a', inside: '#b8875a', insideDark: '#9f7048', trim: '#6a4a30', thwart: '#9a7048', oar: '#c8a878', blade: '#2f6f8f', bronze: '#a87a3a', rope: '#d8c8a0',
   skin: '#e0b090', vest: '#ff7a1a', shirt: '#3a5f8a', pants: '#3a3f4a', hat: '#e8e2d0', water: '#3f8fa8', deep: '#1a5a74', foam: '#f4fbff', seabed: '#6a6a5a',
 };
+/** what its zones are made of in the realistic look, beside what they usually are (see ../wear.mjs) */
+export const MADE = { hull: 'wood-painted', hullDark: 'wood-painted', bottom: 'wood-painted', inside: 'wood-pine', insideDark: 'wood-pine', trim: 'wood-mahogany', thwart: 'wood-pine', oar: 'wood-ash', blade: 'wood-painted' };
 export const COLORWAYS = {
   'default': { ...BASE },
   varnished: { ...BASE, hull: '#b8875a', hullDark: '#a87a4f', bottom: '#5a3a28', inside: '#c8976a', insideDark: '#b8885b', blade: '#b8875c' },

@@ -2611,6 +2611,14 @@ function specFor(base, p) {
 
 const RIGS = new WeakMap();
 
+/** what its skin is made of in the realistic look, under its own colours: scales as large as it is long, or a frog's or a toad's skin */
+function hideOf(S) {
+  if (S.plan === 'ophidian') return S.gloss ? { id: 'tree-frog-skin' } : { id: 'green-snake-skin', scale: clamp(S.length / 4, 0.25, 1.5) };
+  if (S.plan === 'anuran') return S.frog === 'toad' ? { id: 'toad-skin', scale: S.length * 4 } : { id: 'tree-frog-skin', scale: clamp(S.length * 8, 0.3, 1) };
+  if (S.plan === 'chelonian') return { id: 'lizard-skin', scale: clamp(S.length * 2, 0.4, 3) };
+  return S.gloss ? { id: 'tree-frog-skin', scale: clamp(S.length * 3, 0.4, 2) } : S.length > 3 ? { id: 'crocodile-leather' } : { id: 'lizard-skin', scale: clamp(S.length, 0.2, 2) };
+}
+
 export function createAsset(input = {}) {
   const p = normalize(input);
   const base = SPECIES[p.species] || SPECIES[SPECIES_KEYS[0]];
@@ -2630,7 +2638,8 @@ export function createAsset(input = {}) {
   const zones = zonesFor(p.colorway, p, S.palette);
   const info = motionInfo(S, p, L, rigB);
   const pose = p.pose !== 'stand' ? sampleFor(info, p.pose, p.posePhase) : null;
-  const coat = { res: COAT_RES[p.detail] ?? COAT_RES.standard, grain: p.coatGrain, grainOf: (z) => ZONE_ROLES[z] === 'body', smooth: p.shading !== 'flat', ref: S.coatRef ? S.coatRef * S.V : undefined, gloss: S.gloss };
+  const coat = { res: COAT_RES[p.detail] ?? COAT_RES.standard, grain: p.coatGrain, grainOf: (z) => ZONE_ROLES[z] === 'body', smooth: p.shading !== 'flat', ref: S.coatRef ? S.coatRef * S.V : undefined, gloss: S.gloss,
+    glossOf: (z, part) => ZONE_ROLES[z] === 'keratin' || part.group === 'shell' ? 0.6 : 1, bare: 0.6 * (S.gloss ?? 1), wear: hideOf(S) };
   const { root, skeleton } = finish(build, { name: `herp-${p.species}`, merge: p.mergeForProduction, skinned: p.rigMode === 'skinned', zones, pose, coat: coatOn || coat.smooth ? coat : null, seamRadius: 0.03 * S.V, seams: [['head', 'body']] });
   let tris = 0; root.traverse(m => { if (m.isMesh) tris += m.geometry.attributes.position.count / 3; });
   root.userData = {

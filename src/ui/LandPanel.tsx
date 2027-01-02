@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { clsx } from 'clsx';
-import { Mountain, ArrowDown, Waves, Eraser, Sparkles, Map as MapIcon, Box, Dices, X, Wand2, Ruler, Paintbrush } from 'lucide-react';
-import { GROUND_TYPES, groundOn } from 'world-engine/land/groundTypes';
+import { Mountain, ArrowDown, Waves, Eraser, Sparkles, Map as MapIcon, Box, Dices, X, Wand2, Ruler, Paintbrush, Shapes } from 'lucide-react';
+import { GROUND_INDEX, GROUND_TYPES } from 'world-engine/land/groundTypes';
+import { groundFace, paletteFor } from 'world-engine/land/palette';
+import { materialGround, materialOf } from 'world-engine/land/ownGround';
 import { AREA_KINDS, GROUND_STYLES, STAMPS, STAMP_BY_ID, isSeaFloor, styleForBiome } from 'world-engine/land/landforms';
 import type { LandTool } from 'world-engine/edit/host';
 import type { AreaSelect } from 'world-engine/edit/LandEditor';
@@ -26,6 +28,8 @@ import { CATALOG, getDef } from 'world-engine/assets/catalog';
 import type { AssetDef } from 'world-engine/assets/types';
 import { AssetThumb } from './AssetThumb';
 import { confetti } from './game/Celebrate';
+
+const GroundPicker = lazy(() => import('./GroundPicker').then((m) => ({ default: m.GroundPicker })));
 
 type Tab = 'sculpt' | 'landforms' | 'area' | 'paint' | 'plant';
 const TABS: { id: Tab; label: string; emoji: string; needs?: FeatureId }[] = [
@@ -513,8 +517,7 @@ function AreaTools() {
 function PaintTools() {
   const engine = useEngine();
   useEngineVersion();
-  const brush = engine.brush;
-  const t = engine.terrain!, [sea] = useSea();
+  const { brush, env } = engine, t = engine.terrain!, [sea] = useSea(), [more, setMore] = useState<boolean>();
   const choose = (i: number) => { brush.ground = i; if (brush.tool !== 'paint') engine.setLandTool('paint'); engine.changed(false); uiSound('tick'); learnSignal('paint-ground'); };
   const style = styleForBiome(engine.doc.biome);
   return (
@@ -522,17 +525,24 @@ function PaintTools() {
       <div className="grid grid-cols-4 gap-1.5" data-tour="paint-tools">
         <button onClick={() => choose(-1)} title={`Picks the ground from the shape of the land (${style.name} style): rock on cliffs, sand or mud by water…`}
           className={clsx('flex flex-col items-center gap-0.5 rounded-xl p-1.5 text-[10.5px] font-bold ring-1', brush.ground < 0 ? 'bg-amber-100 ring-amber-400' : 'bg-white ring-black/10')}>
-          <span className="grid h-6 w-6 place-items-center rounded-lg bg-gradient-to-br from-emerald-400 via-amber-300 to-slate-400 text-[13px]">✨</span>
+          <span className="grid h-8 w-full place-items-center rounded-lg bg-gradient-to-br from-emerald-400 via-amber-300 to-slate-400 text-[15px]">✨</span>
           <span className="truncate">Auto</span>
         </button>
-        {GROUND_TYPES.map((g, i) => !groundOn(g, sea) ? null : (
+        {paletteFor(t, sea, brush.ground).map((i) => ({ i, ...GROUND_TYPES[i] })).map(({ i, ...g }) => (
           <button key={g.id} onClick={() => choose(i)} title={g.name}
-            className={clsx('flex flex-col items-center gap-0.5 rounded-xl p-1.5 text-[10.5px] font-bold ring-1', brush.ground === i ? 'bg-amber-100 ring-amber-400' : 'bg-white ring-black/10')}>
-            <span className="h-6 w-6 rounded-lg" style={{ background: `linear-gradient(135deg, ${g.color}, ${g.color2})` }} />
+            className={clsx('flex min-w-0 flex-col items-center gap-0.5 rounded-xl p-1.5 text-[10.5px] font-bold ring-1', brush.ground === i ? 'bg-amber-100 ring-amber-400' : 'bg-white ring-black/10')}>
+            <span className="h-8 w-full rounded-lg" style={groundFace(g, env.season, env.look === 'real')} />
             <span className="w-full truncate text-center">{g.name}</span>
           </button>
         ))}
       </div>
+      <Btn size="sm" className="w-full" data-tour="more-grounds" onClick={() => { setMore(true); uiSound('open'); }}><Shapes size={14} /> More grounds…</Btn>
+      {more !== undefined && (
+        <Suspense fallback={null}>
+          <GroundPicker open={more} onClose={() => setMore(false)} value={materialOf(GROUND_TYPES[brush.ground]?.id ?? '')}
+            onPick={(id) => { const g = materialGround(id); if (g) { choose(GROUND_INDEX[g.id]); setMore(false); } }} />
+        </Suspense>
+      )}
       <p className="text-[11px] text-ink/55">Drag on the land to paint. Different grounds blend into each other at their edges.</p>
       <Slider label="Brush size" value={brush.radius} min={0.5} max={Math.max(8, t.width / 5)} step={0.1} unit="m" onChange={(v) => { brush.radius = v; engine.changed(false); }} />
       <Btn size="sm" className="w-full" onClick={() => { if (confirm(`Repaint the whole diorama to match the shape of the land (${style.name} style)? You can undo this.`)) { engine.land.autoPaintAll('biome'); uiSound('place'); } }}>

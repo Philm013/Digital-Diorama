@@ -6,6 +6,7 @@ import { skyAt, type SkyState } from '../sky/Sky.ts';
 import { AIR } from '../core/air.ts';
 import { UNFILM } from '../core/film.ts';
 import { rng } from '../core/util.ts';
+import { dress, LOOK } from '../materials/dress.mjs';
 
 const backVert = /* glsl */ `
 varying vec2 vUv;
@@ -431,6 +432,12 @@ function kraftTexture() {
   return t;
 }
 
+/**
+ * What the box, its stand and the table are made of: in the realistic look they wear a material of the library, so much
+ * larger than life (`scale`) as the land is smaller, in its own colour.
+ */
+const made = (material: THREE.MeshStandardMaterial, id: string, scale: number) => dress(material, { id, scale, tint: 0 }, { look: LOOK });
+
 export function plaqueTexture(title: string, subtitle: string) {
   const c = document.createElement('canvas');
   c.width = 1024; c.height = 256;
@@ -587,7 +594,7 @@ export class Frame {
     if (style === 'shoebox') {
       const kraft = kraftTexture();
       // cardboard rim along the top edge
-      const rimMat = new THREE.MeshStandardMaterial({ color: '#c39a66', roughness: 0.95, side: THREE.DoubleSide });
+      const rimMat = made(new THREE.MeshStandardMaterial({ color: '#c39a66', roughness: 0.95, side: THREE.DoubleSide }), 'cardboard', 12);
       const rimPts = strip.path;
       const rim = new THREE.BufferGeometry();
       const rp: number[] = [], ri: number[] = [];
@@ -604,14 +611,14 @@ export class Frame {
       rim.computeVertexNormals();
       this.group.add(new THREE.Mesh(rim, rimMat));
       // cut front edges showing the corrugated flutes
-      const edgeMat = new THREE.MeshStandardMaterial({ map: kraft, roughness: 1 });
+      const edgeMat = made(new THREE.MeshStandardMaterial({ map: kraft, roughness: 1 }), 'cardboard', 12);
       for (const x of [xl - th / 2, xr + th / 2]) {
         const e = new THREE.Mesh(new THREE.BoxGeometry(th, yt - yb, 0.04), edgeMat);
         e.position.set(x, (yt + yb) / 2, zf);
         this.group.add(e);
       }
       // box floor
-      const floor = new THREE.Mesh(new THREE.BoxGeometry(xr - xl + th * 2, 0.12, zf - zb + th), new THREE.MeshStandardMaterial({ color: '#b98f5c', roughness: 1 }));
+      const floor = new THREE.Mesh(new THREE.BoxGeometry(xr - xl + th * 2, 0.12, zf - zb + th), made(new THREE.MeshStandardMaterial({ color: '#b98f5c', roughness: 1 }), 'cardboard', 12));
       floor.position.set((xl + xr) / 2, yb - 0.06, (zb + zf) / 2 - th / 2);
       floor.receiveShadow = true;
       this.group.add(floor);
@@ -628,11 +635,11 @@ export class Frame {
       const wood = woodTexture(5, '#5a3a22', '#2a180c');
       wood.repeat.set(3, 1);
       const pw = b.maxX - b.minX + 1.6, pd = b.maxZ - b.minZ + 1.6, ph = 1.6;
-      const plinth = new THREE.Mesh(new THREE.BoxGeometry(pw, ph, pd), new THREE.MeshStandardMaterial({ map: wood, roughness: 0.55, metalness: 0.05 }));
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(pw, ph, pd), made(new THREE.MeshStandardMaterial({ map: wood, roughness: 0.55, metalness: 0.05 }), 'walnut-veneer', 6));
       plinth.position.set((b.minX + b.maxX) / 2, b.bottomY - ph / 2, (b.minZ + b.maxZ) / 2 + 0.2);
       plinth.receiveShadow = true; plinth.castShadow = true;
       this.group.add(plinth);
-      const lip = new THREE.Mesh(new THREE.BoxGeometry(pw + 0.3, 0.16, pd + 0.3), new THREE.MeshStandardMaterial({ map: wood, roughness: 0.4 }));
+      const lip = new THREE.Mesh(new THREE.BoxGeometry(pw + 0.3, 0.16, pd + 0.3), made(new THREE.MeshStandardMaterial({ map: wood, roughness: 0.4 }), 'walnut-veneer', 6));
       lip.position.set(plinth.position.x, b.bottomY - ph - 0.08, plinth.position.z);
       this.group.add(lip);
       this.floorY = b.bottomY - ph - 0.16;
@@ -640,7 +647,7 @@ export class Frame {
       this.plaque.position.set(plinth.position.x, b.bottomY - ph / 2, plinth.position.z + pd / 2 + 0.01);
       this.plaque.scale.setScalar(Math.min(1, pw / 9));
       this.group.add(this.plaque);
-      const capMat = new THREE.MeshStandardMaterial({ map: wood, roughness: 0.5 });
+      const capMat = made(new THREE.MeshStandardMaterial({ map: wood, roughness: 0.5 }), 'walnut-veneer', 6);
       const cap = new THREE.Mesh(new THREE.BoxGeometry(xr - xl + 0.4, 0.3, 0.4), capMat);
       cap.position.set((xl + xr) / 2, yt + 0.15, zb - 0.1);
       this.group.add(cap);
@@ -648,7 +655,7 @@ export class Frame {
     // table
     const tableTex = woodTexture(11);
     tableTex.repeat.set(6, 6);
-    this.table = new THREE.Mesh(new THREE.CircleGeometry(Math.max(xr - xl, zf - zb) * 1.6, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: tableTex, roughness: 0.75 }));
+    this.table = new THREE.Mesh(new THREE.CircleGeometry(Math.max(xr - xl, zf - zb) * 1.6, 64).rotateX(-Math.PI / 2), made(new THREE.MeshStandardMaterial({ map: tableTex, roughness: 0.75 }), 'european-oak-boards', 12));
     this.table.position.y = this.floorY - 0.01;
     this.table.receiveShadow = true;
     this.table.name = 'table';

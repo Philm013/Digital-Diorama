@@ -70,9 +70,18 @@ const nameOf = (bone) => bone.replace(/^(\w+)_([LR])$/, (_, b, side) => (CALLED[
 // how rough each kind of surface is; it travels with the colours, so that the whole animal can be one mesh (a glint is 0)
 const ROUGH = { coat: .84, hair: .92, horn: .48, mouth: .45, wet: .34, eye: .12, glint: 0 };
 
+/** what an animal wears in the realistic look: its colours and markings stay its own, the material gives its hair, its folds and its shine */
+const PELTS = {
+  short: { id: 'chestnut-horse-coat' }, fur: { id: 'red-fox-fur' }, long: { id: 'highland-cattle-hair' }, soft: { id: 'mink-dark-brown' },
+  wool: { id: 'sheepskin' }, hide: { id: 'elephant-hide' }, skin: { id: 'rhino-hide', scale: .5, relief: .5 },
+};
+/** the pelt of an animal so high at the shoulder: a small one's hair is finer. Horn, mouth, wet noses and eyes are smoother than `where` and wear none. */
+const peltOf = (pelt, h) => { const p = PELTS[pelt]; return { ...p, tint: 1, where: .7, scale: (p.scale ?? 1) * clamp(h / .5, .2, 1) }; };
+
 /** one material for coat, horn, wet noses and eyes: the colour of a point has its roughness for its fourth part */
-function skinMaterial() {
+function skinMaterial(photo) {
   const m = new THREE.MeshStandardMaterial({ name: 'mammal', vertexColors: true, roughness: 1 });
+  m.userData.photo = photo;
   m.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <color_fragment>', 'diffuseColor.rgb *= vColor.rgb;')
@@ -142,7 +151,7 @@ export function createAsset(input = {}) {
     if (q.bed) r.beds.push([q.bone, q.bed, q.bed.bones.map((b) => order[b]), q.bed.bones.map((b) => where[b])]);
   }
   // the simple shape for afar goes with the full one (geometry.far, and back by geometry.full): it fits the same skeleton, so a player can draw either
-  const simple = weld(sketch(s, J, order), order, lids), shape = far ? simple : weld(parts, order, lids), mesh = new Skin(shape, skinMaterial());
+  const simple = weld(sketch(s, J, order), order, lids), shape = far ? simple : weld(parts, order, lids), mesh = new Skin(shape, skinMaterial(peltOf(s.pelt, s.h)));
   shape.far = simple; simple.full = shape;
   mesh.name = 'body'; mesh.castShadow = mesh.receiveShadow = true;
   root.add(bones.Root, mesh);

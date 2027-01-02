@@ -1088,7 +1088,11 @@ export function createAsset(input = {}) {
   const keep = (pt) => !hidden.has(pt.name) && !hidden.has(pt.group) && !(p.rigMode === 'static' && pt.group === (flying && !info.flightless ? 'wingFold' : 'wingSpread'));
   const build = { rig: rigB, parts: parts.filter(keep) };
   const zones = zonesFor(p.colorway, p, S.palette);
-  const coat = { res: COAT_RES[p.detail] ?? COAT_RES.standard, ref: S.L * 1.6, grain: p.coatGrain, grainOf: (z) => ZONE_ROLES[z] === 'body', smooth: p.shading !== 'flat' };
+  // (bills, legs and toes shine a little, feathers do not; a small bird's feathers are small)
+  const coat = {
+    res: COAT_RES[p.detail] ?? COAT_RES.standard, ref: S.L * 1.6, grain: p.coatGrain, grainOf: (z) => ZONE_ROLES[z] === 'body', smooth: p.shading !== 'flat',
+    glossOf: (z) => ZONE_ROLES[z] === 'keratin' ? 0.6 : 1, bare: 0.6, wear: { id: 'flamingo-feathers', scale: clamp(S.L * 0.9, 0.12, 0.9) },
+  };
   const { root, skeleton } = finish(build, { name: `bird-${p.species}`, merge: p.mergeForProduction, skinned: p.rigMode !== 'static', zones, pose, coat: coatOn || coat.smooth ? coat : null, seamRadius: 0.04 * S.L });
   let tris = 0; root.traverse(m => { if (m.isMesh) tris += m.geometry.attributes.position.count / 3; });
   root.userData = {

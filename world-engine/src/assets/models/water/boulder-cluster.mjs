@@ -58,6 +58,8 @@ import {
 } from './kit.mjs';
 
 const BASE = { rock: '#8a8478', rockDark: '#6e6a62', rockLight: '#a8a298', moss: '#5a7a3a', lichen: '#c8b85a', wet: '#4a4640', pebble: '#9a948a', sand: '#c8b890', ground: '#7a9a4a', soil: '#5a4a38', water: '#3f8aa0', deep: '#1a5a70', foam: '#f6fcff' };
+/** what its zones are made of in the realistic look, beside what they usually are (see ../wear.mjs) */
+export const MADE = ({ style }) => (style === 'columns' ? { rock: ['basalt-cliff', 0.35], rockDark: ['basalt-cliff', 0.35], rockLight: ['basalt-cliff', 0.35], lichen: 'lichen-covered-rock' } : { lichen: 'lichen-covered-rock' });
 export const COLORWAYS = {
   'default': { ...BASE },
   sandstone: { ...BASE, rock: '#c8945a', rockDark: '#a8744a', rockLight: '#d8b080', pebble: '#c8a070', sand: '#e0c898', wet: '#7a5a3a' },

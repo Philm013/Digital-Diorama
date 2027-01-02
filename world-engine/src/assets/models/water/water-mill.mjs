@@ -71,6 +71,8 @@ const BASE = {
   stone: '#9a8f80', stoneDark: '#7a7062', timber: '#d9c9a8', beam: '#5f4632', roof: '#7a4a35', wood: '#8a6a45', woodDark: '#5f4632', iron: '#3a3a3a',
   glass: '#8fb8cc', millstone: '#b8b2a6', ground: '#7fa057', dirt: '#8a7458', water: '#4f8f9a', deep: '#2a5f6a', foam: '#f4fbff', lamp: '#ffcf7a', soil: '#5a4634', sign: '#2a2018',
 };
+/** what its zones are made of in the realistic look, beside what they usually are (see ../wear.mjs) */
+export const MADE = { stone: 'fieldstone-wall', stoneDark: 'castle-stone-wall', timber: 'larch-cladding', roof: 'clay-plain-tile-roof', dirt: 'compacted-dirt-path', sign: 'wood-painted' };
 export const COLORWAYS = {
   'default': { ...BASE },
   whitewashed: { ...BASE, stone: '#e8e4dc', stoneDark: '#c8c2b6', timber: '#f2eee6', roof: '#4a4e55' },
