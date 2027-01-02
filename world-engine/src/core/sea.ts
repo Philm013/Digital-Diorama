@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { letAt } from './util.ts';
 import { WIND } from './wind.ts';
 
 /**
@@ -37,9 +38,8 @@ export function applySurge(material: THREE.Material, height: number, strength = 
   const ud = material.userData as { wind?: boolean };
   if (ud.wind) return;
   ud.wind = true;
-  const prev = material.onBeforeCompile, prevKey = material.customProgramCacheKey?.bind(material), tall = Math.max(0.05, height);
-  material.onBeforeCompile = (sh, renderer) => {
-    prev?.call(material, sh, renderer);
+  const tall = Math.max(0.05, height);
+  letAt(material, `surge${tall.toFixed(2)}${strength}${instanced}`, (sh) => {
     sh.uniforms.uWindTime = WIND.uTime; sh.uniforms.uSurge = SEA.uSurge;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nuniform float uWindTime;\n${SURGE_GLSL}`).replace('#include <begin_vertex>', `#include <begin_vertex>
 {
@@ -49,9 +49,7 @@ export function applySurge(material: THREE.Material, height: number, strength = 
   transformed += vec3(dot(seaM[0].xz, by), 0.0, dot(seaM[2].xz, by)) / (seaS * seaS);
   transformed.y -= dot(by, by) / (seaTall * seaS * 2.0);
 }`);
-  };
-  material.customProgramCacheKey = () => `${prevKey ? prevKey() : ''}|surge${tall.toFixed(2)}${strength}${instanced}`;
-  material.needsUpdate = true;
+  });
 }
 
 /** Lets heat bleach a coral's material: every colony at its own time (`own`, when the model stands alone). */
@@ -59,14 +57,10 @@ export function applyBleach(material: THREE.Material, instanced = false, own = 0
   const ud = material.userData as { bleaches?: boolean };
   if (ud.bleaches) return;
   ud.bleaches = true;
-  const prev = material.onBeforeCompile, prevKey = material.customProgramCacheKey?.bind(material);
-  material.onBeforeCompile = (sh, renderer) => {
-    prev?.call(material, sh, renderer);
+  letAt(material, `bleach${instanced ? 'i' : own.toFixed(3)}`, (sh) => {
     sh.uniforms.uBleach = SEA.uBleach;
     if (instanced) sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nflat varying float vColony;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvColony = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${instanced ? 'flat varying float vColony;\n' : ''}${BLEACH_GLSL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\nif (uBleach > 0.0) diffuseColor.rgb = weBleached(diffuseColor.rgb, ${instanced ? 'vColony' : own.toFixed(3)});`);
-  };
-  material.customProgramCacheKey = () => `${prevKey ? prevKey() : ''}|bleach${instanced ? 'i' : own.toFixed(3)}`;
-  material.needsUpdate = true;
+  });
 }

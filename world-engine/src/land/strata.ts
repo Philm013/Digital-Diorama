@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { LOOK } from '../materials/dress.mjs';
 import { NUMBER } from '../materials/library.mjs';
-import { photosOf } from '../materials/photos.mjs';
+import { building, photosOf } from '../materials/photos.mjs';
+import { defining } from '../materials/spread.mjs';
 
 /** What the ground is made of where the sides of a land cut through it: the soil on top and under it, and the rock below in layers. */
 export interface StrataStyle {
@@ -31,7 +32,7 @@ vAlong = normalize(normalMatrix * cross(vec3(0.0, 1.0, 0.0), normal)); vUpward =
 const HEAD = /* glsl */ `#include <common>
 varying vec3 vCut; varying vec3 vAlong; varying vec3 vUpward;
 uniform vec3 uSoil[2]; uniform vec3 uLayers[${MOST}]; uniform vec2 uKind; uniform vec2 uGrain;
-uniform highp sampler2D phTable; uniform highp sampler2DArray phColour; uniform highp sampler2DArray phMaps; uniform float phReal;
+uniform highp sampler2D phTable; uniform highp sampler2DArray phColour; uniform highp sampler2DArray phMaps;
 float cutRough = 1.0, cutOpen = 1.0; vec2 cutLean = vec2(0.0);
 float cutHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float cutNoise(vec2 p) {
@@ -43,7 +44,10 @@ vec3 cutLayer(float i) { return uLayers[int(mod(i, uKind.x) + 0.5)]; }
 bool cutPhoto(float number, vec2 at, vec2 from, out vec3 light, out vec4 maps) {
   vec4 row = texelFetch(phTable, ivec2(int(number + 0.5), 0), 0);
   light = vec3(1.0); maps = vec4(0.5, 0.5, 1.0, 1.0);
-  if (phReal < 0.5 || row.x < 0.0) return false;
+  #ifndef PH_SHOWN
+  return false;
+  #else
+  if (row.x < 0.0) return false;
   vec3 mean = texelFetch(phTable, ivec2(int(number + 0.5), 1), 0).rgb, p = vec3((at + from) * row.y, row.x), grey = vec3(0.2126, 0.7152, 0.0722);
   vec2 dx = dFdx(at) * row.y, dy = dFdy(at) * row.y;
   vec3 c = textureGrad(phColour, p, dx, dy).rgb;
@@ -51,6 +55,7 @@ bool cutPhoto(float number, vec2 at, vec2 from, out vec3 light, out vec4 maps) {
   maps = textureGrad(phMaps, p, dx, dy);
   if (row.w > 0.5) maps.a = 1.0;
   return true;
+  #endif
 }
 vec2 cutSlope(vec4 m) { vec2 n = m.xy * 2.0 - 1.0; return n / max(sqrt(max(0.0, 1.0 - dot(n, n))), 0.4); }
 // how far below the surface, how high and how far along the sides
@@ -99,16 +104,16 @@ export function strataMaterial(style: StrataStyle, seed: number) {
     uKind: { value: new THREE.Vector2(style.layers.length, (seed * 7.31) % 50) }, uGrain: { value: new THREE.Vector2(grain[0], grain[1]) },
   };
   const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
+  const built = building(m, LOOK, '', (photos) => { photos.want(grain); return ''; });
   m.onBeforeCompile = (shader, renderer) => {
-    Object.assign(shader.uniforms, photosOf(renderer).uniforms, { phReal: LOOK }, own);
+    Object.assign(shader.uniforms, photosOf(renderer).uniforms, own);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 cut; varying vec3 vCut; varying vec3 vAlong; varying vec3 vUpward;').replace('#include <begin_vertex>', VERTEX);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', HEAD)
+    shader.fragmentShader = defining(built().split(' ')) + shader.fragmentShader.replace('#include <common>', HEAD)
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = cutGround(vCut.x, vCut.y, vCut.z);')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= cutRough;')
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(normal + vAlong * cutLean.x + vUpward * cutLean.y);')
       .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= mix(0.4, 1.0, cutOpen); reflectedLight.directDiffuse *= mix(0.72, 1.0, cutOpen); reflectedLight.directSpecular *= cutOpen;');
   };
-  m.customProgramCacheKey = () => 'we-strata';
-  m.onBeforeRender = (renderer) => { if (LOOK.value > 0) photosOf(renderer).want(grain); };
+  m.customProgramCacheKey = () => `we-strata|${built()}`;
   return m;
 }

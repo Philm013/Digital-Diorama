@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { AIR_GLSL, useAir } from '../core/air.ts';
 import { UNFILM } from '../core/film.ts';
+import { letAt, type WorldPatch } from '../core/util.ts';
 
 /**
  * What a surface is, for the weather:
@@ -121,12 +122,8 @@ ${plain ? 'outgoingLight = weUnfilm(outgoingLight);\n' : ''}outgoingLight = weMi
 /** the land goes to the very edge of the box, which the water's own ends a little short of: its rim counts as in there (else a line of snow lies along it under water) */
 const RIM = '#define WE_RIM 0.3\n';
 
-type Patched = Pick<THREE.Material, 'onBeforeCompile' | 'customProgramCacheKey'>;
-type Patch = THREE.Material['onBeforeCompile'] & { weather?: true; before?: Patched };
 /** whether the weather was let at a material (told by the patch itself: a copy made by three's clone has neither the patch nor the mark) */
-export const isWeathered = (material: THREE.Material) => !!(material.onBeforeCompile as Patch).weather;
-/** what was let at a material's shader before the weather was: for a copy that gets the weather in its own way */
-export const beforeWeather = (material: THREE.Material): Patched => (material.onBeforeCompile as Patch).before ?? material;
+export const isWeathered = (material: THREE.Material) => !!(material.onBeforeCompile as WorldPatch).weather;
 
 /**
  * Lets the weather at a material: snow, rain, cloud shadows, the water it stands in and the mist around it. A patch the
@@ -139,9 +136,7 @@ export function weathered(material: THREE.Material, kind: Surface = 'solid') {
   if (!lit && !m.isMeshBasicMaterial) return;
   if (kind === 'solid' && material.transparent && material.opacity < 0.95) kind = 'glass';
   const settles = !!lit && kind !== 'skin' && kind !== 'glass';
-  const prev = material.onBeforeCompile, prevKey = material.customProgramCacheKey?.bind(material);
-  const patch: Patch = (shader, renderer) => {
-    prev?.call(material, shader, renderer);
+  letAt(material, `we-${kind}`, (shader) => {
     if (!shader.vertexShader.includes('#include <project_vertex>') || !shader.fragmentShader.includes('#include <opaque_fragment>')) return;
     useAir(shader.uniforms);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWe;').replace('#include <project_vertex>', POSITION);
@@ -150,11 +145,7 @@ export function weathered(material: THREE.Material, kind: Surface = 'solid') {
     if (land) fs = fs.replace('#include <normal_fragment_maps>', settle(kind, !!m.isMeshStandardMaterial));
     if (sunk) fs = fs.replace('#include <lights_fragment_end>', (m.isMeshStandardMaterial && kind !== 'ground' && kind !== 'blades' ? mirror(land) : '') + SUNK);
     shader.fragmentShader = fs.replace('#include <opaque_fragment>', veil(land ? kind : null, sunk, !material.toneMapped));
-  };
-  patch.weather = true; patch.before = { onBeforeCompile: prev, customProgramCacheKey: material.customProgramCacheKey };
-  material.onBeforeCompile = patch;
-  material.customProgramCacheKey = () => `${prevKey ? prevKey() : ''}|we-${kind}`;
-  material.needsUpdate = true;
+  }).weather = true;
 }
 
 /** Lets the weather at everything in a model. */

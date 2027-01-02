@@ -13,6 +13,35 @@ export function cloneMaterial<T extends THREE.Material>(m: T): T {
   return c;
 }
 
+type Patch = Pick<THREE.Material, 'onBeforeCompile' | 'customProgramCacheKey'>;
+/** a patch of the world's: what was on the material before it, and whether it is the weather's (sky/surface.ts) */
+export type WorldPatch = THREE.Material['onBeforeCompile'] & { before?: Patch; weather?: true };
+/** the patch that is on a material now (three's own key is the text of the patch, which has to be this one) */
+function patchOn(m: THREE.Material): Patch {
+  const { onBeforeCompile, customProgramCacheKey: key } = m;
+  return { onBeforeCompile, customProgramCacheKey: key === THREE.Material.prototype.customProgramCacheKey ? () => onBeforeCompile.toString() : key.bind(m) };
+}
+
+/** Lets something of the world at a material's shader (its wind, its sea, its weather), after what the material carries already; `key` tells such shaders apart. */
+export function letAt(material: THREE.Material, key: string, patch: THREE.Material['onBeforeCompile']): WorldPatch {
+  const before = patchOn(material), now: WorldPatch = (shader, renderer) => { before.onBeforeCompile.call(material, shader, renderer); patch(shader, renderer); };
+  now.before = before;
+  material.onBeforeCompile = now;
+  material.customProgramCacheKey = () => `${before.customProgramCacheKey()}|${key}`;
+  material.needsUpdate = true;
+  return now;
+}
+
+/**
+ * What a model itself lets at its material's shader, if anything, as it is now: for a copy that gets the wind and the weather
+ * in a way of its own. Models share materials, and the world may have been let at one of them, or will be later.
+ */
+export function ownPatch(material: THREE.Material): Patch | null {
+  let own = patchOn(material);
+  for (let before; (before = (own.onBeforeCompile as WorldPatch).before); ) own = before;
+  return own.onBeforeCompile === THREE.Material.prototype.onBeforeCompile || (own.onBeforeCompile as WorldPatch).weather ? null : own;
+}
+
 /** Dispose every geometry and (non-shared) material below an object. */
 export function disposeObject(obj: THREE.Object3D, disposeMaterials = true) {
   obj.traverse((o) => {

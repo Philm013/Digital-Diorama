@@ -1946,7 +1946,7 @@ export function createAsset(input = {}) {
   // (`gloss` scales the coat's roughness: 1 is matt as stone or sponge, lower is shinier, as wet skin)
   const coat = { res: COAT_RES[p.detail] ?? COAT_RES.standard, grain: p.coatGrain, grainOf: (z) => ZONE_ROLES[z] === 'body', smooth: p.shading !== 'flat', ref: S.V * (T.ref ?? 1.5), gloss: T.gloss ?? 0.55, alphaOf: alpha,
     // (its skin in the realistic look: the material and how large it is laid)
-    wear: S.skin && { id: S.skin[0], scale: S.skin[1] } };
+    wear: S.skin && { id: S.skin[0], scale: S.skin[1], still: true } };
   const { root, skeleton } = finish(build, { name: `sea-${p.species}`, merge: p.mergeForProduction, skinned: p.rigMode === 'skinned', zones, pose, coat: coatOn || coat.smooth ? coat : null });
   let tris = 0; root.traverse(m => { if (m.isMesh) tris += m.geometry.attributes.position.count / 3; });
   root.userData = {

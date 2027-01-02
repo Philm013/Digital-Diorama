@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { held, learn, MATERIALS, NUMBERS, onRetired, rowOf } from './library.mjs';
-import { enter, FIXED, PARTS, planOf, ROWS, SCATTERED } from './spread.mjs';
+import { builtFor, builtForAll, enter, FIXED, PARTS, planOf, ROWS, SCATTERED, wayIn, wayOf } from './spread.mjs';
 
 /**
  * The pictures of the materials on the graphics card. Each renderer has two stacks of them, one layer for each material
@@ -93,7 +93,7 @@ export class Photos {
     this.tier = tier;
     this.uniforms.phDeep.value.set(TIERS[tier].steps, TIERS[tier].colour);
     const had = [...this.layerOf.keys()];
-    this._drop(); this.want(had);
+    this.whole.clear(); this._drop(); this.want(had);
   }
   _forget(n) {
     const s = this.spreads.get(n); s?.parts?.dispose(); s?.scale?.dispose();
@@ -142,13 +142,13 @@ export class Photos {
    * takes maps of their own.
    */
   want(numbers, small = Infinity, whole = false) {
-    const now = this.clock();
+    const now = this.clock(), { loose } = TIERS[this.tier];
     let i = 0;
     for (const n of numbers) {
       this.seen[n] = now; if (i++ < small) this.large[n] = now;
       if (!(n > 0 && n < NUMBERS) || this.coming.has(n) || this.late.get(n) > now) continue;
       const m = rowOf(n); if (!m) continue;
-      if (whole && m.parts && !this.whole.has(n)) this.whole.add(n); else if (this.layerOf.has(n)) continue;
+      if (whole && m.parts && loose && !this.whole.has(n)) this.whole.add(n); else if (this.layerOf.has(n)) continue;
       if (!this.layerOf.has(n) && !this._room(n, now)) { this._standIn(n, now); continue; }
       this.coming.add(n); this.queue.push(n);
     }
@@ -176,6 +176,20 @@ export class Photos {
   }
   _got(g) { this.ready.push(g); this.timer ??= setTimeout(() => { this.timer = undefined; this._unpack(); }, 40); }
   _settled() { if (!this.coming.size) for (const f of this.waiting.splice(0)) f(); }
+  _way(n) { return this.spreads.get(n)?.way ?? wayOf(rowOf(n) ?? PLAIN); }
+  /**
+   * What a shader has to have built in (spread.mjs) that shows this material (its number), with its relief so strong: the way
+   * its tile is spread, unless it lies `still`, and where the detail has it, the relief.
+   */
+  built(n, relief = 1, still = false) {
+    const { loose, steps } = TIERS[this.tier], m = rowOf(n);
+    return `${still ? '' : builtFor(this._way(n), loose)}${relief > 0 && steps > 0 && m.deep > 0 && m.open === undefined ? ' PH_DEEP' : ''}`;
+  }
+  /** The same for one that shows several (their numbers), or whichever come along (null), none of them piece by piece. */
+  builtForAll(numbers, relief = 1) {
+    const { loose, steps } = TIERS[this.tier];
+    return `${builtForAll(numbers ? [...numbers].map((n) => this._way(n)) : ['free', 'rows', 'units'], loose)}${relief > 0 && steps > 0 ? ' PH_DEEP' : ''}`;
+  }
   /** when nothing more is on its way */
   whenReady() { return this.coming.size ? new Promise((f) => this.waiting.push(f)) : Promise.resolve(); }
 
@@ -224,7 +238,7 @@ export class Photos {
     const way = parts && PARTS[shift.way] ? shift.way : null;
     this._row(n, m);
     this.spreads.set(n, {
-      plan: planOf(shift, m.open === undefined), has: way, parts: way && partsTexture(parts, colour.height, way !== 'pieces'), scale: scale && way ? scaleTexture(scale, !!shift.lines?.run) : null,
+      way: wayIn(shift), plan: planOf(shift, m.open === undefined), has: way, parts: way && partsTexture(parts, colour.height, way !== 'pieces'), scale: scale && way ? scaleTexture(scale, !!shift.lines?.run) : null,
     });
   }
   /** Writes how everything here is spread into the table, and what goes with it into the lists, one after another. */
@@ -284,6 +298,22 @@ export function photosOf(renderer) {
   let s = stores.get(renderer);
   if (!s) stores.set(renderer, (s = new Photos(renderer)));
   return s;
+}
+/** what the shader of a material was last built with */
+const BUILT = new WeakMap();
+/**
+ * Has the shader of a material built for what it shows at the moment, for building one takes long: `draw(photos, geometry,
+ * object, renderer)` is called before each of its draws while its look is on, fetches what it needs, and says what has to
+ * be built in (`Photos.built`, `builtForAll`). Returns how to ask for that, in names to #define: PH_SHOWN and those, or `off` while the
+ * look is off. They belong into the key of its program. Copies of the material share this; each gets the shader it needs.
+ */
+export function building(material, look, off, draw) {
+  let has = off;
+  material.onBeforeRender = function (renderer, scene, camera, geometry, object) {
+    has = look.value > 0 ? `PH_SHOWN ${draw(photosOf(renderer), geometry, object, renderer)}` : off;
+    if (BUILT.get(this) !== has) { BUILT.set(this, has); this.needsUpdate = true; }
+  };
+  return () => has;
 }
 /** How large the pictures are: 'high', 'medium' or 'low', for one renderer or for all made from now on. */
 export function setPhotoDetail(tier, renderer) { tierNow = TIERS[tier] ? tier : tier === 'ultra' ? 'high' : 'low'; if (renderer) photosOf(renderer).setTier(tierNow); }

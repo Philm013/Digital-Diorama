@@ -19,6 +19,8 @@ export interface PhotoMaterial {
   made?: true;
   /** it is hidden that its tile repeats by keeping these whole */
   parts?: 'pieces' | 'cells' | 'lines';
+  /** the way its tile is spread, where that does not go without saying (`wayOf` in spread.mjs) */
+  way?: string;
   tags: string;
   /** where the picture came from */
   from?: string;

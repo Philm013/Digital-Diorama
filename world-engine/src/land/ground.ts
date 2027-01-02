@@ -3,8 +3,8 @@ import { sampleNoise } from '../core/noise.ts';
 import type { Season } from '../core/types.ts';
 import { LOOK } from '../materials/dress.mjs';
 import { NUMBER } from '../materials/library.mjs';
-import { photosOf } from '../materials/photos.mjs';
-import { SPREAD } from '../materials/spread.mjs';
+import { building, photosOf } from '../materials/photos.mjs';
+import { defining, SPREAD } from '../materials/spread.mjs';
 import { weathered } from '../sky/surface.ts';
 import { GROUND_TYPES, groundColours, groundPhoto } from './groundTypes.ts';
 import { MOST, type StrataStyle } from './strata.ts';
@@ -196,7 +196,6 @@ uniform highp sampler2D phTable;
 uniform highp sampler2DArray phColour;
 uniform highp sampler2DArray phMaps;
 uniform vec2 phDeep;
-uniform float phReal;
 uniform vec3 uRockTint;
 uniform vec3 uBeds[${MOST}];
 uniform vec3 uStone;
@@ -211,7 +210,6 @@ uniform vec3 uCursorCol;
 uniform float uGridOn;
 varying vec3 vGW;
 varying vec3 vGN;
-${SPREAD}
 // how the ground leans (in the world), what shines in it by itself, its roughness and how open it lies, for the lighting further down
 vec3 ddLean = vec3(0.0), ddShine = vec3(0.0);
 float ddRough = 0.96, ddOpen = 1.0;
@@ -228,33 +226,34 @@ vec3 ddBeds(float y, float thick, float px) {
   float b = y / thick, i = floor(b), w = clamp(px / thick, 0.02, 0.14);
   return mix(ddBed(i - 1.0), ddBed(i), smoothstep(-w, w, b - i - 0.15 - 0.7 * ddOne(i + 7.0)));
 }
-// a material on one plane, added up in ddC (its colour and height) and ddM (its maps): returns its slope along that plane
-vec4 ddC, ddM;
-vec2 ddLaid(vec2 p, vec2 dx, vec2 dy, float per, float w) {
-  // (read only once, on a slow device, it would show itself repeating across a hillside: with the distance it blurs into its own colour)
-  float blur = phDeep.x < 0.5 ? max(1.0, 0.2 * smoothstep(12.0, 70.0, distance(vGW, cameraPosition)) / max(max(length(dx), length(dy)) * per, 1e-5)) : 1.0;
-  untileDx = dx * per * blur; untileDy = dy * per * blur;
-  vec4 k, m; phTake(p * per, k, m);
-  vec2 n = m.xy * 2.0 - 1.0;
-  ddC += k * w; ddM += m * w;
-  return n / max(sqrt(max(0.0, 1.0 - dot(n, n))), 0.4) * w;
-}
+#ifdef PH_SHOWN
+${SPREAD}
 /**
  * The material of a kind of ground here: laid flat, or against a steep side. Gives its colour and the height of its
- * surface; the way it leans, its roughness, its shade and how strongly it glows.
+ * surface; the way it leans, its roughness, its shade and how strongly it glows. (Reading a picture is long, and a
+ * shader that had it once for each side would take as many times as long to build: so it goes round.)
  */
 void ddPhoto(float number, vec3 dx, vec3 dy, float side, vec3 way, out vec4 c, out vec3 lean, out vec3 rest) {
-  vec4 row = texelFetch(phTable, ivec2(int(number + 0.5), 0), 0);
+  vec4 row = texelFetch(phTable, ivec2(int(number + 0.5), 0), 0), m = vec4(0.0);
   phPlan(int(number + 0.5));
-  ddC = ddM = vec4(0.0); lean = vec3(0.0);
-  if (side < 0.98) { vec2 s = ddLaid(vec2(vGW.x, -vGW.z), vec2(dx.x, -dx.z), vec2(dy.x, -dy.z), row.y, 1.0 - side); lean += vec3(s.x, 0.0, -s.y); }
-  if (side > 0.02) {
-    vec2 g = sign(way.xz), k = pow(abs(way.xz), vec2(4.0)); k /= max(k.x + k.y, 1e-5);
-    if (k.x > 0.02) { vec2 s = ddLaid(vec2(-vGW.z * g.x, vGW.y), vec2(-dx.z * g.x, dx.y), vec2(-dy.z * g.x, dy.y), row.y, side * k.x); lean += vec3(0.0, s.y, -s.x * g.x); }
-    if (k.y > 0.02) { vec2 s = ddLaid(vec2(vGW.x * g.y, vGW.y), vec2(dx.x * g.y, dx.y), vec2(dy.x * g.y, dy.y), row.y, side * k.y); lean += vec3(s.x * g.y, s.y, 0.0); }
+  // (read only once, on a slow device, it would show itself repeating across a hillside: with the distance it blurs into its own colour)
+  float far = phDeep.x < 0.5 ? 0.2 * smoothstep(12.0, 70.0, distance(vGW, cameraPosition)) : 0.0;
+  vec2 g = sign(way.xz), k = pow(abs(way.xz), vec2(4.0)); k /= max(k.x + k.y, 1e-5);
+  c = vec4(0.0); lean = vec3(0.0);
+  for (int i = 0; i < 3; i++) {
+    float part = i == 0 ? 1.0 - side : side, share = i == 0 ? 1.0 : i == 1 ? k.x : k.y, w = part * share; if (min(part, share) <= 0.02) continue;
+    // (which ways the picture runs across this side, and up it)
+    vec3 u = i == 0 ? vec3(1.0, 0.0, 0.0) : i == 1 ? vec3(0.0, 0.0, -g.x) : vec3(g.y, 0.0, 0.0), v = i == 0 ? vec3(0.0, 0.0, -1.0) : vec3(0.0, 1.0, 0.0);
+    vec2 d0 = vec2(dot(dx, u), dot(dx, v)) * row.y, d1 = vec2(dot(dy, u), dot(dy, v)) * row.y;
+    float blur = max(1.0, far / max(max(length(d0), length(d1)), 1e-5));
+    untileDx = d0 * blur; untileDy = d1 * blur;
+    vec4 a, b; phTake(vec2(dot(vGW, u), dot(vGW, v)) * row.y, a, b);
+    vec2 n = b.xy * 2.0 - 1.0; n *= w / max(sqrt(max(0.0, 1.0 - dot(n, n))), 0.4);
+    c += a * w; m += b * w; lean += u * n.x + v * n.y;
   }
-  c = ddC; rest = vec3(ddM.b, row.w > 0.5 ? 1.0 : ddM.a, row.w == 2.0 ? ddM.a * texelFetch(phTable, ivec2(int(number + 0.5), 3), 0).w : 0.0);
+  rest = vec3(m.b, row.w > 0.5 ? 1.0 : m.a, row.w == 2.0 ? m.a * texelFetch(phTable, ivec2(int(number + 0.5), 3), 0).w : 0.0);
 }
+#endif
 // distance to a free-form selection's outline (negative inside), bilinear between grid vertices
 float ddSelSd(vec2 p) {
   vec2 g = (p - uSelMap.xy) * uSelMap.zw;
@@ -324,33 +323,32 @@ vec3 ddLineCol = vec3(0.0);
   }
   // bare rock shows through on steep slopes; a reef's own sides are reef, uneven in its light and dark
   col = mix(mix(col, stone * (0.85 + 0.3 * nm.a), (uStone.x > 0.5 ? smoothstep(0.92, 0.74, up) * 0.95 : steep * 0.55)), col * mix(1.0, 0.66 + 0.68 * nm.a, steep), mix(own0, own1, over));
-  if (phReal > 0.5) {
+  #ifdef PH_SHOWN
+  {
     // the photographs of the two kinds that count most here; the one whose surface stands higher shows
-    vec3 dx = dFdx(vGW), dy = dFdy(vGW), way = normalize(vGN), lean, lean1;
+    vec3 dx = dFdx(vGW), dy = dFdy(vGW), way = normalize(vGN), lean = vec3(0.0), lean1, r0 = vec3(0.96, 1.0, 0.0), r1;
     // (rock in beds breaks off in ledges: it shows where grey rock would still lie under soil)
-    float side = uStone.x > 0.5 ? smoothstep(0.9, 0.74, abs(up)) : smoothstep(0.78, 0.58, abs(up));
-    vec4 c0, c1 = vec4(0.0); vec3 r0, r1 = vec3(0.96, 1.0, 0.0);
-    bool bare0 = side > 0.5 && own0 < 0.5, bare1 = side > 0.5 && own1 < 0.5, beds = uStone.x > 0.5;
-    float number = bare0 ? uStone.z : k0.r;
-    vec4 row = texelFetch(phTable, ivec2(int(number + 0.5), 1), 0);
-    if (number > 0.5 && texelFetch(phTable, ivec2(int(number + 0.5), 0), 0).x >= 0.0) {
-      ddPhoto(number, dx, dy, side, way, c0, lean, r0);
-      c0.rgb *= mix(vec3(1.0), clamp((bare0 ? stone : want0) / max(row.rgb, vec3(0.02)), 0.25, 3.0), bare0 ? (beds ? 1.0 : 0.0) : k0.g);
-      shown = 1.0;
-      if (near > 0.08) {
-        float n1 = bare1 ? uStone.z : k1.r;
-        vec4 row1 = texelFetch(phTable, ivec2(int(n1 + 0.5), 1), 0);
-        if (n1 > 0.5 && n1 != number && texelFetch(phTable, ivec2(int(n1 + 0.5), 0), 0).x >= 0.0) {
-          ddPhoto(n1, dx, dy, side, way, c1, lean1, r1);
-          c1.rgb *= mix(vec3(1.0), clamp((bare1 ? stone : want1) / max(row1.rgb, vec3(0.02)), 0.25, 3.0), bare1 ? (beds ? 1.0 : 0.0) : k1.g);
-          float a = c0.a * 0.6 + 1.0 / (1.0 + near), b = c1.a * 0.6 + near / (1.0 + near), top = max(a, b) - 0.16, wa = max(a - top, 0.0), wb = max(b - top, 0.0), k2 = wb / (wa + wb);
-          c0 = mix(c0, c1, k2); lean = mix(lean, lean1, k2); r0 = mix(r0, r1, k2);
-        }
+    bool beds = uStone.x > 0.5;
+    float side = beds ? smoothstep(0.9, 0.74, abs(up)) : smoothstep(0.78, 0.58, abs(up)), first = 0.0;
+    vec4 c0 = vec4(0.0), c1;
+    for (int i = 0; i < 2; i++) {
+      bool bare = side > 0.5 && (i == 0 ? own0 : own1) < 0.5;
+      float number = bare ? uStone.z : i == 0 ? k0.r : k1.r;
+      if (number < 0.5 || number == first || texelFetch(phTable, ivec2(int(number + 0.5), 0), 0).x < 0.0) break;
+      ddPhoto(number, dx, dy, side, way, c1, lean1, r1);
+      vec3 mean = max(texelFetch(phTable, ivec2(int(number + 0.5), 1), 0).rgb, vec3(0.02));
+      c1.rgb *= mix(vec3(1.0), clamp((bare ? stone : i == 0 ? want0 : want1) / mean, 0.25, 3.0), bare ? (beds ? 1.0 : 0.0) : i == 0 ? k0.g : k1.g);
+      if (i == 0) { c0 = c1; lean = lean1; r0 = r1; first = number; shown = 1.0; if (near <= 0.08) break; } else {
+        float a = c0.a * 0.6 + 1.0 / (1.0 + near), b = c1.a * 0.6 + near / (1.0 + near), top = max(a, b) - 0.16, wa = max(a - top, 0.0), wb = max(b - top, 0.0), k2 = wb / (wa + wb);
+        c0 = mix(c0, c1, k2); lean = mix(lean, lean1, k2); r0 = mix(r0, r1, k2);
       }
+    }
+    if (shown > 0.5) {
       col = c0.rgb * (0.86 + 0.28 * tone);
       ddLean = lean; ddRough = r0.x; ddOpen = r0.y; ddShine = c0.rgb * r0.z;
     }
   }
+  #endif
   // silt and algae on the bed of fresh water
   if (dw > 0.0) col = mix(col, col * vec3(0.78, 0.82, 0.68), (0.35 + 0.65 * smoothstep(0.3, 2.0, dw)) * (1.0 - salt));
   // sand under water lies in ripples, across the run of the waves and branching like them
@@ -424,7 +422,8 @@ export interface GroundLocalUniforms {
 /**
  * A MeshStandardMaterial whose diffuse colour comes from the painted ground. Vertex colours carry
  * only shading (valleys a little darker, ridges a little lighter), so the ground reads clearly
- * from above. Every ground material shares one compiled program.
+ * from above. Lands share their compiled programs: what one has built in goes by the look, and by the ways that the tiles
+ * of its kinds of ground are spread.
  */
 export function createGroundMaterial(o: GroundMaterialOpts) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
@@ -438,13 +437,14 @@ export function createGroundMaterial(o: GroundMaterialOpts) {
     uStone: { value: new THREE.Vector3(layers.length, (o.seed ?? 1) % 50, rock) },
   };
   mat.userData.ground = local;
+  const built = building(mat, LOOK, '', (at) => { at.want(o.paint.photos); at.want(photos); return at.builtForAll([...o.paint.photos, ...photos], 0); });
   mat.onBeforeCompile = (sh, renderer) => {
-    Object.assign(sh.uniforms, GROUND_UNIFORMS, photosOf(renderer).uniforms, { phReal: LOOK }, local);
+    Object.assign(sh.uniforms, GROUND_UNIFORMS, photosOf(renderer).uniforms, local);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vGW;\nvarying vec3 vGN;')
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvGN = objectNormal;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = sh.fragmentShader
+    sh.fragmentShader = defining(built().split(' ')) + sh.fragmentShader
       .replace('#include <common>', '#include <common>\n' + FRAG_PARS)
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + FRAG_COLOR)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= ddRough;')
@@ -452,8 +452,7 @@ export function createGroundMaterial(o: GroundMaterialOpts) {
       .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= mix(0.4, 1.0, ddOpen); reflectedLight.directDiffuse *= mix(0.75, 1.0, ddOpen); reflectedLight.directSpecular *= ddOpen;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += ddShine + ddLineCol * ddLine * 0.55;');
   };
-  mat.customProgramCacheKey = () => 'we-ground';
-  mat.onBeforeRender = (renderer) => { if (LOOK.value > 0) { photosOf(renderer).want(o.paint.photos); photosOf(renderer).want(photos); } };
+  mat.customProgramCacheKey = () => `we-ground|${built()}`;
   weathered(mat, 'ground');
   return mat;
 }

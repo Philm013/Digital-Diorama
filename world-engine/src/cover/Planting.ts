@@ -7,7 +7,7 @@ import { seasonParams } from '../assets/season.ts';
 import type { AssetDef } from '../assets/types.ts';
 import { depthOf, roomOf } from '../biomes/gardens.ts';
 import { b64ToBytes, type Quality, type Season } from '../core/types.ts';
-import { clamp, cloneMaterial, nextFrame, smoothstep } from '../core/util.ts';
+import { clamp, cloneMaterial, nextFrame, ownPatch, smoothstep } from '../core/util.ts';
 import { AIR } from '../core/air.ts';
 import { BLEACH_GLSL, SEA, SURGE_GLSL } from '../core/sea.ts';
 import { WIND } from '../core/wind.ts';
@@ -15,7 +15,7 @@ import { LOOK, joinWorn } from '../materials/dress.mjs';
 import { THIN_SHADE } from '../materials/leaves.mjs';
 import { packPlants, unpackPlants, type Plant } from '../region/plants.ts';
 import type { PlantsDoc } from '../region/types.ts';
-import { beforeWeather, isWeathered, weathered } from '../sky/surface.ts';
+import { weathered } from '../sky/surface.ts';
 import { CROWN, DITHER, ImpostorAtlas, TONE, impostorMaterial, type AtlasSize, type Extent } from './Impostors.ts';
 import { crownOf, fewer, isPlain, lighten, shadeIn, takeApart, whole, type Crown } from './lighten.ts';
 
@@ -69,9 +69,6 @@ interface Kind {
 /** what the bodies of rocks are made of (see stones): it is never seen */
 const STONE = new THREE.MeshBasicMaterial();
 
-/** a material that brings a shader of its own */
-/** what a model lets at its material's shader, if anything (its kit may share the material with models that the weather was let at) */
-const patchOf = (m: THREE.Material) => { const own = beforeWeather(m); return own.onBeforeCompile === THREE.Material.prototype.onBeforeCompile || (own === m && isWeathered(m)) ? null : own; };
 const trisOf = (parts: Part[]) => parts.reduce((a, { geometry: g }) => a + (g.index ? g.index.count : g.attributes.position.count) / 3, 0);
 /** how many photographed sprays a part consists of */
 const cardsIn = ({ geometry: g }: Part) => g.attributes.position.count / (g.userData.card as number);
@@ -648,7 +645,7 @@ export class Planting {
   private material({ material: of, crown: c, cards }: Part, k: Kind): THREE.Material {
     const key = `${of.uuid}|${!!c}|${!!cards}|${k.extent.y1.toFixed(2)}|${k.sway}|${!!k.def.bleaches}|${k.lies}`, had = this.materials.get(key);
     if (had) return had;
-    const m = cloneMaterial(of), own = patchOf(of), ownKey = own ? own.customProgramCacheKey.call(of) : '', sway = { value: new THREE.Vector2(1 / Math.max(0.3, k.extent.y1), k.sway < 0 ? k.sway : k.sway * Math.min(1.2, k.extent.y1 * 0.06 + 0.15)) };
+    const m = cloneMaterial(of), own = ownPatch(of), sway = { value: new THREE.Vector2(1 / Math.max(0.3, k.extent.y1), k.sway < 0 ? k.sway : k.sway * Math.min(1.2, k.extent.y1 * 0.06 + 0.15)) };
     const leaves = of.name === 'plant', crown = c && { value: new THREE.Vector4(c.y, c.r, c.h, c.dense) }, texels = cards ? cards.height : 1;
     m.userData = {};
     if (cards) m.alphaToCoverage = this.smooth;
@@ -666,7 +663,7 @@ export class Planting {
       if (k.def.bleaches) sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nif (uBleach > 0.0) diffuseColor.rgb = weBleached(diffuseColor.rgb, vKeep.z);');
       if (leaves) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', THIN_SHADE);
     };
-    m.customProgramCacheKey = () => `planted|${ownKey}|${leaves}|${!!crown}|${cards ? texels : 0}|${this.smooth}|${!!k.def.bleaches}|${k.lies}`;
+    m.customProgramCacheKey = () => `planted|${own?.customProgramCacheKey() ?? ''}|${leaves}|${!!crown}|${cards ? texels : 0}|${this.smooth}|${!!k.def.bleaches}|${k.lies}`;
     weathered(m, 'solid');
     this.materials.set(key, m);
     return m;
