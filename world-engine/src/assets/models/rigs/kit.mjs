@@ -610,11 +610,11 @@ function sheetPatch(G, zf, face) {
 function paintAtlas(parts, cfg, hexOf) {
   const patches = [], seen = new Set();
   // (herp rig: `cfg.gloss` makes wet amphibian skin shinier; eyes are always glossy. A part's own `gloss` wins, and
-  // `cfg.glossOf(zone)` scales it per zone: a beetle's glossy wing cases on matt legs. A film part's alpha is its opacity.)
+  // `cfg.glossOf(zone, part)` scales it per zone: a beetle's glossy wing cases on matt legs; `cfg.bare` is that of what is not painted. A film part's alpha is its opacity.)
   for (const part of parts) for (const pt of part.pt) if (pt && !seen.has(pt)) {
     seen.add(pt); pt.k = part.coatK || 1; pt.gloss = part.gloss ?? (part.name === 'eyes' ? 0.2 : (cfg.gloss ?? 1));
     const g = pt.gloss;
-    pt.alphaOf = part.film ? (cfg.alphaOf ?? (() => 0.85)) : cfg.glossOf && part.name !== 'eyes' ? (z) => g * cfg.glossOf(z) : null;
+    pt.alphaOf = part.film ? (cfg.alphaOf ?? (() => 0.85)) : cfg.glossOf && part.name !== 'eyes' ? (z) => g * cfg.glossOf(z, part) : null;
     patches.push(pt);
   }
   if (!patches.length) return null;
@@ -647,6 +647,7 @@ function paintAtlas(parts, cfg, hexOf) {
     tau *= 1.3;
   }
   const data = new Uint8Array(AW * AH * 4).fill(255);
+  if (cfg.bare) for (const [it, pl] of place) if (it.white) for (let y = 0; y < pl.h + COAT_PAD; y++) for (let x = 0; x < pl.w + COAT_PAD; x++) data[((pl.y + y) * AW + pl.x + x) * 4 + 3] = Math.round(255 * cfg.bare);
   // (zones that glow, cfg.emissiveOf(zone) > 0, are also painted into an emissive map: a firefly's lantern)
   const emData = cfg.emissiveOf ? new Uint8Array(AW * AH * 4) : null;
   const f1 = 1 / (tau * 2.4), f2 = 1 / (D * 0.045), grain = cfg.grain ?? 0.06;
@@ -1031,6 +1032,9 @@ export function finish(build, opt) {
     solid = MAT.clone(); solid.flatShading = !smooth; solid.name = 'coat';
     if (coat) { solid.map = coat.tex; coatGloss(solid); }
     if (coat && coat.emTex) { solid.emissiveMap = coat.emTex; solid.emissive = new THREE.Color(0, 0, 0); }
+    // (opt.coat.wear: the material its skin wears in the realistic look, under its own colours; what shines more than
+    // the skin does, such as eyes, bills, claws and shells, wears none)
+    if (coat && opt.coat.wear) solid.userData.photo = { tint: 1, where: solid.roughness * (opt.coat.gloss ?? 1) * 0.85, ...opt.coat.wear };
   }
   // geometries per part, with normals blended across the body / limb seams (see blendSeamNormals)
   const geoOf = new Map(live.map(p => [p, toGeo(p)]));

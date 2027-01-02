@@ -63,6 +63,8 @@ const BASE = {
   trunk: '#6a5038', bark: '#eeeae2', mark: '#2a2a2a', leaf: '#4f8a3a', leafDark: '#3a6f2f', leafLight: '#7ab04a', needle: '#2f5f3a', needleDark: '#244a2e', frond: '#5a9a3a',
   ground: '#5f8a3a', groundDark: '#4f7a32', soil: '#4a3a2a', log: '#7a5a3a', moss: '#5a7a3a', fern: '#4f9a3a', berry: '#c8302a',
 };
+/** what its zones are made of in the realistic look, beside what they usually are (see ../wear.mjs) */
+export const MADE = { bark: ['birch-bark', 0.6], mark: ['birch-bark', 0.6], ground: 'lawn-grass', groundDark: 'lawn-grass', fern: ['fern-bed', 0.4] };
 export const COLORWAYS = {
   'default': { ...BASE },
   autumn: { ...BASE, leaf: '#d8802a', leafDark: '#b8502a', leafLight: '#e8b83a', ground: '#8a7a3a', groundDark: '#7a6a32', fern: '#a88a3a', frond: '#8a9a3a' },

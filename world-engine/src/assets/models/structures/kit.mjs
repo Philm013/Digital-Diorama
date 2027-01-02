@@ -6,7 +6,8 @@
  * License: MIT.
  */
 import * as THREE from 'three';
-import { hueApart, NUMBER, nearest, unlike } from '../../../materials/find.mjs';
+import { hueApart, nearest, unlike } from '../../../materials/find.mjs';
+import { NUMBER } from '../../../materials/library.mjs';
 import { CLEAR, EMIT, FILM, GLASS, LIT, NET, PANE, SOLID, setNight } from './lib/glass.mjs';
 import { as, bend, Shade, Slab, weld } from './lib/weld.mjs';
 export { addText, textWidth } from './lib/letters.mjs';
@@ -82,23 +83,23 @@ const ZONE = {
   door: timber, painted: () => 'wood-painted', metal: () => '', roof: (c) => ((c >> 16) & 255) > (c & 255) * 1.35 ? 'plaster-clay' : 'rock-sea', stone: dressed, mortar: () => 'plaster-rough',
   floor: timber, beam: beams, lining: () => 'plaster-smooth', composite: () => 'concrete-smooth', fabric: () => 'cloth-canvas', leaf: () => 'moss', soil: () => 'soil-forest', glow: () => '',
 };
-const BRICKS = ['brick-red', 'brick-old', 'brick-orange', 'brick-flemish', 'brick-dark', 'brick-sooty', 'brick-mixed', 'brick-yellow', 'brick-buff', 'brick-white'], brick = of(...BRICKS), rubble = of('stone-field', 'stone-cream', 'stone-rubble', 'stone-grey', 'stone-render', 'stone-mossy', 'stone-dark');
+const BRICKS = ['red-clay-brick', 'handmade-brick', 'reclaimed-mixed-brick', 'burnt-clinker-brick', 'london-stock-brick', 'buff-brick', 'grey-brick', 'black-brick', 'white-painted-brick'], brick = of(...BRICKS), rubble = of('stone-field', 'stone-cream', 'cotswold-stone-wall', 'fieldstone-wall', 'stone-grey', 'stone-mossy', 'stone-dark');
 /**
  * What each covering is made of. `laid`: with photographs, one slab shows a picture of the whole pattern, `t` thick, and
  * without them its bricks or slates are laid one by one. `piece`: it is always laid piece by piece, of this material. `plain`: one even surface.
  */
 const COVER = {
-  brick: { laid: brick }, exposedBrick: { laid: brick }, brickStack: { laid: brick }, brickBanded: { laid: brick, bands: 1 }, brickFlemish: { laid: of('brick-flemish', 'brick-old', 'brick-yellow', 'brick-mixed', 'brick-dark') }, brickEnglish: { laid: brick },
-  herringbone: { laid: () => 'paving-brick' }, basketweave: { laid: () => 'paving-brick' }, blockwork: { laid: () => 'stone-brick' }, adobe: { laid: () => 'earth-adobe' },
-  ashlar: { laid: of('stone-ashlar', 'stone-blocks', 'stone-lichen', 'stone-rockface', 'stone-squared') }, dressedStone: { laid: () => 'stone-ashlar' }, ledgestone: { laid: of('stone-ledge', 'stone-slate', 'stone-dry') }, rubble: { laid: rubble }, cyclopean: { laid: of('stone-grey', 'stone-rockface', 'stone-boulder', 'stone-squared') },
+  brick: { laid: brick }, exposedBrick: { laid: brick }, brickStack: { laid: of('stack-bond-brick', 'linear-grey-brick') }, brickBanded: { laid: brick, bands: 1 }, brickFlemish: { laid: of('flemish-bond-red-brick', 'brick-flemish', 'chequered-flemish-brick') }, brickEnglish: { laid: () => 'english-bond-brick' },
+  herringbone: { laid: () => 'herringbone-brick-paving' }, basketweave: { laid: () => 'basket-weave-brick-paving' }, blockwork: { laid: of('breeze-block', 'painted-concrete-block') }, adobe: { laid: of('mud-brick', 'earth-adobe') },
+  ashlar: { laid: of('coursed-limestone-ashlar', 'sandstone-block-wall', 'red-sandstone-ashlar', 'castle-stone-wall', 'rusticated-granite-wall', 'stone-lichen') }, dressedStone: { laid: of('coursed-limestone-ashlar', 'red-sandstone-ashlar') }, ledgestone: { laid: of('ledgestone-cladding', 'slate-stack-wall', 'dry-stone-wall') }, rubble: { laid: rubble }, cyclopean: { laid: of('castle-stone-wall', 'rusticated-granite-wall') },
   verticalWood: { piece: timber }, clapboard: { piece: timber }, shiplap: { piece: timber }, diagonalBoards: { piece: timber }, slatScreen: { piece: timber }, woodSlats: { piece: timber }, beadboard: { piece: timber }, paneling: { piece: timber }, wainscot: { piece: timber }, plywood: { piece: () => 'wood-plywood' },
-  logSiding: { laid: of('wood-logs', 'wood-halflogs') }, shingle: { laid: of('roof-shingle', 'roof-shake') }, fishScale: { laid: () => 'roof-fishscale' },
-  concrete: { piece: () => 'concrete-smooth' }, boardFormed: { laid: () => 'concrete-board' }, ribbedConcrete: { piece: () => 'concrete-brushed' }, rammedEarth: { piece: () => 'plaster-clay' }, concreteTile: { piece: () => 'concrete-brushed' },
-  metalPanel: { piece: sheet }, cassette: { piece: sheet }, standingSeam: { piece: sheet }, corrugated: { laid: of('metal-corrugated', 'metal-corrugated-blue', 'metal-corrugated-old', 'metal-profile', 'metal-profile-green') },
-  drywall: { plain: () => 'plaster-smooth' }, plaster: { plain: () => 'plaster-painted' }, terraCotta: { piece: () => 'plaster-fan' }, squareTile: { laid: () => 'tile-white' }, subwayTile: { laid: () => 'tile-white' }, hexTile: { laid: () => 'paving-hex' },
-  slate: { laid: of('roof-slate', 'roof-slate-rough', 'roof-clay', 'roof-plain', 'roof-shake') }, pantile: { laid: of('roof-pantile', 'roof-pantile-moss', 'roof-barrel', 'roof-interlocking') }, thatch: { laid: of('roof-thatch', 'roof-thatch-old', 'roof-thatch-fine'), t: 0.24 }, planted: { laid: of('grass-meadow', 'grass-dry', 'moss'), t: 0.09 },
-  floorBoards: { laid: of('wood-floor', 'wood-floor-dark', 'wood-floor-red') }, parquet: { laid: () => 'wood-parquet' }, floorTile: { laid: of('tile-terracotta', 'tile-quarry', 'tile-travertine', 'paving-granite') }, checkerTile: { laid: of('tile-checker', 'tile-checker-marble') }, flagstones: { laid: of('paving-monastery', 'paving-sandstone', 'paving-slabs', 'paving-slate') },
-  terrazzo: { laid: () => 'tile-terrazzo' }, carpet: { laid: () => 'carpet' }, setts: { laid: of('paving-setts', 'paving-cobbles', 'paving-granite', 'paving-dark') }, grass: { laid: of('grass-lawn', 'grass-meadow', 'grass-dry') }, gravel: { laid: of('gravel', 'gravel-grey', 'sand-gravelly') }, soil: { laid: of('soil-farm', 'soil-forest', 'soil-red') }, sand: { laid: of('sand', 'sand-firm', 'sand-red') },
+  logSiding: { laid: of('peeled-pine-log-wall', 'dark-log-wall') }, shingle: { laid: of('cedar-shingles', 'silvered-cedar-shingles', 'hand-split-shakes') }, fishScale: { laid: of('fish-scale-clay-tiles', 'roof-fishscale') },
+  concrete: { piece: () => 'concrete-smooth' }, boardFormed: { laid: () => 'board-formed-concrete' }, ribbedConcrete: { piece: () => 'concrete-brushed' }, rammedEarth: { piece: () => 'plaster-clay' }, concreteTile: { piece: () => 'concrete-brushed' },
+  metalPanel: { piece: sheet }, cassette: { piece: sheet }, standingSeam: { piece: sheet }, corrugated: { laid: of('corrugated-iron', 'rusted-corrugated-iron', 'box-profile-cladding-grey', 'box-profile-cladding-green', 'metal-corrugated-blue') },
+  drywall: { plain: () => 'plaster-smooth' }, plaster: { plain: () => 'plaster-painted' }, terraCotta: { piece: () => 'plaster-fan' }, squareTile: { laid: () => 'white-square-wall-tile' }, subwayTile: { laid: of('glazed-subway-tile', 'dark-green-subway-tile', 'black-metro-tile') }, hexTile: { laid: of('hexagonal-terracotta', 'hexagon-concrete-pavers') },
+  slate: { laid: of('welsh-slate-roof', 'mixed-slate-roof', 'stone-slab-roof', 'clay-plain-tile-roof', 'beaver-tail-tile-roof', 'hand-split-shakes') }, pantile: { laid: of('terracotta-pantiles', 'weathered-pantiles', 'mission-barrel-tiles', 'flat-concrete-roof-tiles', 'glazed-green-roof-tiles') }, thatch: { laid: of('fresh-reed-thatch', 'old-thatch', 'roof-thatch'), t: 0.24 }, planted: { laid: of('grass-meadow', 'grass-dry', 'moss'), t: 0.09 },
+  floorBoards: { laid: of('european-oak-boards', 'scots-pine-boards', 'smoked-oak-boards', 'mahogany-boards') }, parquet: { laid: () => 'oak-herringbone-parquet' }, floorTile: { laid: of('terracotta-floor-tile', 'red-quarry-tile', 'travertine-tile', 'slate-floor-tile') }, checkerTile: { laid: of('checkerboard-marble-floor', 'tile-checker') }, flagstones: { laid: of('york-stone-paving', 'limestone-opus-pattern', 'concrete-paving-slabs', 'bluestone-pavers') },
+  terrazzo: { laid: () => 'venetian-terrazzo' }, carpet: { laid: () => 'carpet' }, setts: { laid: of('granite-cobbles', 'porphyry-setts', 'paving-cobbles', 'paving-dark') }, grass: { laid: of('grass-lawn', 'grass-meadow', 'grass-dry') }, gravel: { laid: of('gravel', 'gravel-grey', 'sand-gravelly') }, soil: { laid: of('soil-farm', 'soil-forest', 'soil-red') }, sand: { laid: of('sand', 'sand-firm', 'sand-red') },
 };
 
 /** The tones of a palette's zones. `clad2`, `clad3` … are the darker and lighter pieces of the same thing. */

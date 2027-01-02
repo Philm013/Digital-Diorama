@@ -56,6 +56,8 @@ const BASE = {
   stone: '#9a9284', stoneDark: '#7a7266', mortar: '#b8b0a0', wood: '#8a6a45', woodDark: '#5f4632', roof: '#6a4a35', rope: '#c8b088', iron: '#3a3a3a',
   bucket: '#9a7a52', water: '#2f5a62', deep: '#132a30', foam: '#e8f4f6', ground: '#8aa060', soil: '#5a4634',
 };
+/** what its zones are made of in the realistic look, beside what they usually are (see ../wear.mjs) */
+export const MADE = { roof: 'hand-split-shakes', bucket: 'wood-oak' };
 export const COLORWAYS = {
   'default': { ...BASE },
   brick: { ...BASE, stone: '#a8583f', stoneDark: '#884530', mortar: '#d0c0a8' },

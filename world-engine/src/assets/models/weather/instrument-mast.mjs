@@ -19,6 +19,8 @@ import { addBlob, addCylinder, addExtrusion, addLathe, addQuad, addWire, bindMod
 const BASE = {
   lattice: '#e8e5da', band: '#d1432f', iron: '#48545b', cup: '#1f2a31', vane: '#d1432f', screen: '#fbfaf4', louvre: '#e3e4de', gauge: '#b8783f', panel: '#24456b', stone: '#8e908b'
 };
+/** what its zones are made of in the realistic look, beside what they usually are (see ../wear.mjs) */
+export const MADE = { lattice: 'metal-painted', band: 'metal-painted', screen: 'wood-painted', louvre: 'wood-painted', gauge: 'metal-copper', stone: 'weathered-concrete' };
 export const COLORWAYS = {
   default: { ...BASE },
   galvanised: { ...BASE, lattice: '#a9b2b5', band: '#8b969b', vane: '#e0a52e', gauge: '#8d989c' },
@@ -123,7 +125,7 @@ export function createAsset(userParams = {}) {
   const beacon = bone('beacon', 0, T + 1.34, 0, shine(bc, 2), merge);
   beacon.add(halo(night.obstruction.color, 1.9, true));
   g.add(beacon);
-  Object.assign(g.userData, { setNight, update });
+  Object.assign(g.userData, { zones: C, setNight, update });
   return g;
 }
 export default createAsset;

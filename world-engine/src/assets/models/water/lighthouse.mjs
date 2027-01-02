@@ -68,6 +68,8 @@ const BASE = {
   white: '#f4f2ee', stripe: '#c8302a', base: '#8a8478', iron: '#2a2e34', lantern: '#3a4048', glass: '#bfe0ee', interior: '#d8d0c0', stair: '#7a7068',
   lamp: '#fff2c0', beam: '#fff6d8', rock: '#6a645c', rockDark: '#4a4640', water: '#2f7f99', deep: '#164c66', foam: '#f8fcff', door: '#2f4f6f',
 };
+/** what its zones are made of in the realistic look, beside what they usually are (see ../wear.mjs) */
+export const MADE = { white: 'white-painted-wall', stripe: 'white-painted-wall', interior: 'white-painted-wall', base: 'rusticated-granite-wall', lantern: 'metal-painted', door: 'wood-painted', rock: 'wet-sea-cliff', rockDark: 'wet-sea-cliff' };
 export const COLORWAYS = {
   'default': { ...BASE },
   blackWhite: { ...BASE, stripe: '#1e1e22', lantern: '#1e1e23', door: '#1e1e24' },

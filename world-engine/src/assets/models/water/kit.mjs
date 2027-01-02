@@ -20,6 +20,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { normalsOf } from '../normals.mjs';
 
 const hexOf = (v) => {
   if (typeof v === 'number' && Number.isFinite(v)) return v & 0xFFFFFF;
@@ -58,9 +59,10 @@ GLASS_MAT.name = 'glass';
 function finish(list, material = MAT, name = 'solid', merge = true) {
   if (list.length === 0) return null;
   if (merge) {
-    const merged = mergeGeometries(list.map(p => prep(p.g, p.c)));
+    const pieces = list.map(p => prep(p.g, p.c)), merged = mergeGeometries(pieces);
     if (!merged) return null;
     merged.computeVertexNormals();
+    merged.userData.pieces = pieces.map((g, i) => [g.attributes.position.count, list[i].n]);
     const m = new THREE.Mesh(merged, material);
     m.name = name; m.castShadow = true; m.receiveShadow = true;
     return m;
@@ -70,6 +72,7 @@ function finish(list, material = MAT, name = 'solid', merge = true) {
     list.forEach((p, i) => {
       const geo = prep(p.g, p.c);
       geo.computeVertexNormals();
+      geo.userData.pieces = [[geo.attributes.position.count, p.n]];
       const m = new THREE.Mesh(geo, material);
       m.name = `${name}_${p.n || 'part'}_${i + 1}`;
       m.castShadow = true; m.receiveShadow = true;
@@ -1572,7 +1575,7 @@ function drapeGroup(g, H, anchors = null, keep = null) {
     }
     pos.needsUpdate = true;
     o.geometry.computeBoundingBox(); o.geometry.computeBoundingSphere();
-    if (o.geometry.attributes.normal) o.geometry.computeVertexNormals();
+    if (o.geometry.attributes.surf) { o.geometry.attributes.normal.array.set(normalsOf(pos.array)); o.geometry.attributes.normal.needsUpdate = true; } else if (o.geometry.attributes.normal) o.geometry.computeVertexNormals();
   });
   return aw ? aw.filter((a) => a[3]).length : 0;
 }

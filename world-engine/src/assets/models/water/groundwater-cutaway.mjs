@@ -68,6 +68,9 @@ const BASE = {
   grass: '#7fa457', grassDark: '#5f8a3f', soil: '#6a4e36', vadose: '#b08a5a', aquifer: '#8aa0a8', saturated: '#5f8fb0', clay: '#7a7f6a', confined: '#4f7a9a',
   bedrock: '#55504c', table: '#2f9fe0', water: '#3f9ab0', deep: '#1f5f78', foam: '#f2fbff', label: '#1d2230', pipe: '#8a9096', roof: '#8a3a2a', wall: '#d8cbb0', glass: '#9fd0e8', cloud: '#f2f4f6', drop: '#4fb0e8',
 };
+/** what its zones are made of in the realistic look, beside what they usually are (see ../wear.mjs) */
+// (sand and gravel full of water are as blue as the picture asks: renders take any colour)
+export const MADE = { vadose: 'rocky-dirt', aquifer: 'river-pebbles', saturated: ['rough-lime-render', 2], clay: 'grey-marsh-clay', confined: ['pebbledash', 1.5], roof: 'clay-plain-tile-roof', wall: 'roughcast-render' };
 export const COLORWAYS = {
   'default': { ...BASE },
   arid: { ...BASE, grass: '#b8a46a', grassDark: '#9a8a55', vadose: '#c89a62', aquifer: '#a89a80', saturated: '#7f9aa8' },

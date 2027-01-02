@@ -1,6 +1,7 @@
 // Interaction smoke test for the studio UI (dev tool): taps an animal (discovery +
 // field card), selects in Build mode (quick actions, resize), twists and pinches it,
-// resizes the phone panel by its header and taps a panel tab, and saves screenshots.
+// resizes the phone panel by its header and taps a panel tab, paints the land with a
+// material found in "More grounds", and saves screenshots.
 //   node tools/ui-check.mjs --out shots/ui-check
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -86,6 +87,39 @@ async function run(name, ctxOpts, phone) {
     console.log(name, 'tab tap opens the inventory:', await pg.evaluate(`!!document.querySelector('.dd-sheet input[placeholder^="Search species"]')`));
     await pg.screenshot({ path: path.join(OUT, `${name}-sheet.png`) });
   }
+  // more grounds: a material of the library, found by its name, joins the palette and is laid by the brush
+  const T = (t) => `[data-tour="${t}"]`, press = (sel) => pg.click(sel);
+  await pg.evaluate(() => { const e = window.__engine; e.select(null); e.frameCamera(true); });
+  if (phone) await press(T('sheet-edit'));
+  await pg.waitForTimeout(500);
+  await pg.evaluate((s) => { const d = document.querySelector(s); if (d && !d.open) d.querySelector('summary').click(); }, T('land-section'));
+  await press(T('landtab-paint'));
+  await press(T('more-grounds'));
+  await pg.waitForSelector(`${T('ground-materials')} img`, { timeout: 30000 });
+  await pg.waitForTimeout(1500);
+  await pg.screenshot({ path: path.join(OUT, `${name}-grounds.png`) });
+  await pg.fill(T('ground-search'), 'round cobbles');
+  await press('[data-material="medieval-round-cobbles"]');
+  await pg.waitForTimeout(700);
+  // (four metres of dry land, the nearest with nothing in front of it on the screen)
+  const way = await pg.evaluate(() => {
+    const e = window.__engine, t = e.terrain, view = e.renderer.domElement, r = view.getBoundingClientRect();
+    const seen = ([x, z]) => { const v = e.camera.position.clone().set(x, t.heightAt(x, z), z).project(e.camera); return [r.left + (v.x * 0.5 + 0.5) * r.width, r.top + (-v.y * 0.5 + 0.5) * r.height]; };
+    for (let z = t.depth * 0.45; z > -t.depth * 0.45; z -= 0.4) for (let x = -t.width * 0.35; x < t.width * 0.35 - 3; x++) {
+      const land = [0, 1, 2, 3].map((k) => [x + k, z]), screen = land.map(seen);
+      if (!land.some((p) => t.isUnderwater(...p)) && screen.every((p) => document.elementFromPoint(...p) === view)) return { land, screen };
+    }
+    return null;
+  });
+  await pg.mouse.move(...way.screen[0]);
+  await pg.mouse.down();
+  for (const p of way.screen) { await pg.mouse.move(...p, { steps: 3 }); await pg.waitForTimeout(150); }
+  await pg.mouse.up();
+  await pg.waitForTimeout(2500);
+  const laid = await pg.evaluate((p) => ({ ground: window.__engine.terrain.groundAt(...p).name, offered: [...document.querySelectorAll('[data-tour="paint-tools"] button')].some((b) => b.title === 'Medieval round cobbles') }), way.land[1]);
+  console.log(name, 'painted with a material:', JSON.stringify(laid));
+  if (laid.ground !== 'Medieval round cobbles' || !laid.offered) errors.push(`${name}: the cobbles are not laid, or are not among the grounds`);
+  await pg.screenshot({ path: path.join(OUT, `${name}-painted.png`) });
   await browser.close();
 }
 

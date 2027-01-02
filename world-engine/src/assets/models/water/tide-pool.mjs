@@ -63,6 +63,8 @@ const BASE = {
   water: '#2f7e95', foam: '#f5fbff', starfish: '#e0702f', anemone: '#d9547a', urchin: '#5b2d6e', mussel: '#22252c',
   barnacle: '#d8d2c2', kelp: '#6b5a2a', crab: '#c4502d', soil: '#5a4a3a',
 };
+/** what its zones are made of in the realistic look, beside what they usually are (see ../wear.mjs) */
+export const MADE = { rock: 'wet-sea-cliff', rockDark: 'wet-sea-cliff', algae: 'sheet-moss', starfish: 'starfish-skin', mussel: 'mussel-bed', barnacle: 'barnacles-on-rock', kelp: 'seaweed-bed' };
 export const COLORWAYS = {
   'default': { ...BASE },
   tropical: { ...BASE, rock: '#8b8273', pool: '#3fb6b2', water: '#28a9b8', starfish: '#2f7fe0', anemone: '#9b59d0', algae: '#4f9a4a' },

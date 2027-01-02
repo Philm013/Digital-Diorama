@@ -3,8 +3,8 @@
  * After the "Roomly" collection.
  */
 import { ball, both, box, brass, cloth, cream, cushion, cylinder, disk, earth, flame, glass, group, halfPi, iron,
-  lathe, metal, pieces, pillow, porcelain, random, ring, rod, shade, sheet, steps, stone, tau, texture, tone, tube,
-  wood } from './kit.mjs';
+  lathe, metal, pieces, pillow, porcelain, random, ring, rod, shade, sheet, steps, stone, tau, texture, thicket, tone,
+  tube, wood } from './kit.mjs';
 
 const water = (color) => glass(color, 0.82, { roughness: 0.14, metalness: 0.08 });
 
@@ -416,7 +416,7 @@ function flowerPlanter(g, color) {
   const blooms = ['#9d7cc4', '#eab949', '#df7658', '#fff8eb', '#e0899c'];
   for (let i = 0; i < 18; i++) {
     const x = -0.46 + (i / 17) * 0.92, z = (rng() - 0.5) * 0.22;
-    ball(g, greens[i % 3], 0.09, 0.085, 0.09, x, 0.42 + rng() * 0.05, z, 9);
+    ball(g, thicket(greens[i % 3], { id: 'boxwood-hedge', scale: 0.7 }), 0.09, 0.085, 0.09, x, 0.42 + rng() * 0.05, z, 9);
     for (let b = 0; b < 2; b++) {
       ball(g, blooms[(i + b) % 5], 0.038, 0.042, 0.038, x + (rng() - 0.5) * 0.08, 0.5 + rng() * 0.1, z + (rng() - 0.5) * 0.08, 8);
     }
@@ -424,8 +424,8 @@ function flowerPlanter(g, color) {
 }
 
 function gardenTree(g, color) {
-  const bark = wood('#6f4a30', true);
-  const greens = [color, shade(color, 0.06), shade(color, -0.07), '#7ca24e'];
+  const bark = { ...wood('#6f4a30', true), photo: 'oak-bark' };
+  const greens = [color, shade(color, 0.06), shade(color, -0.07), '#7ca24e'].map((c) => thicket(c, 'laurel-hedge'));
 
   // Flared root trunk + 3 main spreading canopy limbs
   cylinder(g, bark, 0.11, 1.38, 0, 0.68, 0, 0.19, 14);
@@ -443,8 +443,8 @@ function gardenTree(g, color) {
 }
 
 function cypressPine(g, color) {
-  const bark = wood('#6b462d', true);
-  const greens = [color, shade(color, 0.05), shade(color, -0.06)];
+  const bark = { ...wood('#6b462d', true), photo: 'cedar-bark' };
+  const greens = [color, shade(color, 0.05), shade(color, -0.06)].map((c) => thicket(c));
 
   cylinder(g, bark, 0.072, 0.72, 0, 0.36, 0, 0.1, 12);
   for (let i = 0; i < 6; i++) {
@@ -462,9 +462,9 @@ function cypressPine(g, color) {
 function hedge(g, color) {
   const rng = random(409);
 
-  const greens = [color, shade(color, 0.05), shade(color, -0.06), '#6b9448'];
+  const greens = [color, shade(color, 0.05), shade(color, -0.06), '#6b9448'].map((c) => thicket(c));
 
-  box(g, shade(color, -0.08), 1.5, 0.94, 0.44, 0, 0.5, 0, 0.16);
+  box(g, thicket(shade(color, -0.08)), 1.5, 0.94, 0.44, 0, 0.5, 0, 0.16);
   for (let i = 0; i < 34; i++) {
     const x = (rng() - 0.5) * 1.44;
     const y = 0.22 + rng() * 0.74;

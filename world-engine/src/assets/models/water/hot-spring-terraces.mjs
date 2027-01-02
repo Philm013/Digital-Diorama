@@ -56,6 +56,8 @@ const BASE = {
   travertine: '#f2efe6', travDark: '#d8d2c2', rim: '#fbfaf5', mat: '#d8803a', matLight: '#e8b060', ground: '#b8a888', soil: '#7a6a55',
   water: '#6fd0d8', deep: '#2fa0b8', foam: '#ffffff', steam: '#f6f8fa',
 };
+/** what its zones are made of in the realistic look, beside what they usually are (see ../wear.mjs) */
+export const MADE = { travertine: 'white-cave-curtains', travDark: 'white-cave-curtains', rim: ['tuff', 2], mat: 'wet-mud', matLight: 'wet-mud', ground: 'dry-topsoil' };
 export const COLORWAYS = {
   'default': { ...BASE },
   mammoth: { ...BASE, travertine: '#ece2cc', travDark: '#d2c4a4', mat: '#c87a3a', water: '#7fc8c0' },

@@ -71,6 +71,8 @@ const BASE = {
   staghorn: '#c9806b', tip: '#f2c3a8', table: '#6fa8a0', lettuce: '#a3b55a', fan: '#a8326e', sponge: '#7a3fa0',
   clam: '#5c6e7a', mantle: '#2d7fd0', anemone: '#e9a6c2', seagrass: '#4f8f45', water: '#2bb0c4', deep: '#0f6f8f', foam: '#f2ffff', bleach: '#f4f1ea', soil: '#b39d74',
 };
+/** what its zones are made of in the realistic look, beside what they usually are (see ../wear.mjs) */
+export const MADE = { sand: 'white-beach-sand', sandDark: 'white-beach-sand', soil: 'white-beach-sand', brain: 'brain-coral', brainGroove: 'brain-coral', staghorn: 'star-coral', table: 'star-coral', sponge: 'natural-sponge', bleach: 'bleached-brain-coral' };
 export const COLORWAYS = {
   'default': { ...BASE },
   pastel: { ...BASE, brain: '#f0c08a', staghorn: '#f0a8b0', table: '#9ccfc8', lettuce: '#c8d890', fan: '#d888b8', sponge: '#b89ad8' },

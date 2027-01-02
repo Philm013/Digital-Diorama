@@ -21,6 +21,8 @@ const BASE = {
   wall: '#eee7d6', trim: '#2f6f73', roof: '#4c5660', roofAlt: '#58636d', glass: '#8fc0d2', frame: '#f6f2e7', interior: '#dbcdb0',
   floor: '#8a6a4a', beam: '#6d5138', stone: '#8f8b82', clay: '#b9603f', ember: '#ff9a4a', cloth: '#c4574a'
 };
+/** what its zones are made of in the realistic look, beside what they usually are (see ../wear.mjs) */
+export const MADE = { wall: 'roughcast-render', trim: 'wood-painted', frame: 'wood-painted', interior: 'smooth-lime-plaster', roof: 'welsh-slate-roof', roofAlt: 'welsh-slate-roof', floor: 'european-oak-boards', stone: 'fieldstone-wall', clay: 'smooth-clay-plaster' };
 export const COLORWAYS = {
   default: { ...BASE },
   rustic: { ...BASE, wall: '#c9ab84', trim: '#8a3b2c', roof: '#7a4a38', roofAlt: '#885542', frame: '#efe3cb' },
@@ -150,7 +152,7 @@ export function createAsset(userParams = {}) {
   outlet.name = 'smoke_outlet';
   outlet.position.set(cx, ct + 0.45, 0);
   g.add(outlet);
-  Object.assign(g.userData, { setNight, update });
+  Object.assign(g.userData, { zones: C, setNight, update });
   return g;
 }
 export default createAsset;

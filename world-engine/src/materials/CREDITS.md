@@ -15,11 +15,11 @@ thanks. The rest came with a package of this repository, named beside it.
 | brick-mixed | Small mixed brick | [church_bricks_02](https://polyhaven.com/a/church_bricks_02) | Poly Haven, Rob Tuytel | CC0 |
 | brick-yellow | Yellow stock brick | [yellow_brick](https://polyhaven.com/a/yellow_brick) | Poly Haven, Rob Tuytel | CC0 |
 | brick-buff | Buff facing brick | [brick_wall_07](https://polyhaven.com/a/brick_wall_07) | Poly Haven, Dimitrios Savva | CC0 |
-| brick-white | Whitewashed brick | [whitewashed_brick](https://polyhaven.com/a/whitewashed_brick) | Poly Haven, Charlotte Baglioni | CC0 |
+| brick-white | Whitewashed brick, photographed | [whitewashed_brick](https://polyhaven.com/a/whitewashed_brick) | Poly Haven, Charlotte Baglioni | CC0 |
 | brick-ancient | Ancient worn brick | [castle_brick_02_red](https://polyhaven.com/a/castle_brick_02_red) | Poly Haven, Rob Tuytel | CC0 |
 | brick-mossy | Mossy brick | [mossy_brick](https://polyhaven.com/a/mossy_brick) | Poly Haven, Amal Kumar | CC0 |
 | brick-plaster | Plaster fallen off brick | [damaged_plaster](https://polyhaven.com/a/damaged_plaster) | Poly Haven, Amal Kumar | CC0 |
-| stone-field | Fieldstone wall | [stone_wall](https://polyhaven.com/a/stone_wall) | Poly Haven, Dario Barresi, Charlotte Baglioni | CC0 |
+| stone-field | Fieldstone wall, photographed | [stone_wall](https://polyhaven.com/a/stone_wall) | Poly Haven, Dario Barresi, Charlotte Baglioni | CC0 |
 | stone-slate | Slate rubble wall | [castle_wall_slates](https://polyhaven.com/a/castle_wall_slates) | Poly Haven, Rob Tuytel | CC0 |
 | stone-ledge | Stacked ledge stone | [rustic_stone_wall_02](https://polyhaven.com/a/rustic_stone_wall_02) | Poly Haven, Amal Kumar | CC0 |
 | stone-cream | Cream random stone | [rock_wall_11](https://polyhaven.com/a/rock_wall_11) | Poly Haven, Dimitrios Savva | CC0 |
@@ -44,7 +44,7 @@ thanks. The rest came with a package of this repository, named beside it.
 | roof-plain-moss | Mossy plain tiles | [roof_07](https://polyhaven.com/a/roof_07) | Poly Haven, Rob Tuytel | CC0 |
 | roof-clay | Flat clay tiles | [clay_roof_tiles_03](https://polyhaven.com/a/clay_roof_tiles_03) | Poly Haven, Amal Kumar | CC0 |
 | roof-barrel | Barrel tiles | [clay_roof_tiles_02](https://polyhaven.com/a/clay_roof_tiles_02) | Poly Haven, Amal Kumar | CC0 |
-| roof-pantile | Weathered pantiles | [roof_09](https://polyhaven.com/a/roof_09) | Poly Haven, Rob Tuytel | CC0 |
+| roof-pantile | Weathered pantiles, photographed | [roof_09](https://polyhaven.com/a/roof_09) | Poly Haven, Rob Tuytel | CC0 |
 | roof-pantile-moss | Mossy pantiles | [roof_3](https://polyhaven.com/a/roof_3) | Poly Haven, Rob Tuytel | CC0 |
 | roof-interlocking | Ribbed interlocking tiles | [roof_tiles](https://polyhaven.com/a/roof_tiles) | Poly Haven, Stephan Seeliger | CC0 |
 | roof-shingle | Oak shingles | [roof_slates_02](https://polyhaven.com/a/roof_slates_02) | Poly Haven, Rob Tuytel | CC0 |
@@ -52,12 +52,12 @@ thanks. The rest came with a package of this repository, named beside it.
 | roof-thatch | Reed thatch | [reed_roof_04](https://polyhaven.com/a/reed_roof_04) | Poly Haven, Rob Tuytel | CC0 |
 | roof-thatch-old | Old dark thatch | [riet_01](https://polyhaven.com/a/riet_01) | Poly Haven, Rob Tuytel | CC0 |
 | roof-thatch-fine | Combed straw thatch | [ThatchedRoof001A](https://ambientcg.com/a/ThatchedRoof001A) | ambientCG, Lennart Demes | CC0 |
-| metal-corrugated | Corrugated iron | [corrugated_iron](https://polyhaven.com/a/corrugated_iron) | Poly Haven, Jenelle van Heerden, Dimitrios Savva | CC0 |
+| metal-corrugated | Corrugated iron, photographed | [corrugated_iron](https://polyhaven.com/a/corrugated_iron) | Poly Haven, Jenelle van Heerden, Dimitrios Savva | CC0 |
 | metal-corrugated-blue | Painted corrugated sheet | [corrugated_iron_03](https://polyhaven.com/a/corrugated_iron_03) | Poly Haven, Charlotte Baglioni | CC0 |
 | metal-corrugated-old | Battered corrugated iron | [worn_corrugated_iron](https://polyhaven.com/a/worn_corrugated_iron) | Poly Haven, Jenelle van Heerden, Dimitrios Savva | CC0 |
 | metal-profile | Profiled steel sheet | [box_profile_metal_sheet](https://polyhaven.com/a/box_profile_metal_sheet) | Poly Haven, Amal Kumar | CC0 |
 | metal-profile-green | Stained profiled sheet | [factory_wall](https://polyhaven.com/a/factory_wall) | Poly Haven, Rob Tuytel | CC0 |
-| metal-shutter | Roller shutter | [painted_metal_shutter](https://polyhaven.com/a/painted_metal_shutter) | Poly Haven, Dario Barresi, Rico Cilliers, Charlotte Baglioni | CC0 |
+| metal-shutter | Roller shutter, photographed | [painted_metal_shutter](https://polyhaven.com/a/painted_metal_shutter) | Poly Haven, Dario Barresi, Rico Cilliers, Charlotte Baglioni | CC0 |
 | metal-painted | Scratched painted metal | [green_metal_rust](https://polyhaven.com/a/green_metal_rust) | Poly Haven, Rob Tuytel | CC0 |
 | metal-painted-blue | Blue painted plate | [blue_metal_plate](https://polyhaven.com/a/blue_metal_plate) | Poly Haven, Rob Tuytel | CC0 |
 | metal-flaking | Flaking painted metal | [PaintedMetal012](https://ambientcg.com/a/PaintedMetal012) | ambientCG, Lennart Demes | CC0 |
@@ -69,10 +69,10 @@ thanks. The rest came with a package of this repository, named beside it.
 | metal-plates-old | Old rusty plate | [MetalPlates013](https://ambientcg.com/a/MetalPlates013) | ambientCG, Lennart Demes | CC0 |
 | metal-steel | Brushed steel | [Metal009](https://ambientcg.com/a/Metal009) | ambientCG, Lennart Demes | CC0 |
 | metal-iron | Dark iron | [Metal046B](https://ambientcg.com/a/Metal046B) | ambientCG, Lennart Demes | CC0 |
-| metal-galvanised | Galvanised steel | [Metal039](https://ambientcg.com/a/Metal039) | ambientCG, Lennart Demes | CC0 |
+| metal-galvanised | Galvanised steel, photographed | [Metal039](https://ambientcg.com/a/Metal039) | ambientCG, Lennart Demes | CC0 |
 | metal-lead | Lead sheet | [Metal014](https://ambientcg.com/a/Metal014) | ambientCG, Lennart Demes | CC0 |
 | metal-copper | Copper | [Metal047A](https://ambientcg.com/a/Metal047A) | ambientCG, Lennart Demes | CC0 |
-| metal-verdigris | Verdigris copper | [Metal058C](https://ambientcg.com/a/Metal058C) | ambientCG, Lennart Demes | CC0 |
+| metal-verdigris | Verdigris copper, photographed | [Metal058C](https://ambientcg.com/a/Metal058C) | ambientCG, Lennart Demes | CC0 |
 | metal-bronze | Bronze | [Metal047B](https://ambientcg.com/a/Metal047B) | ambientCG, Lennart Demes | CC0 |
 | metal-brass | Brass | [Metal048C](https://ambientcg.com/a/Metal048C) | ambientCG, Lennart Demes | CC0 |
 | metal-gold | Gold | [Metal034](https://ambientcg.com/a/Metal034) | ambientCG, Lennart Demes | CC0 |
@@ -103,12 +103,12 @@ thanks. The rest came with a package of this repository, named beside it.
 | wood-decking | Rough decking | [plank_flooring_03](https://polyhaven.com/a/plank_flooring_03) | Poly Haven, Jenelle van Heerden, Matterfield | CC0 |
 | wood-reclaimed | Mixed reclaimed boards | [raw_plank_wall](https://polyhaven.com/a/raw_plank_wall) | Poly Haven, Dimitrios Savva | CC0 |
 | wood-cladding | Planed cladding | [wooden_planks](https://polyhaven.com/a/wooden_planks) | Poly Haven, Dario Barresi, Charlotte Baglioni | CC0 |
-| wood-siding-white | White clapboard | [WoodSiding009](https://ambientcg.com/a/WoodSiding009) | ambientCG, Lennart Demes | CC0 |
+| wood-siding-white | White clapboard, photographed | [WoodSiding009](https://ambientcg.com/a/WoodSiding009) | ambientCG, Lennart Demes | CC0 |
 | wood-siding-dark | Brown weatherboard | [WoodSiding007](https://ambientcg.com/a/WoodSiding007) | ambientCG, Lennart Demes | CC0 |
 | wood-siding-smooth | Smooth painted siding | [exterior_wall_cladding_03](https://polyhaven.com/a/exterior_wall_cladding_03) | Poly Haven, Charlotte Baglioni | CC0 |
 | wood-shiplap | Rough lap siding | [weathered_plank_siding](https://polyhaven.com/a/weathered_plank_siding) | Poly Haven, Dimitrios Savva | CC0 |
 | wood-logs | Log wall | [WoodSiding006](https://ambientcg.com/a/WoodSiding006) | ambientCG, Lennart Demes | CC0 |
-| wood-halflogs | Mossy half-logs | [beam_wall_01](https://polyhaven.com/a/beam_wall_01) | Poly Haven, Rob Tuytel | CC0 |
+| wood-halflogs | Mossy half-logs, photographed | [beam_wall_01](https://polyhaven.com/a/beam_wall_01) | Poly Haven, Rob Tuytel | CC0 |
 | wood-bark-boards | Bark-edged boards | [wood_trunk_wall](https://polyhaven.com/a/wood_trunk_wall) | Poly Haven, Amal Kumar | CC0 |
 | wood-studded | Studded castle timber | [medieval_wood](https://polyhaven.com/a/medieval_wood) | Poly Haven, Rob Tuytel | CC0 |
 | wood-gate | Old boarded gate | [wooden_gate](https://polyhaven.com/a/wooden_gate) | Poly Haven, Amal Kumar | CC0 |
@@ -121,7 +121,7 @@ thanks. The rest came with a package of this repository, named beside it.
 | plaster-stucco | White stucco | [white_stucco_02](https://polyhaven.com/a/white_stucco_02) | Poly Haven, Dimitrios Savva | CC0 |
 | plaster-harled | Harling | [rough_concrete](https://polyhaven.com/a/rough_concrete) | Poly Haven, Dimitrios Savva | CC0 |
 | plaster-smooth | Smooth white render | [PaintedPlaster017](https://ambientcg.com/a/PaintedPlaster017) | ambientCG, Lennart Demes | CC0 |
-| plaster-fan | Combed plaster | [patterned_clay_plaster](https://polyhaven.com/a/patterned_clay_plaster) | Poly Haven, Amal Kumar | CC0 |
+| plaster-fan | Combed plaster, photographed | [patterned_clay_plaster](https://polyhaven.com/a/patterned_clay_plaster) | Poly Haven, Amal Kumar | CC0 |
 | plaster-clay | Clay plaster | [clay_plaster](https://polyhaven.com/a/clay_plaster) | Poly Haven, Amal Kumar | CC0 |
 | plaster-mossy | Damp mossy render | [worn_mossy_plasterwall](https://polyhaven.com/a/worn_mossy_plasterwall) | Poly Haven, Amal Kumar | CC0 |
 | plaster-chipped | Chipped render | [PaintedPlaster015](https://ambientcg.com/a/PaintedPlaster015) | ambientCG, Lennart Demes | CC0 |
@@ -133,10 +133,10 @@ thanks. The rest came with a package of this repository, named beside it.
 | concrete-old | Pitted dirty concrete | [dirty_concrete](https://polyhaven.com/a/dirty_concrete) | Poly Haven, Rob Tuytel | CC0 |
 | concrete-patched | Patched concrete | [concrete_wall_007](https://polyhaven.com/a/concrete_wall_007) | Poly Haven, Dario Barresi, Rico Cilliers, Charlotte Baglioni | CC0 |
 | concrete-cracked | Cracked concrete | [cracked_concrete](https://polyhaven.com/a/cracked_concrete) | Poly Haven, Dimitrios Savva | CC0 |
-| concrete-brushed | Brushed concrete | [brushed_concrete](https://polyhaven.com/a/brushed_concrete) | Poly Haven, Dario Barresi, Dimitrios Savva | CC0 |
+| concrete-brushed | Brushed concrete, photographed | [brushed_concrete](https://polyhaven.com/a/brushed_concrete) | Poly Haven, Dario Barresi, Dimitrios Savva | CC0 |
 | concrete-slab | Ribbed concrete slab | [concrete_slab_wall](https://polyhaven.com/a/concrete_slab_wall) | Poly Haven, Dimitrios Savva | CC0 |
 | paving-cobbles | Grey cobbles | [cobblestone_floor_08](https://polyhaven.com/a/cobblestone_floor_08) | Poly Haven, Rob Tuytel | CC0 |
-| paving-cobbles-mossy | Mossy cobbles | [cobblestone_floor_04](https://polyhaven.com/a/cobblestone_floor_04) | Poly Haven, Rob Tuytel | CC0 |
+| paving-cobbles-mossy | Mossy cobbles, photographed | [cobblestone_floor_04](https://polyhaven.com/a/cobblestone_floor_04) | Poly Haven, Rob Tuytel | CC0 |
 | paving-cobbles-track | Overgrown cobbled track | [cobblestone_large_01](https://polyhaven.com/a/cobblestone_large_01) | Poly Haven, Rob Tuytel | CC0 |
 | paving-setts | Granite setts | [PavingStones070](https://ambientcg.com/a/PavingStones070) | ambientCG, Lennart Demes | CC0 |
 | paving-fan | Fan-laid setts | [patterned_cobblestone](https://polyhaven.com/a/patterned_cobblestone) | Poly Haven, Rob Tuytel | CC0 |
@@ -148,15 +148,15 @@ thanks. The rest came with a package of this repository, named beside it.
 | paving-slate | Green slate flags | [stone_tiles](https://polyhaven.com/a/stone_tiles) | Poly Haven, Christopher Melani | CC0 |
 | paving-granite | Mixed granite slabs | [pavement_02](https://polyhaven.com/a/pavement_02) | Poly Haven, Dario Barresi, Charlotte Baglioni | CC0 |
 | paving-sandstone | Worn sandstone flags | [red_sandstone_pavement](https://polyhaven.com/a/red_sandstone_pavement) | Poly Haven, Amal Kumar | CC0 |
-| paving-slabs | Concrete paving slabs | [concrete_pavement](https://polyhaven.com/a/concrete_pavement) | Poly Haven, Charlotte Baglioni | CC0 |
-| paving-brick | Herringbone brick paving | [herringbone_pavement](https://polyhaven.com/a/herringbone_pavement) | Poly Haven, Charlotte Baglioni | CC0 |
+| paving-slabs | Concrete paving slabs, photographed | [concrete_pavement](https://polyhaven.com/a/concrete_pavement) | Poly Haven, Charlotte Baglioni | CC0 |
+| paving-brick | Herringbone brick paving, photographed | [herringbone_pavement](https://polyhaven.com/a/herringbone_pavement) | Poly Haven, Charlotte Baglioni | CC0 |
 | paving-hex | Hexagon pavers | [hexagonal_concrete_paving](https://polyhaven.com/a/hexagonal_concrete_paving) | Poly Haven, Stephan Seeliger | CC0 |
 | paving-patchwork | Patchwork setts | [patterned_paving_02](https://polyhaven.com/a/patterned_paving_02) | Poly Haven, Dimitrios Savva | CC0 |
 | road-asphalt | Asphalt | [clean_asphalt](https://polyhaven.com/a/clean_asphalt) | Poly Haven, Dimitrios Savva | CC0 |
-| road-asphalt-old | Cracked asphalt | [asphalt_02](https://polyhaven.com/a/asphalt_02) | Poly Haven, Rob Tuytel | CC0 |
+| road-asphalt-old | Cracked asphalt, photographed | [asphalt_02](https://polyhaven.com/a/asphalt_02) | Poly Haven, Rob Tuytel | CC0 |
 | road-chippings | Stone chippings in tar | [asphalt_floor](https://polyhaven.com/a/asphalt_floor) | Poly Haven, eye-candy.xyz | CC0 |
 | road-dirt | Red dirt road | [gravel_road](https://polyhaven.com/a/gravel_road) | Poly Haven, Amal Kumar | CC0 |
-| tile-terracotta | Terracotta floor tiles | [terracotta_floor_tiles](https://polyhaven.com/a/terracotta_floor_tiles) | Poly Haven, Dimitrios Savva | CC0 |
+| tile-terracotta | Terracotta floor tiles, photographed | [terracotta_floor_tiles](https://polyhaven.com/a/terracotta_floor_tiles) | Poly Haven, Dimitrios Savva | CC0 |
 | tile-quarry | Brown quarry tiles | [brown_floor_tiles](https://polyhaven.com/a/brown_floor_tiles) | Poly Haven, Rob Tuytel | CC0 |
 | tile-checker | Worn chequered floor | [checkered_pavement_tiles](https://polyhaven.com/a/checkered_pavement_tiles) | Poly Haven, Amal Kumar | CC0 |
 | tile-checker-marble | Chequered marble floor | [Tiles074](https://ambientcg.com/a/Tiles074) | ambientCG, Lennart Demes | CC0 |
@@ -181,13 +181,13 @@ thanks. The rest came with a package of this repository, named beside it.
 | leaves-autumn | Autumn leaves | [leaves_forest_ground](https://polyhaven.com/a/leaves_forest_ground) | Poly Haven, Dario Barresi, Dimitrios Savva | CC0 |
 | leaves-beech | Fallen beech leaves | [dry_decay_leaves](https://polyhaven.com/a/dry_decay_leaves) | Poly Haven, Amal Kumar | CC0 |
 | leaves-scattered | Leaves on gravel | [forest_floor](https://polyhaven.com/a/forest_floor) | Poly Haven, eye-candy.xyz | CC0 |
-| soil-forest | Forest soil | [forest_ground_06](https://polyhaven.com/a/forest_ground_06) | Poly Haven, Charlotte Baglioni | CC0 |
+| soil-forest | Forest soil, photographed | [forest_ground_06](https://polyhaven.com/a/forest_ground_06) | Poly Haven, Charlotte Baglioni | CC0 |
 | soil-stony | Stony soil | [forest_ground_04](https://polyhaven.com/a/forest_ground_04) | Poly Haven, Rob Tuytel, Rico Cilliers | CC0 |
 | soil-farm | Ploughed soil | [farm_soil](https://polyhaven.com/a/farm_soil) | Poly Haven, Amal Kumar | CC0 |
 | soil-red | Red laterite | [red_laterite_soil_stones](https://polyhaven.com/a/red_laterite_soil_stones) | Poly Haven, Amal Kumar | CC0 |
 | soil-dry | Dry savanna ground | [dry_ground_rocks](https://polyhaven.com/a/dry_ground_rocks) | Poly Haven, Rob Tuytel | CC0 |
 | soil-clover | Clover on earth | [brown_mud_leaves_01](https://polyhaven.com/a/brown_mud_leaves_01) | Poly Haven, Rob Tuytel | CC0 |
-| soil-ash | Burnt ground | [burned_ground_01](https://polyhaven.com/a/burned_ground_01) | Poly Haven, Rob Tuytel | CC0 |
+| soil-ash | Burnt ground, photographed | [burned_ground_01](https://polyhaven.com/a/burned_ground_01) | Poly Haven, Rob Tuytel | CC0 |
 | mud | Mud | [brown_mud](https://polyhaven.com/a/brown_mud) | Poly Haven, Rob Tuytel | CC0 |
 | mud-cracked | Cracked dry mud | [mud_cracked_dry_03](https://polyhaven.com/a/mud_cracked_dry_03) | Poly Haven, Dario Barresi, Dimitrios Savva | CC0 |
 | sand | Sand | [Ground080](https://ambientcg.com/a/Ground080) | ambientCG, Lennart Demes | CC0 |
@@ -199,14 +199,14 @@ thanks. The rest came with a package of this repository, named beside it.
 | sand-red | Red sand | [sandy_gravel_02](https://polyhaven.com/a/sandy_gravel_02) | Poly Haven, Dario Barresi | CC0 |
 | gravel | Fine gravel | [gravel_floor](https://polyhaven.com/a/gravel_floor) | Poly Haven, Jenelle van Heerden, Matterfield | CC0 |
 | gravel-grey | Grey grit | [clean_pebbles](https://polyhaven.com/a/clean_pebbles) | Poly Haven, Dario Barresi, Charlotte Baglioni | CC0 |
-| pebbles | River pebbles | [ganges_river_pebbles](https://polyhaven.com/a/ganges_river_pebbles) | Poly Haven, Amal Kumar | CC0 |
+| pebbles | River pebbles, photographed | [ganges_river_pebbles](https://polyhaven.com/a/ganges_river_pebbles) | Poly Haven, Amal Kumar | CC0 |
 | pebbles-dry | Dry river stones | [dry_river_pebbles](https://polyhaven.com/a/dry_river_pebbles) | Poly Haven, Amal Kumar | CC0 |
 | scree | Scree | [rocks_ground_01](https://polyhaven.com/a/rocks_ground_01) | Poly Haven, Rob Tuytel | CC0 |
 | track-rocky | Rocky track | [rocky_trail](https://polyhaven.com/a/rocky_trail) | Poly Haven, Amal Kumar | CC0 |
-| coral-gravel | Coral rubble | [coral_gravel](https://polyhaven.com/a/coral_gravel) | Poly Haven, Rob Tuytel | CC0 |
+| coral-gravel | Coral rubble, photographed | [coral_gravel](https://polyhaven.com/a/coral_gravel) | Poly Haven, Rob Tuytel | CC0 |
 | snow | Snow | [Snow010A](https://ambientcg.com/a/Snow010A) | ambientCG, Lennart Demes | CC0 |
-| snow-crust | Wind-packed snow | [snow_02](https://polyhaven.com/a/snow_02) | Poly Haven, Rob Tuytel | CC0 |
-| snow-melting | Melting snow on grass | [snow_03](https://polyhaven.com/a/snow_03) | Poly Haven, Rob Tuytel | CC0 |
+| snow-crust | Wind-packed snow, photographed | [snow_02](https://polyhaven.com/a/snow_02) | Poly Haven, Rob Tuytel | CC0 |
+| snow-melting | Melting snow on grass, photographed | [snow_03](https://polyhaven.com/a/snow_03) | Poly Haven, Rob Tuytel | CC0 |
 | ice | Cracked ice | [Ice003](https://ambientcg.com/a/Ice003) | ambientCG, Lennart Demes | CC0 |
 | rock-mossy | Lichened rock | [mossy_rock](https://polyhaven.com/a/mossy_rock) | Poly Haven, Rob Tuytel | CC0 |
 | rock-brown | Brown rock face | [rock_face_03](https://polyhaven.com/a/rock_face_03) | Poly Haven, Dario Barresi, Rico Cilliers | CC0 |
@@ -225,12 +225,12 @@ thanks. The rest came with a package of this repository, named beside it.
 | bark-oak | Mossy oak bark | [bark_brown_02](https://polyhaven.com/a/bark_brown_02) | Poly Haven, Rob Tuytel | CC0 |
 | bark-pine | Pine bark | [pine_bark](https://polyhaven.com/a/pine_bark) | Poly Haven, Dimitrios Savva | CC0 |
 | bark-willow | Deep furrowed bark | [bark_willow_02](https://polyhaven.com/a/bark_willow_02) | Poly Haven, Charlotte Baglioni | CC0 |
-| bark-palm | Palm trunk | [palm_tree_bark](https://polyhaven.com/a/palm_tree_bark) | Poly Haven, Dimitrios Savva, Rico Cilliers | CC0 |
+| bark-palm | Palm trunk, photographed | [palm_tree_bark](https://polyhaven.com/a/palm_tree_bark) | Poly Haven, Dimitrios Savva, Rico Cilliers | CC0 |
 | bark-mossy | Moss-covered bark | [Bark016](https://ambientcg.com/a/Bark016) | ambientCG, Lennart Demes | CC0 |
 | bark-ash | Fissured bark | [Bark012](https://ambientcg.com/a/Bark012) | ambientCG, Lennart Demes | CC0 |
 | bark-pale | Pale smooth bark | [Bark007](https://ambientcg.com/a/Bark007) | ambientCG, Lennart Demes | CC0 |
 | bark-plane | Flaking plane bark | [japanese_sycamore](https://polyhaven.com/a/japanese_sycamore) | Poly Haven, Charlotte Baglioni | CC0 |
-| bark-cedar | Cedar bark | [japanese_cedar_bark](https://polyhaven.com/a/japanese_cedar_bark) | Poly Haven, Charlotte Baglioni | CC0 |
+| bark-cedar | Cedar bark, photographed | [japanese_cedar_bark](https://polyhaven.com/a/japanese_cedar_bark) | Poly Haven, Charlotte Baglioni | CC0 |
 | cloth-hessian | Hessian | [hessian_230](https://polyhaven.com/a/hessian_230) | Poly Haven, colormass, Rico Cilliers | CC0 |
 | cloth-linen | Linen | [rough_linen](https://polyhaven.com/a/rough_linen) | Poly Haven, colormass, Rico Cilliers | CC0 |
 | cloth-canvas | Canvas | [Fabric066](https://ambientcg.com/a/Fabric066) | ambientCG, Lennart Demes | CC0 |
@@ -249,7 +249,6 @@ thanks. The rest came with a package of this repository, named beside it.
 | bamboo | Bamboo canes | [Bamboo001C](https://ambientcg.com/a/Bamboo001C) | ambientCG, Lennart Demes | CC0 |
 | bamboo-dry | Dry bamboo wall | [bamboo_wall](https://polyhaven.com/a/bamboo_wall) | Poly Haven, Amal Kumar | CC0 |
 | cork | Cork | [Cork004](https://ambientcg.com/a/Cork004) | ambientCG, Lennart Demes | CC0 |
-| cardboard | Cardboard | [Cardboard004](https://ambientcg.com/a/Cardboard004) | ambientCG, Lennart Demes | CC0 |
 | reef-living | Living reef | reef.webp | Water 3 | not stated |
 | rock-jointed | Jointed grey rock | rock.webp | Water 3 | not stated |
 | forest-mossy | Mossy woodland floor | forest.webp | Water 3 | not stated |

@@ -3,7 +3,7 @@
  * After the "Roomly" collection.
  */
 import * as THREE from 'three';
-import { ball, both, box, brass, cylinder, earth, flame, glass, halfPi, iron, mesh, metal, pieces, plain, plane, ring,
+import { ball, both, box, brass, cylinder, earth, flame, glass, gloss, halfPi, iron, mesh, metal, pieces, plain, plane, ring,
   rod, shade, sheet, sides, steps, stone, tau, tone, wood } from './kit.mjs';
 
 // The front of the wall is z = 0; frames reach through its thickness.
@@ -54,8 +54,8 @@ function around(g, m, w, h, hole) {
 
 /** a wall w by h with a round-headed opening and its moulding; gives the opening's radius and where its arch springs */
 function arched(g, color, w, h) {
-  const r = w / 2 - 0.06, spring = h - r - 0.06, trim = shade(color, 0.03);
-  around(g, color, w + 0.02, h + 0.02, (s) => {
+  const r = w / 2 - 0.06, spring = h - r - 0.06, trim = gloss(shade(color, 0.03));
+  around(g, gloss(color), w + 0.02, h + 0.02, (s) => {
     s.moveTo(-r, 0);
     s.lineTo(r, 0);
     s.lineTo(r, spring);
@@ -118,11 +118,12 @@ function stairs(g, color) {
 }
 
 function pillar(g, color) {
-  box(g, shade(color, -0.03), 0.42, 0.16, 0.42, 0, 0.08, 0, 0.012);
-  box(g, color, 0.36, 0.1, 0.36, 0, 0.2, 0, 0.01);
-  box(g, color, 0.3, 2.38, 0.3, 0, 1.44, 0, 0.014);
-  box(g, color, 0.36, 0.09, 0.36, 0, 2.68, 0, 0.01);
-  box(g, shade(color, -0.03), 0.42, 0.12, 0.42, 0, 2.8, 0, 0.012);
+  const shaft = stone(color, 'smooth-lime-plaster'), foot = stone(shade(color, -0.03), 'smooth-lime-plaster');
+  box(g, foot, 0.42, 0.16, 0.42, 0, 0.08, 0, 0.012);
+  box(g, shaft, 0.36, 0.1, 0.36, 0, 0.2, 0, 0.01);
+  box(g, shaft, 0.3, 2.38, 0.3, 0, 1.44, 0, 0.014);
+  box(g, shaft, 0.36, 0.09, 0.36, 0, 2.68, 0, 0.01);
+  box(g, foot, 0.42, 0.12, 0.42, 0, 2.8, 0, 0.012);
 }
 
 /** capped square posts at the ends of a fence w long */
@@ -184,10 +185,10 @@ function porchSteps(g, color) {
 }
 
 function pictureWindow(g, color, { sill }) {
-  const w = 2.68, h = 1.7, rail = metal('#765335');
-  glazing(g, color, w, h, 3, [0.584]);
-  windowSill(g, color, w);
-  casing(g, color, w, h);
+  const w = 2.68, h = 1.7, rail = metal('#765335'), m = gloss(color);
+  glazing(g, m, w, h, 3, [0.584]);
+  windowSill(g, m, w);
+  casing(g, m, w, h);
   rod(g, rail, [-w / 2 - 0.395, h + 0.142, 0.14], [w / 2 + 0.395, h + 0.142, 0.14], 0.021);
   for (const sign of [-1, 1]) {
     ball(g, rail, 0.041, 0.041, 0.041, sign * (w / 2 + 0.395), h + 0.142, 0.14);
@@ -197,42 +198,42 @@ function pictureWindow(g, color, { sill }) {
 }
 
 function sashWindow(g, color) {
-  const w = 1.32, h = 1.5;
-  glazing(g, color, w, h, 2, [0.5]);
-  windowSill(g, color, w);
-  casing(g, color, w, h);
+  const w = 1.32, h = 1.5, m = gloss(color);
+  glazing(g, m, w, h, 2, [0.5]);
+  windowSill(g, m, w);
+  casing(g, m, w, h);
 }
 
 function bayWindow(g, color) {
-  const w = 1.66, h = 2.23;
-  glazing(g, color, w, h, 2, [0.31, 0.66]);
-  windowSill(g, color, w);
-  casing(g, color, w, h);
+  const w = 1.66, h = 2.23, m = gloss(color);
+  glazing(g, m, w, h, 2, [0.31, 0.66]);
+  windowSill(g, m, w);
+  casing(g, m, w, h);
 }
 
 function archWindow(g, color) {
-  const w = 1.44, h = 1.94, [r, spring] = arched(g, color, w, h);
+  const w = 1.44, h = 1.94, [r, spring] = arched(g, color, w, h), m = gloss(color);
   pane(g, w - 0.06, h - 0.06);
   // Vertical & horizontal mullions + radiating fanlight spokes
-  box(g, color, 0.048, h - 0.08, 0.05, 0, h / 2, -0.04, 0.003);
-  for (const y of [spring, spring * 0.5]) box(g, color, w - 0.08, 0.048, 0.05, 0, y, -0.04, 0.003);
+  box(g, m, 0.048, h - 0.08, 0.05, 0, h / 2, -0.04, 0.003);
+  for (const y of [spring, spring * 0.5]) box(g, m, w - 0.08, 0.048, 0.05, 0, y, -0.04, 0.003);
   for (const a of [Math.PI * 0.25, Math.PI * 0.75]) {
-    rod(g, color, [0, spring, -0.04], [Math.cos(a) * r, spring + Math.sin(a) * r, -0.04], 0.018);
+    rod(g, m, [0, spring, -0.04], [Math.cos(a) * r, spring + Math.sin(a) * r, -0.04], 0.018);
   }
-  box(g, color, w + 0.18, 0.062, 0.3, 0, -0.03, 0.012, 0.008);
+  box(g, m, w + 0.18, 0.062, 0.3, 0, -0.03, 0.012, 0.008);
 }
 
 function roundWindow(g, color) {
-  const w = 1.06, r = w / 2 - 0.07;
-  around(g, '#f5efe3', w + 0.02, w + 0.02, (s) => s.absarc(0, w / 2, r, 0, tau, false));
+  const w = 1.06, r = w / 2 - 0.07, m = gloss(color);
+  around(g, stone('#f5efe3', 'smooth-lime-plaster'), w + 0.02, w + 0.02, (s) => s.absarc(0, w / 2, r, 0, tau, false));
   pane(g, w - 0.06, w - 0.06);
-  ring(g, color, r + 0.018, 0.044, 0, w / 2, 0.015, false).scale.z = 1.6;
-  box(g, color, 0.04, r * 2, 0.048, 0, w / 2, -0.03, 0.004);
-  box(g, color, r * 2, 0.04, 0.048, 0, w / 2, -0.03, 0.004);
+  ring(g, m, r + 0.018, 0.044, 0, w / 2, 0.015, false).scale.z = 1.6;
+  box(g, m, 0.04, r * 2, 0.048, 0, w / 2, -0.03, 0.004);
+  box(g, m, r * 2, 0.04, 0.048, 0, w / 2, -0.03, 0.004);
 }
 
 function cottageWindow(g, color) {
-  const w = 1.38, h = 1.42, m = '#fcf7ed', shutter = wood(color, true);
+  const w = 1.38, h = 1.42, m = gloss('#fcf7ed'), shutter = wood(color, true);
   pane(g, w, h);
   box(g, m, 0.056, h, 0.064, 0, h / 2, -0.034, 0.004);
   box(g, m, w, 0.052, 0.06, 0, h * 0.52, -0.033, 0.003);
@@ -280,14 +281,14 @@ function panelDoor(g, color) {
 }
 
 function frenchDoors(g, color) {
-  const w = 1.62, h = 2.34;
-  glazing(g, color, w, h, 2, [0.31, 0.66]);
-  for (const s of [-1, 1]) box(g, color, 0.795, 0.41, 0.068, s * 0.407, 0.215, -0.054, 0.014);
+  const w = 1.62, h = 2.34, m = gloss(color);
+  glazing(g, m, w, h, 2, [0.31, 0.66]);
+  for (const s of [-1, 1]) box(g, m, 0.795, 0.41, 0.068, s * 0.407, 0.215, -0.054, 0.014);
   knob(g, 0.07, true);
-  casing(g, color, w, h);
+  casing(g, m, w, h);
 }
 
-const doorway = (g, color) => casing(g, color, 1.28, 2.3);
+const doorway = (g, color) => casing(g, gloss(color), 1.28, 2.3);
 
 function patioSlider(g, color) {
   const w = 2.38, h = 2.34, m = metal(color);

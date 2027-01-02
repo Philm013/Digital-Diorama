@@ -3,7 +3,7 @@
  * A botanical, stylized-natural procedural broadleaf tree for three.js with
  * multi-tier ramified branching, full canopy foliage coverage, and species profiles:
  * gnarled oak, slender aspen, domed maple, weeping willow, and stylized hero tree.
- * One import, no loaders, one draw call option. With the setting `real` it wears photographed bark and leaves
+ * One import, no loaders, one draw call option. With the setting `real` it wears bark of the library and photographed leaves
  * (see materials/dress.mjs and materials/leaves.mjs), in three draws.
  *
  * QUICK START
@@ -301,7 +301,7 @@ const PROFILE = {
     crownWidth: 1.05, crownLift: 0.95,
     leaves: 9, leafLength: 0.14, leafWidth: 0.62, petiole: 0.22,
     phyllotaxy: 'alternate', seedType: 'acorn', foliage: 'oakLeaves',
-    bark: 'bark-oak', wood: ['#5d5145', '#73665a'], fall: ['#6b3d17', '#9c6325', '#c08f3c'],
+    bark: 'oak-bark', wood: ['#5d5145', '#73665a'], fall: ['#6b3d17', '#9c6325', '#c08f3c'],
     lengthTune: 0.82
   },
   aspen: {
@@ -313,7 +313,7 @@ const PROFILE = {
     crownWidth: 0.65, crownLift: 1.25,
     leaves: 10, leafLength: 0.11, leafWidth: 0.96, petiole: 0.60,
     phyllotaxy: 'alternate', seedType: 'catkin', foliage: 'aspenLeaves',
-    bark: 'bark-pale', wood: ['#a9a28c', '#d3d0bd'], fall: ['#c98f17', '#e0ae22', '#f0cc4a'],
+    bark: 'aspen-bark', wood: ['#a9a28c', '#d3d0bd'], fall: ['#c98f17', '#e0ae22', '#f0cc4a'],
     lengthTune: 0.75
   },
   maple: {
@@ -325,7 +325,7 @@ const PROFILE = {
     crownWidth: 1.0, crownLift: 1.05,
     leaves: 8, leafLength: 0.16, leafWidth: 1.15, petiole: 0.42,
     phyllotaxy: 'opposite', seedType: 'samara', foliage: 'mapleLeaves',
-    bark: 'bark-ash', wood: ['#6b6054', '#857a6b'], fall: ['#a3271a', '#d2561f', '#eb932f'],
+    bark: 'ash-bark', wood: ['#6b6054', '#857a6b'], fall: ['#a3271a', '#d2561f', '#eb932f'],
     lengthTune: 0.85
   },
   willow: {
@@ -337,7 +337,7 @@ const PROFILE = {
     crownWidth: 1.1, crownLift: 1.12,
     leaves: 14, leafLength: 0.12, leafWidth: 0.22, petiole: 0.12,
     phyllotaxy: 'alternate', seedType: 'catkin', foliage: 'willowWithes',
-    bark: 'bark-willow', wood: ['#6a5d4b', '#84775f'], fall: ['#9a8a2c', '#c4ae3b', '#dccb62'],
+    bark: 'willow-bark', wood: ['#6a5d4b', '#84775f'], fall: ['#9a8a2c', '#c4ae3b', '#dccb62'],
     lengthTune: 0.78,
     weeping: true, withes: [4, 7], witheLength: 0.38
   },
@@ -350,7 +350,7 @@ const PROFILE = {
     crownWidth: 0.95, crownLift: 1.1,
     leaves: 7, leafLength: 0.25, leafWidth: 0.88, petiole: 0.26,
     phyllotaxy: 'alternate', seedType: 'blossom', foliage: 'stylizedCanopy',
-    bark: 'bark-oak', wood: ['#66594a', '#7d705f'], fall: ['#96461a', '#c9772a', '#e3ae45'],
+    bark: 'oak-bark', wood: ['#66594a', '#7d705f'], fall: ['#96461a', '#c9772a', '#e3ae45'],
     lengthTune: 0.92,
     puffs: true
   }
@@ -471,7 +471,7 @@ function finish(list, material = MAT, name = 'solid', merge = true) {
   return group;
 }
 
-/** the wood of a tree in a realistic world: smooth, in photographed bark, which goes round a limb a whole number of times */
+/** the wood of a tree in a realistic world: smooth, in a bark of the library, which goes round a limb a whole number of times */
 function barked(list, id) {
   const size = materialById(id)?.size ?? 1;
   const merged = mergeGeometries(list.map(({ g, c }) => {
@@ -1569,7 +1569,7 @@ export function createAsset(userParams = {}) {
     );
   }
 
-  // photographed bark closes over the fork
+  // the bark closes over the fork
   if (p.real) {
     const top = trunkPoints[trunkRings], r = trunkRadii[trunkRings];
     for (const a of [0.4, 0.8, 1.15, 1.45]) {

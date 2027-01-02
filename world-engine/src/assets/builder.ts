@@ -7,8 +7,9 @@ import type { AssetDef } from './types.ts';
 import { loadModule, type AssetModule, type RigSpec } from './modules.ts';
 import { outletsOf } from './outlets.ts';
 import { BUILTINS } from './models/builtin/index.ts';
-import { LOOK, dressModel } from '../materials/dress.mjs';
+import { LOOK, dressModel, joinWorn } from '../materials/dress.mjs';
 import { leavesReady } from '../materials/leaves.mjs';
+import { wear } from './models/wear.mjs';
 import type { Quality } from '../core/types.ts';
 
 export type RigRole = 'head' | 'tail' | 'wing' | 'leg' | 'jaw' | 'body' | 'other';
@@ -124,6 +125,7 @@ export function consolidate(root: THREE.Object3D) {
       const merged = mergeGeometries(geos, false);
       geos.forEach((g) => g.dispose());
       if (!merged) continue;
+      joinWorn(merged, list.map((m) => m.geometry));
       const mesh = new THREE.Mesh(merged, mat);
       mesh.name = `${parent.name || 'part'}-merged`;
       mesh.castShadow = list.some((m) => m.castShadow);
@@ -198,8 +200,13 @@ function jointSettings(rig: Record<string, RigSpec>, { names, rest }: ReturnType
 }
 
 /** models that are built in another way for a world of photographs (the ground, the rocks and the furniture take them on as they are) */
-export const inPhotographs = (def: AssetDef) => def.family === 'structure' || def.family === 'flora' || def.family === 'deciduous';
-const LEAFED = (def: AssetDef) => def.family === 'flora' || def.family === 'deciduous';
+export const inPhotographs = (def: AssetDef) => def.family === 'structure' || LEAFED(def) || PIECED.has(def.family);
+/** families put together from plain pieces that a colour tells apart: what each is made of is laid on it (models/wear.mjs) */
+const PIECED = new Set(['water', 'weather', 'builtin']);
+/** dresses such a model in the realistic look, as its module has it */
+const worn = (raw: THREE.Object3D, p: Record<string, unknown>, made: AssetModule['MADE']) => { if (p.real && raw.userData.zones) wear(raw, raw.userData.zones, typeof made === 'function' ? made(p) : made); };
+/** families with photographed leaves */
+const LEAFED = (def: AssetDef) => ['flora', 'deciduous', 'water', 'weather'].includes(def.family);
 
 function qualityParams(def: AssetDef, q: Quality): Record<string, unknown> {
   switch (def.family) {
@@ -248,6 +255,7 @@ const alive = new Set<string>();
 async function buildRaw(def: AssetDef, params: Record<string, unknown>): Promise<Proto> {
   if (def.path.startsWith('builtin:')) {
     const b = BUILTINS[def.path.slice(8)], raw = b.createAsset(params);
+    worn(raw, params, b.MADE); dressModel(raw, { look: LOOK, seed: def.id });
     mend(raw);
     return { raw, clips: [], schema: b.params, rigSpec: b.rig ?? {} };
   }
@@ -269,6 +277,7 @@ async function buildRaw(def: AssetDef, params: Record<string, unknown>): Promise
     schema = { ...schema, ...jointSettings(mod.rig!, own) };
   }
   const raw = mod.createAsset(p);
+  if (PIECED.has(def.family)) worn(raw, p, mod.MADE);
   if (joints && !mod.jointsOf && p.mergeForProduction === false) { joints.move(raw, joints.pose); if (joints.whole) flatten(raw); else consolidate(raw); }
   if (def.family === 'wildform') {
     // some Wildform plans are built at the wrong real size (see WILDFORM_SIZE_FIX); scale about the origin and
@@ -282,8 +291,8 @@ async function buildRaw(def: AssetDef, params: Record<string, unknown>): Promise
   let rigSpec = (mod.rig ?? {}) as Proto['rigSpec'];
   if (raw.userData.rig && !raw.userData.rigKey) rigSpec = raw.userData.rig as Proto['rigSpec'];
   if (def.family === 'wildform' || def.family === 'reptile') consolidate(raw);
-  // (an added model names the photographs it wears on its materials, so that its module needs nothing of the engine)
-  if (def.family === 'added') dressModel(raw, { look: LOOK });
+  // (an animal or an added model names what it wears on its materials, so that its module needs nothing of the engine)
+  dressModel(raw, { look: LOOK, seed: def.id });
   mend(raw);
   return { raw, clips, schema, rigSpec, joints };
 }

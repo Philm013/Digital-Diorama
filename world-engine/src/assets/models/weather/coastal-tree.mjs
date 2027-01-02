@@ -1,7 +1,7 @@
 /*
  * COASTAL TREE (High Detail)
  * Pine, broadleaf or gorse with smooth displaced crowns and a wind-shaped lean; the broadleaf turns with the seasons.
- * A parametric low-poly model for three.js: one import, no loader, no textures.
+ * A parametric low-poly model for three.js; in the realistic look its crown is made of photographed leaves.
  *
  * QUICK START
  *   import { createAsset } from './coastal-tree.mjs';
@@ -14,9 +14,12 @@
  * LICENSE Free to use, modify and ship in any project. No attribution required.
  */
 import * as THREE from 'three';
+import { Foliage } from '../foliage.mjs';
 import { addBlob, addWire, bindModule, bone, finish, MAT, rng } from './kit.mjs';
 
 const BASE = { leaf: '#4d7f4b', leafLight: '#6b9a55', leafDark: '#37633f', bark: '#6e5540', bloom: '#e6c13c' };
+/** what its zones are made of in the realistic look, beside what they usually are (see ../wear.mjs) */
+export const MADE = ({ species }) => (species === 'pine' ? { bark: 'scots-pine-bark' } : { bark: 'plane-tree-bark' });
 export const COLORWAYS = {
   default: { ...BASE },
   pine: { ...BASE, leaf: '#2f6350', leafLight: '#41775d', leafDark: '#234d42', bark: '#6b4e3b' },
@@ -65,12 +68,14 @@ export function createAsset(userParams = {}) {
     return geo;
   };
   const tone = () => { const v = R(); return v < 0.3 ? C.leafLight : v < 0.55 ? C.leafDark : C.leaf; };
+  const clumps = [], leaves = p.real ? new Foliage(Math.round(p.seed), (q) => q.setX(q.x + bend(q.y))) : null, round = new THREE.Vector3(bend(H * 0.55), H * 0.55, 0);
 
   if (p.species === 'pine') {
     trunk.push({ g: shape(new THREE.LatheGeometry([[0.26, -0.8], [0.2, 0], [0.13, H * 0.45], [0.03, H * 0.92]].map(([r, y]) => new THREE.Vector2(r * H / 6, y)), 8), 0, 0), c: C.bark });
     const tiers = Math.max(4, Math.round(H * 0.85)), y0 = H * 0.16;
     for (let i = 0; i < tiers; i++) {
       const f = i / tiers, y = y0 + (H - y0) * f, r = H * 0.25 * p.spread * Math.pow(1 - f, 0.8) + 0.12, th = ((H - y0) / tiers) * 1.75;
+      if (leaves) { leaves.storey(new THREE.Vector3(0, y + th * 0.1, 0), r * 0.9, tone(), round); if (i === tiers - 1) for (const s of [0.94, 0.97, 1]) for (let k = 0; k < 3; k++) leaves.needles(new THREE.Vector3(0, H * s - 0.3, 0), new THREE.Vector3(R() - 0.5, 1, R() - 0.5).normalize(), 0.5, C.leaf, round); continue; }
       const geo = new THREE.LatheGeometry([[r * 0.3, 0.12], [r * 0.72, 0.02], [r, -0.12], [r * 0.62, th * 0.42], [r * 0.25, th * 0.82], [0, th]].map(([a, b]) => new THREE.Vector2(a, b)), 14);
       const a = geo.attributes.position, tw = R() * 6;
       for (let v = 0; v < a.count; v++) {
@@ -84,6 +89,7 @@ export function createAsset(userParams = {}) {
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + R(), q = i ? H * 0.5 * p.spread * (0.6 + R() * 0.5) : 0, r = H * (0.36 + R() * 0.16);
       const x = Math.cos(a) * q, z = Math.sin(a) * q, y = H * 0.34 + R() * H * 0.14;
+      if (leaves) { clumps.push({ middle: new THREE.Vector3(x, y, z), r: new THREE.Vector3(r, r * 0.85, r), hex: tone(), bloom: C.bloom }); continue; }
       crown.push({ g: shape(new THREE.IcosahedronGeometry(r, 2).scale(1, 0.85, 1).translate(x, y, z), 0.16, R() * 6), c: tone() });
       for (let k = 0; k < 4; k++) { const b = R() * 6.28, u = 0.35 + R() * 0.6; addBlob(crown, H * 0.055, 0, x + Math.cos(b) * r * Math.sqrt(1 - u * u) + bend(y), y + r * 0.85 * u, z + Math.sin(b) * r * Math.sqrt(1 - u * u), C.bloom); }
     }
@@ -97,7 +103,9 @@ export function createAsset(userParams = {}) {
       const x = Math.cos(a) * q, z = Math.sin(a) * q, y = H * 0.5 + v * H * 0.33;
       if (i < 5) { const m = [bend(th * 0.85), th * 0.8, 0]; addWire(trunk, m, [x * 0.8 + bend(y), y, z * 0.8], C.bark, 0.045 * H / 5, 5); }
       const phase = R() * 6;
-      if (!bare) { crown.push({ g: shape(new THREE.IcosahedronGeometry(r, 2).scale(1.12, 0.9, 1.12).translate(x, y, z), 0.13, phase), c: v > 0.6 ? C.leafLight : v < 0.25 ? C.leafDark : C.leaf }); continue; }
+      const hex = v > 0.6 ? C.leafLight : v < 0.25 ? C.leafDark : C.leaf;
+      if (!bare && leaves) { clumps.push({ middle: new THREE.Vector3(x, y, z), r: new THREE.Vector3(1.12, 0.9, 1.12).multiplyScalar(r), hex }); continue; }
+      if (!bare) { crown.push({ g: shape(new THREE.IcosahedronGeometry(r, 2).scale(1.12, 0.9, 1.12).translate(x, y, z), 0.13, phase), c: hex }); continue; }
       // in winter the limb goes on into twigs as long as the leaves reached
       const root = [x * 0.8 + bend(y), y, z * 0.8];
       if (i >= 5) addWire(crown, [bend(th * 1.3), th * 1.3, 0], root, C.bark, 0.03 * H / 5, 4);
@@ -111,6 +119,12 @@ export function createAsset(userParams = {}) {
   }
   g.add(finish(trunk, MAT, 'trunk', merge));
   g.add(bone('crown', 0, 0, 0, crown, merge));
+  if (leaves) {
+    const spiny = p.species === 'gorse';
+    for (const c of clumps) leaves.clump(c, clumps, H * (spiny ? 0.24 : 0.17), { round, spiny });
+    for (const m of leaves.meshes()) g.getObjectByName('crown').add(m);
+  }
+  g.userData.zones = C;
   return g;
 }
 export default createAsset;

@@ -47,6 +47,8 @@ export { Terrain, STRATA, MIN_HEIGHT, MAX_HEIGHT, type GridRect, type SculptTool
 export { generateTerrain, resampleTerrain, scaleRecipe, type TerrainGen, type TerrainRecipe } from './land/terrainGen.ts';
 export { GROUND_TYPES, GROUND_INDEX, GROUND_UNIFORMS, type GroundType } from './land/ground.ts';
 export { groundOn } from './land/groundTypes.ts';
+export { groundFace, paletteFor } from './land/palette.ts';
+export { groundNamed, materialGround, materialOf } from './land/ownGround.ts';
 export { AREA_KINDS, GROUND_STYLES, STAMPS, STAMP_BY_ID, STYLE_BY_ID, isSeaFloor, styleForBiome, type AreaKind, type GroundStyle, type StampDef } from './land/landforms.ts';
 export { WATER_LOOKS, WAVES, waterFor, type WaterKind, type WaterLook } from './water/looks.ts';
 export { RealWater } from './water/RealWater.ts';
@@ -71,8 +73,10 @@ export { buildFoodWeb, eats, roleOf, ROLE_META, type FoodWeb, type Role } from '
 export type { AssetDef, Category, Family, Locomotion, SpeciesInfo } from './assets/types.ts';
 export type { AssetModule, ParamSpec } from './assets/modules.ts';
 
-/* ---------------- photographed materials ---------------- */
-export { GROUPS, findMaterials, materialById } from './materials/find.mjs';
+/* ---------------- materials: photographed ones, and generated ones that can be ordered otherwise ---------------- */
+export { GROUPS, SAMPLES, findMaterials, materialById } from './materials/find.mjs';
+export type { MaterialLook, Order, PhotoMaterial } from './materials/library.mjs';
+export { cardOf as materialCard, settingsFor as materialSettings, type MaterialSettings } from './materials/maker.mjs';
 export { LOOK, dress, dressModel, faced, type Photo } from './materials/dress.mjs';
 export { onPhotos, photosOf, setPhotoDetail } from './materials/photos.mjs';
 

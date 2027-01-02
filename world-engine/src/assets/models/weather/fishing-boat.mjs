@@ -20,6 +20,8 @@ const BASE = {
   hull: '#2c6c86', keel: '#a63a2c', wall: '#f3efe3', trim: '#e7b23c', deck: '#b08a5c', glass: '#9accda', frame: '#2f3c44', interior: '#d9cbad',
   roof: '#c4452f', iron: '#5a666c', rope: '#c9b48a', float: '#ef7d31', sign: '#f8f4e8'
 };
+/** what its zones are made of in the realistic look, beside what they usually are (see ../wear.mjs) */
+export const MADE = { hull: 'metal-painted', keel: 'metal-painted', wall: 'metal-painted', roof: 'metal-painted', trim: 'wood-painted', deck: 'wood-old', interior: 'wood-painted' };
 export const COLORWAYS = {
   default: { ...BASE },
   crimson: { ...BASE, hull: '#b23a2c', keel: '#27343c', roof: '#27505f' },
@@ -139,7 +141,7 @@ export function createAsset(userParams = {}) {
   const mastlight = bone('mastlight', 0, my + 0.08, mz, shine(ml), merge);
   mastlight.add(halo(night.masthead.color, 1.9));
   g.add(mastlight);
-  Object.assign(g.userData, { setNight, update });
+  Object.assign(g.userData, { zones: C, setNight, update });
   return g;
 }
 export default createAsset;

@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import type { Made } from './models/wear.mjs';
 
 /** Shape shared by every procedural asset module in models/. */
 export interface ParamSpec {
@@ -33,6 +34,8 @@ export interface AssetModule {
   params?: Record<string, ParamSpec>;
   rig?: Record<string, RigSpec>;
   createClips?: (asset: THREE.Object3D) => THREE.AnimationClip[];
+  /** what the pieces of its zones are made of, where that is its own (see models/wear.mjs) */
+  MADE?: Made | ((params: Record<string, unknown>) => Made);
   /** moves the joints of a model built in parts: { door: 60 }; a walker on its way goes `ahead` and `turn`s, in shares of a whole step */
   setPose?: (asset: THREE.Object3D, pose: Record<string, number>, ahead?: number, turn?: number) => void;
   /** where its joints are as it is built with these settings, for those that are not at 0 */

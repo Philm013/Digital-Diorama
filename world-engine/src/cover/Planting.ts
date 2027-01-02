@@ -7,15 +7,15 @@ import { seasonParams } from '../assets/season.ts';
 import type { AssetDef } from '../assets/types.ts';
 import { depthOf, roomOf } from '../biomes/gardens.ts';
 import { b64ToBytes, type Quality, type Season } from '../core/types.ts';
-import { clamp, cloneMaterial, nextFrame, smoothstep } from '../core/util.ts';
+import { clamp, cloneMaterial, nextFrame, ownPatch, smoothstep } from '../core/util.ts';
 import { AIR } from '../core/air.ts';
 import { BLEACH_GLSL, SEA, SURGE_GLSL } from '../core/sea.ts';
 import { WIND } from '../core/wind.ts';
-import { LOOK } from '../materials/dress.mjs';
+import { LOOK, joinWorn } from '../materials/dress.mjs';
 import { THIN_SHADE } from '../materials/leaves.mjs';
 import { packPlants, unpackPlants, type Plant } from '../region/plants.ts';
 import type { PlantsDoc } from '../region/types.ts';
-import { isWeathered, weathered } from '../sky/surface.ts';
+import { weathered } from '../sky/surface.ts';
 import { CROWN, DITHER, ImpostorAtlas, TONE, impostorMaterial, type AtlasSize, type Extent } from './Impostors.ts';
 import { crownOf, fewer, isPlain, lighten, shadeIn, takeApart, whole, type Crown } from './lighten.ts';
 
@@ -69,8 +69,6 @@ interface Kind {
 /** what the bodies of rocks are made of (see stones): it is never seen */
 const STONE = new THREE.MeshBasicMaterial();
 
-/** a material that brings a shader of its own */
-const patched = (m: THREE.Material) => m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile;
 const trisOf = (parts: Part[]) => parts.reduce((a, { geometry: g }) => a + (g.index ? g.index.count : g.attributes.position.count) / 3, 0);
 /** how many photographed sprays a part consists of */
 const cardsIn = ({ geometry: g }: Part) => g.attributes.position.count / (g.userData.card as number);
@@ -294,7 +292,11 @@ export class Planting {
   async dress(season: Season) {
     const same = season === this.season && LOOK.value === this.look;
     this.season = season;
-    if (same || !this.plants.length) return;
+    if (!same) await this.again();
+  }
+  /** builds every kind again: their pictures for afar, and the leaves of their lighter models, are nowhere but on the graphics card */
+  async again() {
+    if (!this.plants.length) return;
     const kinds = this.kinds, plants = this.plants.slice(), ground = this.ground;
     this.drop();
     this.kinds = kinds; this.plants.push(...plants); this.ground = ground;
@@ -338,7 +340,7 @@ export class Planting {
       const layer = sheet.used++, sway = def.water === 'bed' ? -(def.sway ?? (def.category === 'plants' ? 1 : 0)) : def.sway ?? (def.category === 'plants' ? (def.family === 'plant' ? 0.6 : 0.35) : 0), casts = this.quality !== 'low';
       let near: Part[] = parts, light: Part[] = parts, crown: Crown | null = null;
       const plain = parts.filter((p) => isPlain(p.material)), sprays = parts.filter((p) => p.geometry.userData.card), worn = parts.filter((p) => !plain.includes(p) && !sprays.includes(p));
-      if (plain.length === parts.length || (def.family !== 'structure' && def.family !== 'rock' && worn.every((p) => p.material.userData.photo))) {
+      if (plain.length === parts.length || (def.family !== 'structure' && def.family !== 'rock' && worn.every((p) => p.material.userData.photo || p.geometry.userData.photos))) {
         const drawn = plain.length === parts.length, bare = this.season === 'winter' && def.family === 'deciduous' && drawn, body = takeApart([...worn, ...plain], ...((drawn && LEAFY[asset]) || [0, 0]), bare), material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.84, side: THREE.DoubleSide, name: 'plant' });
         const round = sprays.length ? crownOf(sprays.map((p) => p.geometry)) : body.crown, close = casts ? undefined : round;
         if (sprays.length || body.leaves.length) crown = round;
@@ -643,12 +645,12 @@ export class Planting {
   private material({ material: of, crown: c, cards }: Part, k: Kind): THREE.Material {
     const key = `${of.uuid}|${!!c}|${!!cards}|${k.extent.y1.toFixed(2)}|${k.sway}|${!!k.def.bleaches}|${k.lies}`, had = this.materials.get(key);
     if (had) return had;
-    const m = cloneMaterial(of), own = patched(of) && !isWeathered(of) ? of.onBeforeCompile : null, ownKey = own ? of.customProgramCacheKey.call(of) : '', sway = { value: new THREE.Vector2(1 / Math.max(0.3, k.extent.y1), k.sway < 0 ? k.sway : k.sway * Math.min(1.2, k.extent.y1 * 0.06 + 0.15)) };
+    const m = cloneMaterial(of), own = ownPatch(of), sway = { value: new THREE.Vector2(1 / Math.max(0.3, k.extent.y1), k.sway < 0 ? k.sway : k.sway * Math.min(1.2, k.extent.y1 * 0.06 + 0.15)) };
     const leaves = of.name === 'plant', crown = c && { value: new THREE.Vector4(c.y, c.r, c.h, c.dense) }, texels = cards ? cards.height : 1;
     m.userData = {};
     if (cards) m.alphaToCoverage = this.smooth;
     m.onBeforeCompile = (sh, r) => {
-      own?.call(of, sh, r);
+      own?.onBeforeCompile.call(of, sh, r);
       sh.uniforms.uWindTime = WIND.uTime; sh.uniforms.uWind = WIND.uWind; sh.uniforms.uSurge = SEA.uSurge; sh.uniforms.uBleach = SEA.uBleach; sh.uniforms.uPlantSway = sway; sh.uniforms.uMelt = this.melt;
       if (crown) sh.uniforms.uCrown = crown;
       if (leaves || crown) sh.uniforms.uSunAt = AIR.weSunDir;
@@ -661,7 +663,7 @@ export class Planting {
       if (k.def.bleaches) sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nif (uBleach > 0.0) diffuseColor.rgb = weBleached(diffuseColor.rgb, vKeep.z);');
       if (leaves) sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>', THIN_SHADE);
     };
-    m.customProgramCacheKey = () => `planted|${ownKey}|${leaves}|${!!crown}|${cards ? texels : 0}|${this.smooth}|${!!k.def.bleaches}|${k.lies}`;
+    m.customProgramCacheKey = () => `planted|${own?.customProgramCacheKey() ?? ''}|${leaves}|${!!crown}|${cards ? texels : 0}|${this.smooth}|${!!k.def.bleaches}|${k.lies}`;
     weathered(m, 'solid');
     this.materials.set(key, m);
     return m;
@@ -701,7 +703,7 @@ function partsOf(root: THREE.Object3D): Part[] {
     }, at = inv.clone().multiply(m.matrixWorld), inst = m as THREE.InstancedMesh;
     if (inst.isInstancedMesh) { const each = new THREE.Matrix4(); for (let i = 0; i < inst.count; i++) { inst.getMatrixAt(i, each); put(m.geometry.clone(), at.clone().multiply(each)); } g.dispose(); } else put(g, at);
   });
-  return [...by.values()].map(({ material, list }) => { const one = list.length > 1 ? mergeGeometries(list, false) : list[0]; one.userData = list[0].userData; return { geometry: one, material }; });
+  return [...by.values()].map(({ material, list }) => { const one = list.length > 1 ? mergeGeometries(list, false) : list[0]; one.userData = { ...list[0].userData }; joinWorn(one, list); return { geometry: one, material }; });
 }
 
 function extentOf(parts: Part[]): Extent {

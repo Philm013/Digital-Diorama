@@ -340,7 +340,7 @@ export function createAsset(userParams = {}) {
           r = h < H * 0.14 ? R0 * (1.12 - (0.2 * h) / (H * 0.14)) : R0 * 0.92 * (1 - (h - H * 0.14) / (H * 0.86)) + 0.02;
         return [r, h];
       });
-    const turn = p.half ? [Math.PI / 2, Math.PI] : [], kind = nearest(['roof-thatch', 'roof-slate', 'roof-clay', 'roof-plain', 'roof-shake', 'metal-brass', 'metal-verdigris'], C.roof & 0xffffff), straw = kind === 'roof-thatch', gilt = kind.startsWith('metal'), whole = NOW.real || straw || NOW.detail === 'far';
+    const turn = p.half ? [Math.PI / 2, Math.PI] : [], kind = nearest(['roof-thatch', 'welsh-slate-roof', 'clay-plain-tile-roof', 'hand-split-shakes', 'metal-brass', 'metal-verdigris'], C.roof & 0xffffff), straw = kind === 'roof-thatch', gilt = kind.startsWith('metal'), whole = NOW.real || straw || NOW.detail === 'far';
     // (its colour says what covers it: straw, slates, or sheets of gilded or green copper, closed below)
     if (gilt) addLathe(S, [[0.001, 0.02], [R0 * 1.06, 0.02], ...prof].map(([r, h]) => [r, y0 + h]), 40, 0, 0, 0, covered('metalPanel', C.roof), ...turn);
     else if (whole) {

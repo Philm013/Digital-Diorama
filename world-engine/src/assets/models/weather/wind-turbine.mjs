@@ -17,6 +17,8 @@ import * as THREE from 'three';
 import { addBlob, addExtrusion, addLathe, addQuad, addWire, bindModule, bone, box, finish, halo, MAT, setNight, shine, update } from './kit.mjs';
 
 const BASE = { tower: '#eef0ec', nacelle: '#e2e6e3', blade: '#f5f6f2', tip: '#d8452f', hub: '#c6cdcb', iron: '#56626a', stone: '#8c8f8b' };
+/** what its zones are made of in the realistic look, beside what they usually are (see ../wear.mjs) */
+export const MADE = { stone: 'weathered-concrete' };
 export const COLORWAYS = {
   default: { ...BASE },
   forest: { ...BASE, tower: '#d6ddcf', nacelle: '#7f9a7c', hub: '#66805f', tip: '#e9b03a' },
@@ -91,7 +93,7 @@ export function createAsset(userParams = {}) {
   }
   nacelle.add(bone('rotor', 0, 0, -1.1, rot, merge));
   g.add(nacelle);
-  Object.assign(g.userData, { setNight, update });
+  Object.assign(g.userData, { zones: C, setNight, update });
   return g;
 }
 export default createAsset;

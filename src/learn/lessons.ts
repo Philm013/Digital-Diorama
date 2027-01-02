@@ -11,6 +11,7 @@ import type { Mode, Season, Weather } from '../engine/types';
 import { roleOf, type Role } from 'world-engine/assets/foodweb';
 import { BIOME_BY_ID } from 'world-engine/biomes/templates';
 import { GROUND_TYPES } from 'world-engine/land/groundTypes';
+import { materialOf } from 'world-engine/land/ownGround';
 import { isSeaFloor } from 'world-engine/land/landforms';
 import { isUnlocked, type FeatureId } from '../game/unlocks';
 import { getProfile, type Profile } from '../game/progress';
@@ -132,8 +133,8 @@ export const UNITS: Unit[] = [
 ];
 
 /* ---------- helpers ---------- */
-/** how many grounds there are to paint dry land with */
-export const GROUNDS = GROUND_TYPES.filter((g) => !g.sea).length;
+/** how many kinds of ground there are to paint dry land with (without the materials a diorama in the studio is laid with) */
+export const GROUNDS = GROUND_TYPES.filter((g) => !g.sea && !materialOf(g.id)).length;
 const T = (tour: string, hint?: string, when?: Target['when']): Target => ({ tour, hint, when });
 export const textOf = (t: Text, c: LearnCtx) => (typeof t === 'function' ? t(c) : t);
 const tapWord = (c: LearnCtx) => (c.touch ? 'Tap' : 'Click');

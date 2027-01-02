@@ -17,6 +17,8 @@ import * as THREE from 'three';
 import { addLathe, addWire, bindModule, bone, finish, MAT } from './kit.mjs';
 
 const BASE = { stripe: '#e0512f', cloth: '#f7f3e8', pole: '#dfe1dc', iron: '#4b565c', stone: '#8d8f8a' };
+/** what its zones are made of in the realistic look, beside what they usually are (see ../wear.mjs) */
+export const MADE = { cloth: 'orange-ripstop-nylon', stripe: 'orange-ripstop-nylon', pole: 'metal-painted', stone: 'weathered-concrete' };
 export const COLORWAYS = {
   default: { ...BASE },
   marine: { ...BASE, stripe: '#23577a', cloth: '#f4f4ee' },
@@ -76,6 +78,7 @@ export function createAsset(userParams = {}) {
     parent = b;
   }
   g.add(sock);
+  g.userData.zones = C;
   return g;
 }
 export default createAsset;

@@ -66,6 +66,8 @@ const BASE = {
   pad: '#4f8a3a', padDark: '#468036', flower: '#f8f0f4', flowerTip: '#f0a0c0', center: '#f2c81e', bud: '#c86a8a', stem: '#5a7a3a', frog: '#5a9a3a', frogBelly: '#e8e0b0', frogEye: '#1e1e22',
   dragonfly: '#2a8acf', wing: '#d8f0ff', water: '#3a6a5a', deep: '#1f3a32', foam: '#e8f4ee', mud: '#4a3a2a',
 };
+/** what its zones are made of in the realistic look, beside what they usually are (see ../wear.mjs) */
+export const MADE = { pad: ['green-leaf-macro', 2.5], padDark: ['green-leaf-macro', 2.5], frog: 'tree-frog-skin', frogBelly: 'tree-frog-skin' };
 export const COLORWAYS = {
   'default': { ...BASE },
   pinkLotus: { ...BASE, flower: '#fbd0e0', flowerTip: '#e0608f', bud: '#e0608e' },

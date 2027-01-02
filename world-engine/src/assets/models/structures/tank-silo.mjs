@@ -45,12 +45,12 @@ export function createAsset(userParams = {}) {
   };
   if (p.type === 'silo') {
     const top = H - R * 0.75;
-    addLathe(S, [[R + 0.18, 0], [R + 0.18, 0.35], [R, 0.42], [R, top]], seg, 0, 0, 0, as(C.stone, 'concrete-board'));
+    addLathe(S, [[R + 0.18, 0], [R + 0.18, 0.35], [R, 0.42], [R, top]], seg, 0, 0, 0, as(C.stone, 'board-formed-concrete'));
     for (let y = 0.7; y < top; y += 0.62) hoop(M, R, y, 0.05, C.metal);
     addLathe(Sm, Array.from({ length: 9 }, (_, i) => { const a = (i / 8) * (Math.PI / 2); return [Math.max(0.001, (R + 0.06) * Math.cos(a)), top + R * 0.75 * Math.sin(a)]; }), seg, 0, 0, 0, as(0xb9c0c2, 'metal-galvanised')); for (let i = 0; i < 16; i++) { const a = (i * Math.PI) / 8; addTube(M, Array.from({ length: 6 }, (_, k) => { const e = (k / 5) * (Math.PI / 2) * 0.96; return [Math.cos(a) * (R + 0.075) * Math.cos(e), top + (R * 0.75 + 0.015) * Math.sin(e), Math.sin(a) * (R + 0.075) * Math.cos(e)]; }), 0.018, 0xaab2b4, 8, 5); } addLathe(M, [[0.3, 0], [0.3, 0.3], [0.38, 0.32], [0.001, 0.5]], 18, 0, top + R * 0.75 - 0.05, 0, 0xaab2b4);
     hoop(M, R + 0.05, top - 0.06, 0.14, C.metal);
     // the chute the silage falls down
-    span(S, -0.5, 0.5, 0, top - 0.2, -R - 0.75, -R + 0.1, as(0xb9c0c2, 'metal-corrugated')); addBeam(S, [0, top - 0.2, -R - 0.75], [0, top + 0.35, -R + 0.1], 1.06, 0.08, C.roof);
+    span(S, -0.5, 0.5, 0, top - 0.2, -R - 0.75, -R + 0.1, as(0xb9c0c2, 'corrugated-iron')); addBeam(S, [0, top - 0.2, -R - 0.75], [0, top + 0.35, -R + 0.1], 1.06, 0.08, C.roof);
     if (p.ladder) ladder(R + 0.2, 0.3, top + 0.3);
   } else if (p.type === 'bin') {
     const cone = R * 0.42, top = H - cone, waves = Math.round(top / 0.24), prof = [[R + 0.12, 0], [R + 0.12, 0.2], [R, 0.22]];

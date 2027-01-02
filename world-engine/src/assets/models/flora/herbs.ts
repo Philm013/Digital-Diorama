@@ -456,7 +456,7 @@ S['reindeer-lichen'] = {
     const R = ctx.R, H = H_(ctx), pale = rgb('#d6d8c2'), green = rgb('#b4bf96'), deep = rgb('#6f735c');
     const heaps = spots(ctx, count(ctx, 24), 0.55 * SP(ctx)).map(({ x, z }) => ({ x, z, r: rnd(R, 0.07, 0.15) * (0.6 + (0.4 * H) / 0.08), h: H * rnd(R, 0.65, 1.15) }));
     // (heads like small sponges, on heads like larger ones)
-    const at = mat(ctx, heaps, (p, high) => mixc(deep, mixc(pale, green, noise3(p.x * 14, 1, p.z * 14, ctx.seed)), sstep(0.05, 0.6, high + (noise3(p.x * 60, 5, p.z * 60, ctx.seed) - 0.5) * 0.5)), { name: 'lichen', photo: { id: 'moss', scale: 0.4, relief: 1.4 }, cell: 0.024, lumps: [[0.05, 0.45], [0.022, 0.5]] });
+    const at = mat(ctx, heaps, (p, high) => mixc(deep, mixc(pale, green, noise3(p.x * 14, 1, p.z * 14, ctx.seed)), sstep(0.05, 0.6, high + (noise3(p.x * 60, 5, p.z * 60, ctx.seed) - 0.5) * 0.5)), { name: 'lichen', photo: { id: 'reindeer-lichen', scale: 0.7, relief: 1.2 }, cell: 0.024, lumps: [[0.05, 0.45], [0.022, 0.5]] });
     shoots(ctx, heaps, at, count(ctx, Math.round(300 * ctx.q)), 0.016 * (0.5 + H / 0.16), 0.005, (k) => mixc(green, pale, k));
   },
 };

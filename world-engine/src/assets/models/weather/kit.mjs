@@ -85,9 +85,10 @@ export const GLASS_MAT = paint({ roughness: 0.1, metalness: 0.8, transparent: tr
 export function finish(list, material = MAT, name = 'solid', merge = true) {
   if (list.length === 0) return null;
   if (merge) {
-    const merged = mergeGeometries(list.map((p) => prep(p.g, p.c, p.lit)));
+    const pieces = list.map((p) => prep(p.g, p.c, p.lit)), merged = mergeGeometries(pieces);
     if (!merged) return null;
     merged.computeVertexNormals();
+    merged.userData.pieces = pieces.map((g, i) => [g.attributes.position.count, list[i].n]);
     const m = new THREE.Mesh(merged, material);
     m.name = name; m.castShadow = true; m.receiveShadow = true;
     return m;

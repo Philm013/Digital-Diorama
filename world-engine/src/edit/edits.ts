@@ -4,6 +4,8 @@ import { BIOME_BY_ID } from '../biomes/templates.ts';
 import { GARDENS, GARDEN_BY_ID, gardenFor } from '../biomes/gardens.ts';
 import { areaField, boxOvalSd, rampOf, type AreaField, type AreaRect } from '../land/areaShape.ts';
 import { GROUND_INDEX, GROUND_TYPES } from '../land/groundTypes.ts';
+import { groundNamed, materialOf } from '../land/ownGround.ts';
+import { findMaterials } from '../materials/find.mjs';
 import {
   AREA_BY_ID, AREA_KINDS, GROUND_STYLES, STAMPS, STYLE_BY_ID, applyStamp, areaMask, autoPaint, depthOver, generateArea, repaintArea, type AreaKind,
 } from '../land/landforms.ts';
@@ -40,7 +42,7 @@ export type LandEdit =
   | ({ do: 'flatten'; height?: number } & Where)
   /** `by`: how wide the bumps are that go */
   | ({ do: 'smooth'; by?: number } & Where)
-  /** one kind of ground (GROUND_TYPES), or the kinds that suit the shape of the land as in a habitat (GROUND_STYLES; left out: this one) */
+  /** one kind of ground (GROUND_TYPES) or any material of the library by its id, or the kinds that suit the shape of the land as in a habitat (GROUND_STYLES; left out: this one) */
   | ({ do: 'paint'; ground?: string; style?: string } & Where)
   /** what grows `here`, a garden, another habitat's plants or one kind of plant; one kind at points without a radius: one at each */
   | ({ do: 'plant'; what?: string; thick?: number; size?: number; seed?: number } & Where)
@@ -216,7 +218,11 @@ function plan(host: LandHost, t: Terrain, e: LandEdit, index: number): () => { s
     };
     case 'paint': {
       if (e.ground !== undefined) {
-        const ground = known(GROUND_TYPES, e.ground, 'kind of ground');
+        const ground = groundNamed(e.ground);
+        if (!ground) {
+          const near = findMaterials(e.ground, { limit: 6 }).map((m) => m.id);
+          throw new Error(`there is no kind of ground and no material "${e.ground}": the kinds are ${GROUND_TYPES.filter((g) => !materialOf(g.id)).map((g) => g.id).join(', ')}; any material of the library can be ground too${near.length ? `, such as ${near.join(', ')}` : ''}`);
+        }
         return () => {
           const s = spotOf(t, e), N = new Noise2D(seed * 7 + 3), ragged = Math.min(0.6, s.half * 0.2);
           each(t, s, 1, (k, x, z) => { if (s.sd(x, z) + N.noise(x * 2.1, z * 2.1) * ragged < 0) t.paint[k] = GROUND_INDEX[ground.id]; });

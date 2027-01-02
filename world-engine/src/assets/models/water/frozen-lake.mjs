@@ -63,6 +63,8 @@ const BASE = {
   ice: '#bfe0ec', iceDark: '#8fc4d8', crack: '#2f5f78', snow: '#f4f8fb', snowShade: '#dde8f0', water: '#2f5f72', deep: '#14354a', foam: '#ffffff',
   shore: '#e8eef2', rock: '#6f747a', bark: '#4f3a2a', needle: '#2f5040', tent: '#c0392b', tentDark: '#8e2a20', wood: '#8a6a48', soil: '#4a4038',
 };
+/** what its zones are made of in the realistic look, beside what they usually are (see ../wear.mjs) */
+export const MADE = { ice: 'bubbled-ice', iceDark: 'black-lake-ice', snow: 'fresh-snow', snowShade: 'fresh-snow', shore: 'fresh-snow', tent: 'waxed-canvas', tentDark: 'waxed-canvas' };
 export const COLORWAYS = {
   'default': { ...BASE },
   blackIce: { ...BASE, ice: '#3f5f6f', iceDark: '#2a4352', crack: '#d8eef6', snow: '#e8eef2' },

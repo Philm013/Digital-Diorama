@@ -58,6 +58,8 @@ const BASE = {
   sinter: '#d8d2c2', sinterDark: '#b0a894', mat: '#e0a040', matRed: '#c0582a', matGreen: '#9aa83a', ground: '#a89a82', soil: '#6a5a48',
   water: '#2fb8d0', deep: '#0f6f9a', foam: '#ffffff', steam: '#f4f6f8', rim: '#f0e0a0',
 };
+/** what its zones are made of in the realistic look, beside what they usually are (see ../wear.mjs) */
+export const MADE = { sinter: ['tuff', 2], sinterDark: ['tuff', 2], rim: ['tuff', 2], mat: 'wet-mud', matRed: 'wet-mud', matGreen: 'wet-mud', ground: 'dry-topsoil' };
 export const COLORWAYS = {
   'default': { ...BASE },
   iceland: { ...BASE, ground: '#5a5650', sinter: '#c8c4b8', sinterDark: '#8a867c', mat: '#c89a4a' },

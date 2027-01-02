@@ -2,8 +2,8 @@
  * Furniture: kitchen units and appliances, bathroom fittings, screens and a printer.
  * After the "Roomly" collection.
  */
-import { ball, box, brass, cloth, cream, cylinder, disk, flame, glass, glow, group, halfPi, iron, lathe, metal,
-  pieces, plain, plane, porcelain, ring, rod, shade, tau, texture, tone, tube, wood } from './kit.mjs';
+import { aluminium, ball, box, brass, cloth, cream, cylinder, disk, flame, glass, glow, group, halfPi, iron, lathe,
+  metal, pieces, plain, plane, porcelain, ring, rod, shade, tau, texture, tone, tube, wood } from './kit.mjs';
 
 const enamel = () => porcelain('#fcfaf3');
 
@@ -430,7 +430,7 @@ function mirrorCabinet(g, color) {
 function laptop(g, color) {
   const w = 0.425, h = w * 0.598;
   const t = 0.014;
-  const m = metal(color);
+  const m = aluminium(color);
   const screen = group(g, 0, h * 0.5 + 0.021, -0.128);
   screen.rotation.x = -0.184;
   box(screen, m, w, h, t, 0, 0, 0, t * 0.34);
